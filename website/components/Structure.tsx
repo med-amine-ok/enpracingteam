@@ -8,7 +8,7 @@ import {
   useState,
 } from "react";
 import { Icon } from "@/components/ui";
-import { MEMBERS, type Member } from "@/lib/members";
+import { MEMBERS } from "@/lib/members";
 import {
   CLUB_DEPARTMENTS,
   FS_DEPARTMENTS,
@@ -58,11 +58,8 @@ const SPECIAL: Record<string, Unit> = {
       "The technical core: five departments that design, build and race the car.",
   },
 };
-const isLead = (m: Member) =>
-  !m.junior && /lead|head|manager|chief|journalist|production/i.test(m.role);
+// no personal names in the structure: only roles, missions and head counts
 const roster = (id: string) => MEMBERS[id] ?? [];
-const leadName = (u: Unit) =>
-  roster(u.id).find(isLead)?.name ?? u.lead?.[0]?.name;
 const count = (u: Unit) => roster(u.id).length || u.members;
 
 const ALL: Record<string, Unit> = Object.fromEntries(
@@ -181,7 +178,7 @@ export default function Structure() {
     >
       <span className="org-idx">{(fs ? "2." : "1.") + (i + 1)}</span>
       <span className="org-name">{u.short}</span>
-      <span className="org-lead">{leadName(u) ?? "Collective team"}</span>
+      <span className="org-lead">{u.roles.slice(0, 2).join(" · ")}</span>
       <span className="org-meta">
         <span className="org-bar">
           <i style={{ width: `${Math.min(100, (count(u) / 14) * 100)}%` }} />
@@ -264,10 +261,10 @@ export default function Structure() {
               <b>Formula Student Team</b>
             </span>
             <span className="org-fs-lead">
-              {FS_LEADERSHIP.map((l) => (
+              {FS_LEADERSHIP.map((l, i) => (
                 <span key={l.role}>
-                  <small>{l.role}</small>
-                  {l.name}
+                  <small>{String(i + 1).padStart(2, "0")}</small>
+                  {l.role}
                 </span>
               ))}
             </span>
@@ -314,37 +311,6 @@ export default function Structure() {
                   <span>members · season 2026|27</span>
                 </div>
               )}
-              {(() => {
-                // heads only: member names stay internal
-                const fromRoster = roster(sel.id).filter(isLead);
-                const leads = fromRoster.length
-                  ? fromRoster.map((m) => ({ name: m.name, role: m.role }))
-                  : (sel.lead ?? []);
-                const initials = (n: string) =>
-                  n
-                    .split(" ")
-                    .map((x) => x[0])
-                    .slice(0, 2)
-                    .join("");
-                return (
-                  leads.length > 0 && (
-                    <div className="drawer-block">
-                      <h4>{leads.length > 1 ? "Heads" : "Head"}</h4>
-                      <ul className="drawer-leads">
-                        {leads.map((l) => (
-                          <li key={l.role + l.name}>
-                            <span className="avatar">{initials(l.name)}</span>
-                            <span>
-                              <b>{l.name}</b>
-                              <small>{l.role}</small>
-                            </span>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  )
-                );
-              })()}
               <div className="drawer-block">
                 <h4>Missions</h4>
                 <ul className="drawer-roles">

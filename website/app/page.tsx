@@ -608,9 +608,8 @@ export default function Home() {
               <div className="deck-copy">
                 <h3>Sponsorship deck 2026|27</h3>
                 <p>
-                  Dossier sponsoring: the team, our departments, the car,
-                  Silverstone and this season&apos;s projects · 11 pages · in
-                  French
+                  The team, our departments, the car, Silverstone and this
+                  season&apos;s projects · 11 pages
                 </p>
               </div>
               <div className="deck-ctas">
