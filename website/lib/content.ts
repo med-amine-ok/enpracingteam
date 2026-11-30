@@ -11,6 +11,7 @@ export const SITE = {
   instagram: "https://www.instagram.com/enp.rt/",
   linkedin: "https://www.linkedin.com/company/enp-racing-team/",
   dossier: "/enp-racing-team-sponsorship-deck.pdf",
+  dossierFr: "/enp-racing-team-dossier-sponsoring-fr.pdf",
 };
 
 export const NAV = [

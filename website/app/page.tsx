@@ -609,12 +609,15 @@ export default function Home() {
                 <h3>Sponsorship deck 2026|27</h3>
                 <p>
                   The team, our departments, the car, Silverstone and this
-                  season&apos;s projects · 11 pages
+                  season&apos;s projects · 11 pages · English or French
                 </p>
               </div>
               <div className="deck-ctas">
                 <Btn href={SITE.dossier} download icon="down">
-                  Download
+                  English
+                </Btn>
+                <Btn href={SITE.dossierFr} download icon="down" variant="ghost">
+                  Français
                 </Btn>
                 <a
                   className="deck-mail"

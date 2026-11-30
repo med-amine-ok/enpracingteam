@@ -43,7 +43,9 @@ export default function Motion() {
       const el = document.querySelector(id);
       if (!el) return;
       e.preventDefault();
-      lenis.scrollTo(el as HTMLElement, { offset: id === "#top" ? 0 : -10, duration: 1.6 });
+      // the deck bar is small: bring it to the middle of the screen, clear of the fixed nav
+      const offset = id === "#top" ? 0 : id === "#deck" ? -Math.round(innerHeight * 0.4) : -10;
+      lenis.scrollTo(el as HTMLElement, { offset, duration: 1.6 });
     };
     document.addEventListener("click", onClick);
 

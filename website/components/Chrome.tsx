@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { NAV, SITE } from "@/lib/content";
+import { NAV } from "@/lib/content";
 import { telemetry } from "@/lib/telemetry";
 import { Btn } from "@/components/ui";
 
@@ -93,7 +93,8 @@ export default function Chrome() {
               </a>
             ))}
             <span className="nav-cta" onClick={() => setOpen(false)}>
-              <Btn href={SITE.dossier} download icon="down" size="sm">
+              {/* goes to the deck bar, where visitors pick English or French */}
+              <Btn href="#deck" icon="down" size="sm">
                 Sponsorship deck
               </Btn>
             </span>
