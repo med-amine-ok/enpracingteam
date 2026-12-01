@@ -196,9 +196,7 @@ export default function Home() {
                   </figure>
                 ))}
                 <span className="collage-tag" aria-hidden>
-                  <b>70</b> engineers,
-                  <br />
-                  one family
+                 one family
                 </span>
               </div>
               <p className="statement" data-highlight>

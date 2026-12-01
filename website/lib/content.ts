@@ -122,7 +122,6 @@ export const ABOUT_PHOTOS = [
 ];
 
 export const STATS = [
-  { value: 70, suffix: "", label: "Team members" },
   { value: 3, suffix: "", label: "International competitions" },
   { value: 1, suffix: "st", label: "Algerian team at Formula Student UK" },
 ];
