@@ -8,7 +8,6 @@ import {
   useState,
 } from "react";
 import { Icon } from "@/components/ui";
-import { MEMBERS } from "@/lib/members";
 import {
   CLUB_DEPARTMENTS,
   FS_DEPARTMENTS,
@@ -58,9 +57,7 @@ const SPECIAL: Record<string, Unit> = {
       "The technical core: five departments that design, build and race the car.",
   },
 };
-// no personal names in the structure: only roles, missions and head counts
-const roster = (id: string) => MEMBERS[id] ?? [];
-const count = (u: Unit) => roster(u.id).length || u.members;
+// no personal names or head counts in the structure: only roles and missions
 
 const ALL: Record<string, Unit> = Object.fromEntries(
   [...CLUB_DEPARTMENTS, ...FS_DEPARTMENTS, ...Object.values(SPECIAL)].map(
@@ -179,14 +176,6 @@ export default function Structure() {
       <span className="org-idx">{(fs ? "2." : "1.") + (i + 1)}</span>
       <span className="org-name">{u.short}</span>
       <span className="org-lead">{u.roles.slice(0, 2).join(" · ")}</span>
-      <span className="org-meta">
-        <span className="org-bar">
-          <i style={{ width: `${Math.min(100, (count(u) / 14) * 100)}%` }} />
-        </span>
-        <span>
-          {count(u) ? `${count(u)} member${count(u) > 1 ? "s" : ""}` : "|"}
-        </span>
-      </span>
       <span className="org-plus" aria-hidden>
         <Icon name="plus" size={14} />
       </span>
@@ -305,12 +294,6 @@ export default function Structure() {
               </div>
               <h3 className="drawer-title">{sel.name}</h3>
               <p className="drawer-blurb">{sel.blurb}</p>
-              {count(sel) > 0 && (
-                <div className="drawer-count">
-                  <b>{count(sel)}</b>
-                  <span>members · season 2026|27</span>
-                </div>
-              )}
               <div className="drawer-block">
                 <h4>Missions</h4>
                 <ul className="drawer-roles">
