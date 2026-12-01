@@ -89,7 +89,7 @@ export const FORMULA_STUDENT = {
 // ---------------------------------------------------------------- WHO WE ARE
 export const ABOUT = {
   statement:
-    "We are the ENP Racing Team: 70 engineering students from the National Polytechnic School of Algiers, and the first team from Algeria to present its own Formula Student single-seater.",
+    "We are the ENP Racing Team: engineering students from the National Polytechnic School of Algiers, and the first team from Algeria to present its own Formula Student single-seater.",
   p1: "The team brings together students from different engineering fields who share one goal: working together on technical projects, taking part in competitions and developing new ideas.",
   p2: "We started as a Formula Student team. Today we also race in electric and underwater robotics competitions.",
 };
