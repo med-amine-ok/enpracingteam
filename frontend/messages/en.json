@@ -290,7 +290,11 @@
     "editGivePosition": "Give a position in the club",
     "editGivePositionConfirm": "Give this position",
     "projectsOf": "{name}'s projects",
-    "projectManager": "project manager"
+    "projectManager": "project manager",
+    "deleteMember": "Delete",
+    "deleteMemberOf": "Delete {name}",
+    "deleteMemberConfirm": "Yes, delete",
+    "deleteMemberConfirmText": "Delete {name}? If nothing in the ERP names them, they are deleted for good; otherwise their account is closed, they leave their units and projects, and their past work keeps their name."
   },
   "OrgChart": {
     "title": "Org chart",

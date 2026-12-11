@@ -28,6 +28,7 @@ import type { Member, OrgUnit } from "@/features/members/api";
 import { MembershipBadges, StatusBadge } from "@/features/members/member-badges";
 import { currentMemberships } from "@/features/members/memberships";
 import { filterMembers, type StatusFilter } from "@/features/members/search";
+import { DeleteMemberButton } from "./delete-member";
 import { useMemberAdding, useMembers, useOrgUnits, useUnitLivery } from "@/features/members/use-members";
 import { Link } from "@/i18n/navigation";
 import { clubToday } from "@/lib/dates";
@@ -47,6 +48,8 @@ export function Directory() {
   const me = useMe();
   const followed = useFollowedMembers(useLeads());
   const adding = useMemberAdding();
+  // The Board and the Team Manager delete members, never their own account.
+  const canDelete = (id: number) => !!adding.data?.can_manage && id !== me.data?.id;
   // The full sheet: one's own, and those of the members one heads (everyone for the Team Manager and the Bureau).
   const sheets = useMemo(
     () => new Set([...(followed.data ?? []).map((member) => member.id), ...(me.data ? [me.data.id] : [])]),
@@ -162,11 +165,16 @@ export function Directory() {
           ) : view === "grid" ? (
             <ul className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
               {results.map((member) => (
-                <DriverCard key={member.id} member={member} sheet={sheets.has(member.id)} />
+                <DriverCard
+                  key={member.id}
+                  member={member}
+                  sheet={sheets.has(member.id)}
+                  deletable={canDelete(member.id)}
+                />
               ))}
             </ul>
           ) : (
-            <MemberTable members={results} sheets={sheets} />
+            <MemberTable members={results} sheets={sheets} canDelete={canDelete} />
           )}
         </>
       )}
@@ -175,7 +183,7 @@ export function Directory() {
 }
 
 /** A member as the Figma's driver card: their department's livery, its team's car and logo, then how to reach them. */
-function DriverCard({ member, sheet }: { member: Member; sheet: boolean }) {
+function DriverCard({ member, sheet, deletable }: { member: Member; sheet: boolean; deletable: boolean }) {
   const unitLivery = useUnitLivery();
   const t = useTranslations("Directory");
   const [primary, ...others] = currentMemberships(member.memberships, clubToday(new Date()));
@@ -310,7 +318,7 @@ function DriverCard({ member, sheet }: { member: Member; sheet: boolean }) {
             ))}
           </ul>
         ) : null}
-        <ContactLinks member={member} name={name} sheet={sheet} />
+        <ContactLinks member={member} name={name} sheet={sheet} deletable={deletable} />
       </div>
     </li>
   );
@@ -332,7 +340,17 @@ function AlumniLine({ profile }: { profile: NonNullable<Member["alumni_profile"]
   );
 }
 
-function ContactLinks({ member, name, sheet }: { member: Member; name: string; sheet: boolean }) {
+function ContactLinks({
+  member,
+  name,
+  sheet,
+  deletable,
+}: {
+  member: Member;
+  name: string;
+  sheet: boolean;
+  deletable: boolean;
+}) {
   const t = useTranslations("Directory");
   const phone = telHref(member.phone);
   const facebook = safeWebUrl(member.facebook_url);
@@ -359,12 +377,21 @@ function ContactLinks({ member, name, sheet }: { member: Member; name: string; s
           {t("sheet")}
         </Link>
       ) : null}
+      {deletable ? <DeleteMemberButton memberId={member.id} name={name} /> : null}
     </div>
   );
 }
 
 /** The Figma's list view: one line per member, their department's colour on the role. */
-function MemberTable({ members, sheets }: { members: Member[]; sheets: Set<number> }) {
+function MemberTable({
+  members,
+  sheets,
+  canDelete,
+}: {
+  members: Member[];
+  sheets: Set<number>;
+  canDelete: (id: number) => boolean;
+}) {
   const unitLivery = useUnitLivery();
   const t = useTranslations("Directory");
   return (
@@ -423,6 +450,7 @@ function MemberTable({ members, sheets }: { members: Member[]; sheets: Set<numbe
                         {t("sheet")}
                       </Link>
                     ) : null}
+                    {canDelete(member.id) ? <DeleteMemberButton memberId={member.id} name={name} /> : null}
                   </div>
                 </td>
               </tr>

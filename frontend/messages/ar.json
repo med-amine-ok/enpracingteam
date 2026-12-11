@@ -290,7 +290,11 @@
     "editGivePosition": "منح منصب في النادي",
     "editGivePositionConfirm": "منح هذا المنصب",
     "projectsOf": "مشاريع {name}",
-    "projectManager": "رئيس المشروع"
+    "projectManager": "رئيس المشروع",
+    "deleteMember": "حذف",
+    "deleteMemberOf": "حذف {name}",
+    "deleteMemberConfirm": "نعم، احذف",
+    "deleteMemberConfirmText": "حذف {name}؟ إن لم يُذكر في أي سجل بالنظام يُحذف نهائيًا؛ وإلا يُغلق حسابه ويغادر وحداته ومشاريعه، ويبقى اسمه على أعماله السابقة."
   },
   "OrgChart": {
     "title": "الهيكل التنظيمي",

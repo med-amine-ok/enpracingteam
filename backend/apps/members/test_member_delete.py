@@ -1,0 +1,47 @@
+"""Club admins delete members from the directory: for good when nothing in the ERP names them, else their account is
+closed and they leave the team (their past work keeps their name)."""
+
+from rest_framework.test import APITestCase
+
+from apps.members.models import Member, Membership
+from apps.projects.models import ProjectMember
+from apps.projects.work_fixtures import build_team
+from apps.tasks.models import Task
+
+
+class MemberDeleteTests(APITestCase):
+    def setUp(self):
+        self.t = build_team()
+        self.client.force_authenticate(self.t.admin)
+
+    def delete(self, member):
+        return self.client.delete(f"/api/members/{member.pk}/manage/")
+
+    def listed(self):
+        rows = self.client.get("/api/members/").json()
+        rows = rows["results"] if isinstance(rows, dict) else rows
+        return {row["id"] for row in rows}
+
+    def test_a_member_without_history_is_deleted_for_good(self):
+        answer = self.delete(self.t.outsider)
+        self.assertEqual((answer.status_code, answer.json()), (200, {"deleted": True}))
+        self.assertFalse(Member.objects.filter(pk=self.t.outsider.pk).exists())
+
+    def test_a_member_with_work_leaves_the_team_and_the_directory(self):
+        Task.objects.create(project=self.t.ev, title="Wire", created_by=self.t.teammate)
+        answer = self.delete(self.t.teammate)
+        self.assertEqual((answer.status_code, answer.json()), (200, {"deleted": False}))
+        self.t.teammate.refresh_from_db()
+        self.assertFalse(self.t.teammate.is_active)
+        self.assertFalse(Membership.objects.filter(member=self.t.teammate, end_date__isnull=True).exists())
+        self.assertFalse(ProjectMember.objects.filter(member=self.t.teammate, end_date__isnull=True).exists())
+        self.assertNotIn(self.t.teammate.pk, self.listed())
+        self.assertTrue(Task.objects.filter(created_by=self.t.teammate).exists())
+
+    def test_only_club_admins_delete_and_never_themselves(self):
+        for member in (self.t.lead, self.t.engineer):
+            self.client.force_authenticate(member)
+            self.assertEqual(self.delete(self.t.outsider).status_code, 403)
+        self.client.force_authenticate(self.t.admin)
+        self.assertEqual(self.delete(self.t.admin).status_code, 403)
+        self.assertTrue(Member.objects.filter(pk=self.t.outsider.pk).exists())

@@ -1,6 +1,6 @@
 from django.db import IntegrityError, transaction
-from django.db.models import Prefetch
-from rest_framework import generics
+from django.db.models import Prefetch, ProtectedError, RestrictedError
+from rest_framework import generics, serializers
 from rest_framework.permissions import BasePermission, IsAuthenticated
 
 from apps.projects.models import Project, ProjectMember, ProjectStatus
@@ -26,7 +26,7 @@ from django.conf import settings
 from django.utils import timezone
 from django.utils.translation import gettext as _
 from django.utils.translation import gettext_lazy
-from drf_spectacular.utils import extend_schema
+from drf_spectacular.utils import extend_schema, inline_serializer
 
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
@@ -303,6 +303,10 @@ class MemberListCreateView(generics.ListCreateAPIView):
         .order_by("last_name", "first_name")
     )
 
+    def get_queryset(self):
+        # Closed accounts (members removed from the team by an admin) are no longer listed.
+        return super().get_queryset().filter(is_active=True)
+
     def get_serializer_class(self):
         if self.request.method == "POST":
             return MemberCreateSerializer
@@ -386,6 +390,48 @@ class MemberManageView(APIView):
         with transaction.atomic():
             member = serializer.save()
         return Response(MemberManageSerializer(member, context={"request": request}).data)
+
+
+    @extend_schema(
+        summary="Delete a member (club admins): for good if they left no trace, else removed from the team",
+        request=None,
+        responses={200: inline_serializer("MemberDeleted", {
+            "deleted": serializers.BooleanField(
+                help_text="True: deleted for good. False: their work, purchases or records keep them, so their "
+                          "account was closed and their memberships and projects ended today instead."
+            ),
+        })},
+    )
+    def delete(self, request, pk):
+        if not is_club_admin(request.user):
+            raise PermissionDenied(_("Only the Board and the Team Manager delete members."))
+        member = Member.objects.filter(pk=pk).first()
+        if member is None:
+            raise NotFound()
+        if member.pk == request.user.pk:
+            raise PermissionDenied(_("You cannot delete your own account."))
+        if member.is_superuser and not request.user.is_superuser:
+            raise PermissionDenied(_("Only a superuser deletes a superuser."))
+        try:
+            with transaction.atomic():
+                # Their memberships and project places go with them (protected links, removed first).
+                for membership in member.memberships.all():
+                    membership.delete()
+                ProjectMember.objects.filter(member=member).delete()
+                member.delete()
+            return Response({"deleted": True})
+        except (ProtectedError, RestrictedError):
+            pass  # tasks, purchases, warnings... still name them: close the account instead
+        today = timezone.localdate()
+        with transaction.atomic():
+            for membership in member.memberships.filter(end_date__isnull=True):
+                membership.end_date = today
+                membership.is_primary = False
+                membership.save()  # through save(): the signals update the Bureau and the Admins group
+            ProjectMember.objects.filter(member=member, end_date__isnull=True).update(is_active=False, end_date=today)
+            member.is_active = False
+            member.save(update_fields=["is_active", "updated_at"])
+        return Response({"deleted": False})
 
 
 class MembershipAddView(APIView):

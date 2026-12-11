@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fetchMe } from "@/features/auth/api";
 import { fetchEngagementRights, fetchFollowedMembers } from "@/features/engagement/api";
-import { fetchMemberAdding, fetchMembers, fetchOrgUnits } from "@/features/members/api";
+import { deleteMember, fetchMemberAdding, fetchMembers, fetchOrgUnits } from "@/features/members/api";
 import { ApiError } from "@/lib/api/errors";
 import { me, member, membership, role, unit } from "@/test/fixtures";
 import { renderWithProviders } from "@/test/render";
@@ -14,6 +14,7 @@ vi.mock("@/features/members/api", async (importOriginal) => ({
   fetchMembers: vi.fn(),
   fetchOrgUnits: vi.fn(),
   fetchMemberAdding: vi.fn(),
+  deleteMember: vi.fn(),
 }));
 vi.mock("@/features/auth/api", () => ({ fetchMe: vi.fn() }));
 vi.mock("@/features/engagement/api", () => ({ fetchEngagementRights: vi.fn(), fetchFollowedMembers: vi.fn() }));
@@ -75,6 +76,29 @@ describe("Directory", () => {
     });
     renderWithProviders(<Directory />);
     expect(await screen.findByRole("link", { name: "Ajouter un membre" })).toHaveAttribute("href", "/fr/directory/new");
+  });
+
+  it("lets only the club admins delete a member, after confirming, never themselves", async () => {
+    const user = userEvent.setup();
+    const first = renderWithProviders(<Directory />);
+    await screen.findAllByText(/Rayan/);
+    expect(screen.queryByRole("button", { name: "Supprimer Rayan Demo" })).not.toBeInTheDocument();
+    first.unmount();
+    vi.mocked(fetchMemberAdding).mockResolvedValue({
+      can_add: true,
+      can_manage: true,
+      unit_ids: [1, 2],
+      roles: [engineer],
+      positions: [],
+      projects: [],
+    });
+    vi.mocked(deleteMember).mockResolvedValue({ deleted: true });
+    renderWithProviders(<Directory />);
+    await user.click(await screen.findByRole("button", { name: "Supprimer Rayan Demo" }));
+    expect(deleteMember).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Oui, supprimer" }));
+    expect(deleteMember).toHaveBeenCalledWith(2);
+    expect(screen.queryByRole("button", { name: "Supprimer Lina Demo" })).not.toBeInTheDocument(); // oneself
   });
 
   it("opens the full sheet of oneself and of the members one heads, not of the others", async () => {

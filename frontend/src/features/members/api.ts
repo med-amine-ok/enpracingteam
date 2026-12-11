@@ -88,3 +88,12 @@ export async function endMembership(id: number, membership: number) {
 export function scopeOfUnit(type: UnitType): Role["scope"] {
   return type === "fs_team" || type === "fs_department" ? "fs_team" : "club";
 }
+
+/** Delete a member (club admins): for good if nothing names them, else their account is closed (`deleted: false`). */
+export async function deleteMember(id: number) {
+  return dataOf(
+    await send(() =>
+      withSessionRefresh(() => api.DELETE("/api/members/{id}/manage/", { params: { path: { id } } })),
+    ),
+  );
+}

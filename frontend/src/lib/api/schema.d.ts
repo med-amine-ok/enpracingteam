@@ -1687,7 +1687,11 @@ export interface paths {
         get: operations["members_manage_retrieve"];
         put?: never;
         post?: never;
-        delete?: never;
+        /**
+         * Delete a member (club admins): for good if they left no trace, else removed from the team
+         * @description A member as the club admins edit them in the web app (decision D-025).
+         */
+        delete: operations["members_manage_destroy"];
         options?: never;
         head?: never;
         /**
@@ -6209,6 +6213,10 @@ export interface components {
             status?: components["schemas"]["MemberStatusEnum"];
             /** Format: date */
             join_date?: string | null;
+        };
+        MemberDeleted: {
+            /** @description True: deleted for good. False: their work, purchases or records keep them, so their account was closed and their memberships and projects ended today instead. */
+            deleted: boolean;
         };
         MemberDetail: {
             readonly id: number;
@@ -12903,6 +12911,27 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MemberManage"];
+                };
+            };
+        };
+    };
+    members_manage_destroy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MemberDeleted"];
                 };
             };
         };

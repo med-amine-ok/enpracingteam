@@ -5354,3 +5354,12 @@ msgstr "لا يمكنك إسناد مهمة إلى هذا القسم."
 
 msgid "The assignees of a submitted or validated task are kept."
 msgstr "يُحتفظ بالمكلَّفين بمهمة مُسلَّمة أو مُصادَق عليها."
+
+msgid "Only the Board and the Team Manager delete members."
+msgstr "لا يحذف الأعضاءَ إلا مجلس الإدارة ومدير الفريق."
+
+msgid "You cannot delete your own account."
+msgstr "لا يمكنك حذف حسابك الخاص."
+
+msgid "Only a superuser deletes a superuser."
+msgstr "لا يحذف المستخدمَ الخارق إلا مستخدم خارق."

@@ -5453,3 +5453,12 @@ msgstr "Vous ne pouvez pas confier une tâche à ce département."
 
 msgid "The assignees of a submitted or validated task are kept."
 msgstr "Les assignés d'une tâche soumise ou validée sont conservés."
+
+msgid "Only the Board and the Team Manager delete members."
+msgstr "Seuls le Board et le Team Manager suppriment des membres."
+
+msgid "You cannot delete your own account."
+msgstr "Vous ne pouvez pas supprimer votre propre compte."
+
+msgid "Only a superuser deletes a superuser."
+msgstr "Seul un superutilisateur supprime un superutilisateur."

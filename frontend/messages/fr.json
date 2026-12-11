@@ -290,7 +290,11 @@
     "editGivePosition": "Donner un poste au club",
     "editGivePositionConfirm": "Donner ce poste",
     "projectsOf": "Projets de {name}",
-    "projectManager": "chef de projet"
+    "projectManager": "chef de projet",
+    "deleteMember": "Supprimer",
+    "deleteMemberOf": "Supprimer {name}",
+    "deleteMemberConfirm": "Oui, supprimer",
+    "deleteMemberConfirmText": "Supprimer {name} ? Si rien dans l'ERP ne le mentionne, il est supprimé définitivement ; sinon son compte est fermé, il quitte ses unités et projets, et son travail passé garde son nom."
   },
   "OrgChart": {
     "title": "Organigramme",
