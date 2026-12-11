@@ -38,7 +38,7 @@ from .serializers import (
 )
 
 MEETING = OpenApiParameter("id", int, OpenApiParameter.PATH)
-LOCKED_ONCE_STARTED = ("starts_at", "ends_at", "is_mandatory", "is_critical", "org_unit")
+LOCKED_ONCE_STARTED = ("starts_at", "ends_at", "is_mandatory", "is_critical", "org_unit", "invited_units")
 PRESENCE_DAYS = 90
 
 
@@ -90,7 +90,8 @@ class MeetingViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.Cr
         meetings = Meeting.objects.select_related("org_unit", "organiser").annotate(**counts()).order_by(
             "starts_at", "id"
         ).prefetch_related(
-            Prefetch("attendances", queryset=Attendance.objects.filter(member=viewer), to_attr="mine")
+            Prefetch("attendances", queryset=Attendance.objects.filter(member=viewer), to_attr="mine"),
+            "invited_units",
         )
         if self.action == "retrieve":
             meetings = meetings.select_related("created_by", "attendance_confirmed_by").prefetch_related(
@@ -142,10 +143,12 @@ class MeetingViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.Cr
         data = self.valid(MeetingWriteSerializer)
         if data.get("is_mandatory") and data["starts_at"] <= timezone.now():
             raise ValidationError({"is_mandatory": [_("A session is made mandatory before it starts, never after.")]})
+        others = data.pop("invited_units", [])
         with transaction.atomic():
             meeting = Meeting.objects.create(
                 **{"organiser": request.user, **data}, created_by=request.user,
             )
+            meeting.invited_units.set(others)
             invited = workflow.invite(meeting, workflow.invitees(meeting))
             notify.meeting_scheduled(meeting, invited, request.user)
         return self.detail_response(meeting, status=201)
@@ -161,23 +164,29 @@ class MeetingViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.Cr
                                                 context=self.get_serializer_context())
             serializer.is_valid(raise_exception=True)
             data = serializer.validated_data
-            changed = [field for field in data if data[field] != getattr(meeting, field)]
-            if meeting.kind == MeetingKind.COUNCIL and "org_unit" in changed:
-                raise ValidationError({"org_unit_id": [_("A council's invitees are set by its warning.")]})
+            changed = [field for field in data if field != "invited_units" and data[field] != getattr(meeting, field)]
+            if "invited_units" in data and {unit.pk for unit in data["invited_units"]} != set(
+                meeting.invited_units.values_list("pk", flat=True)
+            ):
+                changed.append("invited_units")
+            if meeting.kind == MeetingKind.COUNCIL and {"org_unit", "invited_units"} & set(changed):
+                field = "org_unit_id" if "org_unit" in changed else "invited_unit_ids"
+                raise ValidationError({field: [_("A council's invitees are set by its warning.")]})
             if workflow.has_started(meeting, now):
                 locked = [field for field in changed if field in LOCKED_ONCE_STARTED]
                 if locked:
                     message = _("Locked since the session started.")
-                    raise ValidationError({("org_unit_id" if f == "org_unit" else f): [message] for f in locked})
+                    names = {"org_unit": "org_unit_id", "invited_units": "invited_unit_ids"}
+                    raise ValidationError({names.get(f, f): [message] for f in locked})
             mandatory = data.get("is_mandatory", meeting.is_mandatory)
             if mandatory and "is_mandatory" in changed and data.get("starts_at", meeting.starts_at) <= now:
                 raise ValidationError(
                     {"is_mandatory": [_("A session is made mandatory before it starts, never after.")]}
                 )
             meeting = serializer.save()
-            if "org_unit" in changed:
+            if {"org_unit", "invited_units"} & set(changed):
                 notify.meeting_scheduled(meeting, workflow.reinvite(meeting), request.user)
-            if {"starts_at", "ends_at", "location"} & set(changed):
+            if {"starts_at", "ends_at", "location", "meeting_link"} & set(changed):
                 notify.meeting_updated(meeting, request.user)
         return self.detail_response(meeting)
 

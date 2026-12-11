@@ -290,6 +290,19 @@ class PurchaseRequestAskingTests(PurchasingApiTestCase):
         self.assertEqual(refused.status_code, 403)
         self.assertIn("unité", refused.json()["detail"])  # French by default
 
+    def test_a_department_head_asks_for_any_subsystem_of_their_teams_project(self):
+        """Testers' feedback (December 2026): the head of a department of the FS team could not ask for a part of
+        the team's car outside their own subsystems. `lead` heads Electronics; Engine (IC Test) is Aerodynamics'."""
+        engine = {"subsystem_id": self.t.engine.id}
+        response = self.ask(self.t.lead, **engine)
+        self.assertEqual(response.status_code, 201, response.content)
+        self.assertEqual(response.json()["org_unit"]["id"], self.t.aero.id)
+        # The whole project and their own department too.
+        self.assertEqual(self.ask(self.t.lead, subsystem_id=None, org_unit_id=self.t.fs_team.id).status_code, 201)
+        self.assertEqual(self.ask(self.t.lead, subsystem_id=None, org_unit_id=self.t.electronics.id).status_code, 201)
+        # A leader outside the FS team (the Projects Office's manager, not in IC Test) still cannot.
+        self.assertEqual(self.ask(self.t.manager, **engine).status_code, 403)
+
     def test_members_ask_for_their_unit_and_the_units_above_it(self):
         mine = {"subsystem_id": None, "org_unit_id": self.t.aero.id}
         self.assertEqual(self.ask(self.t.outsider, **mine).status_code, 201)

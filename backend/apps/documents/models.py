@@ -1,7 +1,8 @@
 """
 The team's documents and knowledge (decisions D-015 and D-020, knowledge base: PROJECTS/ERP/documents_design.md):
-all the team's files, uploaded to the ERP version by version and arranged by department, project and season,
-each version published at once (nothing is reviewed since D-020); and the lessons learned ("Team Manager – ERP
+all the team's files, arranged by department, project and season, version by version, each version published at
+once (nothing is reviewed since D-020). Since 11/12/2026 the files stay in Google Drive: each version is a link to
+the member's Drive folder (named after them and their department); the files uploaded before are kept; and the lessons learned ("Team Manager – ERP
 Requirements" §10).
 """
 
@@ -10,6 +11,7 @@ from pathlib import PurePath
 
 from django.conf import settings
 from django.db import models
+from django.db.models import Q
 from django.utils import timezone
 from django.utils.text import get_valid_filename
 from django.utils.translation import gettext_lazy as _
@@ -46,6 +48,7 @@ class KnowledgeCategory(models.TextChoices):
     TEAM_MANAGEMENT = "team_management", _("Team management")
     MECHANICAL = "mechanical", _("Mechanical")
     ELECTRONICS = "electronics", _("Electronics")
+    CIRCUIT_PCB = "circuit_pcb", _("Circuit / PCB design")
     AERODYNAMICS = "aerodynamics", _("Aerodynamics")
     SOFTWARE = "software", _("Software")
     MANUFACTURING = "manufacturing", _("Manufacturing")
@@ -93,7 +96,7 @@ class Document(models.Model):
         "DocumentVersion", null=True, blank=True, on_delete=models.SET_NULL, related_name="+",
         verbose_name=_("current version"), help_text=_("The latest approved version, which every member sees."),
     )
-    # The files are uploaded to the ERP since 22/10/2026 (D-015); a link to Google Drive stays possible.
+    # The link of its current version (the files stay in Google Drive since 11/12/2026).
     drive_url = models.URLField(_("Google Drive link"), max_length=500, blank=True)
     created_at = models.DateTimeField(_("created at"), auto_now_add=True)
     updated_at = models.DateTimeField(_("updated at"), auto_now=True)
@@ -119,14 +122,16 @@ def version_path(version, filename):
 
 
 class DocumentVersion(models.Model):
-    """One file of a document: it becomes the document's current version at once (D-020)."""
+    """One version of a document: it becomes the document's current version at once (D-020). Given by a link to
+    Google Drive since 11/12/2026; the versions before carry an uploaded file."""
 
     document = models.ForeignKey(Document, on_delete=models.CASCADE, related_name="versions",
                                  verbose_name=_("document"))
     number = models.PositiveIntegerField(_("number"))
-    file = models.FileField(_("file"), upload_to=version_path, max_length=300)
-    file_name = models.CharField(_("file name"), max_length=255)
-    size = models.PositiveBigIntegerField(_("size"), help_text=_("In bytes."))
+    link = models.URLField(_("link"), max_length=500, blank=True, help_text=_("Its Google Drive folder or file."))
+    file = models.FileField(_("file"), upload_to=version_path, max_length=300, blank=True)
+    file_name = models.CharField(_("file name"), max_length=255, blank=True)
+    size = models.PositiveBigIntegerField(_("size"), default=0, help_text=_("In bytes."))
     content_type = models.CharField(_("content type"), max_length=100, blank=True)
     note = models.TextField(_("what changes"), blank=True)
     uploaded_by = models.ForeignKey(
@@ -150,6 +155,8 @@ class DocumentVersion(models.Model):
         verbose_name_plural = _("document versions")
         constraints = [
             models.UniqueConstraint(fields=["document", "number"], name="uq_document_version_number"),
+            # A link (since 11/12/2026) or the file uploaded before.
+            models.CheckConstraint(condition=~Q(link="") | ~Q(file=""), name="ck_document_version_link_or_file"),
         ]
 
     def __str__(self):

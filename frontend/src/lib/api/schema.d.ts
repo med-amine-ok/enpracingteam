@@ -523,7 +523,7 @@ export interface paths {
         /** The documents the viewer sees: the whole team's, and those of their units and projects */
         get: operations["documents_list"];
         put?: never;
-        /** Add a document with its first file (any member) */
+        /** Add a document with its first version's Drive link (any member) */
         post: operations["documents_create"];
         delete?: never;
         options?: never;
@@ -559,7 +559,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Upload a new version (its author, its unit's leaders): the current one at once */
+        /** Give a new version's Drive link (its author, its unit's leaders): the current one at once */
         post: operations["documents_versions_create"];
         delete?: never;
         options?: never;
@@ -574,7 +574,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Download a version's file (an attachment) */
+        /** Download a version's file uploaded before 11/12/2026 (an attachment) */
         get: operations["documents_versions_download_retrieve"];
         put?: never;
         post?: never;
@@ -1940,7 +1940,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Whether the viewer creates projects (the Board and the Team Manager, decision D-025) */
+        /** Whether the viewer creates projects, and for which units (club admins: any; leaders: theirs) */
         get: operations["projects_creating_retrieve"];
         put?: never;
         post?: never;
@@ -5130,10 +5130,10 @@ export interface components {
             /** @description Its project and unit follow when they are not given. */
             subsystem_id?: number | null;
             /**
-             * Format: binary
-             * @description Its first version.
+             * Format: uri
+             * @description Its Google Drive folder or file (shared with the team): the ERP no longer stores files.
              */
-            file: string;
+            link: string;
             note?: string;
         };
         /** @description A document as listed. */
@@ -5180,6 +5180,13 @@ export interface components {
         DocumentVersion: {
             readonly id: number;
             readonly number: number;
+            /**
+             * Format: uri
+             * @description Its Google Drive folder or file.
+             */
+            readonly link: string;
+            /** @description A file uploaded before 11/12/2026, to download. */
+            readonly has_file: boolean;
             readonly file_name: string;
             /** @description In bytes. */
             readonly size: number;
@@ -5770,6 +5777,7 @@ export interface components {
          * @description * `team_management` - Team management
          *     * `mechanical` - Mechanical
          *     * `electronics` - Electronics
+         *     * `circuit_pcb` - Circuit / PCB design
          *     * `aerodynamics` - Aerodynamics
          *     * `software` - Software
          *     * `manufacturing` - Manufacturing
@@ -5779,7 +5787,7 @@ export interface components {
          *     * `previous_projects` - Previous projects
          * @enum {string}
          */
-        KnowledgeCategoryEnum: "team_management" | "mechanical" | "electronics" | "aerodynamics" | "software" | "manufacturing" | "sponsoring" | "competition" | "administration" | "previous_projects";
+        KnowledgeCategoryEnum: "team_management" | "mechanical" | "electronics" | "circuit_pcb" | "aerodynamics" | "software" | "manufacturing" | "sponsoring" | "competition" | "administration" | "previous_projects";
         /**
          * @description * `fr` - Français
          *     * `en` - English
@@ -5968,11 +5976,17 @@ export interface components {
             readonly title: string;
             readonly kind: components["schemas"]["MeetingKindEnum"];
             readonly org_unit: components["schemas"]["OrgUnitSummary"] | null;
+            readonly invited_units: components["schemas"]["OrgUnitSummary"][];
             /** Format: date-time */
             readonly starts_at: string;
             /** Format: date-time */
             readonly ends_at: string;
             readonly location: string;
+            /**
+             * Format: uri
+             * @description Google Meet or any online meeting link.
+             */
+            readonly meeting_link: string;
             /**
              * Mandatory
              * @description Counts in the presence score; set before it starts, never after.
@@ -6007,11 +6021,17 @@ export interface components {
             readonly title: string;
             readonly kind: components["schemas"]["MeetingKindEnum"];
             readonly org_unit: components["schemas"]["OrgUnitSummary"] | null;
+            readonly invited_units: components["schemas"]["OrgUnitSummary"][];
             /** Format: date-time */
             readonly starts_at: string;
             /** Format: date-time */
             readonly ends_at: string;
             readonly location: string;
+            /**
+             * Format: uri
+             * @description Google Meet or any online meeting link.
+             */
+            readonly meeting_link: string;
             /**
              * Mandatory
              * @description Counts in the presence score; set before it starts, never after.
@@ -6085,11 +6105,15 @@ export interface components {
             kind?: components["schemas"]["MeetingKindEnum"];
             /** @description The invited unit, with the units below it; empty: the whole team. */
             org_unit_id?: number | null;
+            /** @description Other units invited too (with the units below them): a session for several departments. */
+            invited_unit_ids?: number[];
             /** Format: date-time */
             starts_at: string;
             /** Format: date-time */
             ends_at: string;
             location?: string;
+            /** @description Google Meet or any online meeting link. */
+            meeting_link?: string;
             agenda?: string;
             /**
              * Mandatory
@@ -7428,11 +7452,15 @@ export interface components {
             kind?: components["schemas"]["MeetingKindEnum"];
             /** @description The invited unit, with the units below it; empty: the whole team. */
             org_unit_id?: number | null;
+            /** @description Other units invited too (with the units below them): a session for several departments. */
+            invited_unit_ids?: number[];
             /** Format: date-time */
             starts_at?: string;
             /** Format: date-time */
             ends_at?: string;
             location?: string;
+            /** @description Google Meet or any online meeting link. */
+            meeting_link?: string;
             agenda?: string;
             /**
              * Mandatory
@@ -7500,6 +7528,8 @@ export interface components {
             /** Format: date */
             end_date?: string | null;
             org_unit_id?: number;
+            /** @description The departments taking part (their heads create and lead its tasks). */
+            department_ids?: number[];
             project_manager_id?: number | null;
         };
         /**
@@ -7621,6 +7651,8 @@ export interface components {
             project_id?: number;
             parent_id?: number | null;
             subsystem_id?: number | null;
+            /** @description The department doing it (default for a head: theirs). */
+            department_id?: number | null;
             lifecycle_step_id?: number | null;
             title?: string;
             description?: string;
@@ -7761,6 +7793,7 @@ export interface components {
             /** Format: date */
             end_date?: string | null;
             readonly org_unit: components["schemas"]["OrgUnitSummary"];
+            readonly departments: components["schemas"]["OrgUnitSummary"][];
             readonly project_manager: components["schemas"]["MemberSummary"] | null;
             readonly tasks_total: number;
             readonly tasks_done: number;
@@ -7784,6 +7817,10 @@ export interface components {
         };
         ProjectCreating: {
             can_create: boolean;
+            /** @description The units the viewer may create a project for. */
+            unit_ids: number[];
+            /** @description May name the project manager (club admins). */
+            can_name_manager: boolean;
         };
         /** @description A project with its current team (people taking part, with their role in it). */
         ProjectDetail: {
@@ -7802,6 +7839,7 @@ export interface components {
             /** Format: date */
             end_date?: string | null;
             readonly org_unit: components["schemas"]["OrgUnitSummary"];
+            readonly departments: components["schemas"]["OrgUnitSummary"][];
             readonly project_manager: components["schemas"]["MemberSummary"] | null;
             readonly tasks_total: number;
             readonly tasks_done: number;
@@ -7812,6 +7850,8 @@ export interface components {
             readonly health: components["schemas"]["ProjectHealthEnum"];
             readonly permissions: components["schemas"]["ProjectPermissions"];
             readonly team: components["schemas"]["ProjectTeamMember"][];
+            /** @description The departments the viewer may give a task of this project to. */
+            readonly task_departments: components["schemas"]["OrgUnitSummary"][];
         };
         /**
          * @description * `planning` - In preparation
@@ -7852,6 +7892,8 @@ export interface components {
             /** Format: date */
             end_date?: string | null;
             org_unit_id: number;
+            /** @description The departments taking part (their heads create and lead its tasks). */
+            department_ids?: number[];
             project_manager_id?: number | null;
         };
         /**
@@ -9087,6 +9129,7 @@ export interface components {
             readonly quality_mark: number | null;
             readonly project: components["schemas"]["ProjectSummary"];
             readonly subsystem: components["schemas"]["SubsystemSummary"] | null;
+            readonly department: components["schemas"]["OrgUnitSummary"] | null;
             readonly lifecycle_step: components["schemas"]["StepSummary"] | null;
             readonly unit: components["schemas"]["OrgUnitSummary"];
             readonly parent_id: number | null;
@@ -9143,6 +9186,7 @@ export interface components {
             readonly quality_mark: number | null;
             readonly project: components["schemas"]["ProjectSummary"];
             readonly subsystem: components["schemas"]["SubsystemSummary"] | null;
+            readonly department: components["schemas"]["OrgUnitSummary"] | null;
             readonly lifecycle_step: components["schemas"]["StepSummary"] | null;
             readonly unit: components["schemas"]["OrgUnitSummary"];
             readonly parent_id: number | null;
@@ -9299,6 +9343,8 @@ export interface components {
             project_id: number;
             parent_id?: number | null;
             subsystem_id?: number | null;
+            /** @description The department doing it (default for a head: theirs). */
+            department_id?: number | null;
             lifecycle_step_id?: number | null;
             title: string;
             description?: string;
@@ -9417,8 +9463,11 @@ export interface components {
             quality_mark: number;
         };
         VersionCreateRequest: {
-            /** Format: binary */
-            file: string;
+            /**
+             * Format: uri
+             * @description Its Google Drive folder or file (shared with the team): the ERP no longer stores files.
+             */
+            link: string;
             /** @description What changes. */
             note?: string;
         };

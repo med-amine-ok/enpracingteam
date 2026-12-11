@@ -1,27 +1,28 @@
 "use client";
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Download, Pencil, Trash2, Upload } from "lucide-react";
+import { Download, ExternalLink, Pencil, Plus, Trash2 } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { useParams } from "next/navigation";
 import { useId, useState, type FormEvent, type ReactNode } from "react";
 import { Alert } from "@/components/ui/alert";
 import { BackLink } from "@/components/ui/back-link";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Button, buttonClassName } from "@/components/ui/button";
 import { Card, LinesPlaceholder } from "@/components/ui/card";
 import { SelectField } from "@/components/ui/select-field";
 import { TextField } from "@/components/ui/text-field";
 import { useRouter } from "@/i18n/navigation";
 import { errorText } from "@/lib/error-text";
+import { safeWebUrl } from "@/lib/links";
 import {
-  ACCEPTED_FILES,
   CATEGORIES,
   DOCUMENT_TYPES,
+  addVersion,
   deleteDocument,
   downloadVersion,
+  isWebLink,
   updateDocument,
-  uploadVersion,
   type DocumentDetail,
   type DocumentType,
   type DocumentVersion,
@@ -30,7 +31,8 @@ import {
 import { seasonName, textareaClass, useSize } from "./document-parts";
 import { documentKeys, refreshDocuments, useDocument } from "./queries";
 
-/** A document: its current version to download, its versions, its information. */
+/** A document: its current version (a Drive link, or a file uploaded before to download), its versions, its
+ * information. */
 export function DocumentView() {
   const tErrors = useTranslations("Errors");
   const t = useTranslations("Documents");
@@ -103,7 +105,17 @@ function Summary({ document }: { document: DocumentDetail }) {
           </h1>
         </div>
         <div className="flex flex-wrap gap-2">
-          {current ? (
+          {current?.link ? (
+            <a
+              href={safeWebUrl(current.link) ?? undefined}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={buttonClassName("primary", "md")}
+            >
+              <ExternalLink className="size-4" aria-hidden="true" />
+              {t("openLink")}
+            </a>
+          ) : current?.has_file ? (
             <Button onClick={() => download.mutate(current)} loading={download.isPending}>
               <Download className="size-4" aria-hidden="true" />
               {t("download")}
@@ -148,7 +160,7 @@ function Summary({ document }: { document: DocumentDetail }) {
         </Detail>
         {current ? (
           <Detail label={t("currentLabel")}>
-            {t("currentVersion", {
+            {t(current.has_file ? "currentVersionFile" : "currentVersion", {
               number: String(current.number),
               date: format.dateTime(new Date(current.uploaded_at), { dateStyle: "medium", numberingSystem: "latn" }),
               size: size(current.size),
@@ -267,7 +279,7 @@ function Versions({ document }: { document: DocumentDetail }) {
       action={
         document.permissions.edit && !uploading ? (
           <Button variant="secondary" size="sm" onClick={() => setUploading(true)}>
-            <Upload className="size-4" aria-hidden="true" />
+            <Plus className="size-4" aria-hidden="true" />
             {t("newVersion")}
           </Button>
         ) : null
@@ -289,11 +301,11 @@ function NewVersion({ document, onDone }: { document: DocumentDetail; onDone: ()
   const t = useTranslations("Documents");
   const tErrors = useTranslations("Errors");
   const queryClient = useQueryClient();
-  const fileId = useId();
-  const [file, setFile] = useState<File | null>(null);
+  const linkHintId = useId();
+  const [link, setLink] = useState("");
   const [note, setNote] = useState("");
   const upload = useMutation({
-    mutationFn: () => uploadVersion(document.id, file!, note),
+    mutationFn: () => addVersion(document.id, link.trim(), note),
     onSuccess: async () => {
       onDone();
       await refreshDocuments(queryClient);
@@ -304,28 +316,31 @@ function NewVersion({ document, onDone }: { document: DocumentDetail; onDone: ()
       className="space-y-3 rounded-lg border border-line bg-canvas p-4"
       onSubmit={(event: FormEvent) => {
         event.preventDefault();
-        if (file) {
+        if (isWebLink(link)) {
           upload.mutate();
         }
       }}
     >
       {upload.isError ? <Alert tone="error">{errorText(upload.error, tErrors)}</Alert> : null}
       <div className="space-y-1.5">
-        <label htmlFor={fileId} className="block text-xs font-semibold tracking-widest text-muted uppercase">
-          {t("fileLabel")}
-        </label>
-        <input
-          id={fileId}
-          type="file"
-          aria-required="true"
-          accept={ACCEPTED_FILES}
-          onChange={(event) => setFile(event.target.files?.[0] ?? null)}
-          className="block w-full text-sm text-ink file:me-3 file:rounded-lg file:border file:border-line file:bg-surface file:px-3 file:py-1.5 file:text-sm file:font-medium"
+        <TextField
+          label={t("linkLabel")}
+          type="url"
+          required
+          maxLength={500}
+          valueDir="ltr"
+          placeholder="https://drive.google.com/drive/folders/…"
+          aria-describedby={linkHintId}
+          value={link}
+          onChange={(event) => setLink(event.target.value)}
         />
+        <p id={linkHintId} className="text-xs text-muted">
+          {t("linkHint")}
+        </p>
       </div>
       <TextField label={t("noteLabel")} value={note} onChange={(event) => setNote(event.target.value)} />
       <div className="flex flex-wrap gap-2">
-        <Button type="submit" size="sm" loading={upload.isPending} disabled={!file}>
+        <Button type="submit" size="sm" loading={upload.isPending} disabled={!isWebLink(link)}>
           {t("sendVersion")}
         </Button>
         <Button variant="ghost" size="sm" onClick={onDone}>
@@ -349,15 +364,29 @@ function VersionRow({ document, version }: { document: DocumentDetail; version: 
       <div className="flex flex-wrap items-center gap-3">
         <span className="font-medium text-ink">{t("versionNumber", { number: String(version.number) })}</span>
         {document.current_version?.id === version.id ? <Badge tone="strong">{t("current")}</Badge> : null}
-        <button
-          type="button"
-          onClick={() => download.mutate()}
-          className="min-w-0 truncate text-sm font-medium text-navy hover:underline"
-          aria-label={t("downloadFile", { name: version.file_name })}
-        >
-          <bdi>{version.file_name}</bdi>
-        </button>
-        <span className="text-xs text-muted">{size(version.size)}</span>
+        {version.link ? (
+          <a
+            href={safeWebUrl(version.link) ?? undefined}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex min-w-0 items-center gap-1 text-sm font-medium text-navy hover:underline"
+          >
+            <ExternalLink className="size-3.5 shrink-0" aria-hidden="true" />
+            {t("openLink")}
+          </a>
+        ) : version.has_file ? (
+          <>
+            <button
+              type="button"
+              onClick={() => download.mutate()}
+              className="min-w-0 truncate text-sm font-medium text-navy hover:underline"
+              aria-label={t("downloadFile", { name: version.file_name })}
+            >
+              <bdi>{version.file_name}</bdi>
+            </button>
+            <span className="text-xs text-muted">{size(version.size)}</span>
+          </>
+        ) : null}
       </div>
       <p className="text-xs text-muted">
         {t("uploadedBy", {

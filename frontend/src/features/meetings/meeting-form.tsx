@@ -41,6 +41,8 @@ export function MeetingForm({ meeting, onSaved, onCancel }: MeetingFormProps) {
   const [starts, setStarts] = useState(toLocalInput(meeting?.starts_at));
   const [ends, setEnds] = useState(toLocalInput(meeting?.ends_at));
   const [location, setLocation] = useState(meeting?.location ?? "");
+  const [link, setLink] = useState(meeting?.meeting_link ?? "");
+  const [others, setOthers] = useState<number[]>((meeting?.invited_units ?? []).map((item) => item.id));
   const [agenda, setAgenda] = useState(meeting?.agenda ?? "");
   const [mandatory, setMandatory] = useState(meeting?.is_mandatory ?? false);
   const [critical, setCritical] = useState(meeting?.is_critical ?? false);
@@ -59,12 +61,14 @@ export function MeetingForm({ meeting, onSaved, onCancel }: MeetingFormProps) {
         title: title.trim(),
         kind,
         location,
+        meeting_link: link.trim(),
         agenda,
         ...(organiser ? { organiser_id: Number(organiser) } : {}),
         ...(started
           ? {}
           : {
               org_unit_id: unit ? Number(unit) : null,
+              invited_unit_ids: unit ? others.filter((id) => id !== Number(unit)) : [],
               starts_at: fromLocalInput(starts),
               ends_at: fromLocalInput(ends),
               is_mandatory: mandatory,
@@ -144,6 +148,15 @@ export function MeetingForm({ meeting, onSaved, onCancel }: MeetingFormProps) {
           onChange={(event) => setEnds(event.target.value)}
         />
         <TextField label={t("locationLabel")} value={location} onChange={(event) => setLocation(event.target.value)} />
+        <TextField
+          label={t("meetingLinkLabel")}
+          type="url"
+          valueDir="ltr"
+          maxLength={500}
+          placeholder="https://meet.google.com/…"
+          value={link}
+          onChange={(event) => setLink(event.target.value)}
+        />
         <SelectField
           label={t("organiserLabel")}
           value={organiser || String(me.data?.id ?? "")}
@@ -156,6 +169,32 @@ export function MeetingForm({ meeting, onSaved, onCancel }: MeetingFormProps) {
           ))}
         </SelectField>
       </div>
+      {unit ? (
+        <fieldset className="space-y-2 rounded-xl border border-line p-4" disabled={started}>
+          <legend className="px-1 text-2xs font-semibold tracking-widest text-muted uppercase">
+            {t("otherUnitsLegend")}
+          </legend>
+          <p className="text-xs text-muted">{t("otherUnitsHint")}</p>
+          <div className="grid gap-1.5 sm:grid-cols-2">
+            {(units.data ?? [])
+              .filter((item) => String(item.id) !== unit)
+              .map((item) => (
+                <label key={item.id} className="flex items-center gap-2 text-sm text-ink">
+                  <input
+                    type="checkbox"
+                    checked={others.includes(item.id)}
+                    onChange={(event) =>
+                      setOthers((current) =>
+                        event.target.checked ? [...current, item.id] : current.filter((id) => id !== item.id),
+                      )
+                    }
+                  />
+                  {item.name}
+                </label>
+              ))}
+          </div>
+        </fieldset>
+      ) : null}
       <div className="space-y-1.5">
         <label htmlFor={agendaId} className="block text-xs font-semibold tracking-widest text-muted uppercase">
           {t("agendaLabel")}

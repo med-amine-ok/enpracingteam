@@ -1241,11 +1241,11 @@ msgstr ""
 
 #: .\apps\discipline\views.py
 msgid ""
-"Only the member's project manager or the Bureau gives a warning (art. 27.1), "
-"never to oneself."
+"You can only warn the members of your own department or project (art. 27.1), "
+"never yourself."
 msgstr ""
-"Seuls le chef de projet du membre ou le Bureau donnent un avertissement "
-"(art. 27.1), jamais à soi-même."
+"Vous ne pouvez avertir que les membres de votre département ou de votre projet "
+"(art. 27.1), jamais vous-même."
 
 #: .\apps\discipline\views.py
 msgid "Only the member answers their warning."
@@ -5378,3 +5378,78 @@ msgstr "point de mesure"
 #: .\apps\telemetry\models.py
 msgid "data points"
 msgstr "points de mesure"
+
+msgid "Only an admin proposes the exclusion of a club admin."
+msgstr "Seul un admin propose l'exclusion d'un admin du club."
+
+msgid "Another member of the Bureau confirms the exclusion you proposed."
+msgstr "Un autre membre du Bureau confirme l'exclusion que vous avez proposée."
+
+msgid "Only an admin excludes a club admin."
+msgstr "Seul un admin exclut un admin du club."
+
+msgid "Circuit / PCB design"
+msgstr "Conception de circuits / PCB"
+
+msgid "link"
+msgstr "lien"
+
+msgid "Its Google Drive folder or file."
+msgstr "Son dossier ou fichier Google Drive."
+
+msgid "You could no longer see this document there."
+msgstr "Vous ne pourriez plus voir ce document à cet endroit."
+
+msgid "meeting link"
+msgstr "lien de la réunion"
+
+msgid "Google Meet or any online meeting link."
+msgstr "Google Meet ou tout autre lien de réunion en ligne."
+
+msgid "other invited units"
+msgstr "autres unités invitées"
+
+msgid "Give a web address starting with http:// or https://."
+msgstr "Donnez une adresse web commençant par http:// ou https://."
+
+msgid "The whole team is already invited: choose a unit first."
+msgstr "Toute l'équipe est déjà invitée : choisissez d'abord une unité."
+
+msgid "Only a club admin changes a member's e-mail address."
+msgstr "Seul un admin du club change l'adresse e-mail d'un membre."
+
+msgid "You may only put the member in your departments' projects."
+msgstr "Vous ne pouvez inscrire le membre que dans les projets de vos départements."
+
+msgid "A member with this e-mail already exists."
+msgstr "Un membre avec cet e-mail existe déjà."
+
+msgid "Only the Board, the Team Manager and the department heads change the members."
+msgstr "Seuls le Board, le Team Manager et les chefs de département modifient les membres."
+
+msgid "You may only change the members of the departments you head."
+msgstr "Vous ne pouvez modifier que les membres des départements que vous dirigez."
+
+msgid "Only a club admin ends this membership."
+msgstr "Seul un admin du club met fin à cette appartenance."
+
+msgid "departments involved"
+msgstr "départements impliqués"
+
+msgid "Only club admins and unit leaders can create projects."
+msgstr "Seuls les admins du club et les chefs d'unité peuvent créer des projets."
+
+msgid "You may only create projects for a unit you lead."
+msgstr "Vous ne pouvez créer des projets que pour une unité que vous dirigez."
+
+msgid "Only club admins name a project manager."
+msgstr "Seuls les admins du club nomment un chef de projet."
+
+msgid "department"
+msgstr "département"
+
+msgid "You cannot give a task to this department."
+msgstr "Vous ne pouvez pas confier une tâche à ce département."
+
+msgid "The assignees of a submitted or validated task are kept."
+msgstr "Les assignés d'une tâche soumise ou validée sont conservés."

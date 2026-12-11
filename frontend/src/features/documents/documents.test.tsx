@@ -15,7 +15,7 @@ import {
   fetchLesson,
   fetchLessons,
   updateDocument,
-  uploadVersion,
+  addVersion,
   type DocumentDetail,
   type DocumentVersion,
   type Folder,
@@ -46,7 +46,7 @@ vi.mock("./api", async (importOriginal) => ({
   fetchDocument: vi.fn(),
   createDocument: vi.fn(),
   updateDocument: vi.fn(),
-  uploadVersion: vi.fn(),
+  addVersion: vi.fn(),
   downloadVersion: vi.fn(),
   fetchLessons: vi.fn(),
   fetchLesson: vi.fn(),
@@ -63,11 +63,14 @@ const RAYAN = { id: 2, first_name: "Rayan", last_name: "Demo" };
 const ELECTRONICS = { id: 3, code: null, name: "Electronics", type: "fs_department" } as const;
 const FS_TEAM = { id: 1, code: null, name: "Formula Student Team", type: "fs_team" } as const;
 const EV = { id: 1, name: "[DEMO] EV 2027" };
+const DRIVE = "https://drive.google.com/drive/folders/1AbC-Rayan-Electronics";
 
 function version(id: number, number: number, overrides: Partial<DocumentVersion> = {}): DocumentVersion {
   return {
     id,
     number,
+    link: "",
+    has_file: true,
     file_name: `faisceau-v${number}.pdf`,
     size: 2_500_000,
     content_type: "application/pdf",
@@ -173,7 +176,7 @@ describe("FoldersPage", () => {
 });
 
 describe("NewDocument", () => {
-  it("uploads a file in the folder it was opened from, published at once", async () => {
+  it("adds a document by its Drive link in the folder it was opened from, published at once", async () => {
     search = "unit=3&project=1&season=2025";
     vi.mocked(createDocument).mockResolvedValue(detail({ id: 9 }));
     const user = userEvent.setup();
@@ -184,9 +187,14 @@ describe("NewDocument", () => {
     expect(screen.getByLabelText("Unité")).toHaveValue("3");
     expect(screen.getByLabelText("Saison")).toHaveValue("2025");
     expect(screen.queryByText("Envoyer en relecture maintenant")).not.toBeInTheDocument();
-    const file = new File(["%PDF-1.4"], "faisceau.pdf", { type: "application/pdf" });
-    await user.upload(screen.getByLabelText("Fichier"), file);
-    await user.click(screen.getByRole("button", { name: "Ajouter le document" }));
+    expect(screen.queryByLabelText("Fichier")).not.toBeInTheDocument(); // no upload any more
+    const button = screen.getByRole("button", { name: "Ajouter le document" });
+    await user.click(screen.getByLabelText("Lien Google Drive"));
+    await user.paste("javascript:alert(1)");
+    expect(button).toBeDisabled();
+    await user.clear(screen.getByLabelText("Lien Google Drive"));
+    await user.paste(DRIVE);
+    await user.click(button);
     await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/documents/9"));
     expect(createDocument).toHaveBeenCalledWith({
       title: "Faisceau du BMS",
@@ -197,14 +205,24 @@ describe("NewDocument", () => {
       project_id: 1,
       subsystem_id: null,
       season: 2025,
-      file,
+      link: DRIVE,
       note: "",
     });
   });
 });
 
 describe("DocumentView", () => {
-  it("downloads the current version and shows its season", async () => {
+  it("opens the current version in Drive", async () => {
+    const linked = version(10, 1, { link: DRIVE, has_file: false, file_name: "", size: 0 });
+    vi.mocked(fetchDocument).mockResolvedValue(detail({ current_version: linked, versions: [linked] }));
+    renderWithProviders(<DocumentView />);
+    const links = await screen.findAllByRole("link", { name: "Ouvrir dans Drive" });
+    expect(links[0]).toHaveAttribute("href", DRIVE);
+    expect(links[0]).toHaveAttribute("target", "_blank");
+    expect(screen.queryByRole("button", { name: "Télécharger" })).not.toBeInTheDocument();
+  });
+
+  it("downloads the current version uploaded before, and shows its season", async () => {
     vi.mocked(fetchDocument).mockResolvedValue(detail());
     vi.mocked(downloadVersion).mockResolvedValue(undefined);
     renderWithProviders(<DocumentView />);
@@ -214,17 +232,17 @@ describe("DocumentView", () => {
     expect(screen.queryByRole("button", { name: "Approuver" })).not.toBeInTheDocument();
   });
 
-  it("lets its people upload a new version, current at once", async () => {
+  it("lets its people add a new version by its Drive link, current at once", async () => {
     vi.mocked(fetchDocument).mockResolvedValue(detail({ permissions: { edit: true, delete: false } }));
-    vi.mocked(uploadVersion).mockResolvedValue(version(12, 2));
+    vi.mocked(addVersion).mockResolvedValue(version(12, 2, { link: DRIVE }));
     const user = userEvent.setup();
     renderWithProviders(<DocumentView />);
     await user.click(await screen.findByRole("button", { name: "Nouvelle version" }));
-    const file = new File(["%PDF-1.4"], "faisceau-v2.pdf", { type: "application/pdf" });
-    await user.upload(screen.getByLabelText("Fichier"), file);
+    await user.click(screen.getByLabelText("Lien Google Drive"));
+    await user.paste(DRIVE);
     await user.type(screen.getByLabelText("Ce qui change (facultatif)"), "Fusibles ajoutés");
-    await user.click(screen.getByRole("button", { name: "Envoyer la version" }));
-    await waitFor(() => expect(uploadVersion).toHaveBeenCalledWith(4, file, "Fusibles ajoutés"));
+    await user.click(screen.getByRole("button", { name: "Ajouter la version" }));
+    await waitFor(() => expect(addVersion).toHaveBeenCalledWith(4, DRIVE, "Fusibles ajoutés"));
   });
 
   it("moves a document to another season", async () => {

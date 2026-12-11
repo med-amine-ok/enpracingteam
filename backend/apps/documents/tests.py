@@ -11,6 +11,7 @@ from rest_framework.test import APITestCase
 
 from apps.communication.models import Notification
 from apps.discipline.models import season_of
+from apps.documents import workflow
 from apps.documents.models import Document, DocumentStatus, DocumentType, DocumentVersion, LessonLearned
 from apps.meetings.access import BUREAU_UNIT
 from apps.members.models import MemberRoleType, Membership, OrgUnit, OrgUnitType, Role, RoleScope
@@ -33,6 +34,9 @@ class DocumentLabelsTests(SimpleTestCase):
             self.assertEqual(str(DocumentStatus.APPROVED.label), "Approuvé")
         with translation.override("ar"):  # الوثيقة
             self.assertEqual(str(DocumentStatus.APPROVED.label), "معتمدة")
+
+
+DRIVE = "https://drive.google.com/drive/folders/1AbC-Engineer-Electronics"
 
 
 def pdf(name="plan.pdf", size=1000):
@@ -68,10 +72,10 @@ class DocumentsTestCase(APITestCase):
     def upload(self, member=None, *, unit="electronics", **fields):
         t = self.t
         body = {
-            "title": "BMS wiring", "type": "technical_doc", "category": "electronics", "file": pdf(),
+            "title": "BMS wiring", "type": "technical_doc", "category": "electronics", "link": DRIVE,
             "note": "First issue", **({"org_unit_id": getattr(t, unit).id} if unit else {}), **fields,
         }
-        data = self.ok(member or t.engineer, "post", "/api/documents/", body, status=201, multipart=True)
+        data = self.ok(member or t.engineer, "post", "/api/documents/", body, status=201)
         return Document.objects.get(pk=data["id"])
 
     def titles(self, member, query=""):
@@ -79,13 +83,18 @@ class DocumentsTestCase(APITestCase):
 
 
 class DocumentUploadTests(DocumentsTestCase):
-    """Decision D-020: nothing is reviewed any more; each file is published at once."""
+    """Decision D-020: nothing is reviewed any more; each version is published at once. Since 11/12/2026 a version
+    is a link to the member's Google Drive folder: the ERP stores no file."""
 
     def test_an_upload_is_published_at_once_in_the_current_season(self):
         document = self.upload()
         version = document.versions.get()
-        self.assertEqual((version.number, version.status, version.file_name), (1, DocumentStatus.APPROVED, "plan.pdf"))
-        self.assertEqual((document.current_version, document.status), (version, DocumentStatus.APPROVED))
+        self.assertEqual((version.number, version.status, version.link, bool(version.file)),
+                         (1, DocumentStatus.APPROVED, DRIVE, False))
+        self.assertEqual((document.current_version, document.status, document.drive_url),
+                         (version, DocumentStatus.APPROVED, DRIVE))
+        detail = self.ok(self.t.engineer, "get", f"/api/documents/{document.id}/")
+        self.assertEqual((detail["current_version"]["link"], detail["current_version"]["has_file"]), (DRIVE, False))
         self.assertEqual(document.season, season_of(timezone.localdate()))
         self.assertFalse(Notification.objects.exists())  # nobody is asked to review it
         self.assertEqual(mail.outbox, [])
@@ -95,10 +104,11 @@ class DocumentUploadTests(DocumentsTestCase):
         document = self.upload()
         first = document.versions.get()
         data = self.ok(t.lead, "post", f"/api/documents/{document.id}/versions/",
-                       {"file": pdf("plan-v2.pdf"), "note": "Fuse ratings added"}, status=201, multipart=True)
+                       {"link": DRIVE + "-v2", "note": "Fuse ratings added"}, status=201)
         document.refresh_from_db()
         second = document.versions.get(number=2)
-        self.assertEqual((data["number"], second.status), (2, DocumentStatus.APPROVED))
+        self.assertEqual((data["number"], data["link"], second.status), (2, DRIVE + "-v2", DocumentStatus.APPROVED))
+        self.assertEqual(document.drive_url, DRIVE + "-v2")
         self.assertEqual(document.current_version, second)
         detail = self.ok(t.engineer, "get", f"/api/documents/{document.id}/")
         self.assertEqual([row["number"] for row in detail["versions"]], [2, 1])
@@ -113,20 +123,19 @@ class DocumentUploadTests(DocumentsTestCase):
             url = f"/api/documents/{document.id}/versions/{version.id}/{step}/"
             self.assertEqual(self.send(t.lead, "post", url, {"approve": True}).status_code, 404)
 
-    def test_the_file_is_checked_its_size_and_its_kind(self):
+    def test_a_link_is_required_a_web_address_and_files_are_no_longer_taken(self):
         t = self.t
-        big = {"title": "Big", "type": "cad", "file": pdf(size=2 * 1024 * 1024)}
-        response = self.send(t.engineer, "post", "/api/documents/", big, multipart=True)
-        self.assertEqual(response.status_code, 400)
-        self.assertIn("file", response.json())
-        script = {"title": "Script", "type": "report", "file": SimpleUploadedFile("run.exe", b"MZ")}
-        response = self.send(t.engineer, "post", "/api/documents/", script, multipart=True)
-        self.assertEqual(response.status_code, 400)
-        self.assertIn("file", response.json())
-        cad = {"title": "Bracket", "type": "cad", "file": SimpleUploadedFile("Bracket V2.SLDPRT", b"solid")}
-        self.ok(t.engineer, "post", "/api/documents/", cad, status=201, multipart=True)
-        video = {"title": "Skidpad run", "type": "media", "file": SimpleUploadedFile("run.MP4", b"ftyp")}
-        self.ok(t.engineer, "post", "/api/documents/", video, status=201, multipart=True)
+        for link in ("", "javascript:alert(1)", "ftp://files.example.org/plan.pdf", "not a link"):
+            response = self.send(t.engineer, "post", "/api/documents/", {"title": "x", "type": "cad", "link": link})
+            self.assertEqual(response.status_code, 400, link)
+            self.assertIn("link", response.json())
+        upload = {"title": "Board", "type": "cad", "file": SimpleUploadedFile("board.kicad_pcb", b"(kicad_pcb)")}
+        response = self.send(t.engineer, "post", "/api/documents/", upload, multipart=True)
+        self.assertEqual(response.status_code, 400)  # the link is missing: the file is not kept
+        self.assertIn("link", response.json())
+        self.assertFalse(Document.objects.exists())
+        pcb = {"title": "BMS board", "type": "cad", "category": "circuit_pcb", "link": DRIVE}
+        self.assertEqual(self.ok(t.engineer, "post", "/api/documents/", pcb, status=201)["category"], "circuit_pcb")
 
     def test_a_subsystem_document_takes_its_project_and_unit(self):
         t = self.t
@@ -167,10 +176,13 @@ class DocumentAccessTests(DocumentsTestCase):
         self.assertEqual(self.titles(t.lead), ["EV planning"])  # leads the unit of its Battery subsystem
         self.assertEqual(self.titles(t.outsider), [])
 
-    def test_the_file_is_downloaded_through_the_api_with_the_same_rule(self):
+    def test_a_file_uploaded_before_is_downloaded_through_the_api_with_the_same_rule(self):
         t = self.t
         document = self.upload()
-        version = document.versions.get()
+        link_url = f"/api/documents/{document.id}/versions/{document.versions.get().id}/download/"
+        self.assertEqual(self.send(t.lead, "get", link_url).status_code, 404)  # a Drive link: nothing stored here
+        version = workflow.add_version(document, pdf(), t.engineer)  # a file, as before 11/12/2026
+        self.assertTrue(self.ok(t.lead, "get", f"/api/documents/{document.id}/")["current_version"]["has_file"])
         url = f"/api/documents/{document.id}/versions/{version.id}/download/"
         self.assertEqual(self.send(t.outsider, "get", url).status_code, 404)  # not of Electronics
         self.client.force_authenticate(t.lead)

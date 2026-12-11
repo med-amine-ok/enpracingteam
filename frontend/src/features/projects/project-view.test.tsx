@@ -32,6 +32,7 @@ vi.mock("@/features/work/api", async (importOriginal) => ({
 const ev: ProjectDetail = {
   ...project(1, "[DEMO] EV 2027", { tasks_total: 10, tasks_done: 3, tasks_blocked: 2, subsystems_count: 1 }),
   description: "Demo data: fictitious project.",
+  task_departments: [],
   team: [
     {
       id: 1,

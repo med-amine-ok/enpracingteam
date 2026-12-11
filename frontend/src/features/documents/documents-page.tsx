@@ -163,7 +163,7 @@ export function DocumentRow({ document }: { document: DocumentItem }) {
           <span className="block text-xs text-muted">
             {place ? <bdi>{place}</bdi> : t("wholeTeam")}
             {current
-              ? ` · ${t("currentVersion", {
+              ? ` · ${t(current.has_file ? "currentVersionFile" : "currentVersion", {
                   number: String(current.number),
                   date: format.dateTime(new Date(current.uploaded_at), {
                     dateStyle: "medium",

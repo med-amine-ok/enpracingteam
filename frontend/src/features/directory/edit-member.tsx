@@ -39,7 +39,7 @@ import { PositionField, ProjectsField } from "./add-member";
 
 const STATUSES: MemberStatus[] = ["active", "on_leave", "alumni"];
 
-/** The Board and the Team Manager edit a member (decision D-025): who they are, their status and projects, their
+/** The Board, the Team Manager and the heads of the member's department edit a member (decision D-025): who they are, their status and projects, their
  * memberships and positions in the club. */
 export function EditMember() {
   const t = useTranslations("Directory");
@@ -106,7 +106,7 @@ function IdentityForm({ member, adding }: { member: MemberManage; adding: Member
       changeMember(member.id, {
         first_name: firstName.trim(),
         last_name: lastName.trim(),
-        email: email.trim(),
+        ...(adding.can_manage ? { email: email.trim() } : {}),
         phone: phone.trim(),
         study_level: study,
         status,
@@ -151,6 +151,7 @@ function IdentityForm({ member, adding }: { member: MemberManage; adding: Member
                 valueDir="ltr"
                 autoComplete="off"
                 value={email}
+                disabled={!adding.can_manage}
                 onChange={(event) => setEmail(event.target.value)}
               />
             </div>
@@ -246,7 +247,8 @@ function MembershipsCard({ member, adding, units }: { member: MemberManage; addi
                         {t("editCancel")}
                       </Button>
                     </div>
-                  ) : (
+                  ) : adding.can_manage ||
+                    (adding.unit_ids.includes(membership.org_unit.id) && !membership.role.is_leadership) ? (
                     <Button
                       variant="secondary"
                       size="sm"
@@ -256,7 +258,7 @@ function MembershipsCard({ member, adding, units }: { member: MemberManage; addi
                       <UserMinus className="size-4" aria-hidden="true" />
                       {t("editEnd")}
                     </Button>
-                  )}
+                  ) : null}
                 </li>
               );
             })}

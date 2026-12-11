@@ -66,6 +66,13 @@ export function TaskForm({ projectId, parent, task, onSaved, onCancel }: TaskFor
   const place = task ?? parent;
   const [subsystem, setSubsystem] = useState(place?.subsystem ? String(place.subsystem.id) : "");
   const [step, setStep] = useState(place?.lifecycle_step ? String(place.lifecycle_step.id) : "");
+  // The department doing it: a head's own by default (the API also defaults it).
+  const departments = project.data?.task_departments ?? [];
+  const [department, setDepartment] = useState(place?.department ? String(place.department.id) : "");
+  const departmentValue =
+    department || (!task && !project.data?.permissions.estimate_tasks && departments.length > 0
+      ? String(departments[0].id)
+      : "");
   const [assignees, setAssignees] = useState<number[]>(task?.assignees.map(({ member }) => member.id) ?? []);
   const [primary, setPrimary] = useState<number | null>(
     task?.assignees.find((row) => row.is_primary)?.member.id ?? null,
@@ -76,7 +83,8 @@ export function TaskForm({ projectId, parent, task, onSaved, onCancel }: TaskFor
     ? task.permissions.estimate
     : chosen
       ? chosen.permissions.estimate_tasks
-      : !!project.data?.permissions.estimate_tasks;
+      : !!project.data?.permissions.estimate_tasks ||
+        (!!departmentValue && departments.some((item) => String(item.id) === departmentValue));
 
   const save = useMutation({
     mutationFn: () => {
@@ -94,6 +102,9 @@ export function TaskForm({ projectId, parent, task, onSaved, onCancel }: TaskFor
             }
           : {}),
         subsystem_id: subsystem ? Number(subsystem) : null,
+        ...(departmentValue !== String(task?.department?.id ?? "")
+          ? { department_id: departmentValue ? Number(departmentValue) : null }
+          : {}),
         // Sent when changed only: the API refuses a step that no longer applies to the project, even
         // one the task already has, and any other change of the task would fail with it.
         ...(!task || step !== String(task.lifecycle_step?.id ?? "")
@@ -213,6 +224,25 @@ export function TaskForm({ projectId, parent, task, onSaved, onCancel }: TaskFor
             </option>
           ))}
         </SelectField>
+        {departments.length > 0 ? (
+          <SelectField
+            label={t("departmentLabel")}
+            value={departmentValue}
+            onChange={(event) => setDepartment(event.target.value)}
+          >
+            {project.data?.permissions.estimate_tasks || !departmentValue ? (
+              <option value="">{t("noDepartment")}</option>
+            ) : null}
+            {task?.department && !departments.some((item) => item.id === task.department?.id) ? (
+              <option value={task.department.id}>{task.department.name}</option>
+            ) : null}
+            {departments.map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.name}
+              </option>
+            ))}
+          </SelectField>
+        ) : null}
         {subsystems.data && subsystems.data.length > 0 ? (
           <SelectField
             label={t("subsystemLabel")}

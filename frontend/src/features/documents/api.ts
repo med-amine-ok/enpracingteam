@@ -4,6 +4,7 @@ import { fetchAllPages } from "@/lib/api/pagination";
 import type { components, operations } from "@/lib/api/schema";
 import { withSessionRefresh } from "@/lib/api/session";
 import { saveBlob } from "@/lib/csv";
+import { safeWebUrl } from "@/lib/links";
 
 type Schemas = components["schemas"];
 
@@ -36,6 +37,7 @@ export const CATEGORIES: KnowledgeCategory[] = [
   "team_management",
   "mechanical",
   "electronics",
+  "circuit_pcb",
   "aerodynamics",
   "software",
   "manufacturing",
@@ -44,10 +46,10 @@ export const CATEGORIES: KnowledgeCategory[] = [
   "administration",
   "previous_projects",
 ];
-/** What the API accepts (backend/apps/documents/workflow.py ALLOWED_EXTENSIONS). */
-export const ACCEPTED_FILES =
-  ".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.odt,.ods,.odp,.txt,.csv,.md,.png,.jpg,.jpeg,.gif,.webp,.heic,.mp4,.mov," +
-  ".sldprt,.sldasm,.slddrw,.step,.stp,.iges,.igs,.stl,.dxf,.dwg,.f3d,.ipt,.iam,.zip,.7z,.rar";
+/** A Drive link the API takes: a web address (http or https). The files stay in the member's Drive folder. */
+export function isWebLink(value: string) {
+  return safeWebUrl(value) !== null;
+}
 
 /** An API call with the session renewed if needed, a network failure becoming ApiError(0). */
 function call<T extends { response: Response }>(request: () => Promise<T>) {
@@ -80,20 +82,13 @@ export type NewDocument = {
   project_id: number | null;
   subsystem_id: number | null;
   season: number;
-  file: File;
+  link: string;
   note: string;
 };
 
-/** A document with its first file, sent as a form (multipart): the browser sets its boundary. */
+/** A document with its first version's Drive link (the ERP stores no file since 11/12/2026). */
 export async function createDocument(fields: NewDocument) {
-  const form = new FormData();
-  for (const [key, value] of Object.entries(fields)) {
-    if (value === null || value === undefined) {
-      continue;
-    }
-    form.append(key, value instanceof File ? value : String(value));
-  }
-  return dataOf(await call(() => api.POST("/api/documents/", { body: form as never })));
+  return dataOf(await call(() => api.POST("/api/documents/", { body: fields })));
 }
 
 export async function updateDocument(id: number, body: DocumentChange) {
@@ -104,17 +99,14 @@ export async function deleteDocument(id: number) {
   ensureOk(await call(() => api.DELETE("/api/documents/{id}/", { params: { path: { id } } })));
 }
 
-/** A new version: it becomes the current one at once (nothing is reviewed since decision D-020). */
-export async function uploadVersion(id: number, file: File, note: string) {
-  const form = new FormData();
-  form.append("file", file);
-  form.append("note", note);
+/** A new version's Drive link: it becomes the current one at once (nothing is reviewed since decision D-020). */
+export async function addVersion(id: number, link: string, note: string) {
   return dataOf(
-    await call(() => api.POST("/api/documents/{id}/versions/", { params: { path: { id } }, body: form as never })),
+    await call(() => api.POST("/api/documents/{id}/versions/", { params: { path: { id } }, body: { link, note } })),
   );
 }
 
-/** A version's file, fetched with the session, then saved by the browser under its own name. */
+/** A version's file uploaded before 11/12/2026, fetched with the session, then saved by the browser under its own name. */
 export async function downloadVersion(id: number, version: DocumentVersion) {
   const blob = dataOf(
     await call(() =>

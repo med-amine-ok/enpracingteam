@@ -17,10 +17,10 @@ import { useRouter } from "@/i18n/navigation";
 import { clubToday } from "@/lib/dates";
 import { errorText } from "@/lib/error-text";
 import {
-  ACCEPTED_FILES,
   CATEGORIES,
   DOCUMENT_TYPES,
   createDocument,
+  isWebLink,
   type DocumentType,
   type KnowledgeCategory,
 } from "./api";
@@ -39,7 +39,7 @@ export function NewDocument() {
   const projects = useProjects();
   const params = useSearchParams();
   const descriptionId = useId();
-  const fileId = useId();
+  const linkHintId = useId();
   // Read once the address is known (inside Suspense): "today" is never frozen at build time.
   const current = seasonOf(clubToday(new Date()));
   const seasons = [current + 1, current, current - 1, current - 2, current - 3, current - 4];
@@ -52,7 +52,7 @@ export function NewDocument() {
   const [season, setSeason] = useState(asId(params.get("season")) || String(current));
   const [subsystem, setSubsystem] = useState("");
   const [description, setDescription] = useState("");
-  const [file, setFile] = useState<File | null>(null);
+  const [link, setLink] = useState("");
   const [note, setNote] = useState("");
   const subsystems = useSubsystems(project ? Number(project) : null);
 
@@ -67,7 +67,7 @@ export function NewDocument() {
         project_id: project ? Number(project) : null,
         subsystem_id: subsystem ? Number(subsystem) : null,
         season: Number(season),
-        file: file!,
+        link: link.trim(),
         note,
       }),
     onSuccess: async (document) => {
@@ -78,7 +78,7 @@ export function NewDocument() {
 
   function send(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (title.trim() && file) {
+    if (title.trim() && isWebLink(link)) {
       save.mutate();
     }
   }
@@ -183,22 +183,24 @@ export function NewDocument() {
               {t("firstVersion")}
             </legend>
             <div className="space-y-1.5">
-              <label htmlFor={fileId} className="block text-xs font-semibold tracking-widest text-muted uppercase">
-                {t("fileLabel")}
-              </label>
-              <input
-                id={fileId}
-                type="file"
-                aria-required="true"
-                accept={ACCEPTED_FILES}
-                onChange={(event) => setFile(event.target.files?.[0] ?? null)}
-                className="block w-full text-sm text-ink file:me-3 file:rounded-lg file:border file:border-line file:bg-surface file:px-3 file:py-1.5 file:text-sm file:font-medium"
+              <TextField
+                label={t("linkLabel")}
+                type="url"
+                required
+                maxLength={500}
+                valueDir="ltr"
+                placeholder="https://drive.google.com/drive/folders/…"
+                aria-describedby={linkHintId}
+                value={link}
+                onChange={(event) => setLink(event.target.value)}
               />
-              <p className="text-xs text-muted">{t("fileHint")}</p>
+              <p id={linkHintId} className="text-xs text-muted">
+                {t("linkHint")}
+              </p>
             </div>
             <TextField label={t("noteLabel")} value={note} onChange={(event) => setNote(event.target.value)} />
           </fieldset>
-          <Button type="submit" loading={save.isPending} disabled={!title.trim() || !file}>
+          <Button type="submit" loading={save.isPending} disabled={!title.trim() || !isWebLink(link)}>
             {t("create")}
           </Button>
         </form>

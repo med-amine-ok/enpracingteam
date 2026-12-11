@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { CalendarRange, Layers, Plus, UserRound } from "lucide-react";
+import { CalendarRange, Layers, Plus, UserRound, Users } from "lucide-react";
 import { useFormatter, useLocale, useTranslations } from "next-intl";
 import { useParams, useSearchParams } from "next/navigation";
 import { useState, type KeyboardEvent } from "react";
@@ -31,7 +31,9 @@ import { TaskBoard, useStartTask } from "@/features/work/task-board";
 import { Link } from "@/i18n/navigation";
 import { getDirection } from "@/i18n/routing";
 import { errorText } from "@/lib/error-text";
-import { buttonClassName } from "@/components/ui/button";
+import { Button, buttonClassName } from "@/components/ui/button";
+import { useOrgUnits } from "@/features/members/use-members";
+import { DepartmentsField, departmentChoices } from "./departments-field";
 
 type Tab = "tasks" | "subsystems" | "team";
 const TABS: readonly string[] = ["tasks", "subsystems", "team"];
@@ -184,6 +186,13 @@ function ProjectHeader({ project }: { project: ProjectDetail }) {
                   })
                 : t("noManager")}
             </span>
+            {project.departments.length > 0 ? (
+              <span className="inline-flex items-center gap-1.5">
+                <Users className="size-4" aria-hidden="true" />
+                <span className="sr-only">{t("departmentsLabel")}: </span>
+                <bdi>{project.departments.map((unit) => unit.name).join(" · ")}</bdi>
+              </span>
+            ) : null}
             {project.start_date || project.end_date ? (
               <span className="inline-flex items-center gap-1.5">
                 <CalendarRange className="size-4" aria-hidden="true" />
@@ -214,6 +223,7 @@ function ProjectHeader({ project }: { project: ProjectDetail }) {
         ) : null}
       </div>
       {changeStatus.isError ? <Alert tone="error">{errorText(changeStatus.error, tErrors)}</Alert> : null}
+      {project.permissions.edit ? <ProjectDepartments project={project} /> : null}
       {project.description ? (
         <p dir="auto" className="max-w-3xl text-sm whitespace-pre-line text-ink">
           {project.description}
@@ -233,6 +243,51 @@ function ProjectHeader({ project }: { project: ProjectDetail }) {
         <ProgressBar done={project.tasks_done} total={project.tasks_total} label={t("progressLabel")} />
       </div>
     </section>
+  );
+}
+
+/** Who leads the project chooses the departments taking part: their heads create and lead its tasks. */
+function ProjectDepartments({ project }: { project: ProjectDetail }) {
+  const t = useTranslations("Projects");
+  const tErrors = useTranslations("Errors");
+  const queryClient = useQueryClient();
+  const units = useOrgUnits();
+  const [open, setOpen] = useState(false);
+  const [chosen, setChosen] = useState<number[]>(project.departments.map((unit) => unit.id));
+  const save = useMutation({
+    mutationFn: (ids: number[]) => updateProject(project.id, { department_ids: ids }),
+    onSuccess: () => setOpen(false),
+    onSettled: () => refreshWork(queryClient),
+  });
+  if (!open) {
+    return (
+      <Button type="button" variant="secondary" size="sm" onClick={() => setOpen(true)}>
+        <Users className="size-4" aria-hidden="true" />
+        {t("departmentsEdit")}
+      </Button>
+    );
+  }
+  return (
+    <div className="space-y-3 rounded-lg border border-line p-4">
+      {units.data ? (
+        <DepartmentsField
+          units={departmentChoices(units.data, project.org_unit.id)}
+          value={chosen}
+          onChange={setChosen}
+        />
+      ) : (
+        <LinesPlaceholder lines={3} />
+      )}
+      {save.isError ? <Alert tone="error">{errorText(save.error, tErrors)}</Alert> : null}
+      <div className="flex gap-2">
+        <Button type="button" size="sm" loading={save.isPending} onClick={() => save.mutate(chosen)}>
+          {t("departmentsSave")}
+        </Button>
+        <Button type="button" variant="secondary" size="sm" onClick={() => setOpen(false)}>
+          {t("departmentsCancel")}
+        </Button>
+      </div>
+    </div>
   );
 }
 

@@ -12,7 +12,8 @@ people and street address (Operations, club admins and unit leaders), and the sh
   its logistics coordinators; not its other, junior, members. They order, receive, and keep the
   suppliers up to date.
 - A request is made for a unit, and maybe one of its subsystems, by someone involved there: for a
-  subsystem, a member involved in its project (as for creating a task) or a leader of its unit; for a
+  subsystem, a member involved in its project (as for creating a task), a leader of its unit or a leader of a unit
+  inside the project's unit (the head of Chassis for the FS team's car); for a
   unit, one of its members (of the unit or of a unit below it) or a leader. Operations and club
   admins may ask for any unit.
 - Two approvals before ordering:
@@ -63,6 +64,7 @@ class PurchasingAccess:
         self.is_admin = self.work.is_admin
         self._operations = None
         self._member_unit_ids = None
+        self._led_ancestor_ids = None
 
     # --- Who the viewer is ---
 
@@ -103,6 +105,21 @@ class PurchasingAccess:
                         unit_id = parents.get(unit_id)
         return self._member_unit_ids
 
+    @property
+    def led_unit_ancestor_ids(self):
+        """The units the viewer leads and every unit above them (the head of Chassis works for the FS team)."""
+        if self._led_ancestor_ids is None:
+            self._led_ancestor_ids = set()
+            if self.work.authenticated:
+                parents = dict(OrgUnit.objects.values_list("pk", "parent_id"))
+                for unit_id in Membership.objects.filter(
+                    member=self.viewer, end_date__isnull=True, role__is_leadership=True
+                ).values_list("org_unit_id", flat=True):
+                    while unit_id is not None and unit_id not in self._led_ancestor_ids:
+                        self._led_ancestor_ids.add(unit_id)
+                        unit_id = parents.get(unit_id)
+        return self._led_ancestor_ids
+
     def is_author(self, purchase):
         return self.work.is_viewer(purchase.requested_by_id)
 
@@ -124,7 +141,13 @@ class PurchasingAccess:
         if self.can_manage():
             return True
         if subsystem is not None:
-            return self.work.is_involved(subsystem.project) or self.work.leads(subsystem.org_unit_id)
+            # A leader of a unit inside the project's (a Chassis head for the FS team's car) asks for any of its
+            # subsystems, as they do for the whole project (testers' feedback, December 2026).
+            return (
+                self.work.is_involved(subsystem.project)
+                or self.work.leads(subsystem.org_unit_id)
+                or subsystem.project.org_unit_id in self.led_unit_ancestor_ids
+            )
         return unit.pk in self.member_unit_ids or self.work.leads(unit.pk)
 
     # --- Approving (the rights; the view checks the step first) ---

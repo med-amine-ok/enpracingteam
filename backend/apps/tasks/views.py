@@ -10,6 +10,7 @@ from rest_framework.exceptions import NotFound, PermissionDenied, ValidationErro
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
+from apps.members.models import OrgUnit
 from apps.communication import notify
 from apps.projects.access import work_access_for
 
@@ -114,9 +115,9 @@ class TaskViewSet(
     def base_queryset(self):
         return (
             Task.objects.select_related(
-                "project__org_unit", "subsystem__org_unit", "lifecycle_step", "created_by"
+                "project__org_unit", "subsystem__org_unit", "department", "lifecycle_step", "created_by"
             )
-            .prefetch_related(ASSIGNEES)
+            .prefetch_related(ASSIGNEES, "project__departments")
             .annotate(
                 subtasks_total=Count("subtasks", distinct=True),
                 subtasks_done=Count("subtasks", filter=Q(subtasks__status=TaskStatus.VALIDATED), distinct=True),
@@ -204,10 +205,22 @@ class TaskViewSet(
         access = work_access_for(request)
         if not access.can_create_task(data["project"]):
             raise PermissionDenied(_("You cannot create tasks in this project."))
+        if data.get("department") is None and data.get("parent_task") is not None:
+            data["department"] = data["parent_task"].department  # a subtask stays in its parent's department
+        if data.get("department") is None:
+            # A head's task goes to their department by default (the first they lead in this project).
+            choices = access.department_choices(data["project"]) & access.own_led_unit_ids
+            if choices and not (access.is_admin or access.manages(data["project"])
+                                or access.leads(data["project"].org_unit_id)):
+                data["department"] = OrgUnit.objects.filter(pk__in=choices).order_by("name").first()
+        elif data["department"].pk not in access.department_choices(data["project"]) and not (
+            data.get("parent_task") is not None and data["department"].pk == data["parent_task"].department_id
+        ):
+            raise ValidationError({"department_id": [_("You cannot give a task to this department.")]})
         if any(data.get(field) is not None for field in ESTIMATE_FIELDS):
             assigned = {member.pk for member in data.get("assignee_ids", [])}
             require(
-                access.validates(data["project"], data.get("subsystem"))
+                access.validates(data["project"], data.get("subsystem"), data.get("department"))
                 and (access.is_admin or request.user.pk not in assigned),
                 _("Only a leader of the task sets its points and dates."),
             )
@@ -228,6 +241,10 @@ class TaskViewSet(
                                              context=self.get_serializer_context())
             serializer.is_valid(raise_exception=True)
             data = serializer.validated_data
+            if "department" in data and data["department"] is not None \
+                    and data["department"].pk != task.department_id \
+                    and data["department"].pk not in access.department_choices(task.project):
+                raise ValidationError({"department_id": [_("You cannot give a task to this department.")]})
             estimated = [field for field in ESTIMATE_FIELDS if field in data and data[field] != getattr(task, field)]
             assigned_after = (
                 {member.pk for member in data["assignee_ids"]} if "assignee_ids" in data else assigned_before

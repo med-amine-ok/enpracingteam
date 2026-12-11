@@ -201,13 +201,18 @@ class ManageMemberTests(GoverningTestCase):
 class ProjectCreationTests(GoverningTestCase):
     def test_only_the_board_and_the_team_manager_create_projects_and_name_their_manager(self):
         t = self.t
-        for member, allowed in ((self.director, True), (self.tm, True), (t.lead, False), (t.manager, False)):
-            self.assertEqual(self.ok(member, "get", "/api/projects/creating/"), {"can_create": allowed})
+        # Every leader creates projects for the units they lead (testers' feedback, 2026-12); only the Board and the
+        # Team Manager name their manager.
+        for member, names in ((self.director, True), (self.tm, True), (t.lead, False), (t.manager, False)):
+            creating = self.ok(member, "get", "/api/projects/creating/")
+            self.assertEqual((creating["can_create"], creating["can_name_manager"]), (True, names))
+        self.assertFalse(self.ok(t.engineer, "get", "/api/projects/creating/")["can_create"])
         body = {
             "name": "MATE ROV 2027", "category": ProjectCategory.COMPLEMENTARY, "status": ProjectStatus.PLANNED,
             "org_unit_id": t.office.id, "project_manager_id": t.manager.id, "key": "rov27",
         }
-        self.assertEqual(self.call(t.lead, "post", "/api/projects/", body).status_code, 403)
+        self.assertEqual(self.call(t.lead, "post", "/api/projects/", body).status_code, 400)
+        self.assertEqual(self.call(t.engineer, "post", "/api/projects/", body).status_code, 403)
         data = self.ok(self.director, "post", "/api/projects/", body, status=201)
         self.assertEqual((data["key"], data["project_manager"]["first_name"]), ("ROV27", "Manager"))
         # A same manager leads several projects: here the IC car's too, besides the EV's and the ROV.

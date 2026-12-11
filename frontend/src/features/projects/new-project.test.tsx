@@ -33,7 +33,7 @@ const engineer = role(10, "Engineer", { scope: "fs_team" });
 describe("NewProject", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.mocked(fetchProjectCreating).mockResolvedValue({ can_create: true });
+    vi.mocked(fetchProjectCreating).mockResolvedValue({ can_create: true, unit_ids: [1, 4, 6], can_name_manager: true });
     vi.mocked(fetchOrgUnits).mockResolvedValue([fsTeam, rov, media]);
     vi.mocked(fetchMembers).mockResolvedValue([
       member(1, "Lina", "Demo", { memberships: [membership(media, manager)] }),
@@ -67,6 +67,7 @@ describe("NewProject", () => {
       name: "MATE ROV 2027",
       category: "complementary_competition",
       org_unit_id: 4,
+      department_ids: [],
       project_manager_id: 1,
       status: "planned",
       key: "ROV27",
@@ -84,10 +85,31 @@ describe("NewProject", () => {
     expect(screen.getByLabelText("Unité responsable")).toHaveValue("1");
   });
 
-  it("tells the others that only the Board and the Team Manager create projects", async () => {
-    vi.mocked(fetchProjectCreating).mockResolvedValue({ can_create: false });
+  it("lets a unit leader create a project for their unit, with departments, without naming its manager", async () => {
+    const user = userEvent.setup();
+    vi.mocked(fetchProjectCreating).mockResolvedValue({ can_create: true, unit_ids: [6], can_name_manager: false });
+    vi.mocked(createProject).mockResolvedValue(project(13, "Expo"));
     renderWithProviders(<NewProject />);
-    expect(await screen.findByText("Seuls le Board et le Team Manager créent les projets.")).toBeInTheDocument();
+    await user.type(await screen.findByLabelText("Nom du projet"), "Expo");
+    await user.selectOptions(screen.getByLabelText("Catégorie"), "club_project");
+    const unitField = screen.getByLabelText("Unité responsable");
+    expect(unitField).toHaveValue("6");
+    expect([...unitField.querySelectorAll("option")].map((option) => option.value)).toEqual(["", "6"]);
+    expect(screen.queryByLabelText("Chef de projet")).not.toBeInTheDocument();
+    await user.click(screen.getByLabelText("MATE ROV"));
+    await user.click(screen.getByRole("button", { name: "Créer le projet" }));
+    expect(createProject).toHaveBeenCalledWith(
+      expect.objectContaining({ org_unit_id: 6, department_ids: [4] }),
+    );
+    expect(vi.mocked(createProject).mock.calls[0][0]).not.toHaveProperty("project_manager_id");
+  });
+
+  it("tells the others who creates projects", async () => {
+    vi.mocked(fetchProjectCreating).mockResolvedValue({ can_create: false, unit_ids: [], can_name_manager: false });
+    renderWithProviders(<NewProject />);
+    expect(
+      await screen.findByText("Seuls le Board, le Team Manager et les chefs d'unité créent les projets."),
+    ).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Créer le projet" })).not.toBeInTheDocument();
   });
 });

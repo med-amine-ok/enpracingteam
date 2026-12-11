@@ -266,10 +266,12 @@ class ProjectApiTests(APITestCase):
         team = self.client.get(f"/api/projects/{self.t.ev.id}/").json()["team"]
         self.assertEqual([row["member"]["first_name"] for row in team], ["Teammate"])
 
-    def test_only_club_admins_create_projects(self):
+    def test_club_admins_and_the_units_leaders_create_projects(self):
         data = {"name": "Club Test", "category": "club_project", "status": "planned", "org_unit_id": self.t.office.id}
-        self.as_member(self.t.manager)
+        self.as_member(self.t.engineer)  # no leadership role
         self.assertEqual(self.client.post("/api/projects/", data).status_code, 403)
+        self.as_member(self.t.lead)  # leads Electronics, not the Projects Office
+        self.assertEqual(self.client.post("/api/projects/", data).status_code, 400)
         self.as_member(self.t.admin)
         response = self.client.post("/api/projects/", data)
         self.assertEqual(response.status_code, 201)

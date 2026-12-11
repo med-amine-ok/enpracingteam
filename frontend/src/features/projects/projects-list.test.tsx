@@ -18,7 +18,7 @@ const ic = project(2, "[DEMO] IC 2027", { category: "ic", status: "planned", pro
 describe("ProjectsList", () => {
   beforeEach(() => {
     vi.mocked(fetchProjects).mockReset().mockResolvedValue([ev, ic]);
-    vi.mocked(fetchProjectCreating).mockResolvedValue({ can_create: false });
+    vi.mocked(fetchProjectCreating).mockResolvedValue({ can_create: false, unit_ids: [], can_name_manager: false });
   });
 
   it("offers a new project to the Board and the Team Manager only (decision D-025)", async () => {
@@ -26,7 +26,7 @@ describe("ProjectsList", () => {
     await screen.findByRole("link", { name: /\[DEMO\] EV 2027/ });
     expect(screen.queryByRole("link", { name: "Nouveau projet" })).not.toBeInTheDocument();
     unmount();
-    vi.mocked(fetchProjectCreating).mockResolvedValue({ can_create: true });
+    vi.mocked(fetchProjectCreating).mockResolvedValue({ can_create: true, unit_ids: [1, 2, 3], can_name_manager: true });
     renderWithProviders(<ProjectsList />);
     expect(await screen.findByRole("link", { name: "Nouveau projet" })).toHaveAttribute("href", "/fr/projects/new");
   });

@@ -82,7 +82,7 @@ def in_folder(documents, params):
         ],
     ),
     retrieve=extend_schema(summary="A document, with the versions the viewer sees", parameters=[DOCUMENT]),
-    create=extend_schema(summary="Add a document with its first file (any member)", request=DocumentCreateSerializer,
+    create=extend_schema(summary="Add a document with its first version's Drive link (any member)", request=DocumentCreateSerializer,
                          responses={201: DocumentDetailSerializer}),
     partial_update=extend_schema(summary="Change a document's information (its author, its unit's leaders)",
                                  parameters=[DOCUMENT], request=DocumentWriteSerializer,
@@ -144,11 +144,10 @@ class DocumentViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.C
         serializer = DocumentCreateSerializer(data=request.data, context=self.get_serializer_context())
         serializer.is_valid(raise_exception=True)
         data = dict(serializer.validated_data)
-        upload, note = data.pop("file"), data.pop("note", "")
-        workflow.check_file(upload)
+        link, note = data.pop("link"), data.pop("note", "")
         with transaction.atomic():
             document = Document.objects.create(**data, uploaded_by=request.user)
-            workflow.add_version(document, upload, request.user, note=note)
+            workflow.add_version(document, link, request.user, note=note)
         return self.detail_response(document, status=201)
 
     def partial_update(self, request, *args, **kwargs):
@@ -171,7 +170,7 @@ class DocumentViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.C
         with transaction.atomic():
             document = self.document(kwargs["pk"])
             require(access.can_delete(document), _("Only its author or an admin deletes a document."))
-            files = [version.file for version in document.versions.all()]
+            files = [version.file for version in document.versions.all() if version.file]
             document.current_version = None
             document.save(update_fields=["current_version"])
             document.delete()
@@ -204,7 +203,7 @@ class DocumentViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.C
 
     # --- Versions ---
 
-    @extend_schema(summary="Upload a new version (its author, its unit's leaders): the current one at once",
+    @extend_schema(summary="Give a new version's Drive link (its author, its unit's leaders): the current one at once",
                    parameters=[DOCUMENT], request=VersionCreateSerializer, responses={201: DocumentVersionSerializer})
     @action(detail=True, methods=["post"])
     def versions(self, request, pk=None):
@@ -215,15 +214,17 @@ class DocumentViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.C
         with transaction.atomic():
             document = self.document(pk)
             require(access.can_edit(document), _("Only its author and its unit's leaders upload its versions."))
-            version = workflow.add_version(document, data["file"], request.user, data.get("note", ""))
+            version = workflow.add_version(document, data["link"], request.user, data.get("note", ""))
         return Response(DocumentVersionSerializer(version, context=self.get_serializer_context()).data, status=201)
 
-    @extend_schema(summary="Download a version's file (an attachment)", parameters=[DOCUMENT, VERSION],
+    @extend_schema(summary="Download a version's file uploaded before 11/12/2026 (an attachment)", parameters=[DOCUMENT, VERSION],
                    responses={200: OpenApiResponse(OpenApiTypes.BINARY, description="The file.")})
     @action(detail=True, methods=["get"], url_path=r"versions/(?P<version_id>\d+)/download")
     def download(self, request, pk=None, version_id=None):
         document = get_object_or_404(self.get_queryset(), pk=pk)
         version = get_object_or_404(DocumentVersion, pk=version_id, document=document)
+        if not version.file:  # a link to Google Drive: nothing stored here
+            raise Http404
         try:
             handle = version.file.open("rb")
         except FileNotFoundError as missing:

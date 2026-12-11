@@ -338,14 +338,17 @@ def membership_attrs(attrs, adding):
     return attrs
 
 
-def set_projects(member, projects):
-    """The projects under way or planned the member is in become exactly these: the others end today."""
+def set_projects(member, projects, within=None):
+    """The projects under way or planned the member is in become exactly these: the others end today. With
+    `within` (project ids), only those projects are touched (a department head's reach)."""
     from apps.projects.models import ProjectMember  # the projects app builds on this one
 
     wanted = {project.pk for project in projects}
     ending = ProjectMember.objects.filter(
         member=member, is_active=True, end_date__isnull=True, project__in=_open_projects()
     ).exclude(project_id__in=wanted)
+    if within is not None:
+        ending = ending.filter(project_id__in=within)
     ending.update(is_active=False, end_date=timezone.localdate())
     join_projects(member, projects)
 
@@ -375,17 +378,38 @@ class MemberManageSerializer(serializers.ModelSerializer):
     def validate_last_name(self, name):
         return " ".join(name.split())
 
+    def _adding(self):
+        from .access import MemberAdding
+
+        if "adding" not in self.context:
+            self.context["adding"] = MemberAdding(self.context["request"].user)
+        return self.context["adding"]
+
     def validate_email(self, email):
         email = Member.objects.normalize_email(email.strip())
+        if email != self.instance.email and not self._adding().is_admin:
+            # The address is how they sign in: only the Board and the Team Manager change it.
+            raise serializers.ValidationError(_("Only a club admin changes a member's e-mail address."))
         if Member.objects.filter(email__iexact=email).exclude(pk=self.instance.pk).exists():
             raise serializers.ValidationError(_("A member of the ERP already has this address."))
         return email
+
+    def validate_project_ids(self, projects):
+        adding = self._adding()
+        if not adding.is_admin:
+            reach = set(adding.projects().values_list("pk", flat=True))
+            if any(project.pk not in reach for project in projects):
+                raise serializers.ValidationError(_("You may only put the member in your departments' projects."))
+        return projects
 
     def update(self, member, validated_data):
         projects = validated_data.pop("project_ids", None)
         member = super().update(member, validated_data)
         if projects is not None:
-            set_projects(member, projects)
+            adding = self._adding()
+            # A head only changes the projects within their reach: the member's other projects stay.
+            within = None if adding.is_admin else set(adding.projects().values_list("pk", flat=True))
+            set_projects(member, projects, within=within)
         return member
 
     @extend_schema_field(MembershipSerializer(many=True))

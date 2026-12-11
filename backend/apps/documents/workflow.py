@@ -1,6 +1,8 @@
 """
-The versions of a document (decisions D-015 and D-020): each file uploaded becomes the document's current
-version at once; nothing is reviewed. The older versions stay in its history.
+The versions of a document (decisions D-015 and D-020): each version becomes the document's current version at
+once; nothing is reviewed. The older versions stay in its history. Since 11/12/2026 a version is a link to Google
+Drive (the members keep their files in a Drive folder named after them and their department): the ERP no longer
+stores files. check_file stays for the files uploaded before (and the tests that read them).
 """
 
 import mimetypes
@@ -33,17 +35,23 @@ def check_file(upload):
             "extension": extension or "?"}]})
 
 
-def add_version(document, upload, actor, note=""):
-    """A new version of `document` (number + 1), its current version from now on."""
-    check_file(upload)
+def add_version(document, link, actor, note=""):
+    """A new version of `document` (number + 1) given by its Drive link, its current version from now on.
+    `link` may still be an uploaded file (the versions before 11/12/2026, kept for the tests and the admin)."""
     number = (document.versions.aggregate(last=Max("number"))["last"] or 0) + 1
-    content_type = upload.content_type or mimetypes.guess_type(upload.name)[0] or ""
+    fields = {}
+    if isinstance(link, str):
+        fields["link"] = link
+    else:
+        check_file(link)
+        content_type = link.content_type or mimetypes.guess_type(link.name)[0] or ""
+        fields.update(file=link, file_name=PurePath(link.name).name[:255], size=link.size,
+                      content_type=content_type[:100])
     version = DocumentVersion.objects.create(
-        document=document, number=number, file=upload, file_name=PurePath(upload.name).name[:255],
-        size=upload.size, content_type=content_type[:100], note=note, uploaded_by=actor,
-        status=DocumentStatus.APPROVED,
+        document=document, number=number, note=note, uploaded_by=actor, status=DocumentStatus.APPROVED, **fields,
     )
     document.current_version = version
     document.status = DocumentStatus.APPROVED
-    document.save(update_fields=["current_version", "status", "updated_at"])
+    document.drive_url = fields.get("link", "")
+    document.save(update_fields=["current_version", "status", "drive_url", "updated_at"])
     return version

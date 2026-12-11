@@ -9,6 +9,9 @@ serializers and the Django admin, so they can be changed in one spot.
 - A department head sees and manages the members of the units they currently head.
 - Personal contact details (phone, Facebook) are visible to the member themselves,
   club admins, and the heads of a unit the member currently belongs to.
+- Editing a member from the web app: club admins anyone; a department head the regular (non-leadership) members
+  of the units they head and those below them: their identity (not their e-mail), status, projects within their
+  reach, and memberships with a non-leadership role in those units (testers' feedback, 2026-12).
 - Adding a member from the web app (decision D-024): club admins, to any active unit with any role;
   a department head, to the units they head and those below them, with a role that is not a
   leadership one (a head never makes another head). Only the club admins give a position in the club (the Board's
@@ -127,6 +130,24 @@ class MemberAdding:
     @property
     def can_add(self):
         return bool(self.unit_ids)
+
+    def can_edit(self, member):
+        """May change this member from the web app: a club admin anyone; a department head the members of the
+        units they head (and below), but neither a leader nor a club admin (a head never edits another head)."""
+        if self.is_admin:
+            return True
+        if not self.unit_ids or is_club_admin(member):
+            return False
+        current = list(member.memberships.filter(end_date__isnull=True).select_related("role"))
+        if any(m.role.is_leadership for m in current):
+            return False
+        return any(m.org_unit_id in self.unit_ids for m in current)
+
+    def can_end(self, membership):
+        """May end this membership: a club admin any; a head a non-leadership one in the units they may add to."""
+        if self.is_admin:
+            return True
+        return membership.org_unit_id in self.unit_ids and not membership.role.is_leadership
 
     def roles(self):
         roles = Role.objects.order_by("scope", "-is_leadership", "name")

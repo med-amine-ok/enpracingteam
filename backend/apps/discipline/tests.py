@@ -6,6 +6,8 @@ from rest_framework.test import APITestCase
 
 from apps.communication.models import Notification, NotificationKind as Kind
 from apps.meetings.access import BUREAU_UNIT, TEAM_MANAGER_ROLE
+from apps.members.access import BUREAU_MEMBER_ROLE
+from apps.members.services import sync_executive_bureau
 from apps.meetings.models import Meeting, MeetingKind
 from apps.members.models import MemberRoleType, Membership, OrgUnit, OrgUnitType, Role, RoleScope
 from apps.projects.models import ProjectMember
@@ -73,7 +75,7 @@ class ReportAndWarningTests(DisciplineTestCase):
         self.assertEqual(len(mail.outbox), 1)
         self.assertEqual(self.ok(t.engineer, "get", "/api/discipline/reports/")["results"], [])  # never the member's
         self.assertEqual(len(self.ok(t.manager, "get", "/api/discipline/reports/")["results"]), 1)
-        self.warn(t.lead, t.engineer, status=403)  # a department head never warns (art. 27.1)
+        self.warn(t.lead, t.outsider, status=403)  # a department head warns only their own department
         warning = self.warn(t.manager, t.engineer, report_id=report["id"])
         self.assertEqual((warning["level"], warning["project"]["id"]), (1, t.ev.id))
         self.assertEqual(Report.objects.get(pk=report["id"]).status, ReportStatus.WARNED)
@@ -85,7 +87,7 @@ class ReportAndWarningTests(DisciplineTestCase):
         body = {"member_id": t.engineer.id, "ground": "communication", "facts": "No news"}
         report = self.ok(t.lead, "post", "/api/discipline/reports/", body, status=201)
         url = f"/api/discipline/reports/{report['id']}/dismiss/"
-        self.assertEqual(self.send(t.lead, "post", url, {"note": "x"}).status_code, 403)  # not the authority
+        self.assertEqual(self.send(t.teammate, "post", url, {"note": "x"}).status_code, 404)  # not the authority
         self.assertEqual(self.send(t.manager, "post", url, {"note": ""}).status_code, 400)
         self.assertEqual(self.ok(t.manager, "post", url, {"note": "A validated blocker"})["status"],
                          ReportStatus.DISMISSED)
@@ -171,7 +173,7 @@ class ExclusionAndRightsTests(DisciplineTestCase):
     def test_the_rights_and_whom_each_one_may_report_or_warn(self):
         t = self.t
         expected = {
-            t.engineer: (False, False, False), t.lead: (True, False, False), t.manager: (True, True, False),
+            t.engineer: (False, False, False), t.lead: (True, True, False), t.manager: (True, True, False),
             t.chair: (True, True, True),
         }
         for member, rights in expected.items():
@@ -182,6 +184,25 @@ class ExclusionAndRightsTests(DisciplineTestCase):
         self.assertEqual(names(t.manager), ["Engineer", "Teammate"])
         self.assertEqual(len(names(t.chair)), 6)  # everyone in the team but the chair
         self.assertEqual(self.ok(t.engineer, "get", "/api/discipline/members/"), [])
+
+    def test_a_department_head_warns_only_the_members_of_their_department(self):
+        """Testers' feedback (December 2026): every leader joins the Executive Bureau (sync_executive_bureau), which
+        let a head warn anyone. A head warns their own department's members; a Bureau position anyone."""
+        t = self.t
+        # The head joins the Executive Bureau, as every leader does (services.sync_executive_bureau).
+        Role.objects.create(code=BUREAU_MEMBER_ROLE, name="Executive Bureau Member", role_type=MemberRoleType.ADMIN,
+                            scope=RoleScope.CLUB, is_leadership=True)
+        sync_executive_bureau()
+        self.assertTrue(Membership.objects.filter(member=t.lead, org_unit__code=BUREAU_UNIT,
+                                                  role__code=BUREAU_MEMBER_ROLE, end_date__isnull=True).exists())
+        data = self.ok(t.lead, "get", "/api/discipline/rights/")
+        self.assertEqual((data["issue"], data["sees_all"]), (True, False))
+        issuable = [row["first_name"] for row in self.ok(t.lead, "get", "/api/discipline/members/") if row["can_issue"]]
+        self.assertEqual(issuable, ["Engineer"])
+        refused = self.warn(t.lead, t.outsider, status=403)
+        self.assertIn("département", refused["detail"])  # French by default
+        self.assertEqual(self.warn(t.lead, t.engineer)["level"], 1)
+        self.assertEqual(self.warn(t.chair, t.outsider)["level"], 1)  # a position in the Bureau: anyone
 
     def test_a_council_session_keeps_its_invitees(self):
         t = self.t

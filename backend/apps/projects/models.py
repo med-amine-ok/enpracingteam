@@ -29,6 +29,10 @@ class Project(models.Model):
         "members.OrgUnit", on_delete=models.PROTECT, related_name="projects",
         verbose_name=_("organisational unit"),
     )
+    # The departments taking part (besides the owning unit): their heads create and lead its tasks.
+    departments = models.ManyToManyField(
+        "members.OrgUnit", blank=True, related_name="participating_projects", verbose_name=_("departments involved"),
+    )
     description = models.TextField(_("description"), blank=True)
     start_date = models.DateField(_("start date"), null=True, blank=True)
     end_date = models.DateField(_("end date"), null=True, blank=True)

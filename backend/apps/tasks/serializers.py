@@ -64,6 +64,7 @@ class TaskSerializer(serializers.ModelSerializer):
 
     project = ProjectSummarySerializer(read_only=True)
     subsystem = SubsystemSummarySerializer(read_only=True, allow_null=True)
+    department = OrgUnitSummarySerializer(read_only=True, allow_null=True)
     lifecycle_step = StepSummarySerializer(read_only=True, allow_null=True)
     parent_id = serializers.IntegerField(source="parent_task_id", read_only=True, allow_null=True)
     assignees = TaskAssigneeSerializer(many=True, read_only=True)
@@ -85,7 +86,8 @@ class TaskSerializer(serializers.ModelSerializer):
         model = Task
         fields = [
             "id", "reference", "title", "status", "priority", "points", "start_date", "due_date", "is_overdue",
-            "is_blocked", "scored", "quality_mark", "project", "subsystem", "lifecycle_step", "unit", "parent_id",
+            "is_blocked", "scored", "quality_mark", "project", "subsystem", "department", "lifecycle_step", "unit",
+            "parent_id",
             "assignees", "subtasks_total", "subtasks_done", "comments_count", "progress", "progress_mode",
             "health", "current_phase", "next_step", "permissions",
         ]
@@ -114,8 +116,11 @@ class TaskSerializer(serializers.ModelSerializer):
 
     @extend_schema_field(OrgUnitSummarySerializer)
     def get_unit(self, task):
-        """Its team: the department of its subsystem, else the project's unit."""
-        unit = task.subsystem.org_unit if task.subsystem_id else task.project.org_unit
+        """Its team: the department of its subsystem, else its own department, else the project's unit."""
+        if task.subsystem_id:
+            unit = task.subsystem.org_unit
+        else:
+            unit = task.department if task.department_id else task.project.org_unit
         return OrgUnitSummarySerializer(unit).data
 
     @extend_schema_field(TaskPermissionsSerializer)
@@ -288,6 +293,10 @@ class TaskWriteSerializer(serializers.ModelSerializer):
     lifecycle_step_id = serializers.PrimaryKeyRelatedField(
         source="lifecycle_step", queryset=LifecycleStep.objects.all(), allow_null=True, required=False
     )
+    department_id = serializers.PrimaryKeyRelatedField(
+        source="department", queryset=OrgUnit.objects.filter(is_active=True), allow_null=True, required=False,
+        help_text="The department doing it (default for a head: theirs).",
+    )
     points = serializers.ChoiceField(
         choices=TaskPoints.choices, allow_null=True, required=False,
         help_text="1 routine to 5 project-critical: set by a leader, before work starts.",
@@ -304,7 +313,7 @@ class TaskWriteSerializer(serializers.ModelSerializer):
     class Meta:
         model = Task
         fields = [
-            "project_id", "parent_id", "subsystem_id", "lifecycle_step_id", "title", "description", "priority",
+            "project_id", "parent_id", "subsystem_id", "department_id", "lifecycle_step_id", "title", "description", "priority",
             "points", "start_date", "due_date", "deliverable", "success_criteria", "assignee_ids",
             "primary_assignee_id",
         ]

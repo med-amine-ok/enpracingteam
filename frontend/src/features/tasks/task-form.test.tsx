@@ -33,7 +33,7 @@ function setDate(label: string, value: string) {
 describe("TaskForm", () => {
   beforeEach(() => {
     vi.mocked(fetchMembers).mockResolvedValue([ines, adam, former]);
-    vi.mocked(fetchProject).mockResolvedValue({ ...project(1, "[DEMO] EV 2027"), team: [] });
+    vi.mocked(fetchProject).mockResolvedValue({ ...project(1, "[DEMO] EV 2027"), team: [], task_departments: [] });
     vi.mocked(fetchSubsystems).mockResolvedValue([
       subsystem(2, "HV Battery & BMS", { permissions: { edit: true, validate: true, estimate_tasks: true } }),
       subsystem(3, "Motor & Inverter"),
@@ -145,6 +145,7 @@ describe("TaskForm", () => {
     vi.mocked(fetchProject).mockResolvedValue({
       ...project(1, "[DEMO] EV 2027", { permissions: NO_ESTIMATE }),
       team: [],
+      task_departments: [],
     });
     const user = userEvent.setup();
     renderWithProviders(<TaskForm projectId={1} onSaved={vi.fn()} />);

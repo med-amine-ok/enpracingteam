@@ -352,12 +352,16 @@ class MemberAddView(APIView):
 
 
 def managed_member(request, pk):
-    """The member the club admins edit (decision D-025): the Board of Directors, the Team Manager, superusers."""
-    if not is_club_admin(request.user):
-        raise PermissionDenied(_("Only the Board and the Team Manager change the members."))
+    """The member the viewer edits: anyone for the club admins (decision D-025); for a department head, the regular
+    members of the units they head (MemberAdding.can_edit)."""
+    adding = MemberAdding(request.user)
+    if not adding.can_add:
+        raise PermissionDenied(_("Only the Board, the Team Manager and the department heads change the members."))
     member = Member.objects.filter(pk=pk).first()
     if member is None:
         raise NotFound()
+    if not adding.can_edit(member):
+        raise PermissionDenied(_("You may only change the members of the departments you head."))
     return member
 
 
@@ -368,18 +372,20 @@ class MemberManageView(APIView):
 
     @extend_schema(summary="A member, as the Board and the Team Manager edit them", responses=MemberManageSerializer)
     def get(self, request, pk):
-        return Response(MemberManageSerializer(managed_member(request, pk)).data)
+        return Response(MemberManageSerializer(managed_member(request, pk), context={"request": request}).data)
 
     @extend_schema(
         summary="Change who a member is, their status and their projects (Board, Team Manager)",
         request=MemberManageSerializer, responses=MemberManageSerializer,
     )
     def patch(self, request, pk):
-        serializer = MemberManageSerializer(managed_member(request, pk), data=request.data, partial=True)
+        serializer = MemberManageSerializer(
+            managed_member(request, pk), data=request.data, partial=True, context={"request": request}
+        )
         serializer.is_valid(raise_exception=True)
         with transaction.atomic():
             member = serializer.save()
-        return Response(MemberManageSerializer(member).data)
+        return Response(MemberManageSerializer(member, context={"request": request}).data)
 
 
 class MembershipAddView(APIView):
@@ -399,7 +405,7 @@ class MembershipAddView(APIView):
         serializer.is_valid(raise_exception=True)
         with transaction.atomic():
             serializer.save()
-        return Response(MemberManageSerializer(member).data, status=201)
+        return Response(MemberManageSerializer(member, context={"request": request}).data, status=201)
 
 
 class MembershipEndView(APIView):
@@ -411,9 +417,11 @@ class MembershipEndView(APIView):
                    responses=MemberManageSerializer)
     def post(self, request, pk, membership_pk):
         member = managed_member(request, pk)
-        membership = member.memberships.filter(pk=membership_pk, end_date__isnull=True).first()
+        membership = member.memberships.filter(pk=membership_pk, end_date__isnull=True).select_related("role").first()
         if membership is None:
             raise NotFound()
+        if not MemberAdding(request.user).can_end(membership):
+            raise PermissionDenied(_("Only a club admin ends this membership."))
         with transaction.atomic():
             membership.end_date = timezone.localdate()
             was_primary, membership.is_primary = membership.is_primary, False
@@ -426,7 +434,7 @@ class MembershipEndView(APIView):
                 if following is not None:
                     following.is_primary = True
                     following.save(update_fields=["is_primary"])
-        return Response(MemberManageSerializer(member).data)
+        return Response(MemberManageSerializer(member, context={"request": request}).data)
 
 
 class MemberDetailView(generics.RetrieveAPIView):

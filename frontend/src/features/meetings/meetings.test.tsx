@@ -240,6 +240,56 @@ describe("MeetingForm", () => {
   });
 });
 
+describe("Online meetings and other departments", () => {
+  it("shows the join button and an Add to Google Calendar link with the session filled in", async () => {
+    show(
+      meetingDetail(5, "Point électronique", {
+        meeting_link: "https://meet.google.com/abc-defg-hij",
+        invited_units: [{ id: 4, code: null, name: "Aerodynamics", type: "fs_department" }],
+      }),
+    );
+    const join = await screen.findByRole("link", { name: "Rejoindre la réunion" });
+    expect(join).toHaveAttribute("href", "https://meet.google.com/abc-defg-hij");
+    const calendar = screen.getByRole("link", { name: "Ajouter à Google Agenda" });
+    const url = new URL(calendar.getAttribute("href")!);
+    expect(url.origin + url.pathname).toBe("https://calendar.google.com/calendar/render");
+    expect(url.searchParams.get("action")).toBe("TEMPLATE");
+    expect(url.searchParams.get("text")).toBe("Point électronique");
+    expect(url.searchParams.get("dates")).toBe("20261023T170000Z/20261023T183000Z");
+    expect(url.searchParams.get("details")).toContain("https://meet.google.com/abc-defg-hij");
+    expect(screen.getByText("Electronics, Aerodynamics")).toBeInTheDocument();
+  });
+
+  it("never links an unsafe meeting address", async () => {
+    show(meetingDetail(5, "Point électronique", { meeting_link: "javascript:alert(1)" }));
+    expect(await screen.findByRole("link", { name: "Ajouter à Google Agenda" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Rejoindre la réunion" })).not.toBeInTheDocument();
+  });
+
+  it("schedules a session with a meeting link and other departments invited", async () => {
+    vi.mocked(fetchOrgUnits).mockResolvedValue([unit(3, "Electronics"), unit(4, "Aerodynamics")]);
+    vi.mocked(createMeeting).mockResolvedValue(meetingDetail(8, "Revue"));
+    const onSaved = vi.fn();
+    const user = userEvent.setup();
+    renderWithProviders(<MeetingForm onSaved={onSaved} />);
+    await user.type(screen.getByLabelText("Titre"), "Revue");
+    await user.selectOptions(await screen.findByLabelText("Invités"), "3");
+    await user.click(await screen.findByRole("checkbox", { name: "Aerodynamics" }));
+    await user.type(screen.getByLabelText(/Lien de la réunion/), "https://meet.google.com/abc-defg-hij");
+    await user.type(screen.getByLabelText("Début"), "2026-11-02T18:00");
+    await user.type(screen.getByLabelText("Fin"), "2026-11-02T19:30");
+    await user.click(screen.getByRole("button", { name: "Programmer la séance" }));
+    await waitFor(() => expect(onSaved).toHaveBeenCalled());
+    expect(createMeeting).toHaveBeenCalledWith(
+      expect.objectContaining({
+        org_unit_id: 3,
+        invited_unit_ids: [4],
+        meeting_link: "https://meet.google.com/abc-defg-hij",
+      }),
+    );
+  });
+});
+
 describe("ExcusesPage", () => {
   const row = {
     id: 40,

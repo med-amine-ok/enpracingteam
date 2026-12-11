@@ -10,7 +10,7 @@ from .access import work_access_for
 class ProjectPermission(BasePermission):
     def has_permission(self, request, view):
         if view.action == "create" and not work_access_for(request).can_create_project():
-            self.message = _("Only club admins can create projects.")
+            self.message = _("Only club admins and unit leaders can create projects.")
             return False
         return True
 

@@ -55,6 +55,7 @@ class ProjectViewSet(
     def get_queryset(self):
         projects = (
             Project.objects.select_related("org_unit", "project_manager")
+            .prefetch_related("departments")
             .annotate(
                 tasks_total=Count("tasks", distinct=True),
                 tasks_done=Count("tasks", filter=Q(tasks__status=TaskStatus.VALIDATED), distinct=True),
@@ -89,12 +90,24 @@ class ProjectViewSet(
         return projects
 
     @extend_schema(
-        summary="Whether the viewer creates projects (the Board and the Team Manager, decision D-025)",
-        responses=inline_serializer("ProjectCreating", {"can_create": serializers.BooleanField()}),
+        summary="Whether the viewer creates projects, and for which units (club admins: any; leaders: theirs)",
+        responses=inline_serializer("ProjectCreating", {
+            "can_create": serializers.BooleanField(),
+            "unit_ids": serializers.ListField(
+                child=serializers.IntegerField(), help_text="The units the viewer may create a project for."
+            ),
+            "can_name_manager": serializers.BooleanField(help_text="May name the project manager (club admins)."),
+        }),
     )
     @action(detail=False, methods=["get"])
     def creating(self, request):
-        return Response({"can_create": work_access_for(request).can_create_project()})
+        access = work_access_for(request)
+        can_create = access.can_create_project()
+        return Response({
+            "can_create": can_create,
+            "unit_ids": sorted(access.project_unit_ids()) if can_create else [],
+            "can_name_manager": access.is_admin,
+        })
 
     def create(self, request, *args, **kwargs):
         serializer = self.get_serializer(data=request.data)

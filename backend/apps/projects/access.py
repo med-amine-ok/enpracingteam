@@ -11,8 +11,12 @@ Every logged-in member sees every project, subsystem and task: the work of the t
 - To "lead" a unit is to hold an active leadership role in it; it covers the units below it
   (the Formula Student team leaders lead every Formula Student department).
 - Projects: created by club admins (the Board of Directors and the Team Manager, decision D-025), who name
-  their manager (charter art. 2 and 6); their details (name, description, status, dates) are edited
-  by admins and the project manager. Changing the owning unit or the manager: admins only.
+  their manager (charter art. 2 and 6), and by leaders for a unit they lead (testers' feedback, 2026-12);
+  their details (name, description, status, dates, departments involved) are edited by admins, the project
+  manager and the leaders of its unit. Changing the owning unit or the manager: admins only.
+- A project lists the departments taking part; the head of one of them, or of a department under the
+  project's unit (the FS team's), is involved in it: creates tasks, given to their department, and leads
+  those (edits, sets the points, validates, deletes).
 - Subsystems: their status is edited by admins, the project manager and the leaders of the
   subsystem's unit. Lifecycle steps are ticked by those people and the members assigned to the
   subsystem; a step that requires validation ("Validation par le chef") only by admins and the
@@ -28,7 +32,7 @@ Every logged-in member sees every project, subsystem and task: the work of the t
 
 from django.db.models import Q
 
-from apps.members.access import is_club_admin
+from apps.members.access import BUREAU_MEMBER_ROLE, is_club_admin
 from apps.members.models import Membership, OrgUnit
 from apps.subsystems.models import MemberSubsystem, Subsystem
 from apps.tasks.models import OPEN_STATUSES, UNRESOLVED, BlockerStatus, TaskStatus
@@ -48,6 +52,8 @@ class WorkAccess:
         self.authenticated = bool(getattr(viewer, "is_authenticated", False))
         self.is_admin = is_club_admin(viewer)
         self._led_units = None
+        self._above_led = None
+        self._own_led = None
         self._project_ids = None
         self._subsystem_ids = None
 
@@ -65,6 +71,37 @@ class WorkAccess:
                 for unit in OrgUnit.objects.filter(pk__in=list(roots)):
                     self._led_units.update(unit.descendant_ids())
         return self._led_units
+
+    @property
+    def own_led_unit_ids(self):
+        """The units the viewer leads through a role of their own, not the Executive Bureau's membership every
+        leader holds (services.sync_executive_bureau), and every unit below them."""
+        if self._own_led is None:
+            self._own_led = set()
+            if self.authenticated:
+                roots = (
+                    Membership.objects.filter(member=self.viewer, end_date__isnull=True, role__is_leadership=True)
+                    .exclude(role__code=BUREAU_MEMBER_ROLE)
+                    .values_list("org_unit_id", flat=True)
+                )
+                for unit in OrgUnit.objects.filter(pk__in=list(roots)):
+                    self._own_led.update(unit.descendant_ids())
+        return self._own_led
+
+    @property
+    def above_led_unit_ids(self):
+        """Units above those the viewer leads: the FS team for the head of one of its departments. A head takes
+        part in the projects of these units (their department's share of the work)."""
+        if self._above_led is None:
+            self._above_led = set()
+            if self.own_led_unit_ids:
+                parents = dict(OrgUnit.objects.values_list("pk", "parent_id"))
+                for unit_id in self.own_led_unit_ids:
+                    parent = parents.get(unit_id)
+                    while parent is not None and parent not in self._above_led:
+                        self._above_led.add(parent)
+                        parent = parents.get(parent)
+        return self._above_led
 
     @property
     def subsystem_ids(self):
@@ -97,6 +134,13 @@ class WorkAccess:
                     Subsystem.objects.filter(Q(pk__in=self.subsystem_ids) | Q(org_unit_id__in=self.led_unit_ids))
                     .values_list("project_id", flat=True)
                 )
+                # Projects their department takes part in, or of a unit above the one they lead.
+                if self.own_led_unit_ids:
+                    self._project_ids |= set(
+                        Project.objects.filter(
+                            Q(departments__in=self.own_led_unit_ids) | Q(org_unit_id__in=self.above_led_unit_ids)
+                        ).values_list("pk", flat=True)
+                    )
         return self._project_ids
 
     def leads(self, unit_id):
@@ -108,16 +152,35 @@ class WorkAccess:
     # --- Projects ---
 
     def can_create_project(self):
-        return self.is_admin
+        """Club admins, and every leader for the units they lead (testers' feedback, 2026-12)."""
+        return self.is_admin or bool(self.own_led_unit_ids)
+
+    def project_unit_ids(self):
+        """The units the viewer may create a project for: any active one for a club admin, else those they lead."""
+        units = OrgUnit.objects.filter(is_active=True)
+        if not self.is_admin:
+            units = units.filter(pk__in=self.own_led_unit_ids)
+        return set(units.values_list("pk", flat=True))
 
     def manages(self, project):
         return self.is_viewer(project.project_manager_id)
 
     def can_edit_project(self, project):
-        return self.is_admin or self.manages(project)
+        return self.is_admin or self.manages(project) or self.leads(project.org_unit_id)
+
+    def leads_department(self, project):
+        """Heads one of the departments taking part in the project, or a department of the project's unit."""
+        if project.org_unit_id in self.above_led_unit_ids:
+            return True
+        return any(self.leads(unit.pk) for unit in project.departments.all())
 
     def is_involved(self, project):
-        return self.can_edit_project(project) or project.pk in self.project_ids or self.leads(project.org_unit_id)
+        return (
+            self.can_edit_project(project)
+            or project.pk in self.project_ids
+            or self.leads(project.org_unit_id)
+            or self.leads_department(project)
+        )
 
     # --- Subsystems and lifecycle ---
 
@@ -143,6 +206,7 @@ class WorkAccess:
             or self.is_viewer(task.created_by_id)
             or self.leads(task.project.org_unit_id)
             or (task.subsystem_id is not None and self.leads(task.subsystem.org_unit_id))
+            or (task.department_id is not None and self.leads(task.department_id))
         )
 
     def is_assigned(self, task):
@@ -150,14 +214,15 @@ class WorkAccess:
 
     # --- The steps of a task and its blockers (decision D-012, knowledge base: tasks_v2_design.md) ---
 
-    def validates(self, project, subsystem=None):
-        """Leads the work of this project or subsystem: admins, the project manager, the leaders of the
-        project's or the subsystem's unit (and of the units above)."""
+    def validates(self, project, subsystem=None, department=None):
+        """Leads the work of this project, subsystem or department: admins, the project manager, the leaders of
+        the project's, the subsystem's or the task's department's unit (and of the units above)."""
         return (
             self.is_admin
             or self.manages(project)
             or self.leads(project.org_unit_id)
             or (subsystem is not None and self.leads(subsystem.org_unit_id))
+            or (department is not None and self.leads(getattr(department, "pk", department)))
         )
 
     def is_validator(self, task):
@@ -165,7 +230,7 @@ class WorkAccess:
         work, never on a task they are assigned to (admins excepted)."""
         if self.is_admin:
             return True
-        return self.validates(task.project, task.subsystem) and not self.is_assigned(task)
+        return self.validates(task.project, task.subsystem, task.department_id) and not self.is_assigned(task)
 
     def works_on(self, task):
         """Starts and submits it: the people assigned to it, else those who manage it."""
@@ -215,7 +280,21 @@ class WorkAccess:
         }
 
     def can_delete_task(self, task):
-        return self.is_admin or self.manages(task.project) or self.is_viewer(task.created_by_id)
+        return (
+            self.is_admin
+            or self.manages(task.project)
+            or self.is_viewer(task.created_by_id)
+            or self.leads(task.project.org_unit_id)
+            or (task.department_id is not None and self.leads(task.department_id))
+        )
+
+    def department_choices(self, project):
+        """The departments a task of this project may be given to: the project's unit, those below it and the
+        departments taking part. Who leads the whole project chooses any; a head, those they lead."""
+        ids = set(project.org_unit.descendant_ids()) | {unit.pk for unit in project.departments.all()}
+        if not (self.is_admin or self.manages(project) or self.leads(project.org_unit_id)):
+            ids &= self.own_led_unit_ids
+        return ids
 
     def can_comment(self, task):
         return self.authenticated

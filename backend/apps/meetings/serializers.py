@@ -43,6 +43,7 @@ class MeetingSerializer(serializers.ModelSerializer):
     """A session as listed, with the viewer's own attendance and what they may do."""
 
     org_unit = OrgUnitSummarySerializer(read_only=True, allow_null=True)
+    invited_units = OrgUnitSummarySerializer(many=True, read_only=True)
     organiser = MemberSummarySerializer(read_only=True)
     my_attendance = serializers.SerializerMethodField()
     counts = serializers.SerializerMethodField()
@@ -51,7 +52,8 @@ class MeetingSerializer(serializers.ModelSerializer):
     class Meta:
         model = Meeting
         fields = [
-            "id", "title", "kind", "org_unit", "starts_at", "ends_at", "location", "is_mandatory", "is_critical",
+            "id", "title", "kind", "org_unit", "invited_units", "starts_at", "ends_at", "location", "meeting_link",
+            "is_mandatory", "is_critical",
             "status", "organiser", "attendance_confirmed_at", "minutes_published_at", "my_attendance", "counts",
             "permissions",
         ]
@@ -168,6 +170,10 @@ class MeetingWriteSerializer(serializers.ModelSerializer):
         source="org_unit", queryset=OrgUnit.objects.filter(is_active=True), allow_null=True, required=False,
         help_text="The invited unit, with the units below it; empty: the whole team.",
     )
+    invited_unit_ids = serializers.PrimaryKeyRelatedField(
+        source="invited_units", queryset=OrgUnit.objects.filter(is_active=True), many=True, required=False,
+        help_text="Other units invited too (with the units below them): a session for several departments.",
+    )
     organiser_id = serializers.PrimaryKeyRelatedField(
         source="organiser", queryset=Member.objects.filter(is_active=True), required=False,
         help_text="Who runs it (default: who schedules it).",
@@ -176,9 +182,16 @@ class MeetingWriteSerializer(serializers.ModelSerializer):
     class Meta:
         model = Meeting
         fields = [
-            "title", "kind", "org_unit_id", "starts_at", "ends_at", "location", "agenda", "is_mandatory",
-            "is_critical", "organiser_id",
+            "title", "kind", "org_unit_id", "invited_unit_ids", "starts_at", "ends_at", "location", "meeting_link",
+            "agenda", "is_mandatory", "is_critical", "organiser_id",
         ]
+
+    def validate_meeting_link(self, value):
+        """A web address only (http or https): "javascript:" or "ftp:" links are refused."""
+        value = value.strip()
+        if value and not value.lower().startswith(("http://", "https://")):
+            raise serializers.ValidationError(_("Give a web address starting with http:// or https://."))
+        return value
 
     def validate(self, attrs):
         meeting = self.instance
@@ -186,6 +199,13 @@ class MeetingWriteSerializer(serializers.ModelSerializer):
         ends = attrs.get("ends_at", getattr(meeting, "ends_at", None))
         if starts is not None and ends is not None and ends <= starts:
             raise serializers.ValidationError({"ends_at": [_("A session ends after it starts.")]})
+        unit = attrs.get("org_unit", getattr(meeting, "org_unit", None))
+        if attrs.get("invited_units") and unit is None:
+            raise serializers.ValidationError(
+                {"invited_unit_ids": [_("The whole team is already invited: choose a unit first.")]}
+            )
+        if "invited_units" in attrs and unit is not None:  # the main unit is not invited twice
+            attrs["invited_units"] = [other for other in attrs["invited_units"] if other.pk != unit.pk]
         return attrs
 
 

@@ -36,13 +36,17 @@ def may_ask_excuse(meeting, now):
 
 
 def invitees(meeting):
-    """The active members of the invited unit and of the units below it (the whole team when there is
-    none), alumni excepted."""
+    """The active members of the invited unit, of the other invited units and of the units below them (the
+    whole team when there is no invited unit), alumni excepted."""
     # A subquery, not "memberships__end_date__isnull": that outer join would let in the accounts without
     # any membership (such as a technical admin).
     active = Membership.objects.filter(end_date__isnull=True)
     if meeting.org_unit_id is not None:
-        active = active.filter(org_unit_id__in=meeting.org_unit.descendant_ids())
+        units = set(meeting.org_unit.descendant_ids())
+        if meeting.pk is not None:
+            for unit in meeting.invited_units.all():
+                units.update(unit.descendant_ids())
+        active = active.filter(org_unit_id__in=units)
     return (
         Member.objects.filter(is_active=True, pk__in=active.values("member_id"))
         .exclude(status=MemberStatus.ALUMNI)
@@ -59,7 +63,7 @@ def invite(meeting, members):
 
 
 def reinvite(meeting):
-    """After the invited unit changed (before the start): its people invited, the others no longer —
+    """After the invited units changed (before the start): its people invited, the others no longer —
     unless they already checked in or asked for an excuse."""
     keep = list(invitees(meeting))
     meeting.attendances.exclude(member__in=keep).filter(

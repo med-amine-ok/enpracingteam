@@ -51,7 +51,8 @@ class DisciplineViewSet(viewsets.ViewSet):
         data = {
             "report": access.sees_all() or bool(access.led_member_ids() - {request.user.pk})
             or bool(access.managed_member_ids() - {request.user.pk}),
-            "issue": access.sees_all() or bool(access.managed_member_ids() - {request.user.pk}),
+            "issue": access.sees_all() or bool(access.led_member_ids() - {request.user.pk})
+            or bool(access.managed_member_ids() - {request.user.pk}),
             "sees_all": access.sees_all(),
             "season": season,
             "my_warnings": workflow.active_warnings(request.user, season).count(),
@@ -172,8 +173,8 @@ class WarningViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.Cr
         serializer.is_valid(raise_exception=True)
         data = dict(serializer.validated_data)
         member = data.pop("member_id")
-        require(access.can_issue(member), _("Only the member's project manager or the Bureau gives a warning "
-                                            "(art. 27.1), never to oneself."))
+        require(access.can_issue(member), _("You can only warn the members of your own department or project "
+                                            "(art. 27.1), never yourself."))
         project = self.project(access, member, data.pop("project_id", None))
         report_id = data.pop("report_id", None)
         council = {

@@ -1,8 +1,10 @@
 """
 Who may do what with the warnings (decision D-018, charter art. 27-28):
 
-- the authority gives warnings: the manager of a project to its members, the Executive Bureau (the Team Manager
-  included) and the admins to anyone; never to oneself;
+- the authority gives warnings: the manager of a project to its members, a department head to the members of the
+  units they lead (and the units below them), the Bureau's positions (the Team Manager included) and the admins to
+  anyone; never to oneself. The membership in the Executive Bureau that every leader gets (sync_executive_bureau)
+  is not such a position: a head warns only their own department (testers' feedback, December 2026);
 - the leaders of the member's units, the managers of the member's projects, the Bureau and the admins report a
   breach (art. 27.3) and see the member's warnings and reports; the member sees their warnings, never the reports;
 - the Bureau and the admins cancel a warning, propose an immediate exclusion (art. 28) and confirm or abandon an
@@ -12,7 +14,8 @@ Who may do what with the warnings (decision D-018, charter art. 27-28):
 from django.db.models import Q
 
 from apps.meetings.access import meeting_access_for
-from apps.members.models import Membership
+from apps.members.access import BUREAU_MEMBER_ROLE
+from apps.members.models import Membership, OrgUnit
 from apps.projects.models import ProjectMember, ProjectStatus
 
 OPEN_PROJECTS = (ProjectStatus.PLANNED, ProjectStatus.ACTIVE)
@@ -31,12 +34,25 @@ class DisciplineAccess:
         return self.work.is_viewer(member_id)
 
     def sees_all(self):
-        return self.is_admin or self.meetings.is_bureau
+        """The authority over the whole team: the admins, the Team Manager and the positions of the Executive
+        Bureau (not the membership there that every leader gets)."""
+        return self.is_admin or self.meetings.is_team_manager or self.meetings.has_bureau_position
+
+    def led_unit_ids(self):
+        """The units the viewer leads, and those below them; not the Executive Bureau through the membership there
+        that every leader gets (it would make every head the authority over every other head)."""
+        roots = Membership.objects.filter(
+            member=self.viewer, end_date__isnull=True, role__is_leadership=True
+        ).exclude(role__code=BUREAU_MEMBER_ROLE).values_list("org_unit_id", flat=True)
+        led = set()
+        for unit in OrgUnit.objects.filter(pk__in=list(roots)):
+            led.update(unit.descendant_ids())
+        return led
 
     def led_member_ids(self):
         """The members of the units the viewer leads."""
         if self._led is None:
-            led = self.work.led_unit_ids
+            led = self.led_unit_ids() if self.work.authenticated else set()
             self._led = set(
                 Membership.objects.filter(end_date__isnull=True, org_unit_id__in=led).values_list("member_id", flat=True)
             ) if led else set()
@@ -58,7 +74,9 @@ class DisciplineAccess:
         )
 
     def can_issue(self, member):
-        return not self.is_viewer(member.pk) and (self.sees_all() or member.pk in self.managed_member_ids())
+        return not self.is_viewer(member.pk) and (
+            self.sees_all() or member.pk in self.led_member_ids() or member.pk in self.managed_member_ids()
+        )
 
     def follows(self, member_id):
         """Sees the member's warnings and reports (not the member themself)."""

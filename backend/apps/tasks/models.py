@@ -61,6 +61,11 @@ class Task(models.Model):
         on_delete=models.PROTECT, related_name="tasks", verbose_name=_("subsystem"),
     )
     # Optional: task is tied to a specific engineering lifecycle step.
+    # The department doing it (one of the project's): its heads edit and validate it.
+    department = models.ForeignKey(
+        "members.OrgUnit", null=True, blank=True, on_delete=models.PROTECT, related_name="department_tasks",
+        verbose_name=_("department"),
+    )
     lifecycle_step = models.ForeignKey(
         "subsystems.LifecycleStep", null=True, blank=True,
         on_delete=models.PROTECT, related_name="tasks", verbose_name=_("lifecycle step"),

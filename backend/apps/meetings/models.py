@@ -7,6 +7,7 @@ cancelled sessions: scores.py.
 """
 
 from django.conf import settings
+from django.core.validators import URLValidator
 from django.db import models
 from django.db.models import F, Q
 from django.utils.translation import gettext_lazy as _, pgettext_lazy
@@ -40,6 +41,15 @@ class Meeting(models.Model):
     starts_at = models.DateTimeField(_("starts at"))
     ends_at = models.DateTimeField(_("ends at"))
     location = models.CharField(_("location"), max_length=200, blank=True)
+    # The online meeting (Google Meet, Teams, Zoom...): http or https only.
+    meeting_link = models.URLField(
+        _("meeting link"), max_length=500, blank=True, validators=[URLValidator(schemes=["http", "https"])],
+        help_text=_("Google Meet or any online meeting link."),
+    )
+    # Other units invited besides `org_unit` (with the units below them): a session for several departments.
+    invited_units = models.ManyToManyField(
+        "members.OrgUnit", blank=True, related_name="invited_meetings", verbose_name=_("other invited units"),
+    )
     agenda = models.TextField(_("agenda"), blank=True)
     is_mandatory = models.BooleanField(
         _("mandatory"), default=False, help_text=_("Counts in the presence score; set before it starts, never after."),

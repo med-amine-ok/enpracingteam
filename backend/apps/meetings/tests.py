@@ -143,6 +143,45 @@ class MeetingScheduleTests(MeetingsTestCase):
         self.ok(t.chair, "patch", f"/api/meetings/{meeting.id}/", {"org_unit_id": t.aero.id})
         self.assertEqual(self.invited(meeting), ["Outsider", "Teammate"])
 
+    def test_a_head_in_the_bureau_schedules_for_their_unit_and_invites_other_departments(self):
+        t = self.t
+        role = Role.objects.get(code="t-bureau")
+        Membership.objects.create(member=t.lead, org_unit=t.bureau, role=role, is_primary=False)
+        meeting = self.schedule(
+            t.lead, invited_unit_ids=[t.aero.id, t.electronics.id], meeting_link="https://meet.google.com/abc-defg-hij"
+        )
+        self.assertEqual(meeting.meeting_link, "https://meet.google.com/abc-defg-hij")
+        self.assertEqual(list(meeting.invited_units.all()), [t.aero])  # the main unit is not invited twice
+        self.assertEqual(self.invited(meeting), ["Engineer", "Lead", "Outsider", "Teammate"])
+        data = self.ok(t.lead, "get", f"/api/meetings/{meeting.id}/")
+        self.assertEqual([unit["id"] for unit in data["invited_units"]], [t.aero.id])
+        self.assertEqual(data["meeting_link"], "https://meet.google.com/abc-defg-hij")
+
+    def test_changing_the_other_invited_units_changes_the_invitees(self):
+        t = self.t
+        meeting = self.schedule(invited_unit_ids=[t.aero.id])
+        self.ok(t.chair, "patch", f"/api/meetings/{meeting.id}/", {"invited_unit_ids": []})
+        self.assertEqual(self.invited(meeting), ["Engineer", "Lead"])
+        self.ok(t.chair, "patch", f"/api/meetings/{meeting.id}/", {"invited_unit_ids": [t.office.id]})
+        self.assertEqual(self.invited(meeting), ["Engineer", "Lead", "Manager"])
+
+    def test_the_meeting_link_is_a_web_address(self):
+        t = self.t
+        body = {"title": "x", "kind": "department", "starts_at": START.isoformat(),
+                "ends_at": (START + timedelta(hours=1)).isoformat(), "org_unit_id": t.electronics.id}
+        for link in ("javascript:alert(1)", "ftp://example.com/x", "not a link"):
+            response = self.send(t.chair, "post", "/api/meetings/", {**body, "meeting_link": link})
+            self.assertEqual(response.status_code, 400, link)
+            self.assertIn("meeting_link", response.json())
+
+    def test_other_units_need_a_main_unit(self):
+        t = self.t
+        body = {"title": "x", "kind": "general", "starts_at": START.isoformat(),
+                "ends_at": (START + timedelta(hours=1)).isoformat(), "invited_unit_ids": [t.aero.id]}
+        response = self.send(t.chair, "post", "/api/meetings/", body)
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("invited_unit_ids", response.json())
+
     def test_the_organiser_adds_or_removes_a_guest(self):
         t = self.t
         meeting = self.schedule()

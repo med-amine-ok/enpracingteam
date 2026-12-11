@@ -73,6 +73,11 @@ class ProjectSerializer(serializers.ModelSerializer):
     org_unit_id = serializers.PrimaryKeyRelatedField(
         source="org_unit", queryset=OrgUnit.objects.filter(is_active=True), write_only=True
     )
+    departments = OrgUnitSummarySerializer(many=True, read_only=True)
+    department_ids = serializers.PrimaryKeyRelatedField(
+        source="departments", many=True, queryset=OrgUnit.objects.filter(is_active=True), write_only=True,
+        required=False, help_text="The departments taking part (their heads create and lead its tasks).",
+    )
     project_manager = MemberSummarySerializer(read_only=True, allow_null=True)
     project_manager_id = serializers.PrimaryKeyRelatedField(
         source="project_manager",
@@ -94,7 +99,7 @@ class ProjectSerializer(serializers.ModelSerializer):
         model = Project
         fields = [
             "id", "name", "key", "category", "status", "description", "start_date", "end_date",
-            "org_unit", "org_unit_id", "project_manager", "project_manager_id",
+            "org_unit", "org_unit_id", "departments", "department_ids", "project_manager", "project_manager_id",
             "tasks_total", "tasks_done", "tasks_blocked", "tasks_overdue", "subsystems_count", "health",
             "permissions",
         ]
@@ -143,6 +148,14 @@ class ProjectSerializer(serializers.ModelSerializer):
         access = work_access_for(self.context["request"])
         if self.instance is not None and not access.is_admin and {"org_unit", "project_manager"} & attrs.keys():
             raise PermissionDenied(_("Only club admins can change the owning unit or the project manager."))
+        if self.instance is None and not access.is_admin:
+            # A leader creates a project for a unit they lead; the Board names project managers (charter art. 6).
+            if attrs.get("org_unit") is not None and attrs["org_unit"].pk not in access.project_unit_ids():
+                raise serializers.ValidationError({"org_unit_id": _("You may only create projects for a unit you lead.")})
+            if attrs.get("project_manager") is not None:
+                raise serializers.ValidationError(
+                    {"project_manager_id": _("Only club admins name a project manager.")}
+                )
 
         start = attrs.get("start_date", getattr(self.instance, "start_date", None))
         end = attrs.get("end_date", getattr(self.instance, "end_date", None))
@@ -165,9 +178,17 @@ class ProjectDetailSerializer(ProjectSerializer):
     """A project with its current team (people taking part, with their role in it)."""
 
     team = serializers.SerializerMethodField()
+    task_departments = serializers.SerializerMethodField(
+        help_text="The departments the viewer may give a task of this project to."
+    )
 
     class Meta(ProjectSerializer.Meta):
-        fields = ProjectSerializer.Meta.fields + ["team"]
+        fields = ProjectSerializer.Meta.fields + ["team", "task_departments"]
+
+    @extend_schema_field(OrgUnitSummarySerializer(many=True))
+    def get_task_departments(self, project):
+        ids = work_access_for(self.context["request"]).department_choices(project)
+        return OrgUnitSummarySerializer(OrgUnit.objects.filter(pk__in=ids, is_active=True).order_by("name"), many=True).data
 
     @extend_schema_field(ProjectTeamMemberSerializer(many=True))
     def get_team(self, project):

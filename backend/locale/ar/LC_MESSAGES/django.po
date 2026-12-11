@@ -1214,11 +1214,10 @@ msgstr "لا يقرر متابعة الإبلاغ إلا رئيس المشروع
 
 #: .\apps\discipline\views.py
 msgid ""
-"Only the member's project manager or the Bureau gives a warning (art. 27.1), "
-"never to oneself."
+"You can only warn the members of your own department or project (art. 27.1), "
+"never yourself."
 msgstr ""
-"لا يعطي الإنذار إلا رئيس مشروع العضو أو المكتب (المادة 27.1)، ولا يعطيه أحد "
-"لنفسه."
+"لا يمكنك إنذار إلا أعضاء قسمك أو مشروعك (المادة 27.1)، ولا يمكنك إنذار نفسك."
 
 #: .\apps\discipline\views.py
 msgid "Only the member answers their warning."
@@ -5280,3 +5279,78 @@ msgstr "نقطة قياس"
 #: .\apps\telemetry\models.py
 msgid "data points"
 msgstr "نقاط القياس"
+
+msgid "Only an admin proposes the exclusion of a club admin."
+msgstr "لا يقترح إقصاء أحد مسؤولي النادي إلا مسؤول."
+
+msgid "Another member of the Bureau confirms the exclusion you proposed."
+msgstr "يؤكد عضو آخر في المكتب الإقصاء الذي اقترحته."
+
+msgid "Only an admin excludes a club admin."
+msgstr "لا يُقصي أحد مسؤولي النادي إلا مسؤول."
+
+msgid "Circuit / PCB design"
+msgstr "تصميم الدارات / PCB"
+
+msgid "link"
+msgstr "رابط"
+
+msgid "Its Google Drive folder or file."
+msgstr "مجلده أو ملفه على Google Drive."
+
+msgid "You could no longer see this document there."
+msgstr "لن تتمكن بعد ذلك من رؤية هذه الوثيقة هناك."
+
+msgid "meeting link"
+msgstr "رابط الاجتماع"
+
+msgid "Google Meet or any online meeting link."
+msgstr "Google Meet أو أي رابط لاجتماع عبر الإنترنت."
+
+msgid "other invited units"
+msgstr "وحدات أخرى مدعوة"
+
+msgid "Give a web address starting with http:// or https://."
+msgstr "أدخل عنوانًا يبدأ بـ http:// أو https://."
+
+msgid "The whole team is already invited: choose a unit first."
+msgstr "الفريق كله مدعو بالفعل: اختر وحدة أولًا."
+
+msgid "Only a club admin changes a member's e-mail address."
+msgstr "لا يغيّر البريد الإلكتروني للعضو إلا أحد مسؤولي النادي."
+
+msgid "You may only put the member in your departments' projects."
+msgstr "لا يمكنك إدراج العضو إلا في مشاريع أقسامك."
+
+msgid "A member with this e-mail already exists."
+msgstr "يوجد عضو بهذا البريد الإلكتروني بالفعل."
+
+msgid "Only the Board, the Team Manager and the department heads change the members."
+msgstr "لا يعدّل الأعضاءَ إلا مجلس الإدارة ومدير الفريق ورؤساء الأقسام."
+
+msgid "You may only change the members of the departments you head."
+msgstr "لا يمكنك تعديل إلا أعضاء الأقسام التي ترأسها."
+
+msgid "Only a club admin ends this membership."
+msgstr "لا يُنهي هذا الانتماء إلا أحد مسؤولي النادي."
+
+msgid "departments involved"
+msgstr "الأقسام المشاركة"
+
+msgid "Only club admins and unit leaders can create projects."
+msgstr "لا ينشئ المشاريع إلا مسؤولو النادي ورؤساء الوحدات."
+
+msgid "You may only create projects for a unit you lead."
+msgstr "لا يمكنك إنشاء مشاريع إلا لوحدة ترأسها."
+
+msgid "Only club admins name a project manager."
+msgstr "لا يعيّن رئيسَ المشروع إلا مسؤولو النادي."
+
+msgid "department"
+msgstr "القسم"
+
+msgid "You cannot give a task to this department."
+msgstr "لا يمكنك إسناد مهمة إلى هذا القسم."
+
+msgid "The assignees of a submitted or validated task are kept."
+msgstr "يُحتفظ بالمكلَّفين بمهمة مُسلَّمة أو مُصادَق عليها."

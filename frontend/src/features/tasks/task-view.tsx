@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { ExternalLink, Pencil, Plus, Trash2 } from "lucide-react";
+import { CalendarPlus, ExternalLink, Pencil, Plus, Trash2 } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { useParams } from "next/navigation";
 import { useId, useState, type FormEvent, type ReactNode } from "react";
@@ -28,6 +28,7 @@ import { refreshWork, useTask } from "@/features/work/queries";
 import { AssigneeAvatars, DueDate } from "@/features/work/task-board";
 import { Link, useRouter } from "@/i18n/navigation";
 import { errorText } from "@/lib/error-text";
+import { googleCalendarAllDayUrl } from "@/lib/google-calendar";
 import { safeWebUrl } from "@/lib/links";
 import { TaskStock } from "@/features/stock/journal-page";
 import { TaskBlockers } from "./task-blockers";
@@ -180,7 +181,23 @@ function TaskSummary({ task, onEdit }: { task: TaskDetail; onEdit: () => void })
               {t("initialDueDate", { date: day(task.initial_due_date) })}
             </span>
           ) : null}
+          {task.due_date ? (
+            <a
+              href={googleCalendarAllDayUrl({
+                title: t("calendarTitle", { reference: task.reference, title: task.title }),
+                day: task.due_date,
+                details: `${task.project.name}${typeof window !== "undefined" ? `\n${window.location.href}` : ""}`,
+              })}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-navy hover:underline"
+            >
+              <CalendarPlus className="size-3.5" aria-hidden="true" />
+              {t("addToCalendar")}
+            </a>
+          ) : null}
         </Detail>
+        <Detail label={t("departmentLabel")}>{task.department?.name ?? t("noDepartment")}</Detail>
         <Detail label={t("subsystemLabel")}>{task.subsystem?.name ?? t("noSubsystem")}</Detail>
         <Detail label={t("stepLabel")}>
           {task.lifecycle_step ? `${task.lifecycle_step.step_order}. ${task.lifecycle_step.name}` : t("noStep")}

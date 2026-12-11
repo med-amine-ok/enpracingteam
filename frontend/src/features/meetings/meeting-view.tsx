@@ -1,17 +1,19 @@
 "use client";
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Ban, Hand, MapPin, Pencil, UserRound, Users } from "lucide-react";
+import { Ban, CalendarPlus, Hand, MapPin, Pencil, UserRound, Users, Video } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { useParams } from "next/navigation";
 import { useId, useState, type FormEvent, type ReactNode } from "react";
 import { Alert } from "@/components/ui/alert";
 import { BackLink } from "@/components/ui/back-link";
-import { Button } from "@/components/ui/button";
+import { Button, buttonClassName } from "@/components/ui/button";
 import { Card, LinesPlaceholder } from "@/components/ui/card";
 import { SelectField } from "@/components/ui/select-field";
 import { errorText } from "@/lib/error-text";
+import { safeWebUrl } from "@/lib/links";
 import { EXCUSE_REASONS, askExcuse, cancelMeeting, checkIn, type ExcuseReason, type MeetingDetail } from "./api";
+import { googleCalendarUrl } from "./calendar";
 import { MeetingAttendance } from "./meeting-attendance";
 import { MeetingForm } from "./meeting-form";
 import { MeetingMinutes } from "./meeting-minutes";
@@ -77,6 +79,7 @@ function MeetingSummary({ meeting, onEdit }: { meeting: MeetingDetail; onEdit: (
     },
   });
   const counts = meeting.counts;
+  const joinUrl = safeWebUrl(meeting.meeting_link);
 
   return (
     <section className="space-y-5 rounded-xl border border-line bg-surface p-5 shadow-card sm:p-6">
@@ -142,7 +145,7 @@ function MeetingSummary({ meeting, onEdit }: { meeting: MeetingDetail; onEdit: (
           {meeting.location || t("noLocation")}
         </Detail>
         <Detail label={t("unitLabel")} icon={<Users className="size-4" aria-hidden="true" />}>
-          {meeting.org_unit?.name ?? t("wholeTeam")}
+          {[meeting.org_unit?.name ?? t("wholeTeam"), ...meeting.invited_units.map((item) => item.name)].join(", ")}
         </Detail>
         <Detail label={t("organiserLabel")} icon={<UserRound className="size-4" aria-hidden="true" />}>
           {meeting.organiser.first_name} {meeting.organiser.last_name}
@@ -157,6 +160,25 @@ function MeetingSummary({ meeting, onEdit }: { meeting: MeetingDetail; onEdit: (
           })}
         </Detail>
       </dl>
+      {meeting.status !== "cancelled" ? (
+        <div className="flex flex-wrap gap-2">
+          {joinUrl ? (
+            <a href={joinUrl} target="_blank" rel="noopener noreferrer" className={buttonClassName("primary", "sm")}>
+              <Video className="size-4" aria-hidden="true" />
+              {t("joinMeeting")}
+            </a>
+          ) : null}
+          <a
+            href={googleCalendarUrl(meeting)}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={buttonClassName("secondary", "sm")}
+          >
+            <CalendarPlus className="size-4" aria-hidden="true" />
+            {t("addToGoogleCalendar")}
+          </a>
+        </div>
+      ) : null}
       {meeting.agenda ? (
         <div className="space-y-1">
           <h2 className="text-sm font-semibold text-ink">{t("agendaLabel")}</h2>

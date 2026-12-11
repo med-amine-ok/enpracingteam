@@ -24,6 +24,7 @@ import {
 import { useProjectCreating } from "@/features/work/queries";
 import { useRouter } from "@/i18n/navigation";
 import { errorText } from "@/lib/error-text";
+import { DepartmentsField, departmentChoices } from "./departments-field";
 
 const STARTING_STATUSES: ProjectStatus[] = ["planned", "active"];
 // Codes of the units that run each kind of project (seed_org_units): the cars are the FS team's, the
@@ -68,13 +69,28 @@ export function NewProject() {
       ) : !creating.data.can_create ? (
         <Alert tone="info">{t("newNotAllowed")}</Alert>
       ) : (
-        <NewProjectForm managers={possibleManagers(members.data)} units={units.data.filter((unit) => unit.is_active)} />
+        <NewProjectForm
+          managers={creating.data.can_name_manager ? possibleManagers(members.data) : []}
+          canNameManager={creating.data.can_name_manager}
+          units={units.data.filter((unit) => unit.is_active && creating.data!.unit_ids.includes(unit.id))}
+          allUnits={units.data}
+        />
       )}
     </div>
   );
 }
 
-function NewProjectForm({ managers, units }: { managers: Member[]; units: OrgUnit[] }) {
+function NewProjectForm({
+  managers,
+  canNameManager,
+  units,
+  allUnits,
+}: {
+  managers: Member[];
+  canNameManager: boolean;
+  units: OrgUnit[];
+  allUnits: OrgUnit[];
+}) {
   const t = useTranslations("Projects");
   const tWork = useTranslations("Work");
   const tErrors = useTranslations("Errors");
@@ -83,7 +99,8 @@ function NewProjectForm({ managers, units }: { managers: Member[]; units: OrgUni
   const descriptionId = useId();
   const [name, setName] = useState("");
   const [category, setCategory] = useState<ProjectCategory | "">("");
-  const [unitId, setUnitId] = useState("");
+  const [unitId, setUnitId] = useState(units.length === 1 ? String(units[0].id) : "");
+  const [departmentIds, setDepartmentIds] = useState<number[]>([]);
   const [managerId, setManagerId] = useState("");
   const [status, setStatus] = useState<ProjectStatus>("planned");
   const [key, setKey] = useState("");
@@ -114,7 +131,8 @@ function NewProjectForm({ managers, units }: { managers: Member[]; units: OrgUni
       name: name.trim(),
       category,
       org_unit_id: Number(unitId),
-      project_manager_id: managerId ? Number(managerId) : null,
+      department_ids: departmentIds.filter((id) => id !== Number(unitId)),
+      ...(canNameManager ? { project_manager_id: managerId ? Number(managerId) : null } : {}),
       status,
       key: key.trim(),
       start_date: start || null,
@@ -158,6 +176,14 @@ function NewProjectForm({ managers, units }: { managers: Member[]; units: OrgUni
             ))}
           </SelectField>
           <div className="sm:col-span-2">
+            <DepartmentsField
+              units={departmentChoices(allUnits, Number(unitId) || null)}
+              value={departmentIds}
+              onChange={setDepartmentIds}
+            />
+          </div>
+          {canNameManager ? (
+          <div className="sm:col-span-2">
             <SelectField
               label={t("newManager")}
               value={managerId}
@@ -172,6 +198,7 @@ function NewProjectForm({ managers, units }: { managers: Member[]; units: OrgUni
             </SelectField>
             <p className="mt-1.5 text-xs text-muted">{t("newManagerHint")}</p>
           </div>
+          ) : null}
         </div>
       </Card>
       <Card title={t("newWhen")}>

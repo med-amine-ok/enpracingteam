@@ -1,3 +1,4 @@
+from django.core.validators import URLValidator
 from django.utils.translation import gettext as _
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
@@ -16,13 +17,29 @@ class NameRefSerializer(serializers.Serializer):
     name = serializers.CharField()
 
 
+def drive_link():
+    """A version's link: a web address (http or https), its Google Drive folder or file."""
+    return serializers.URLField(
+        max_length=500,
+        validators=[URLValidator(schemes=["http", "https"])],
+        help_text="Its Google Drive folder or file (shared with the team): the ERP no longer stores files.",
+    )
+
+
 class DocumentVersionSerializer(serializers.ModelSerializer):
     uploaded_by = MemberSummarySerializer(read_only=True)
+    has_file = serializers.SerializerMethodField(help_text="A file uploaded before 11/12/2026, to download.")
 
     class Meta:
         model = DocumentVersion
-        fields = ["id", "number", "file_name", "size", "content_type", "note", "uploaded_by", "uploaded_at"]
+        fields = [
+            "id", "number", "link", "has_file", "file_name", "size", "content_type", "note", "uploaded_by",
+            "uploaded_at",
+        ]
         read_only_fields = fields
+
+    def get_has_file(self, version) -> bool:
+        return bool(version.file)
 
 
 class DocumentPermissionsSerializer(serializers.Serializer):
@@ -108,15 +125,16 @@ class DocumentWriteSerializer(serializers.ModelSerializer):
 
 
 class DocumentCreateSerializer(DocumentWriteSerializer):
-    file = serializers.FileField(write_only=True, help_text="Its first version.")
+    link = drive_link()
     note = serializers.CharField(required=False, allow_blank=True, write_only=True)
 
     class Meta(DocumentWriteSerializer.Meta):
-        fields = DocumentWriteSerializer.Meta.fields + ["file", "note"]
+        fields = DocumentWriteSerializer.Meta.fields + ["link", "note"]
+        extra_kwargs = {"link": {"write_only": True}}
 
 
 class VersionCreateSerializer(serializers.Serializer):
-    file = serializers.FileField()
+    link = drive_link()
     note = serializers.CharField(required=False, allow_blank=True, help_text="What changes.")
 
 

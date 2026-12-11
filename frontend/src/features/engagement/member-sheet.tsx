@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemberAdding, useUnitLivery } from "@/features/members/use-members";
+import { useMemberAdding, useMemberManage, useUnitLivery } from "@/features/members/use-members";
 import {
   AlertTriangle,
   Briefcase,
@@ -44,6 +44,8 @@ export function MemberSheetView() {
   const leads = useLeads();
   const sheet = useMemberSheet(Number(id));
   const adding = useMemberAdding();
+  // A department head edits their own members: the API says whether this one is theirs.
+  const manage = useMemberManage(adding.data?.can_add && !adding.data.can_manage ? Number(id) : 0);
   const tDirectory = useTranslations("Directory");
   const back = me.data && String(me.data.id) === id ? "/profile" : leads ? "/engagement/team" : "/";
 
@@ -53,8 +55,8 @@ export function MemberSheetView() {
         <BackLink href={back}>
           {t(back === "/profile" ? "backProfile" : back === "/" ? "backHome" : "backTeam")}
         </BackLink>
-        {/* The Board and the Team Manager edit the members (decision D-025). */}
-        {adding.data?.can_manage ? (
+        {/* The Board and the Team Manager edit the members (decision D-025); a head, those of their department. */}
+        {adding.data?.can_manage || manage.data ? (
           <Link href={`/members/${id}/edit`} className={buttonClassName("secondary", "sm")}>
             <Pencil className="size-4" aria-hidden="true" />
             {tDirectory("editMember")}

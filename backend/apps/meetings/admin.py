@@ -29,5 +29,5 @@ class MeetingAdmin(admin.ModelAdmin):
     list_filter = ["kind", "is_mandatory", "is_critical", "status"]
     search_fields = ["title", "location"]
     date_hierarchy = "starts_at"
-    autocomplete_fields = ["organiser", "org_unit"]
+    autocomplete_fields = ["organiser", "org_unit", "invited_units"]
     inlines = [AttendanceInline, DecisionInline, ActionInline]
