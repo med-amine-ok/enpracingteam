@@ -14,12 +14,12 @@ _syncing = threading.local()
 def remember_rights(sender, instance, **kwargs):
     """Whether the row gave the club admin's rights before this save, for sync_admins_group: once its unit or
     role is changed, the new values alone no longer say so (decision D-025)."""
-    from .access import BOARD_UNIT, TEAM_MANAGER_ROLE
+    from .access import ADMIN_ROLES, BOARD_UNIT
 
     if instance.pk is None:
         return
     instance._gave_rights_before = Membership.objects.filter(pk=instance.pk).filter(
-        Q(org_unit__code=BOARD_UNIT) | Q(role__code=TEAM_MANAGER_ROLE)
+        Q(org_unit__code=BOARD_UNIT) | Q(role__code__in=ADMIN_ROLES)
     ).exists()
 
 

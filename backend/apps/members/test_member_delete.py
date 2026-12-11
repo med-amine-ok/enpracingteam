@@ -45,3 +45,23 @@ class MemberDeleteTests(APITestCase):
         self.client.force_authenticate(self.t.admin)
         self.assertEqual(self.delete(self.t.admin).status_code, 403)
         self.assertTrue(Member.objects.filter(pk=self.t.outsider.pk).exists())
+
+
+class InformationSystemsLeadTests(APITestCase):
+    """The Information Systems Lead runs the ERP: a club admin, who may delete members."""
+
+    def test_the_information_systems_lead_is_a_club_admin(self):
+        from apps.members.access import INFORMATION_SYSTEMS_LEAD_ROLE, is_club_admin
+        from apps.members.models import MemberRoleType, OrgUnit, OrgUnitType, Role, RoleScope
+
+        t = build_team()
+        unit = OrgUnit.objects.create(code="t-is", name="Information Systems", type=OrgUnitType.CLUB_DEPARTMENT)
+        role = Role.objects.create(code=INFORMATION_SYSTEMS_LEAD_ROLE, name="Information Systems Lead",
+                                   role_type=MemberRoleType.HEAD_OF_DEPARTMENT, scope=RoleScope.CLUB,
+                                   is_leadership=True)
+        Membership.objects.create(member=t.lead, org_unit=unit, role=role, is_primary=False)
+        self.assertTrue(is_club_admin(t.lead))
+        self.assertTrue(t.lead.groups.filter(name="Admins").exists())
+        self.client.force_authenticate(t.lead)
+        self.assertTrue(self.client.get("/api/members/add/").json()["can_manage"])
+        self.assertEqual(self.client.delete(f"/api/members/{t.outsider.pk}/manage/").json(), {"deleted": True})

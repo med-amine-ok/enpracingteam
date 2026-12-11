@@ -79,7 +79,7 @@ def sync_admins_group(membership):
     """
     from django.contrib.auth.models import Group
 
-    from .access import ADMINS_GROUP, BOARD_UNIT, DEPARTMENT_HEADS_GROUP, TEAM_MANAGER_ROLE, governing
+    from .access import ADMIN_ROLES, ADMINS_GROUP, BOARD_UNIT, DEPARTMENT_HEADS_GROUP, governing
     from .models import Member, Membership
 
     member = Member.objects.filter(pk=membership.member_id).first()
@@ -96,7 +96,7 @@ def sync_admins_group(membership):
     # Board membership moved to a department: signals.remember_rights sets _gave_rights_before).
     gave_rights = (
         membership.org_unit.code == BOARD_UNIT
-        or membership.role.code == TEAM_MANAGER_ROLE
+        or membership.role.code in ADMIN_ROLES
         or getattr(membership, "_gave_rights_before", False)
     )
     if not (in_admins and gave_rights):

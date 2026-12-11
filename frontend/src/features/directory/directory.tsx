@@ -232,15 +232,35 @@ function DriverCard({ member, sheet, deletable }: { member: Member; sheet: boole
           <circle cx="50" cy="28" r="20" />
           <path d="M9 140c1-45 9-72 25-82 5-3 10-5 16-5s11 2 16 5c16 10 24 37 25 82H9Z" />
         </svg>
-        <div className="relative z-10 flex items-start justify-between gap-3">
+        {sheet ? (
+          // The whole livery opens the member's page (the name below is the link for keyboards and screen readers).
+          <Link href={`/members/${member.id}`} aria-hidden="true" tabIndex={-1} className="absolute inset-0 z-[5]" />
+        ) : null}
+        <div className="pointer-events-none relative z-10 flex items-start justify-between gap-3">
           <div className="min-w-0">
             <h2 className="text-xl leading-6">
-              <span className="block truncate font-normal underline decoration-1 underline-offset-4">
-                {member.first_name}
-              </span>{" "}
-              <span className="block truncate font-semibold underline decoration-1 underline-offset-4">
-                {member.last_name}
-              </span>
+              {sheet ? (
+                <Link
+                  href={`/members/${member.id}`}
+                  className="pointer-events-auto rounded-sm hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current"
+                >
+                  <span className="block truncate font-normal underline decoration-1 underline-offset-4">
+                    {member.first_name}
+                  </span>{" "}
+                  <span className="block truncate font-semibold underline decoration-1 underline-offset-4">
+                    {member.last_name}
+                  </span>
+                </Link>
+              ) : (
+                <>
+                  <span className="block truncate font-normal underline decoration-1 underline-offset-4">
+                    {member.first_name}
+                  </span>{" "}
+                  <span className="block truncate font-semibold underline decoration-1 underline-offset-4">
+                    {member.last_name}
+                  </span>
+                </>
+              )}
             </h2>
             <p className="mt-1 text-sm font-semibold">{colours.team}</p>
           </div>
@@ -422,8 +442,17 @@ function MemberTable({
                   {member.race_number ?? "—"}
                 </td>
                 <td className="px-4 py-3">
-                  <span className="font-display font-light text-muted">{member.first_name} </span>
-                  <span className="font-display font-bold text-navy uppercase">{member.last_name}</span>
+                  {sheets.has(member.id) ? (
+                    <Link href={`/members/${member.id}`} className="hover:underline">
+                      <span className="font-display font-light text-muted">{member.first_name} </span>
+                      <span className="font-display font-bold text-navy uppercase">{member.last_name}</span>
+                    </Link>
+                  ) : (
+                    <>
+                      <span className="font-display font-light text-muted">{member.first_name} </span>
+                      <span className="font-display font-bold text-navy uppercase">{member.last_name}</span>
+                    </>
+                  )}
                 </td>
                 <td className="px-4 py-3 text-sm text-muted">{primary ? <bdi>{primary.role.name}</bdi> : "—"}</td>
                 <td className="px-4 py-3">

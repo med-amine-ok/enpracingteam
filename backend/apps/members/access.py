@@ -4,8 +4,8 @@ Who may see or manage which members. Single place for these rules, used by the A
 serializers and the Django admin, so they can be changed in one spot.
 
 - Club admins see and manage everyone: the superusers, the "Admins" group, and (decision D-025) whoever governs,
-  that is every active member of the Board of Directors and the Team Manager. The Executive Bureau, which every
-  leader joins (services.sync_executive_bureau), does not: the Admins group follows the governing roles.
+  that is every active member of the Board of Directors, the Team Manager and the Information Systems Lead (who runs
+  the ERP). The Executive Bureau, which every leader joins (services.sync_executive_bureau), does not: the Admins group follows the governing roles.
 - A department head sees and manages the members of the units they currently head.
 - Personal contact details (phone, Facebook) are visible to the member themselves,
   club admins, and the heads of a unit the member currently belongs to.
@@ -31,6 +31,10 @@ CONTACT_FIELDS = ("phone", "facebook_url")
 BOARD_UNIT = "board"
 BUREAU_UNIT = "executive-bureau"
 TEAM_MANAGER_ROLE = "team-manager"
+# The Information Systems Lead runs the ERP: a club admin too (decided with the user, 2026-12).
+INFORMATION_SYSTEMS_LEAD_ROLE = "information-systems-lead"
+# The roles that make a club admin wherever they are held (besides the Board's memberships).
+ADMIN_ROLES = (TEAM_MANAGER_ROLE, INFORMATION_SYSTEMS_LEAD_ROLE)
 # The positions in the club, by unit (decision D-025): the roles a member holds in the Board or the Bureau. Not
 # "Executive Bureau Member": every leader holds it, kept up to date by services.sync_executive_bureau.
 POSITIONS = {
@@ -41,9 +45,9 @@ POSITIONS = {
 
 def governing(prefix=""):
     """The active memberships (behind `prefix`, e.g. "memberships__") that give the club admin's rights: in the
-    Board of Directors, or as Team Manager (decision D-025)."""
+    Board of Directors, or as Team Manager (decision D-025) or Information Systems Lead."""
     return Q(**{f"{prefix}end_date__isnull": True}) & (
-        Q(**{f"{prefix}org_unit__code": BOARD_UNIT}) | Q(**{f"{prefix}role__code": TEAM_MANAGER_ROLE})
+        Q(**{f"{prefix}org_unit__code": BOARD_UNIT}) | Q(**{f"{prefix}role__code__in": ADMIN_ROLES})
     )
 
 
