@@ -46,10 +46,43 @@ const font = (s: number) => `900 ${s}px ${family()}, Impact, sans-serif`;
 async function textures() {
   const logo = await loadImage("/brand/logo-light-ink.png").catch(() => null);
   const mark = await loadImage("/brand/r-mark.png").catch(() => null);
+  const [
+    mathworks,
+    ansys,
+    skf,
+    dassault,
+    slb,
+    ipg,
+    oxy,
+    vms,
+    cosider,
+    airAlgerie,
+    simscale,
+    rhodius,
+    rapidHarness,
+  ] = await Promise.all(
+    [
+      "mathworks",
+      "ansys",
+      "skf",
+      "dassault-systemes",
+      "slb",
+      "ipg",
+      "oxy",
+      "vms",
+      "cosider",
+      "air-algerie",
+      "simscale",
+      "rhodius",
+      "rapid-harness",
+    ].map((name) =>
+      loadImage(`/partners/logos/${name}.png`).catch(() => null),
+    ),
+  );
   await document.fonts?.ready;
 
   const roundel = canvas(512, 512, (x) => {
-    x.fillStyle = "#0b0b0c";
+    x.fillStyle = "#176db0";
     x.beginPath();
     x.roundRect(24, 120, 464, 272, 120);
     x.fill();
@@ -83,43 +116,49 @@ async function textures() {
     x.fillText("19", 128, 136);
   });
 
-  // partner wordmarks as stickers (white on red), as seen on the car's flanks
+  const drawSponsor = (
+    context: CanvasRenderingContext2D,
+    image: HTMLImageElement | null,
+    left: number,
+    top: number,
+    maxWidth: number,
+    maxHeight: number,
+  ) => {
+    if (!image) return false;
+    const scale = Math.min(maxWidth / image.width, maxHeight / image.height);
+    const width = image.width * scale;
+    const height = image.height * scale;
+    context.save();
+    context.filter = "brightness(0)";
+    context.drawImage(image, left, top + (maxHeight - height) / 2, width, height);
+    context.restore();
+    return true;
+  };
+
+  // The actual car uses dark sponsor marks on its red bodywork.
   const stickers = canvas(1024, 384, (x) => {
-    x.fillStyle = "#f4f1ea";
-    x.textBaseline = "middle";
-    const row = (items: [string, string, number][], y: number) => {
-      let cx = 20;
-      for (const [t, f, size] of items) {
-        x.font = f.replace("{s}", String(size));
-        x.fillText(t, cx, y);
-        cx += x.measureText(t).width + 36;
-      }
-    };
-    row(
-      [
-        ["MathWorks", "italic 700 {s}px Arial, sans-serif", 70],
-        ["Ansys", "700 {s}px Arial, sans-serif", 72],
-        ["SKF", "900 {s}px Arial Black, sans-serif", 70],
-      ],
-      64,
-    );
-    row(
-      [
-        ["DASSAULT SYSTÈMES", "700 {s}px Arial, sans-serif", 46],
-        ["slb", "900 {s}px Arial, sans-serif", 66],
-        ["IPG", "900 {s}px Arial, sans-serif", 62],
-      ],
-      180,
-    );
-    row(
-      [
-        ["VMS", "italic 900 {s}px Arial Black, sans-serif", 64],
-        ["cosider", "italic 700 {s}px Arial, sans-serif", 60],
-        ["AIR ALGÉRIE", "700 {s}px Arial, sans-serif", 44],
-        ["OXY", "900 {s}px Arial, sans-serif", 56],
-      ],
-      300,
-    );
+    const marks: [HTMLImageElement | null, number, number, number, number, string][] = [
+      [mathworks, 20, 12, 210, 78, "MathWorks"],
+      [ansys, 260, 12, 125, 78, "ANSYS"],
+      [skf, 410, 12, 100, 78, "SKF"],
+      [dassault, 540, 12, 210, 78, "Dassault"],
+      [slb, 790, 12, 110, 78, "SLB"],
+      [ipg, 20, 138, 125, 78, "IPG"],
+      [oxy, 165, 138, 105, 78, "OXY"],
+      [vms, 290, 138, 150, 78, "VMS"],
+      [cosider, 460, 138, 190, 78, "Cosider"],
+      [airAlgerie, 670, 138, 200, 78, "Air Algerie"],
+      [simscale, 25, 264, 175, 78, "SimScale"],
+      [rhodius, 225, 264, 155, 78, "Rhodius"],
+      [rapidHarness, 415, 264, 260, 78, "rapidHARNESS"],
+    ];
+    for (const [image, left, top, width, height, fallback] of marks) {
+      if (drawSponsor(x, image, left, top, width, height)) continue;
+      x.fillStyle = "#0b0b0c";
+      x.font = font(42);
+      x.textBaseline = "middle";
+      x.fillText(fallback, left, top + height / 2);
+    }
   });
 
   // rear-wing endplate as on the real car: partner marks on top, big 19, ENP mark at the bottom
@@ -202,7 +241,7 @@ function wheelTexture() {
     // v (y axis of the canvas) = radius: 0 at hub (bottom), 1 at tread (top)
     const H = 512;
     const g = x.createLinearGradient(0, H, 0, 0);
-    g.addColorStop(0, "#c21e1a"); // centre-lock nut
+    g.addColorStop(0, "#246da4"); // blue wheel centre, as on the real car
     g.addColorStop(0.08, "#1b1c20");
     g.addColorStop(0.17, "#2b2c31");
     g.addColorStop(0.5, "#3a3b40"); // rim
@@ -216,12 +255,12 @@ function wheelTexture() {
     for (let i = 0; i < 10; i++)
       x.fillRect((i * 2048) / 10, H * 0.42, 60, H * 0.4);
     // sidewall lettering band
-    x.fillStyle = "rgba(244,241,234,.42)";
-    x.font = font(70);
+    x.fillStyle = "rgba(244,241,234,.78)";
+    x.font = font(76);
     x.textBaseline = "middle";
     x.textAlign = "center";
     for (let k = 0; k < 2; k++)
-      x.fillText("RACING SLICK", 512 + k * 1024, H * 0.21);
+      x.fillText("HOOSIER", 512 + k * 1024, H * 0.21);
     x.font = font(40);
     x.fillStyle = "rgba(244,241,234,.3)";
     for (let k = 0; k < 2; k++)

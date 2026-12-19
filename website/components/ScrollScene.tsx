@@ -4,9 +4,6 @@ import { useEffect, useRef } from "react";
 import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { CHAPTERS } from "@/lib/content";
-import { telemetry } from "@/lib/telemetry";
-import { Btn } from "@/components/ui";
 import { applyLivery, wheelMaterial, wheelUVs } from "@/components/livery";
 import { buildCircuit } from "@/components/circuit";
 import { buildGarage } from "@/components/garage";
@@ -96,36 +93,15 @@ function geometry(d: MeshData) {
   return m;
 }
 
-async function fetchModel(onProgress: (f: number) => void): Promise<CarModel> {
+async function fetchModel(): Promise<CarModel> {
   const res = await fetch("/models/enp-car-baked.json");
-  const total = Number(res.headers.get("content-length")) || 2_550_000;
-  if (!res.body) return res.json();
-  const reader = res.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let got = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    chunks.push(value);
-    got += value.length;
-    onProgress(Math.min(0.98, got / total));
-  }
-  const all = new Uint8Array(got);
-  let o = 0;
-  for (const c of chunks) {
-    all.set(c, o);
-    o += c.length;
-  }
-  return JSON.parse(new TextDecoder().decode(all));
+  if (!res.ok) throw new Error(`Car model request failed: ${res.status}`);
+  return res.json();
 }
 
 export default function ScrollScene() {
   const sectionRef = useRef<HTMLElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const chapterRefs = useRef<(HTMLDivElement | null)[]>([]);
-  const railRef = useRef<HTMLDivElement>(null);
-  const hintRef = useRef<HTMLDivElement>(null);
-  const vignetteRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const section = sectionRef.current!;
@@ -144,7 +120,6 @@ export default function ScrollScene() {
         powerPreference: "high-performance",
       });
     } catch {
-      telemetry.ready = true;
       section.classList.add("no-webgl");
       return;
     }
@@ -209,7 +184,7 @@ export default function ScrollScene() {
     let warm = false; // true once every shader program is compiled
     performance.mark("enp:start");
     // start downloading the car straight away so it overlaps the scene build below
-    const modelPromise = fetchModel((f) => (telemetry.load = f));
+    const modelPromise = fetchModel();
     const circuit = buildCircuit(low);
     performance.mark("enp:circuit");
     circuit.sky.scale.setScalar(2000);
@@ -438,17 +413,14 @@ export default function ScrollScene() {
         scene.add(car);
         shadowDirty = 3;
         performance.mark("enp:compiled");
-        telemetry.load = 1;
       })
-      .catch(() => {
-        telemetry.load = 1;
+      .catch((error: unknown) => {
+        console.error("Unable to load the 3D car model.", error);
         section.classList.add("no-model");
       });
 
     // ---------- real reflections: capture the finished garage into the environment map
     let envGarage: THREE.Texture | null = null;
-    let envReady = low; // low tier skips the capture
-    setTimeout(() => (envReady = true), 12000); // never hold the loader on a stuck capture
     const capture = () => {
       if (disposed) return;
       if (!warm) {
@@ -485,7 +457,6 @@ export default function ScrollScene() {
           }).texture;
           pmrem.dispose();
           performance.mark("enp:captured");
-          envReady = true;
           restore();
         });
       });
@@ -529,12 +500,6 @@ export default function ScrollScene() {
     let frameCount = 0;
     let first = true;
     let skip = false;
-    // DOM overlay: only touch styles when a value actually changes
-    const chapterCache: string[] = [];
-    let lastRail = "";
-    let lastHint = "";
-    let lastVig = "";
-
     const sample = (p: number) => {
       let i = 0;
       while (i < KEYS.length - 2 && p > KEYS[i + 1].p) i++;
@@ -563,7 +528,6 @@ export default function ScrollScene() {
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
       if (!visible && !first) {
-        telemetry.speed = 0;
         return;
       }
 
@@ -623,7 +587,6 @@ export default function ScrollScene() {
         speedMs = 0;
       }
       distance += speedMs * dt;
-      telemetry.speed = speedMs * 3.6;
       wheelAngle += (speedMs / 0.232) * dt;
       spinners.forEach((s2) => (s2.rotation.z = -wheelAngle));
 
@@ -747,43 +710,6 @@ export default function ScrollScene() {
         performance.mark("enp:first-frame");
         first = false;
       }
-      // the loader lifts once the first frame is drawn and the reflection capture (if any) is done,
-      // so the visitor never sees that one-off stall
-      if (!telemetry.ready && envReady) {
-        telemetry.ready = true;
-      }
-
-      // ---------- DOM overlay (chapters, rail, hint)
-      CHAPTERS.forEach((c, i) => {
-        const el = chapterRefs.current[i];
-        if (!el) return;
-        const next = CHAPTERS[i + 1]?.at ?? 1.2;
-        const prev = CHAPTERS[i - 1]?.at ?? -1;
-        const inEnd = c.at - (c.at - prev) * 0.25;
-        const outStart = c.at + (next - c.at) * 0.45;
-        const outEnd = c.at + (next - c.at) * 0.75;
-        let o: number;
-        if (i === 0) o = 1 - band(p, outStart, outEnd);
-        else if (i === CHAPTERS.length - 1) o = band(p, inEnd, c.at);
-        else o = Math.min(band(p, inEnd, c.at), 1 - band(p, outStart, outEnd));
-        o = smooth(clamp(o));
-        const key = o.toFixed(3) + (p < c.at ? "a" : "b");
-        if (chapterCache[i] === key) return;
-        chapterCache[i] = key;
-        el.style.opacity = o.toFixed(3);
-        el.style.transform = `translate3d(0, ${((1 - o) * (p < c.at ? 40 : -40)).toFixed(1)}px, 0)`;
-        el.style.visibility = o < 0.01 ? "hidden" : "visible";
-        el.style.pointerEvents = o > 0.5 ? "auto" : "none";
-      });
-      const rail = p.toFixed(4);
-      if (railRef.current && rail !== lastRail)
-        railRef.current.style.setProperty("--p", (lastRail = rail));
-      const hint = (1 - band(p, 0, 0.05)).toFixed(3);
-      if (hintRef.current && hint !== lastHint)
-        hintRef.current.style.opacity = lastHint = hint;
-      const vig = race.toFixed(3);
-      if (vignetteRef.current && vig !== lastVig)
-        vignetteRef.current.style.opacity = lastVig = vig;
     };
     // GPU texture uploads (+ mipmaps) are synchronous: do them one per frame so the loader keeps animating
     async function uploadTextures(root: THREE.Object3D) {
@@ -849,90 +775,12 @@ export default function ScrollScene() {
   return (
     <section
       ref={sectionRef}
-      id="top"
+      id="prototype-scene"
       className="scene"
       aria-label="ENP Racing Team car #19 in 3D"
     >
       <div className="scene-sticky">
         <canvas ref={canvasRef} className="scene-canvas" />
-        <div ref={vignetteRef} className="scene-race-fx" aria-hidden />
-        <div className="scene-grain" aria-hidden />
-
-        {CHAPTERS.map((c, i) => (
-          <div
-            key={i}
-            ref={(el) => {
-              chapterRefs.current[i] = el;
-            }}
-            className={`chapter ${c.cls}`}
-            style={i === 0 ? undefined : { opacity: 0, visibility: "hidden" }}
-          >
-            <div className="chapter-kicker">
-              <span className="sec-code">{i === 0 ? "GRID" : `S${i}`}</span>
-              {c.kicker}
-            </div>
-            {i === 0 ? (
-              <h1 className="chapter-title hero-title">
-                {c.title.map((l, k) => (
-                  <span className="line" key={k}>
-                    <span>
-                      {k === 1 ? (
-                        <>
-                          to <em>Silverstone</em>
-                        </>
-                      ) : (
-                        l
-                      )}
-                    </span>
-                  </span>
-                ))}
-              </h1>
-            ) : (
-              <h2 className="chapter-title">
-                {c.title.map((l, k) => (
-                  <span className="line" key={k}>
-                    <span>{l}</span>
-                  </span>
-                ))}
-              </h2>
-            )}
-            <p className="chapter-body">{c.body}</p>
-            {i === 0 && (
-              <div className="chapter-ctas">
-                <Btn href="#partners">Become a partner</Btn>
-                <Btn href="#about" variant="ghost">
-                  Meet the team
-                </Btn>
-              </div>
-            )}
-            {i === CHAPTERS.length - 1 && (
-              <div className="chapter-badge">
-                <span className="sec-code">P1</span>
-                <b>Allan Staniforth Best Newcomer Award</b>
-                <span>FS UK 2026</span>
-              </div>
-            )}
-          </div>
-        ))}
-
-        <div ref={railRef} className="scene-rail" aria-hidden>
-          <span className="rail-title">Lap</span>
-          {["S1", "S2", "S3"].map((s, i) => (
-            <span
-              className="rail-sector"
-              key={s}
-              style={{ ["--i" as string]: i }}
-            >
-              <i />
-              <small>{s}</small>
-            </span>
-          ))}
-        </div>
-
-        <div ref={hintRef} className="scene-hint" aria-hidden>
-          <span>Scroll</span>
-          <i />
-        </div>
       </div>
     </section>
   );

@@ -48,9 +48,9 @@ export function buildWheelHub() {
   caliperGeo.translate(0.075, 0.075, -0.035);
 
   const rimMat = d(new THREE.MeshStandardMaterial({ color: 0x24262b, metalness: 0.85, roughness: 0.32 }));
-  const nutMat = d(new THREE.MeshStandardMaterial({ color: 0xd2a63a, metalness: 0.9, roughness: 0.25 }));
+  const nutMat = d(new THREE.MeshStandardMaterial({ color: 0xb9c0c8, metalness: 0.9, roughness: 0.25 }));
   const discMat = d(new THREE.MeshStandardMaterial({ color: 0x9a9da3, metalness: 0.9, roughness: 0.42 }));
-  const hatMat = d(new THREE.MeshStandardMaterial({ color: 0x3a3c41, metalness: 0.7, roughness: 0.4 }));
+  const hatMat = d(new THREE.MeshStandardMaterial({ color: 0x246da4, metalness: 0.55, roughness: 0.35 }));
   const caliperMat = d(new THREE.MeshStandardMaterial({ color: 0xd8231a, metalness: 0.3, roughness: 0.38 }));
 
   /** side: +1 when the outer face of the wheel points to +z, −1 otherwise */

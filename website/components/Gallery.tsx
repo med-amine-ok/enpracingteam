@@ -8,6 +8,7 @@ import { Icon } from "@/components/ui";
 /** Photo mosaic from the team's Instagram, with a keyboard-friendly lightbox. */
 export default function Gallery() {
   const [open, setOpen] = useState<number | null>(null);
+  const [showAll, setShowAll] = useState(false);
   const close = useCallback(() => setOpen(null), []);
   const go = useCallback((d: number) => setOpen((i) => (i === null ? i : (i + d + GALLERY.length) % GALLERY.length)), []);
 
@@ -27,11 +28,12 @@ export default function Gallery() {
   }, [open, close, go]);
 
   const cur = open === null ? null : GALLERY[open];
+  const photos = showAll ? GALLERY : GALLERY.slice(0, 4);
 
   return (
     <>
-      <div className="mosaic" data-stagger>
-        {GALLERY.map((g, i) => (
+      <div className="mosaic">
+        {photos.map((g, i) => (
           <button key={g.src} className={`tile tile-${g.span ?? "n"}`} onClick={() => setOpen(i)} aria-label={`Open photo: ${g.caption}`}>
             <Image src={g.src} alt={g.caption} fill sizes="(max-width: 800px) 100vw, 40vw" style={{ objectFit: "cover" }} />
             <span className="tile-cap">
@@ -41,6 +43,14 @@ export default function Gallery() {
           </button>
         ))}
       </div>
+      <button
+        className="gallery-more"
+        type="button"
+        aria-expanded={showAll}
+        onClick={() => setShowAll((value) => !value)}
+      >
+        {showAll ? "View fewer photos" : "View more photos"}
+      </button>
 
       <div className={`lightbox ${cur ? "open" : ""}`} role="dialog" aria-modal="true" aria-hidden={!cur} aria-label="Photo viewer">
         <div className="lightbox-scrim" onClick={close} />
