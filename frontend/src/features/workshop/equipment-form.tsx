@@ -38,6 +38,7 @@ export function EquipmentForm({ equipment, onSaved, onCancel }: EquipmentFormPro
   const queryClient = useQueryClient();
   const descriptionId = useId();
   const [name, setName] = useState(equipment?.name ?? "");
+  const [reference, setReference] = useState(equipment?.reference ?? "");
   const [category, setCategory] = useState<EquipmentCategory>(equipment?.category ?? "machine");
   const [location, setLocation] = useState(equipment?.location ?? "");
   const [description, setDescription] = useState(equipment?.description ?? "");
@@ -53,6 +54,7 @@ export function EquipmentForm({ equipment, onSaved, onCancel }: EquipmentFormPro
     mutationFn: () => {
       const body = {
         name: name.trim(),
+        ...(reference.trim() || equipment?.reference ? { reference: reference.trim() } : {}),
         category,
         location,
         description,
@@ -100,6 +102,13 @@ export function EquipmentForm({ equipment, onSaved, onCancel }: EquipmentFormPro
           ))}
         </SelectField>
         <TextField label={t("locationLabel")} value={location} onChange={(event) => setLocation(event.target.value)} />
+        <TextField
+          label={t("referenceLabel")}
+          maxLength={150}
+          valueDir="ltr"
+          value={reference}
+          onChange={(event) => setReference(event.target.value)}
+        />
         <TextField
           label={t("purchasedLabel")}
           type="date"

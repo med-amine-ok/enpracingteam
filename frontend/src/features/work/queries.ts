@@ -5,6 +5,7 @@ import {
   fetchLifecycleSteps,
   fetchProject,
   fetchProjectCreating,
+  fetchProjectMembers,
   fetchProjects,
   fetchSubsystems,
   fetchTask,
@@ -17,6 +18,7 @@ import {
 export const workKeys = {
   projects: (filters: Omit<ProjectFilters, "page"> = {}) => ["projects", filters] as const,
   project: (id: number) => ["project", id] as const,
+  projectMembers: (id: number) => ["project-members", id] as const,
   projectCreating: ["project-creating"] as const,
   subsystems: (project: number) => ["subsystems", project] as const,
   lifecycleSteps: ["lifecycle-steps"] as const,
@@ -35,6 +37,14 @@ export function useProjectCreating() {
 
 export function useProject(id: number) {
   return useQuery({ queryKey: workKeys.project(id), queryFn: () => fetchProject(id), enabled: id > 0 });
+}
+
+export function useProjectMembers(id: number) {
+  return useQuery({
+    queryKey: workKeys.projectMembers(id),
+    queryFn: () => fetchProjectMembers(id, { is_active: true }),
+    enabled: id > 0,
+  });
 }
 
 export function useSubsystems(project: number | null) {
@@ -65,7 +75,7 @@ export function useTask(id: number) {
  */
 export function refreshWork(queryClient: QueryClient, { deletedTask }: { deletedTask?: number } = {}) {
   return Promise.all(
-    ["projects", "project", "subsystems", "tasks", "task"].map((key) =>
+    ["projects", "project", "project-members", "subsystems", "tasks", "task"].map((key) =>
       queryClient.invalidateQueries({
         queryKey: [key],
         predicate: ({ queryKey }) => !(queryKey[0] === "task" && queryKey[1] === deletedTask),

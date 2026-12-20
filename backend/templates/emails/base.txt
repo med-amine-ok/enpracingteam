@@ -1,0 +1,6 @@
+{% autoescape off %}ENP Racing Team ERP — {{ heading }}
+====================================================================
+{% block content %}{% endblock %}
+--------------------------------------------------------------------
+{{ footer_text }}
+{% endautoescape %}

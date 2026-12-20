@@ -18,9 +18,9 @@ import { STUDY_LEVELS, type StudyLevel } from "@/features/auth/api";
 import { engagementKeys } from "@/features/engagement/queries";
 import {
   addMembership,
+  allowedScopesOfUnit,
   changeMember,
   endMembership,
-  scopeOfUnit,
   type MemberAdding,
   type MemberManage,
   type MemberStatus,
@@ -294,7 +294,7 @@ function AddMembershipForm({
     .filter((unit) => adding.unit_ids.includes(unit.id))
     .sort((a, b) => a.name.localeCompare(b.name));
   const unit = allowed.find((item) => String(item.id) === unitId);
-  const roles = unit ? adding.roles.filter((item) => item.scope === scopeOfUnit(unit.type)) : [];
+  const roles = unit ? adding.roles.filter((item) => allowedScopesOfUnit(unit.type).includes(item.scope)) : [];
   const role = roles.find((item) => String(item.id) === roleId);
 
   const add = useMutation({

@@ -32,8 +32,8 @@ def is_low(quantity, threshold):
     return quantity <= threshold
 
 
-def record(item, movement_type, quantity, *, by, moved_at=None, notes="", task=None, purchase_order=None,
-           handed_to=None):
+def record(item, movement_type, quantity, *, by, moved_at=None, notes="", task=None, deliverable=None,
+           purchase_order=None, handed_to=None):
     """Saves a movement and the new quantity of `item` (inside a transaction). Returns the movement."""
     line = StockItem.objects.select_for_update(of=("self",)).select_related("part").get(pk=item.pk)
     before = line.quantity_available
@@ -44,7 +44,7 @@ def record(item, movement_type, quantity, *, by, moved_at=None, notes="", task=N
     line.save(update_fields=["quantity_available", "updated_at"])
     movement = StockMovement.objects.create(
         stock_item=line, movement_type=movement_type, quantity=quantity, moved_by=by,
-        moved_at=moved_at or timezone.now(), notes=notes, related_task=task,
+        moved_at=moved_at or timezone.now(), notes=notes, related_task=task, deliverable=deliverable,
         related_purchase_order=purchase_order, handed_to=handed_to,
     )
     if not is_low(before, line.min_threshold) and is_low(after, line.min_threshold):

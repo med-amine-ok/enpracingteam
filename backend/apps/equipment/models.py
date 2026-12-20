@@ -60,6 +60,7 @@ class ReturnCondition(models.TextChoices):
 
 class Equipment(models.Model):
     name = models.CharField(_("name"), max_length=255)
+    reference = models.CharField(_("reference"), max_length=150, blank=True, default="")
     category = models.CharField(
         _("category"), max_length=150, choices=EquipmentCategory.choices, default=EquipmentCategory.OTHER
     )

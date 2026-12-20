@@ -30,6 +30,7 @@ urlpatterns = [
     path("api/", include("apps.members.urls")),
     path("api/", include("apps.projects.urls")),
     path("api/", include("apps.subsystems.urls")),
+    path("api/bom/", include("apps.bom.urls")),
     path("api/", include("apps.tasks.urls")),
     path("api/work/", include("apps.task_management.urls")),
     path("api/scoring/", include("apps.task_management.urls_scoring")),

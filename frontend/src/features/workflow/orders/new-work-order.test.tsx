@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fetchMe } from "@/features/auth/api";
 import { fetchMembers, fetchOrgUnits } from "@/features/members/api";
+import { fetchSubsystemsList } from "@/features/subsystems/api";
 import { createWorkOrder, fetchSeasons, fetchWorkMe, fetchWorkProjects } from "@/features/workflow/api";
 import { me, unit } from "@/test/fixtures";
 import { renderWithProviders } from "@/test/render";
@@ -17,6 +18,7 @@ vi.mock("@/i18n/navigation", async (importOriginal) => ({
 }));
 vi.mock("@/features/auth/api", () => ({ fetchMe: vi.fn() }));
 vi.mock("@/features/members/api", () => ({ fetchMembers: vi.fn(), fetchOrgUnits: vi.fn() }));
+vi.mock("@/features/subsystems/api", () => ({ fetchSubsystemsList: vi.fn() }));
 vi.mock("@/features/workflow/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/features/workflow/api")>()),
   fetchWorkMe: vi.fn(),
@@ -30,6 +32,7 @@ describe("NewWorkOrder", () => {
     replace.mockReset();
     vi.mocked(fetchMe).mockResolvedValue(me());
     vi.mocked(fetchMembers).mockResolvedValue([]);
+    vi.mocked(fetchSubsystemsList).mockResolvedValue([]);
     vi.mocked(fetchOrgUnits).mockResolvedValue([
       unit(10, "Mécanique", { type: "fs_department" }),
       unit(11, "Électronique", { type: "fs_department" }),

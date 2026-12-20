@@ -109,6 +109,8 @@ class Supplier(models.Model):
         _("average lead time (days)"), null=True, blank=True,
         validators=[__import__("django.core.validators", fromlist=["MinValueValidator"]).MinValueValidator(0)],
     )
+    partner_since = models.IntegerField(_("partner since"), null=True, blank=True)
+    categories = models.JSONField(_("categories"), default=list, blank=True)
     comments = models.TextField(_("comments"), blank=True)
     created_at = models.DateTimeField(_("created at"), auto_now_add=True)
     updated_at = models.DateTimeField(_("updated at"), auto_now=True)
@@ -199,6 +201,22 @@ class PurchaseRequest(models.Model):
         Supplier, null=True, blank=True,
         on_delete=models.SET_NULL, related_name="suggested_in", verbose_name=_("suggested supplier"),
     )
+    bom_line = models.ForeignKey(
+        "bom.BomLine",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="purchase_requests",
+        verbose_name=_("BOM line"),
+    )
+    bom_cost_item = models.ForeignKey(
+        "bom.BomCostItem",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="purchase_requests",
+        verbose_name=_("BOM cost item"),
+    )
     notes = models.TextField(_("notes"), blank=True)
     created_at = models.DateTimeField(_("created at"), auto_now_add=True)
     updated_at = models.DateTimeField(_("updated at"), auto_now=True)
@@ -208,9 +226,15 @@ class PurchaseRequest(models.Model):
         verbose_name_plural = _("purchase requests")
         indexes = [
             models.Index(fields=["status"], name="idx_purchase_request_status"),
+            models.Index(fields=["bom_line"], name="idx_pr_bom_line"),
+            models.Index(fields=["bom_cost_item"], name="idx_pr_bom_cost_item"),
         ]
         constraints = [
             models.CheckConstraint(condition=Q(quantity__gt=0), name="ck_purchase_request_quantity"),
+            models.CheckConstraint(
+                condition=~(Q(bom_line__isnull=False) & Q(bom_cost_item__isnull=False)),
+                name="ck_pr_single_bom_source",
+            ),
         ]
 
     def __str__(self):

@@ -15,7 +15,7 @@ import { TextField } from "@/components/ui/text-field";
 import { STUDY_LEVELS, type StudyLevel } from "@/features/auth/api";
 import {
   addMember,
-  scopeOfUnit,
+  allowedScopesOfUnit,
   type MemberAdd,
   type MemberAdding,
   type OrgUnit,
@@ -80,7 +80,7 @@ function AddMemberForm({ adding, units }: { adding: MemberAdding; units: OrgUnit
   const [added, setAdded] = useState<Added | null>(null);
 
   const unit = units.find((item) => String(item.id) === unitId);
-  const roles = unit ? adding.roles.filter((item) => item.scope === scopeOfUnit(unit.type)) : [];
+  const roles = unit ? adding.roles.filter((item) => allowedScopesOfUnit(unit.type).includes(item.scope)) : [];
   const role = roles.find((item) => String(item.id) === roleId);
   const sorted = [...units].sort((a, b) => a.name.localeCompare(b.name));
 

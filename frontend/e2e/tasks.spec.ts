@@ -57,7 +57,7 @@ test.describe("as Rayan, assigned to a task he may not edit", () => {
     await page.goto("/fr/tasks");
     await page.getByRole("link", { name: "Modéliser le pack batterie en CAO" }).click();
     // The task's own reference ("Référence" is read by screen readers), not one of the board left behind, hidden.
-    await expect(page.getByText(/^Référence EV27-\d{3}$/)).toBeVisible();
+    await expect(page.getByText(/^Référence DEV27-\d{3}$/)).toBeVisible();
     const card = page.locator("section").filter({ has: page.getByRole("heading", { name: "Avancement" }) });
     await card.getByLabel("Phase en cours").fill("Modules (E2E)");
     await card.getByLabel("Prochaine étape").fill("Revue du boîtier (E2E)");
@@ -74,7 +74,7 @@ test.describe("as Rayan, assigned to a task he may not edit", () => {
     await expect(page.getByRole("heading", { level: 3, name: "Electronics" })).toBeVisible();
     await page.getByRole("button", { name: "Liste", exact: true }).click();
     await page.getByRole("table").getByRole("link", { name: "Modéliser le pack batterie en CAO" }).click();
-    const reference = page.getByText(/^Référence EV27-\d{3}$/);
+    const reference = page.getByText(/^Référence DEV27-\d{3}$/);
     await expect(reference).toBeVisible();
     const code = (await reference.textContent())!.replace("Référence", "").trim();
     await page.goto("/fr");

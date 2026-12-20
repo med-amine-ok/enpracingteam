@@ -14,11 +14,16 @@ export function unit(id: number, name: string, overrides: Partial<OrgUnit> = {})
     id,
     code: null,
     name,
+    short_name: "",
     type: "club_department",
     parent: null,
+    parent_name: null,
     description: "",
+    head_member: null,
+    member_count: 0,
     is_temporary: false,
     is_active: true,
+    is_system_seeded: false,
     ...overrides,
   };
 }
@@ -26,11 +31,17 @@ export function unit(id: number, name: string, overrides: Partial<OrgUnit> = {})
 export function role(id: number, name: string, overrides: Partial<Role> = {}): Role {
   return {
     id,
+    code: null,
     name,
     role_type: "member",
     scope: "club",
+    project_id: null,
+    permission_group: null,
+    default_scope_level: "department",
     is_leadership: false,
+    grants_executive_bureau: false,
     can_be_project_manager: false,
+    is_system_seeded: false,
     ...overrides,
   };
 }
@@ -43,6 +54,7 @@ export function membership(orgUnit: OrgUnit, memberRole: Role, overrides: Partia
     org_unit: orgUnit,
     role: memberRole,
     member_level: "",
+    subsystem: null,
     start_date: "2025-10-01",
     end_date: null,
     is_primary: false,
@@ -53,12 +65,15 @@ export function membership(orgUnit: OrgUnit, memberRole: Role, overrides: Partia
 export function member(id: number, firstName: string, lastName: string, overrides: Partial<Member> = {}): Member {
   return {
     id,
+    code: null,
     first_name: firstName,
     last_name: lastName,
     email: `${firstName}.${lastName}@example.invalid`.toLowerCase(),
     phone: null,
     facebook_url: null,
     skill: "",
+    skills: [],
+    academic_year: "",
     status: "active",
     join_date: "2025-10-01",
     race_number: null,
@@ -70,7 +85,34 @@ export function member(id: number, firstName: string, lastName: string, override
 }
 
 export function me(overrides: Partial<Me> = {}): Me {
-  return { ...member(1, "Lina", "Demo"), language: "", muted_email_topics: [], ...overrides };
+  return {
+    ...member(1, "Lina", "Demo"),
+    language: "",
+    muted_email_topics: [],
+    is_staff: false,
+    is_superuser: false,
+    capabilities: {
+      is_club_admin: false,
+      is_system_admin: false,
+      can_manage_org_units: false,
+      can_manage_roles: false,
+      can_manage_memberships: false,
+      headed_department_ids: [],
+      headed_club_department_ids: [],
+      headed_fs_department_ids: [],
+      headed_technical_department_ids: [],
+      technical_team_admin_org_ids: [],
+      managed_project_ids: [],
+      is_department_head: false,
+      is_club_department_head: false,
+      is_fs_department_head: false,
+      is_fs_team_admin: false,
+      can_manage_subsystems: false,
+      can_create_projects: false,
+      ranking: null,
+    },
+    ...overrides,
+  };
 }
 
 const EV_PROJECT = { id: 1, name: "[DEMO] EV 2027", category: "ev" } as const;
@@ -78,15 +120,22 @@ const EV_PROJECT = { id: 1, name: "[DEMO] EV 2027", category: "ev" } as const;
 export function project(id: number, name: string, overrides: Partial<Project> = {}): Project {
   return {
     id,
+    code: null,
     name,
     key: "",
     category: "ev",
+    project_kind: "technical_part",
+    parent_project: null,
+    sub_projects: [],
     status: "active",
+    progress: 0,
     description: "",
     start_date: "2026-09-02",
     end_date: "2027-06-14",
+    season_id: null,
     org_unit: { id: 1, code: null, name: "Formula Student Team", type: "fs_team" },
     departments: [],
+    participating_departments: [],
     project_manager: { id: 1, first_name: "Lina", last_name: "Demo" },
     tasks_total: 0,
     tasks_done: 0,
@@ -94,7 +143,10 @@ export function project(id: number, name: string, overrides: Partial<Project> = 
     tasks_overdue: 0,
     health: "on_track",
     subsystems_count: 0,
+    member_count: 0,
     permissions: { edit: true, create_task: true, estimate_tasks: true },
+    can_delete: false,
+    can_manage_team: false,
     ...overrides,
   };
 }
@@ -198,9 +250,15 @@ export function lifecycleStep(order: number, name: string, overrides: Partial<Li
     id: order,
     step_order: order,
     name,
+    raw_name: name,
+    project_id: null,
+    is_custom: false,
+    is_system_seeded: true,
     requires_validation: false,
+    is_validation_step: false,
     applies_to_ic: true,
     applies_to_ev: true,
+    created_at: "2026-10-01T10:00:00Z",
     ...overrides,
   };
 }
@@ -208,6 +266,9 @@ export function lifecycleStep(order: number, name: string, overrides: Partial<Li
 export function stepState(step: LifecycleStep, overrides: Partial<StepState> = {}): StepState {
   return {
     step,
+    step_order: step.step_order,
+    is_validation_step: step.requires_validation || step.is_validation_step,
+    is_validation_step_override: null,
     is_complete: false,
     completed_at: null,
     validated_by: null,
@@ -221,14 +282,25 @@ export function stepState(step: LifecycleStep, overrides: Partial<StepState> = {
 export function subsystem(id: number, name: string, overrides: Partial<Subsystem> = {}): Subsystem {
   return {
     id,
+    code: null,
     name,
+    description: "",
     status: "active",
     project: EV_PROJECT,
     org_unit: { id: 2, code: null, name: "Electronics", type: "fs_department" },
     parent_id: null,
+    parent_subsystem_id: null,
+    parent_subsystem_name: null,
     members: [],
     steps: [],
     permissions: { edit: true, validate: false, estimate_tasks: false },
+    completed_steps: 0,
+    total_steps: 0,
+    progress_pct: 0,
+    active_members_count: 0,
+    children_count: 0,
+    created_at: "2026-10-01T10:00:00Z",
+    updated_at: "2026-10-01T10:00:00Z",
     ...overrides,
   };
 }
@@ -356,6 +428,8 @@ export function supplier(id: number, name: string, overrides: Partial<Supplier> 
     phone: null,
     contacted_by: { id: 9, first_name: "Mehdi", last_name: "Demo" },
     average_lead_time_days: 7,
+    partner_since: null,
+    categories: [],
     comments: "",
     can_edit: false,
     created_at: "2026-10-01T10:00:00Z",
@@ -380,12 +454,13 @@ export function stockItem(id: number, partName: string, overrides: Partial<Stock
       process: "",
     },
     location: "Atelier — bac A3",
+    unit: "pcs",
     quantity_available: 20,
     min_threshold: 5,
     is_low: false,
     last_moved_at: "2026-10-18T09:00:00Z",
     updated_at: "2026-10-18T09:00:00Z",
-    movements: [stockMovement(1, { stock_item: { id, part: partName, location: "Atelier — bac A3" } })],
+    movements: [stockMovement(1, { stock_item: { id, part: partName, unit: "pcs", location: "Atelier — bac A3" } })],
     ...overrides,
   };
 }
@@ -394,7 +469,7 @@ export function stockItem(id: number, partName: string, overrides: Partial<Stock
 export function stockMovement(id: number, overrides: Partial<StockMovement> = {}): StockMovement {
   return {
     id,
-    stock_item: { id: 1, part: "Vis M8 × 30", location: "Atelier — bac A3" },
+    stock_item: { id: 1, part: "Vis M8 × 30", unit: "pcs", location: "Atelier — bac A3" },
     movement_type: "in",
     quantity: 20,
     change: 20,
@@ -402,6 +477,7 @@ export function stockMovement(id: number, overrides: Partial<StockMovement> = {}
     moved_at: "2026-10-18T09:00:00Z",
     handed_to: null,
     task: null,
+    deliverable: null,
     purchase_request_id: null,
     notes: "",
     created_at: "2026-10-18T09:00:00Z",

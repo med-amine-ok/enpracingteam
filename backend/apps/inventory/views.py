@@ -21,7 +21,9 @@ from .serializers import (
 RECENT_MOVEMENTS = 50
 LOW_FIRST = Case(When(quantity_available__lte=F("min_threshold"), then=Value(0)), default=Value(1),
                  output_field=IntegerField())
-MOVEMENT_RELATIONS = ("moved_by", "handed_to", "related_task", "related_purchase_order", "stock_item__part")
+MOVEMENT_RELATIONS = (
+    "moved_by", "handed_to", "related_task", "deliverable", "related_purchase_order", "stock_item__part"
+)
 
 
 def require_manager(request):
@@ -99,7 +101,12 @@ class StockItemViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewset
         data = serializer.validated_data
         with transaction.atomic():
             part = data.get("part") or Part.objects.create(**data["new_part"])
-            item = StockItem.objects.create(part=part, location=data["location"], min_threshold=data.get("min_threshold", 0))
+            item = StockItem.objects.create(
+                part=part,
+                unit=(data.get("unit") or "pcs").strip() or "pcs",
+                location=data["location"],
+                min_threshold=data.get("min_threshold", 0),
+            )
             if data["initial_quantity"]:
                 movements.record(
                     item, Type.IN, data["initial_quantity"], by=request.user,
@@ -145,7 +152,8 @@ class StockItemViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewset
     def take(self, request, pk=None):
         return self.moved(request, pk, StockTakeSerializer, lambda item, data: movements.record(
             item, Type.OUT, data["quantity"], by=request.user, moved_at=data.get("moved_at"),
-            notes=data.get("notes", ""), task=data.get("task"), handed_to=data.get("handed_to"),
+            notes=data.get("notes", ""), task=data.get("task"), deliverable=data.get("deliverable"),
+            handed_to=data.get("handed_to"),
         ))
 
     @extend_schema(summary="Put parts in by hand, saying where they come from (stock managers)",
@@ -188,6 +196,7 @@ class StockItemViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewset
         parameters=[
             OpenApiParameter("item", int, description="Only the movements of this stock line."),
             OpenApiParameter("task", int, description="Only the parts taken for this task."),
+            OpenApiParameter("deliverable", int, description="Only the parts taken for this deliverable."),
             OpenApiParameter("type", enum=Type.values, description="Only this kind of movement."),
             OpenApiParameter("mine", bool, description="Only the movements the viewer recorded or received."),
         ],
@@ -203,6 +212,8 @@ class StockMovementViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
             journal = journal.filter(stock_item_id=item)
         if (task := integer(params, "task")) is not None:
             journal = journal.filter(related_task_id=task)
+        if (deliverable := integer(params, "deliverable")) is not None:
+            journal = journal.filter(deliverable_id=deliverable)
         if params.get("type"):
             journal = journal.filter(movement_type=params["type"])
         if params.get("mine") in ("1", "true"):

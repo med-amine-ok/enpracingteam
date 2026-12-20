@@ -91,15 +91,23 @@ export function MovementItem({
             </>
           ) : null}
         </p>
-        {task || movement.purchase_request_id ? (
-          <p className="text-muted">
+        {task || movement.deliverable || movement.purchase_request_id ? (
+          <p className="flex flex-wrap gap-x-2 text-muted">
             {task ? (
-              <>
+              <span>
                 {t("history.forTask")}{" "}
                 <Link href={`/tasks/${task.id}`} className="text-navy hover:underline">
                   <bdi>{task.title}</bdi>
                 </Link>
-              </>
+              </span>
+            ) : null}
+            {movement.deliverable ? (
+              <span>
+                {t("history.forDeliverable", {
+                  code: movement.deliverable.code ?? "",
+                  title: movement.deliverable.title,
+                })}
+              </span>
             ) : null}
             {movement.purchase_request_id ? (
               <Link href={`/purchasing/requests/${movement.purchase_request_id}`} className="text-navy hover:underline">

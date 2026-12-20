@@ -196,3 +196,41 @@ class SheetAndRightsTests(EngagementTestCase):
         self.assertEqual(self.send(t.engineer, "get", "/api/engagement/charter-issues/").status_code, 403)
         self.assertEqual(self.ok(t.tm, "get", "/api/engagement/charter-issues/"), [])
 
+    def test_sec12_synced_bureau_membership_does_not_grant_teamwide_engagement_access(self):
+        from apps.members.access import BUREAU_MEMBER_ROLE, BUREAU_UNIT
+        from apps.members.models import OrgUnit, OrgUnitType
+
+        t = self.t
+        bureau, _ = OrgUnit.objects.get_or_create(
+            code=BUREAU_UNIT, defaults={"name": "Executive Bureau", "type": OrgUnitType.GOVERNING_BODY}
+        )
+        bureau_role, _ = Role.objects.get_or_create(
+            code=BUREAU_MEMBER_ROLE,
+            defaults={
+                "name": "Executive Bureau Member",
+                "role_type": MemberRoleType.ADMIN,
+                "scope": RoleScope.CLUB,
+                "is_leadership": True,
+            },
+        )
+        self.assertTrue(
+            Membership.objects.filter(member=t.lead, org_unit=bureau, role=bureau_role, end_date__isnull=True).exists()
+        )
+        rights = self.ok(t.lead, "get", "/api/engagement/rights/")
+        self.assertEqual((rights["leads"], rights["sees_all"]), (True, False))
+        # Lead of Electronics still cannot inspect Aerodynamics outsider or team charter issues.
+        self.assertEqual(self.send(t.lead, "get", f"/api/engagement/sheet/{t.outsider.id}/").status_code, 403)
+        self.assertEqual(self.send(t.lead, "get", "/api/engagement/charter-issues/").status_code, 403)
+
+    def test_member_cannot_patch_progress_on_closed_objective(self):
+        t = self.t
+        goal = Objective.objects.create(
+            member=t.engineer,
+            season=season_of(timezone.localdate()),
+            title="Closed goal",
+            status=ObjectiveStatus.ACHIEVED,
+            progress=100,
+        )
+        resp = self.send(t.engineer, "patch", f"/api/objectives/{goal.id}/", {"progress": 50})
+        self.assertEqual(resp.status_code, 403)
+

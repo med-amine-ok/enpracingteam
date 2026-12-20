@@ -53,11 +53,10 @@ export function BlockersPage() {
   const [mine, setMine] = useState(params.get("mine") === "1");
   const [reporting, setReporting] = useState(false);
   const mineId = useId();
-  // The list's filters (status, deliverable, work_order, department, mine) are not in the generated schema.
-  const filters = {
+  const filters: BlockerQuery = {
     ...(status !== "all" ? { status } : {}),
-    ...(mine ? { mine: 1 } : {}),
-  } as unknown as BlockerQuery;
+    ...(mine ? { mine: "1" } : {}),
+  };
   const blockers = useBlockers(filters);
 
   return (
@@ -122,9 +121,11 @@ function ReportForm({ onClose }: { onClose: () => void }) {
   const [description, setDescription] = useState("");
   const [requiredAction, setRequiredAction] = useState("");
   const [previous, setPrevious] = useState("");
-  const targetQuery = target
-    ? ({ [target.kind]: target.id, status: "resolved" } as unknown as BlockerQuery)
-    : ({} as BlockerQuery);
+  const targetQuery: BlockerQuery = target
+    ? target.kind === "deliverable"
+      ? { deliverable: target.id, status: "resolved" }
+      : { work_order: target.id, status: "resolved" }
+    : {};
   // The earlier resolved blockers of the same work, when the problem comes back (spec §11.1).
   const earlier = useQuery({
     queryKey: workflowKeys.blockers({ ...targetQuery, earlier: true }),
@@ -236,15 +237,22 @@ function BlockerCard({ blocker }: { blocker: Blocker }) {
   const [mode, setMode] = useState<Mode>(null);
   const [text, setText] = useState("");
   const [confirmed, setConfirmed] = useState<"" | "yes" | "no">("");
+  const [reliefApproved, setReliefApproved] = useState(false);
+  const [reliefDays, setReliefDays] = useState("0");
   const done = async () => {
     setMode(null);
     setText("");
+    setReliefApproved(false);
+    setReliefDays("0");
     await refreshWorkflow(queryClient);
   };
   const resolve = useMutation({ mutationFn: () => resolveBlocker(blocker.id, text.trim()), onSuccess: done });
   const cancel = useMutation({ mutationFn: () => cancelBlocker(blocker.id, text.trim()), onSuccess: done });
   const impact = useMutation({
-    mutationFn: () => validateBlockerImpact(blocker.id, confirmed === "yes", text.trim()),
+    mutationFn: () =>
+      reliefApproved
+        ? validateBlockerImpact(blocker.id, confirmed === "yes", text.trim(), true, Math.max(0, Number(reliefDays) || 0))
+        : validateBlockerImpact(blocker.id, confirmed === "yes", text.trim()),
     onSuccess: done,
   });
   const open = (next: Mode) => {
@@ -314,6 +322,25 @@ function BlockerCard({ blocker }: { blocker: Blocker }) {
             {blocker.validation.impact_note ? (
               <span className="block text-muted">{blocker.validation.impact_note}</span>
             ) : null}
+            {blocker.validation.relief_approved ? (
+              <span className="mt-1 block">
+                <Badge tone="info">{t("blockers.reliefSummary", { days: blocker.validation.relief_days })}</Badge>
+              </span>
+            ) : null}
+          </Detail>
+        ) : null}
+        {(blocker.involvements?.length ?? 0) > 0 ? (
+          <Detail label={t("blockers.involvements")}>
+            <ul className="space-y-1">
+              {(blocker.involvements ?? []).map((inv) => (
+                <li key={inv.id} className="flex flex-wrap items-center gap-1.5">
+                  <span>{personName(inv.member)}</span>
+                  {inv.involvement_role ? (
+                    <Badge tone="neutral">{tWorkflow(`involvementRole.${inv.involvement_role}`)}</Badge>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
           </Detail>
         ) : null}
       </dl>
@@ -399,6 +426,32 @@ function BlockerCard({ blocker }: { blocker: Blocker }) {
             ))}
           </fieldset>
           <TextArea label={t("noteOptional")} value={text} onChange={setText} />
+          {confirmed === "yes" ? (
+            <div className="flex flex-wrap items-center gap-4 text-sm">
+              <label className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={reliefApproved}
+                  onChange={(event) => setReliefApproved(event.target.checked)}
+                  className="size-4 accent-navy"
+                />
+                {t("blockers.reliefApproved")}
+              </label>
+              {reliefApproved ? (
+                <label className="flex items-center gap-2 text-xs text-muted">
+                  <span>{t("blockers.reliefDays")}</span>
+                  <input
+                    type="number"
+                    min={0}
+                    max={365}
+                    value={reliefDays}
+                    onChange={(event) => setReliefDays(event.target.value)}
+                    className="h-9 w-20 rounded-md border border-line bg-surface px-2 text-sm text-ink tabular-nums"
+                  />
+                </label>
+              ) : null}
+            </div>
+          ) : null}
         </ActionPanel>
       ) : null}
     </li>

@@ -416,3 +416,13 @@ class ReminderTests(MeetingsTestCase):
             {"Mandatory"},
         )
         self.assertEqual(Notification.objects.filter(member=t.engineer, kind=Kind.MEETING_REMINDER).count(), 1)
+
+
+class AdminSelfExcuseVisibilityTests(MeetingsTestCase):
+    def test_admin_own_pending_excuse_is_excluded_from_queue_and_count(self):
+        t = self.t
+        meeting = self.schedule(start=timezone.now() - timedelta(hours=2), end=timezone.now() - timedelta(hours=1))
+        Attendance.objects.get_or_create(meeting=meeting, member=t.admin)
+        self.ok(t.admin, "post", f"/api/meetings/{meeting.id}/excuse/", {"reason": "exam", "note": "Final exam"})
+        self.assertEqual(self.ok(t.admin, "get", "/api/meetings/excuses/")["results"], [])
+        self.assertEqual(self.ok(t.admin, "get", "/api/meetings/rights/")["pending_excuses"], 0)

@@ -67,8 +67,8 @@ PROJECTS = [
     ("demo-open-day", "[DEMO] Journée portes ouvertes", ProjectCategory.CLUB, "dept-training-industry",
      ProjectStatus.ACTIVE, (-10, 20), "ines", ["adam"]),
 ]
-# The prefix of each demo project's task references (EV27-001...).
-PROJECT_KEYS = {"demo-ev-2027": "EV27", "demo-ic-2027": "IC27", "demo-open-day": "JPO"}
+# The prefix of each demo project's task references (DEV27-001...), isolated from canonical EV27/IC27/FS27/ROV27.
+PROJECT_KEYS = {"demo-ev-2027": "DEV27", "demo-ic-2027": "DIC27", "demo-open-day": "DJPO"}
 
 # code, name, project, technical department, parent, status, lifecycle steps done, people (key, level).
 # At most 3 steps done: step 4 ("Validation par le chef") is left to a real department head.
@@ -355,7 +355,7 @@ class Command(BaseCommand):
             for order, step in steps.items():
                 done = order <= steps_done
                 SubsystemStepProgress.objects.create(
-                    subsystem=subsystem, lifecycle_step=step, is_complete=done,
+                    subsystem=subsystem, lifecycle_step=step, step_order=order, is_complete=done,
                     completed_at=timezone.now() - timedelta(days=10 * (steps_done - order + 1)) if done else None,
                     notes="Waiting for the head's validation." if order == steps_done + 1 == 4 else "",
                 )

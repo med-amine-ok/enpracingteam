@@ -401,9 +401,11 @@ class ExcuseViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
     def get_queryset(self):
         access = meeting_access_for(self.request)
         require(access.can_decide_excuses(), _("The Team Manager decides the excuses."))
-        rows = Attendance.objects.filter(excuse_status=ExcuseStatus.REQUESTED).select_related("meeting", "member")
-        if not access.is_admin:
-            rows = rows.exclude(member=self.request.user)
+        rows = (
+            Attendance.objects.filter(excuse_status=ExcuseStatus.REQUESTED)
+            .exclude(member=self.request.user)
+            .select_related("meeting", "member")
+        )
         return rows.order_by("excuse_requested_at", "id")
 
     @extend_schema(summary="Accept or refuse an excuse (the Team Manager; never their own)",
@@ -433,8 +435,11 @@ class MeetingRightsView(APIView):
         decides = access.can_decide_excuses()
         pending = 0
         if decides:
-            rows = Attendance.objects.filter(excuse_status=ExcuseStatus.REQUESTED)
-            pending = (rows if access.is_admin else rows.exclude(member=request.user)).count()
+            pending = (
+                Attendance.objects.filter(excuse_status=ExcuseStatus.REQUESTED)
+                .exclude(member=request.user)
+                .count()
+            )
         data = {"schedule": access.can_schedule(), "decide_excuses": decides, "pending_excuses": pending}
         return Response(MeetingRightsSerializer(data).data)
 

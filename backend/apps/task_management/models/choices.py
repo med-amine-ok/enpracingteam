@@ -26,10 +26,16 @@ class ProposalStatus(models.TextChoices):
     PENDING_REVIEW = "pending_review", _("Pending review")
     APPROVED = "approved", _("Approved")
     REJECTED = "rejected", _("Rejected")
+    CANCELLED = "cancelled", _("Cancelled")
 
 
 # A record proposed and not approved is not official work (specification §3.1, §4.2).
-NOT_OFFICIAL = (ProposalStatus.DRAFT, ProposalStatus.PENDING_REVIEW, ProposalStatus.REJECTED)
+NOT_OFFICIAL = (
+    ProposalStatus.DRAFT,
+    ProposalStatus.PENDING_REVIEW,
+    ProposalStatus.REJECTED,
+    ProposalStatus.CANCELLED,
+)
 
 
 class Priority(models.TextChoices):
@@ -76,6 +82,12 @@ class ReleaseCondition(models.TextChoices):
 class LinkStatus(models.TextChoices):
     ACTIVE = "active", _("Active")
     CANCELLED = "cancelled", _("Cancelled")
+
+
+class DepProposalAction(models.TextChoices):
+    ADD = "add", _("Add")
+    REMOVE = "remove", _("Remove")
+    CHANGE = "change", _("Change")
 
 
 class BlockerOrigin(models.TextChoices):

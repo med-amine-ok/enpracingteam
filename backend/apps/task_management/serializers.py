@@ -1,9 +1,16 @@
 """Operational serializers: what Members and Heads read and send.
 
-Confidentiality (plan §3.2, guide §2.1): budgets, weights and allocated points appear only for a viewer who sees
-the budget of that department (its Heads, the scoring admins); quality marks, factors, penalties and points never
-appear here at all — they live in scoring_serializers.py. The status fields are read-only everywhere: only the
-action endpoints change them (plan §4.5)."""
+Confidentiality (plan §3.2, guide §2.1, Stage 7.3):
+  - Structural separation via `*Member*` vs `*Head*` serializer classes:
+    * `SeasonMemberSerializer` structurally omits `scoring_cutoff_at`.
+    * `WorkOrderMemberSerializer` / `WorkOrderMemberDetailSerializer` structurally omit `budget_tier`,
+      `credit_plan`, `plan_problems`, and `rubric`.
+    * `DeliverableMemberSerializer` / `DeliverableMemberDetailSerializer` structurally omit `weight` and
+      `allocated_points`, and embed `SubmissionMemberSerializer` / `ReviewMemberSerializer` which
+      structurally omit `is_attributable` and `attribution_reason`.
+  - Quality marks, factors, penalties and points never appear here — they live exclusively in `scoring_views.py`.
+  - Status fields are read-only everywhere: only action endpoints mutate them.
+"""
 
 from django.utils.translation import gettext_lazy as _
 from drf_spectacular.types import OpenApiTypes
@@ -13,16 +20,33 @@ from rest_framework import serializers
 from apps.members.models import Member, OrgUnit
 from apps.members.serializers import MemberSummarySerializer, OrgUnitSummarySerializer
 from apps.projects.models import Project
+from apps.subsystems.models import LifecycleStep, Subsystem
 
 from .access import access_for
 from .models import (
-    ActivityLog, Assignment, AssignmentRole, Blocker, BlockerImpact, BlockerOrigin, BlockerSeverity, BlockerStatus,
-    Deliverable, DeliverableStatus, ExecutionState, DependencyLink, DependencyProposal, EvidenceType, LinkStatus, LinkType,
-    Milestone, MilestoneHistory, Priority, ProposalStatus, ReleaseCondition, ReliefInterval,
-    ReviewDecision, RevisionSeverity, RUNNING_WO_STATUSES, Season, Submission, WorkOrder, WorkOrderStatus,
+    ActivityLog, Assignment, AssignmentHistory, AssignmentRole, Blocker, BlockerImpact, BlockerInvolvement,
+    BlockerOrigin, BlockerResolution, BlockerSeverity, BlockerStatus, Deliverable, DeliverableStatus,
+    DepProposalAction, DependencyLink, DependencyProposal, EvidenceType, ExecutionState, InvolvementRole, LinkStatus,
+    LinkType, ManualDependencyReleaseAudit, Milestone, MilestoneHistory, Priority, ProposalStatus, ReleaseCondition,
+    ReliefInterval, ReviewDecision, RevisionSeverity, RUNNING_WO_STATUSES, Season, Submission, WorkOrder,
+    WorkOrderStatus, WorkOrderStatusHistory,
 )
 from .services import formulas, progress
 from .services.work_orders import credit_plan_problems
+
+RANKING_SCRUB_KEYS: frozenset[str] = frozenset(
+    {
+        "budget_tier",
+        "weight",
+        "allocated_points",
+        "raw_quality",
+        "quality_factor",
+        "time_factor",
+        "revision_penalty",
+        "earned_points",
+        "scoring_cutoff_at",
+    }
+)
 
 
 def viewer(serializer):
@@ -35,19 +59,75 @@ class ProjectBriefSerializer(serializers.ModelSerializer):
         fields = ["id", "name", "code"]
 
 
-class SeasonSerializer(serializers.ModelSerializer):
+class WorkSubsystemBriefSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Subsystem
+        fields = ["id", "code", "name", "status"]
+
+
+class LifecycleStepBriefSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = LifecycleStep
+        fields = ["id", "name", "step_order", "is_validation_step"]
+
+
+class SeasonMemberSerializer(serializers.ModelSerializer):
+    """Member-facing season representation: structurally omits `scoring_cutoff_at`."""
+
     class Meta:
         model = Season
-        fields = ["id", "code", "year", "label", "is_active", "scoring_cutoff_at"]
-
-    def to_representation(self, instance):
-        data = super().to_representation(instance)
-        if not viewer(self).is_head and not viewer(self).is_scoring_admin:
-            data.pop("scoring_cutoff_at")
-        return data
+        fields = ["id", "code", "year", "label", "is_active"]
 
 
-# --- Shapes of the computed fields, for the API schema ---
+class SeasonSerializer(SeasonMemberSerializer):
+    """Head / Scoring Admin season representation including `scoring_cutoff_at`."""
+
+    class Meta(SeasonMemberSerializer.Meta):
+        fields = SeasonMemberSerializer.Meta.fields + ["scoring_cutoff_at"]
+
+
+# --- Shapes of computed & aggregate fields (eliminates all OpenApiTypes.OBJECT) ---
+
+
+class ScoringCapabilitiesOutSerializer(serializers.Serializer):
+    admin = serializers.BooleanField()
+    config = serializers.BooleanField()
+    publish = serializers.BooleanField()
+
+
+class WorkMeSerializer(serializers.Serializer):
+    is_head = serializers.BooleanField()
+    headed_department_ids = serializers.ListField(child=serializers.IntegerField(), allow_null=True)
+    is_club_admin = serializers.BooleanField()
+    scoring = ScoringCapabilitiesOutSerializer(required=False)
+    current_season = SeasonSerializer(allow_null=True)
+
+
+class DepartmentProgressSerializer(OrgUnitSummarySerializer):
+    progress = serializers.FloatField(allow_null=True)
+
+    class Meta(OrgUnitSummarySerializer.Meta):
+        fields = OrgUnitSummarySerializer.Meta.fields + ["progress"]
+
+
+class WorkProjectProgressSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    name = serializers.CharField()
+    status = serializers.CharField()
+    season = serializers.IntegerField(allow_null=True, required=False)
+    progress = serializers.FloatField(allow_null=True)
+    departments = DepartmentProgressSerializer(many=True)
+
+
+class SeasonOverviewSerializer(serializers.Serializer):
+    season = SeasonSerializer()
+    progress = serializers.FloatField(allow_null=True)
+    projects = WorkProjectProgressSerializer(many=True)
+
+
+class ProjectSetupSerializer(serializers.Serializer):
+    season = serializers.IntegerField(allow_null=True, required=False)
+    departments = serializers.ListField(child=serializers.IntegerField(), required=False)
 
 
 class RubricOutSerializer(serializers.Serializer):
@@ -66,6 +146,7 @@ class DeliverableRightsSerializer(serializers.Serializer):
     assign = serializers.BooleanField()
     mark_ready = serializers.BooleanField()
     start = serializers.BooleanField()
+    resume = serializers.BooleanField()
     update_progress = serializers.BooleanField()
     manage_milestones = serializers.BooleanField()
     cancel_milestones = serializers.BooleanField()
@@ -78,7 +159,9 @@ class DeliverableRightsSerializer(serializers.Serializer):
     claim_relief = serializers.BooleanField()
     decide_relief = serializers.BooleanField()
     report_blocker = serializers.BooleanField()
-    enter_quality = serializers.BooleanField(help_text="May give the final quality mark (club admins only).")
+    enter_quality = serializers.BooleanField(
+        help_text="May give the final quality mark (Ranking Admins or active Head of this department)."
+    )
 
 
 class LinkWorkOrderSerializer(serializers.Serializer):
@@ -98,6 +181,14 @@ class LinkRightsSerializer(serializers.Serializer):
     manual_release = serializers.BooleanField()
 
 
+class ManualReleaseAuditSerializer(serializers.ModelSerializer):
+    released_by = MemberSummarySerializer(read_only=True)
+
+    class Meta:
+        model = ManualDependencyReleaseAudit
+        fields = ["id", "dependency_link", "released_by", "released_at", "reason", "unmet_condition"]
+
+
 class BlockerTargetSerializer(serializers.Serializer):
     kind = serializers.ChoiceField(choices=["deliverable", "work_order"])
     id = serializers.IntegerField()
@@ -105,9 +196,33 @@ class BlockerTargetSerializer(serializers.Serializer):
     title = serializers.CharField()
 
 
+class BlockerInvolvementSerializer(serializers.ModelSerializer):
+    member = MemberSummarySerializer(read_only=True)
+
+    class Meta:
+        model = BlockerInvolvement
+        fields = ["id", "member", "involvement_role", "joined_at", "note"]
+
+
+class BlockerInvolvementWriteSerializer(serializers.Serializer):
+    member = serializers.PrimaryKeyRelatedField(queryset=Member.objects.filter(is_active=True))
+    involvement_role = serializers.ChoiceField(choices=InvolvementRole.choices, default=InvolvementRole.INFORMED)
+    note = serializers.CharField(required=False, allow_blank=True, default="")
+
+
+class BlockerResolutionOutSerializer(serializers.ModelSerializer):
+    resolved_by = MemberSummarySerializer(read_only=True)
+
+    class Meta:
+        model = BlockerResolution
+        fields = ["id", "resolved_by", "resolution_note", "resolved_at", "related_blocker"]
+
+
 class BlockerValidationOutSerializer(serializers.Serializer):
     impact_confirmed = serializers.BooleanField()
     impact_note = serializers.CharField()
+    relief_approved = serializers.BooleanField()
+    relief_days = serializers.IntegerField()
     validated_at = serializers.DateTimeField()
     validated_by = MemberSummarySerializer(allow_null=True)
 
@@ -117,6 +232,7 @@ class BlockerRightsSerializer(serializers.Serializer):
     resolve = serializers.BooleanField()
     cancel = serializers.BooleanField()
     validate_impact = serializers.BooleanField()
+    manage_involvement = serializers.BooleanField()
 
 
 # --- Work Orders ---
@@ -128,6 +244,7 @@ class WorkOrderRightsSerializer(serializers.Serializer):
     submit_proposal = serializers.BooleanField()
     plan = serializers.BooleanField(help_text="Set the budget, the weights, create Deliverables.")
     activate = serializers.BooleanField()
+    complete = serializers.BooleanField()
     cancel = serializers.BooleanField()
     propose_deliverable = serializers.BooleanField()
 
@@ -138,23 +255,45 @@ def work_order_rights(access, work_order):
     pending = work_order.proposal_status == ProposalStatus.PENDING_REVIEW
     draft = work_order.proposal_status == ProposalStatus.DRAFT
     mine = work_order.proposed_by_id == access.user.pk
+    active = [item for item in work_order.deliverables.all() if item.is_active]
+    can_complete = (
+        head
+        and work_order.is_official
+        and work_order.status in RUNNING_WO_STATUSES
+        and bool(active)
+        and all(item.status == DeliverableStatus.VALIDATED for item in active)
+    )
     return {
-        "edit": open_ and (head or (mine and (draft or pending))) and work_order.proposal_status != ProposalStatus.REJECTED,
+        "edit": open_
+        and (head or (mine and (draft or pending)))
+        and work_order.proposal_status not in (ProposalStatus.REJECTED, ProposalStatus.CANCELLED),
         "decide": head and pending and not mine,
         "submit_proposal": mine and draft,
         "plan": head and open_ and work_order.is_official,
         "activate": head and work_order.is_official and work_order.status in (WorkOrderStatus.DRAFT, WorkOrderStatus.PLANNING),
+        "complete": can_complete,
         "cancel": head and open_ and work_order.is_official,
         "propose_deliverable": open_ and work_order.is_official,
     }
 
 
-class WorkOrderSerializer(serializers.ModelSerializer):
+class WorkOrderStatusHistorySerializer(serializers.ModelSerializer):
+    changed_by = MemberSummarySerializer(read_only=True, allow_null=True)
+
+    class Meta:
+        model = WorkOrderStatusHistory
+        fields = ["id", "from_status", "to_status", "changed_by", "reason", "changed_at"]
+
+
+class WorkOrderMemberSerializer(serializers.ModelSerializer):
+    """Member-facing Work Order list serializer: structurally omits `budget_tier`."""
+
     department = OrgUnitSummarySerializer(read_only=True)
-    project = ProjectBriefSerializer(read_only=True)
+    project = ProjectBriefSerializer(read_only=True, allow_null=True)
+    subsystem = WorkSubsystemBriefSerializer(read_only=True, allow_null=True)
     season = serializers.PrimaryKeyRelatedField(read_only=True)
-    coordinator = MemberSummarySerializer(read_only=True)
-    proposed_by = MemberSummarySerializer(read_only=True)
+    coordinator = MemberSummarySerializer(read_only=True, allow_null=True)
+    proposed_by = MemberSummarySerializer(read_only=True, allow_null=True)
     progress = serializers.SerializerMethodField()
     deliverable_count = serializers.SerializerMethodField()
     next_deadline = serializers.SerializerMethodField()
@@ -163,15 +302,15 @@ class WorkOrderSerializer(serializers.ModelSerializer):
     class Meta:
         model = WorkOrder
         fields = [
-            "id", "code", "title", "season", "department", "project", "status", "priority", "coordinator",
-            "proposed_by", "proposal_status", "progress", "deliverable_count", "next_deadline", "execution_state",
-            "budget_tier", "created_at",
+            "id", "code", "title", "season", "department", "project", "subsystem", "status", "priority",
+            "coordinator", "proposed_by", "proposal_status", "progress", "deliverable_count", "next_deadline",
+            "execution_state", "created_at",
         ]
 
     def active(self, work_order):
         return [item for item in work_order.deliverables.all() if item.is_active]
 
-    @extend_schema_field(OpenApiTypes.FLOAT)
+    @extend_schema_field(serializers.FloatField(allow_null=True))
     def get_progress(self, work_order):
         value = progress.work_order_progress(work_order)
         return None if value is None else float(value)
@@ -180,7 +319,7 @@ class WorkOrderSerializer(serializers.ModelSerializer):
     def get_deliverable_count(self, work_order):
         return len(self.active(work_order))
 
-    @extend_schema_field(OpenApiTypes.DATE)
+    @extend_schema_field(serializers.DateField(allow_null=True))
     def get_next_deadline(self, work_order):
         dates = [
             item.effective_deadline or item.original_deadline for item in self.active(work_order)
@@ -198,10 +337,17 @@ class WorkOrderSerializer(serializers.ModelSerializer):
             return "partially_blocked"
         return "normal"
 
+
+class WorkOrderSerializer(WorkOrderMemberSerializer):
+    """Head / Scoring Admin Work Order list serializer including optional `budget_tier`."""
+
+    class Meta(WorkOrderMemberSerializer.Meta):
+        fields = WorkOrderMemberSerializer.Meta.fields + ["budget_tier"]
+
     def to_representation(self, instance):
         data = super().to_representation(instance)
         if not viewer(self).sees_budget(instance.department_id):
-            data.pop("budget_tier")
+            data.pop("budget_tier", None)
         return data
 
 
@@ -213,20 +359,19 @@ class CreditLineSerializer(serializers.Serializer):
     allocated_points = serializers.DecimalField(max_digits=8, decimal_places=4, allow_null=True)
 
 
-class WorkOrderDetailSerializer(WorkOrderSerializer):
+class WorkOrderMemberDetailSerializer(WorkOrderMemberSerializer):
+    """Member-facing Work Order detail serializer: structurally omits budget, credit plan, and rubric."""
+
     members = serializers.SerializerMethodField()
     rights = serializers.SerializerMethodField()
-    credit_plan = serializers.SerializerMethodField()
-    plan_problems = serializers.SerializerMethodField()
-    rubric = serializers.SerializerMethodField()
-    proposal_decided_by = MemberSummarySerializer(read_only=True)
-    created_by = MemberSummarySerializer(read_only=True)
+    proposal_decided_by = MemberSummarySerializer(read_only=True, allow_null=True)
+    created_by = MemberSummarySerializer(read_only=True, allow_null=True)
 
-    class Meta(WorkOrderSerializer.Meta):
-        fields = WorkOrderSerializer.Meta.fields + [
+    class Meta(WorkOrderMemberSerializer.Meta):
+        fields = WorkOrderMemberSerializer.Meta.fields + [
             "description", "objectives", "justification", "estimated_effort_units", "members", "rights",
-            "credit_plan", "plan_problems", "rubric", "proposal_submitted_at", "proposal_decided_at",
-            "proposal_decided_by", "proposal_note", "proposal_original", "created_by", "updated_at",
+            "proposal_submitted_at", "proposal_decided_at", "proposal_decided_by", "proposal_note",
+            "proposal_original", "created_by", "updated_at",
         ]
 
     @extend_schema_field(MemberSummarySerializer(many=True))
@@ -242,6 +387,26 @@ class WorkOrderDetailSerializer(WorkOrderSerializer):
     @extend_schema_field(WorkOrderRightsSerializer)
     def get_rights(self, work_order):
         return work_order_rights(viewer(self), work_order)
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        access = viewer(self)
+        if not (access.heads(instance.department_id) or instance.proposed_by_id == access.user.pk):
+            data.pop("proposal_original", None)
+        return data
+
+
+class WorkOrderDetailSerializer(WorkOrderMemberDetailSerializer):
+    """Head / Scoring Admin Work Order detail serializer including budget, credit plan, problems, and rubric."""
+
+    credit_plan = serializers.SerializerMethodField()
+    plan_problems = serializers.SerializerMethodField()
+    rubric = serializers.SerializerMethodField()
+
+    class Meta(WorkOrderMemberDetailSerializer.Meta):
+        fields = WorkOrderMemberDetailSerializer.Meta.fields + [
+            "budget_tier", "credit_plan", "plan_problems", "rubric",
+        ]
 
     @extend_schema_field(CreditLineSerializer(many=True, allow_null=True))
     def get_credit_plan(self, work_order):
@@ -278,16 +443,21 @@ class WorkOrderDetailSerializer(WorkOrderSerializer):
 
     def to_representation(self, instance):
         data = super().to_representation(instance)
-        access = viewer(self)
-        if not (access.heads(instance.department_id) or instance.proposed_by_id == access.user.pk):
-            data.pop("proposal_original")
+        if not viewer(self).sees_budget(instance.department_id):
+            data.pop("budget_tier", None)
         return data
+
+
+class ProjectOverviewSerializer(WorkProjectProgressSerializer):
+    work_orders = WorkOrderSerializer(many=True)
+    can_manage = serializers.BooleanField()
 
 
 class WorkOrderWriteSerializer(serializers.ModelSerializer):
     season = serializers.PrimaryKeyRelatedField(queryset=Season.objects.all())
     department = serializers.PrimaryKeyRelatedField(queryset=OrgUnit.objects.filter(is_active=True))
     project = serializers.PrimaryKeyRelatedField(queryset=Project.objects.all(), allow_null=True, required=False)
+    subsystem = serializers.PrimaryKeyRelatedField(queryset=Subsystem.objects.all(), allow_null=True, required=False)
     coordinator = serializers.PrimaryKeyRelatedField(
         queryset=Member.objects.filter(is_active=True), allow_null=True, required=False
     )
@@ -299,7 +469,7 @@ class WorkOrderWriteSerializer(serializers.ModelSerializer):
     class Meta:
         model = WorkOrder
         fields = [
-            "season", "department", "project", "title", "description", "objectives", "justification",
+            "season", "department", "project", "subsystem", "title", "description", "objectives", "justification",
             "estimated_effort_units", "priority", "coordinator", "budget_tier", "reason", "submit",
         ]
 
@@ -307,8 +477,8 @@ class WorkOrderWriteSerializer(serializers.ModelSerializer):
 class WorkOrderUpdateSerializer(WorkOrderWriteSerializer):
     class Meta(WorkOrderWriteSerializer.Meta):
         fields = [
-            "project", "title", "description", "objectives", "justification", "estimated_effort_units", "priority",
-            "coordinator", "budget_tier", "reason",
+            "project", "subsystem", "title", "description", "objectives", "justification", "estimated_effort_units",
+            "priority", "coordinator", "budget_tier", "reason",
         ]
 
 
@@ -349,9 +519,18 @@ class AssignmentSerializer(serializers.ModelSerializer):
         fields = ["id", "member", "role", "is_active", "assigned_at", "unassigned_at"]
 
 
+class AssignmentHistorySerializer(serializers.ModelSerializer):
+    member = MemberSummarySerializer(read_only=True)
+    changed_by = MemberSummarySerializer(read_only=True)
+
+    class Meta:
+        model = AssignmentHistory
+        fields = ["id", "member", "action", "previous_role", "new_role", "changed_by", "changed_at", "reason"]
+
+
 class WorkOrderBriefSerializer(serializers.ModelSerializer):
     department = OrgUnitSummarySerializer(read_only=True)
-    project = ProjectBriefSerializer(read_only=True)
+    project = ProjectBriefSerializer(read_only=True, allow_null=True)
 
     class Meta:
         model = WorkOrder
@@ -369,13 +548,15 @@ def deliverable_rights(access, deliverable):
     mine = deliverable.proposed_by_id == access.user.pk
     running = work_order.status in RUNNING_WO_STATUSES
     contributor = any(a.member_id == access.user.pk and a.is_contributor for a in deliverable.assignments.all())
+    fcss_frozen = getattr(deliverable, "first_complete", None) is not None
     return {
         "edit": open_ and (head or (mine and deliverable.proposal_status in (ProposalStatus.DRAFT, ProposalStatus.PENDING_REVIEW))),
         "decide": head and pending and not mine,
         "submit_proposal": mine and deliverable.proposal_status == ProposalStatus.DRAFT,
-        "assign": head and open_ and official,
+        "assign": head and open_ and official and not fcss_frozen,
         "mark_ready": head and official and status == DeliverableStatus.DRAFT,
         "start": (head or assigned) and running and status in (DeliverableStatus.READY, DeliverableStatus.REVISION_REQUESTED),
+        "resume": (head or assigned) and running and status == DeliverableStatus.REVISION_REQUESTED,
         "update_progress": (head or assigned) and status in (
             DeliverableStatus.READY, DeliverableStatus.IN_PROGRESS, DeliverableStatus.SUBMITTED,
             DeliverableStatus.REVISION_REQUESTED,
@@ -394,22 +575,25 @@ def deliverable_rights(access, deliverable):
         "claim_relief": (head or assigned) and official,
         "decide_relief": head,
         "report_blocker": official and status != DeliverableStatus.CANCELLED,
-        "enter_quality": access.is_scoring_admin,
+        "enter_quality": access.can_enter_quality(work_order.department_id),
     }
 
 
-class DeliverableSerializer(serializers.ModelSerializer):
+class DeliverableMemberSerializer(serializers.ModelSerializer):
+    """Member-facing Deliverable serializer: structurally omits `weight` and `allocated_points`."""
+
     work_order = WorkOrderBriefSerializer(read_only=True)
+    subsystem = WorkSubsystemBriefSerializer(read_only=True, allow_null=True)
+    lifecycle_step = LifecycleStepBriefSerializer(read_only=True, allow_null=True)
     assignees = serializers.SerializerMethodField()
-    proposed_by = MemberSummarySerializer(read_only=True)
-    allocated_points = serializers.SerializerMethodField()
+    proposed_by = MemberSummarySerializer(read_only=True, allow_null=True)
 
     class Meta:
         model = Deliverable
         fields = [
-            "id", "code", "title", "work_order", "status", "dep_state", "execution_state", "progress",
-            "progress_updated_at", "start_date", "original_deadline", "effective_deadline", "relief_days",
-            "assignees", "proposal_status", "proposed_by", "weight", "allocated_points", "created_at",
+            "id", "code", "title", "work_order", "subsystem", "lifecycle_step", "status", "dep_state",
+            "execution_state", "progress", "progress_updated_at", "start_date", "original_deadline",
+            "effective_deadline", "relief_days", "assignees", "proposal_status", "proposed_by", "created_at",
         ]
 
     @extend_schema_field(MemberSummarySerializer(many=True))
@@ -417,6 +601,15 @@ class DeliverableSerializer(serializers.ModelSerializer):
         return MemberSummarySerializer(
             [a.member for a in deliverable.assignments.all() if a.is_active], many=True
         ).data
+
+
+class DeliverableSerializer(DeliverableMemberSerializer):
+    """Head / Scoring Admin Deliverable serializer including optional `weight` and `allocated_points`."""
+
+    allocated_points = serializers.SerializerMethodField()
+
+    class Meta(DeliverableMemberSerializer.Meta):
+        fields = DeliverableMemberSerializer.Meta.fields + ["weight", "allocated_points"]
 
     @extend_schema_field(serializers.DecimalField(max_digits=8, decimal_places=4, allow_null=True))
     def get_allocated_points(self, deliverable):
@@ -426,14 +619,14 @@ class DeliverableSerializer(serializers.ModelSerializer):
     def to_representation(self, instance):
         data = super().to_representation(instance)
         if not viewer(self).sees_budget(instance.work_order.department_id):
-            data.pop("weight")
-            data.pop("allocated_points")
+            data.pop("weight", None)
+            data.pop("allocated_points", None)
         return data
 
 
 class MilestoneSerializer(serializers.ModelSerializer):
-    created_by = MemberSummarySerializer(read_only=True)
-    completed_by = MemberSummarySerializer(read_only=True)
+    created_by = MemberSummarySerializer(read_only=True, allow_null=True)
+    completed_by = MemberSummarySerializer(read_only=True, allow_null=True)
     referenced = serializers.SerializerMethodField(help_text="A dependency uses it: it cannot be cancelled.")
 
     class Meta:
@@ -450,7 +643,7 @@ class MilestoneSerializer(serializers.ModelSerializer):
 
 
 class MilestoneHistorySerializer(serializers.ModelSerializer):
-    changed_by = MemberSummarySerializer(read_only=True)
+    changed_by = MemberSummarySerializer(read_only=True, allow_null=True)
 
     class Meta:
         model = MilestoneHistory
@@ -463,18 +656,16 @@ class EvidenceSerializer(serializers.Serializer):
     link_type = serializers.ChoiceField(choices=EvidenceType.choices, default=EvidenceType.DRIVE)
 
 
-class ReviewReadSerializer(serializers.Serializer):
-    """The review as the team sees it: decision, note, severity, issues and attribution of the round. No mark."""
+class ReviewMemberSerializer(serializers.Serializer):
+    """Member-facing review: structurally omits `is_attributable` and `attribution_reason`."""
 
     id = serializers.IntegerField()
     decision = serializers.CharField()
-    reviewer = MemberSummarySerializer()
+    reviewer = MemberSummarySerializer(allow_null=True)
     reviewed_at = serializers.DateTimeField()
     review_note = serializers.CharField()
     severity = serializers.SerializerMethodField()
     issues_summary = serializers.SerializerMethodField()
-    is_attributable = serializers.SerializerMethodField()
-    attribution_reason = serializers.SerializerMethodField()
 
     def revision(self, review):
         return getattr(review, "revision", None) if review.decision == ReviewDecision.REVISION_REQUESTED else None
@@ -489,6 +680,13 @@ class ReviewReadSerializer(serializers.Serializer):
         revision = self.revision(review)
         return revision.issues_summary if revision else ""
 
+
+class ReviewReadSerializer(ReviewMemberSerializer):
+    """Head / Scoring Admin review: includes revision attribution fields (still no quality mark)."""
+
+    is_attributable = serializers.SerializerMethodField()
+    attribution_reason = serializers.SerializerMethodField()
+
     @extend_schema_field(serializers.BooleanField(allow_null=True))
     def get_is_attributable(self, review):
         revision = self.revision(review)
@@ -500,8 +698,10 @@ class ReviewReadSerializer(serializers.Serializer):
         return revision.attribution_reason if revision else ""
 
 
-class SubmissionSerializer(serializers.ModelSerializer):
-    submitted_by = MemberSummarySerializer(read_only=True)
+class SubmissionMemberSerializer(serializers.ModelSerializer):
+    """Member-facing submission using `ReviewMemberSerializer` (structurally hides attribution)."""
+
+    submitted_by = MemberSummarySerializer(read_only=True, allow_null=True)
     evidence = EvidenceSerializer(many=True, read_only=True)
     review = serializers.SerializerMethodField()
     is_first_complete = serializers.SerializerMethodField()
@@ -513,15 +713,24 @@ class SubmissionSerializer(serializers.ModelSerializer):
             "submission_note", "evidence", "review",
         ]
 
-    @extend_schema_field(ReviewReadSerializer(allow_null=True))
+    @extend_schema_field(ReviewMemberSerializer(allow_null=True))
     def get_review(self, submission):
         review = getattr(submission, "review", None)
-        return ReviewReadSerializer(review).data if review else None
+        return ReviewMemberSerializer(review).data if review else None
 
     @extend_schema_field(OpenApiTypes.BOOL)
     def get_is_first_complete(self, submission):
         first = self.context.get("first_complete_submission_id")
         return first == submission.pk
+
+
+class SubmissionSerializer(SubmissionMemberSerializer):
+    """Head / Scoring Admin submission using `ReviewReadSerializer`."""
+
+    @extend_schema_field(ReviewReadSerializer(allow_null=True))
+    def get_review(self, submission):
+        review = getattr(submission, "review", None)
+        return ReviewReadSerializer(review).data if review else None
 
 
 class WorkSubmitSerializer(serializers.Serializer):
@@ -541,7 +750,7 @@ class ReviewWriteSerializer(serializers.Serializer):
     attribution_reason = serializers.CharField(required=False, allow_blank=True, default="")
     raw_quality = serializers.DecimalField(
         max_digits=3, decimal_places=1, min_value=0, max_value=5, required=False, allow_null=True,
-        help_text="The Head's final quality mark (0–5) of a validated Deliverable; may be entered later.",
+        help_text="Final quality mark (0–5) of a validated Deliverable (Ranking Admins or own Department Head).",
     )
 
 
@@ -562,9 +771,9 @@ class DependencyLinkSerializer(serializers.ModelSerializer):
     prerequisite = LinkEndSerializer(read_only=True)
     dependent = LinkEndSerializer(read_only=True)
     release_milestone = serializers.SerializerMethodField()
-    created_by = MemberSummarySerializer(read_only=True)
-    approved_by = MemberSummarySerializer(read_only=True)
-    manual_release_by = MemberSummarySerializer(read_only=True)
+    created_by = MemberSummarySerializer(read_only=True, allow_null=True)
+    approved_by = MemberSummarySerializer(read_only=True, allow_null=True)
+    manual_release_by = MemberSummarySerializer(read_only=True, allow_null=True)
     state = serializers.SerializerMethodField()
     rights = serializers.SerializerMethodField()
 
@@ -602,8 +811,17 @@ class DependencyLinkSerializer(serializers.ModelSerializer):
 
 
 class DependencyCreateSerializer(serializers.Serializer):
-    prerequisite = serializers.PrimaryKeyRelatedField(queryset=Deliverable.objects.select_related("work_order"))
-    dependent = serializers.PrimaryKeyRelatedField(queryset=Deliverable.objects.select_related("work_order"))
+    prerequisite = serializers.PrimaryKeyRelatedField(
+        queryset=Deliverable.objects.select_related("work_order"), required=False, allow_null=True
+    )
+    dependent = serializers.PrimaryKeyRelatedField(
+        queryset=Deliverable.objects.select_related("work_order"), required=False, allow_null=True
+    )
+    action = serializers.ChoiceField(choices=DepProposalAction.choices, default=DepProposalAction.ADD, required=False)
+    dependency_link = serializers.PrimaryKeyRelatedField(
+        queryset=DependencyLink.objects.select_related("prerequisite__work_order", "dependent__work_order"),
+        required=False, allow_null=True,
+    )
     link_type = serializers.ChoiceField(choices=LinkType.choices, default=LinkType.BLOCKS)
     release_condition = serializers.ChoiceField(choices=ReleaseCondition.choices, default=ReleaseCondition.VALIDATED)
     release_milestone = serializers.PrimaryKeyRelatedField(
@@ -611,20 +829,30 @@ class DependencyCreateSerializer(serializers.Serializer):
     )
     reason = serializers.CharField(required=False, allow_blank=True, default="")
 
+    def validate(self, attrs):
+        action = attrs.get("action", DepProposalAction.ADD)
+        if action == DepProposalAction.ADD:
+            if not attrs.get("prerequisite") or not attrs.get("dependent"):
+                raise serializers.ValidationError({"prerequisite": _("Choose both prerequisite and dependent Deliverables.")})
+        else:
+            if not attrs.get("dependency_link"):
+                raise serializers.ValidationError({"dependency_link": _("Choose the existing dependency link.")})
+        return attrs
+
 
 class DependencyProposalSerializer(serializers.ModelSerializer):
     proposed_prerequisite = LinkEndSerializer(read_only=True)
     proposed_dependent = LinkEndSerializer(read_only=True)
-    proposed_by = MemberSummarySerializer(read_only=True)
-    decided_by = MemberSummarySerializer(read_only=True)
+    proposed_by = MemberSummarySerializer(read_only=True, allow_null=True)
+    decided_by = MemberSummarySerializer(read_only=True, allow_null=True)
     can_decide = serializers.SerializerMethodField()
 
     class Meta:
         model = DependencyProposal
         fields = [
-            "id", "proposed_prerequisite", "proposed_dependent", "proposed_link_type", "proposed_release_condition",
-            "proposed_milestone", "justification", "status", "proposed_by", "decided_by", "decided_at",
-            "decision_note", "dependency_link", "created_at", "can_decide",
+            "id", "action", "proposed_prerequisite", "proposed_dependent", "proposed_link_type",
+            "proposed_release_condition", "proposed_milestone", "justification", "status", "proposed_by",
+            "decided_by", "decided_at", "decision_note", "dependency_link", "created_at", "can_decide",
         ]
 
     @extend_schema_field(OpenApiTypes.BOOL)
@@ -640,8 +868,8 @@ class DependencyProposalSerializer(serializers.ModelSerializer):
 
 
 class ReliefIntervalSerializer(serializers.ModelSerializer):
-    claimed_by = MemberSummarySerializer(read_only=True)
-    decided_by = MemberSummarySerializer(read_only=True)
+    claimed_by = MemberSummarySerializer(read_only=True, allow_null=True)
+    decided_by = MemberSummarySerializer(read_only=True, allow_null=True)
 
     class Meta:
         model = ReliefInterval
@@ -673,12 +901,14 @@ class ReliefDecisionSerializer(serializers.Serializer):
 
 
 class WorkBlockerSerializer(serializers.ModelSerializer):
-    reported_by = MemberSummarySerializer(read_only=True)
-    resolved_by = MemberSummarySerializer(read_only=True)
-    resolver = MemberSummarySerializer(read_only=True)
-    responsible_unit = OrgUnitSummarySerializer(read_only=True)
+    reported_by = MemberSummarySerializer(read_only=True, allow_null=True)
+    resolved_by = MemberSummarySerializer(read_only=True, allow_null=True)
+    resolver = MemberSummarySerializer(read_only=True, allow_null=True)
+    responsible_unit = OrgUnitSummarySerializer(read_only=True, allow_null=True)
     target = serializers.SerializerMethodField()
     validation = serializers.SerializerMethodField()
+    resolution = serializers.SerializerMethodField()
+    involvements = BlockerInvolvementSerializer(many=True, read_only=True)
     rights = serializers.SerializerMethodField()
 
     class Meta:
@@ -687,7 +917,7 @@ class WorkBlockerSerializer(serializers.ModelSerializer):
             "id", "deliverable", "work_order", "target", "milestone", "dependency_link", "previous", "origin",
             "severity", "impact", "description", "required_action", "responsible_unit", "resolver", "status",
             "resolution_note", "reported_by", "reported_at", "resolved_by", "resolved_at", "updated_at",
-            "validation", "rights",
+            "validation", "resolution", "involvements", "rights",
         ]
 
     @extend_schema_field(BlockerTargetSerializer(allow_null=True))
@@ -701,9 +931,19 @@ class WorkBlockerSerializer(serializers.ModelSerializer):
         validation = getattr(blocker, "validation", None)
         if validation is None:
             return None
-        return {"impact_confirmed": validation.impact_confirmed, "impact_note": validation.impact_note,
-                "validated_at": validation.validated_at,
-                "validated_by": MemberSummarySerializer(validation.validated_by).data if validation.validated_by else None}
+        return {
+            "impact_confirmed": validation.impact_confirmed,
+            "impact_note": validation.impact_note,
+            "relief_approved": validation.relief_approved,
+            "relief_days": validation.relief_days,
+            "validated_at": validation.validated_at,
+            "validated_by": MemberSummarySerializer(validation.validated_by).data if validation.validated_by else None,
+        }
+
+    @extend_schema_field(BlockerResolutionOutSerializer(allow_null=True))
+    def get_resolution(self, blocker):
+        resolution = getattr(blocker, "resolution", None)
+        return BlockerResolutionOutSerializer(resolution).data if resolution else None
 
     @extend_schema_field(BlockerRightsSerializer)
     def get_rights(self, blocker):
@@ -716,6 +956,7 @@ class WorkBlockerSerializer(serializers.ModelSerializer):
             "resolve": open_ and (head or blocker.resolver_id == access.user.pk),
             "cancel": open_ and (head or blocker.reported_by_id == access.user.pk),
             "validate_impact": head and getattr(blocker, "validation", None) is None,
+            "manage_involvement": open_ and head,
         }
 
 
@@ -756,6 +997,8 @@ class WorkBlockerUpdateSerializer(serializers.Serializer):
 class ImpactSerializer(serializers.Serializer):
     impact_confirmed = serializers.BooleanField()
     impact_note = serializers.CharField(required=False, allow_blank=True, default="")
+    relief_approved = serializers.BooleanField(required=False, default=False)
+    relief_days = serializers.IntegerField(min_value=0, required=False, default=0)
 
 
 class DeliverableLinksSerializer(serializers.Serializer):
@@ -763,7 +1006,9 @@ class DeliverableLinksSerializer(serializers.Serializer):
     dependents = DependencyLinkSerializer(many=True)
 
 
-class DeliverableDetailSerializer(DeliverableSerializer):
+class DeliverableMemberDetailSerializer(DeliverableMemberSerializer):
+    """Member-facing Deliverable detail: structurally omits weight, allocated_points, and review attribution."""
+
     assignments = AssignmentSerializer(many=True, read_only=True)
     milestones = serializers.SerializerMethodField()
     submissions = serializers.SerializerMethodField()
@@ -772,10 +1017,10 @@ class DeliverableDetailSerializer(DeliverableSerializer):
     relief = serializers.SerializerMethodField()
     first_complete_submission_at = serializers.SerializerMethodField()
     rights = serializers.SerializerMethodField()
-    proposal_decided_by = MemberSummarySerializer(read_only=True)
+    proposal_decided_by = MemberSummarySerializer(read_only=True, allow_null=True)
 
-    class Meta(DeliverableSerializer.Meta):
-        fields = DeliverableSerializer.Meta.fields + [
+    class Meta(DeliverableMemberSerializer.Meta):
+        fields = DeliverableMemberSerializer.Meta.fields + [
             "description", "acceptance_criteria", "assignments", "milestones", "submissions", "dependencies",
             "blockers", "relief", "first_complete_submission_at", "rights", "proposal_submitted_at",
             "proposal_decided_at", "proposal_decided_by", "proposal_note", "updated_at",
@@ -785,16 +1030,16 @@ class DeliverableDetailSerializer(DeliverableSerializer):
     def get_milestones(self, deliverable):
         return MilestoneSerializer(deliverable.milestones.all(), many=True, context=self.context).data
 
-    @extend_schema_field(OpenApiTypes.DATETIME)
+    @extend_schema_field(serializers.DateTimeField(allow_null=True))
     def get_first_complete_submission_at(self, deliverable):
         first = getattr(deliverable, "first_complete", None)
         return first.first_submitted_at if first else None
 
-    @extend_schema_field(SubmissionSerializer(many=True))
+    @extend_schema_field(SubmissionMemberSerializer(many=True))
     def get_submissions(self, deliverable):
         first = getattr(deliverable, "first_complete", None)
         context = {**self.context, "first_complete_submission_id": first.submission_id if first else None}
-        return SubmissionSerializer(deliverable.submissions.all(), many=True, context=context).data
+        return SubmissionMemberSerializer(deliverable.submissions.all(), many=True, context=context).data
 
     @extend_schema_field(DeliverableLinksSerializer)
     def get_dependencies(self, deliverable):
@@ -818,7 +1063,43 @@ class DeliverableDetailSerializer(DeliverableSerializer):
         return deliverable_rights(viewer(self), deliverable)
 
 
+class DeliverableDetailSerializer(DeliverableMemberDetailSerializer):
+    """Head / Scoring Admin Deliverable detail: includes weight, allocated_points, and review attribution."""
+
+    allocated_points = serializers.SerializerMethodField()
+
+    class Meta(DeliverableMemberDetailSerializer.Meta):
+        fields = DeliverableMemberDetailSerializer.Meta.fields + ["weight", "allocated_points"]
+
+    @extend_schema_field(serializers.DecimalField(max_digits=8, decimal_places=4, allow_null=True))
+    def get_allocated_points(self, deliverable):
+        tier = deliverable.work_order.budget_tier
+        return str(formulas.allocated_points(tier, deliverable.weight)) if tier else None
+
+    @extend_schema_field(SubmissionSerializer(many=True))
+    def get_submissions(self, deliverable):
+        first = getattr(deliverable, "first_complete", None)
+        context = {**self.context, "first_complete_submission_id": first.submission_id if first else None}
+        if viewer(self).sees_budget(deliverable.work_order.department_id):
+            return SubmissionSerializer(deliverable.submissions.all(), many=True, context=context).data
+        return SubmissionMemberSerializer(deliverable.submissions.all(), many=True, context=context).data
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        if not viewer(self).sees_budget(instance.work_order.department_id):
+            data.pop("weight", None)
+            data.pop("allocated_points", None)
+        return data
+
+
 class DeliverableWriteSerializer(serializers.ModelSerializer):
+    work_order = serializers.PrimaryKeyRelatedField(
+        queryset=WorkOrder.objects.all(), required=False, write_only=True
+    )
+    subsystem = serializers.PrimaryKeyRelatedField(queryset=Subsystem.objects.all(), allow_null=True, required=False)
+    lifecycle_step = serializers.PrimaryKeyRelatedField(
+        queryset=LifecycleStep.objects.all(), allow_null=True, required=False
+    )
     member_ids = serializers.PrimaryKeyRelatedField(
         queryset=Member.objects.filter(is_active=True), many=True, required=False, write_only=True
     )
@@ -831,8 +1112,8 @@ class DeliverableWriteSerializer(serializers.ModelSerializer):
     class Meta:
         model = Deliverable
         fields = [
-            "title", "description", "acceptance_criteria", "start_date", "original_deadline", "weight", "member_ids",
-            "justification", "submit", "reason", "note",
+            "work_order", "subsystem", "lifecycle_step", "title", "description", "acceptance_criteria",
+            "start_date", "original_deadline", "weight", "member_ids", "justification", "submit", "reason", "note",
         ]
 
     def validate(self, attrs):
@@ -847,6 +1128,14 @@ class WorkProgressSerializer(serializers.Serializer):
     note = serializers.CharField(required=False, allow_blank=True, default="")
 
 
+class ProgressLogEntrySerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    progress = serializers.IntegerField()
+    note = serializers.CharField()
+    recorded_at = serializers.DateTimeField()
+    recorded_by = serializers.CharField(allow_null=True)
+
+
 class AssignSerializer(serializers.Serializer):
     member = serializers.PrimaryKeyRelatedField(queryset=Member.objects.filter(is_active=True))
     role = serializers.ChoiceField(choices=AssignmentRole.choices, default=AssignmentRole.MEMBER)
@@ -859,7 +1148,7 @@ class RoleSerializer(serializers.Serializer):
 
 class MilestoneWriteSerializer(serializers.Serializer):
     title = serializers.CharField(max_length=255)
-    description = serializers.CharField(required=False, allow_blank=True, default="")
+    description = serializers.CharField(required=False, allow_blank=True)
 
 
 class MilestoneCompleteSerializer(serializers.Serializer):
@@ -868,7 +1157,7 @@ class MilestoneCompleteSerializer(serializers.Serializer):
 
 
 class ActivitySerializer(serializers.ModelSerializer):
-    actor = MemberSummarySerializer(read_only=True)
+    actor = MemberSummarySerializer(read_only=True, allow_null=True)
 
     class Meta:
         model = ActivityLog
@@ -876,10 +1165,141 @@ class ActivitySerializer(serializers.ModelSerializer):
                   "new_value", "reason", "occurred_at"]
 
     def to_representation(self, instance):
-        """Weight changes stay with those who see the budget (guide §2.1)."""
+        """Scrub confidential budget/weight/ranking keys for viewers without budget access (guide §2.1)."""
         data = super().to_representation(instance)
-        if instance.action in ("weight_changed", "budget_changed") and instance.work_order_id:
-            if not viewer(self).sees_budget(instance.work_order.department_id):
+        can_see = (
+            instance.work_order_id is not None
+            and viewer(self).sees_budget(instance.work_order.department_id)
+        )
+        if not can_see:
+            if instance.action in ("weight_changed", "budget_changed"):
                 data["old_value"], data["new_value"] = {}, {}
+            else:
+                if isinstance(data.get("old_value"), dict):
+                    data["old_value"] = {k: v for k, v in data["old_value"].items() if k not in RANKING_SCRUB_KEYS}
+                if isinstance(data.get("new_value"), dict):
+                    data["new_value"] = {k: v for k, v in data["new_value"].items() if k not in RANKING_SCRUB_KEYS}
         return data
 
+
+# --- Typed aggregate serializers (proposals, dashboard, reports, search) ---
+
+
+class ProposalGroupSerializer(serializers.Serializer):
+    work_orders = WorkOrderSerializer(many=True)
+    deliverables = DeliverableSerializer(many=True)
+    dependencies = DependencyProposalSerializer(many=True)
+
+
+class ProposalsInboxSerializer(serializers.Serializer):
+    to_decide = ProposalGroupSerializer()
+    mine = ProposalGroupSerializer()
+
+
+class WorkloadSerializer(serializers.Serializer):
+    member_id = serializers.IntegerField()
+    name = serializers.CharField()
+    open_deliverables = serializers.IntegerField()
+
+
+class MemberDashboardCardsSerializer(serializers.Serializer):
+    active = serializers.IntegerField()
+    due_soon = serializers.IntegerField()
+    overdue = serializers.IntegerField()
+    waiting = serializers.IntegerField()
+    revision_requested = serializers.IntegerField()
+    blockers = serializers.IntegerField()
+    validated = serializers.IntegerField()
+
+
+class MemberDashboardSerializer(serializers.Serializer):
+    cards = MemberDashboardCardsSerializer()
+    deliverables = DeliverableSerializer(many=True)
+    recent = ActivitySerializer(many=True)
+
+
+class HeadDashboardCardsSerializer(serializers.Serializer):
+    active_work_orders = serializers.IntegerField()
+    active_deliverables = serializers.IntegerField()
+    wo_proposals = serializers.IntegerField()
+    deliverable_proposals = serializers.IntegerField()
+    to_review = serializers.IntegerField()
+    open_blockers = serializers.IntegerField()
+    relief_claims = serializers.IntegerField()
+    attention = serializers.IntegerField()
+
+
+class HeadDashboardSerializer(serializers.Serializer):
+    cards = HeadDashboardCardsSerializer()
+    to_review = DeliverableSerializer(many=True)
+    attention = DeliverableSerializer(many=True)
+    workload = WorkloadSerializer(many=True)
+    high_blockers = WorkBlockerSerializer(many=True)
+
+
+class WorkDashboardSerializer(serializers.Serializer):
+    member = MemberDashboardSerializer()
+    head = HeadDashboardSerializer(allow_null=True)
+
+
+class ReportDepartmentSerializer(DepartmentProgressSerializer):
+    work_orders = serializers.IntegerField()
+
+    class Meta(DepartmentProgressSerializer.Meta):
+        fields = DepartmentProgressSerializer.Meta.fields + ["work_orders"]
+
+
+class ReportWorkOrderRowSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    code = serializers.CharField(allow_null=True)
+    title = serializers.CharField()
+    status = serializers.ChoiceField(choices=WorkOrderStatus.choices)
+    department = serializers.CharField()
+    progress = serializers.FloatField(allow_null=True)
+    budget_tier = serializers.IntegerField(allow_null=True, required=False)
+
+
+class OperationalReportSerializer(serializers.Serializer):
+    work_orders_by_status = serializers.DictField(child=serializers.IntegerField())
+    deliverables_by_status = serializers.DictField(child=serializers.IntegerField())
+    departments = ReportDepartmentSerializer(many=True)
+    work_orders = ReportWorkOrderRowSerializer(many=True)
+    overdue = DeliverableSerializer(many=True)
+    waiting = serializers.IntegerField()
+    workload = WorkloadSerializer(many=True)
+
+
+class SearchWorkOrderSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    code = serializers.CharField(allow_null=True)
+    title = serializers.CharField()
+    status = serializers.ChoiceField(choices=WorkOrderStatus.choices)
+
+
+class SearchDeliverableSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    code = serializers.CharField(allow_null=True)
+    title = serializers.CharField()
+    status = serializers.ChoiceField(choices=DeliverableStatus.choices)
+
+
+class SearchMilestoneSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    title = serializers.CharField()
+    deliverable = serializers.IntegerField()
+    is_completed = serializers.BooleanField()
+
+
+class SearchBlockerSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    description = serializers.CharField()
+    status = serializers.ChoiceField(choices=BlockerStatus.choices)
+    deliverable = serializers.IntegerField(allow_null=True)
+    work_order = serializers.IntegerField(allow_null=True)
+
+
+class WorkSearchResultsSerializer(serializers.Serializer):
+    work_orders = SearchWorkOrderSerializer(many=True)
+    deliverables = SearchDeliverableSerializer(many=True)
+    milestones = SearchMilestoneSerializer(many=True)
+    blockers = SearchBlockerSerializer(many=True)

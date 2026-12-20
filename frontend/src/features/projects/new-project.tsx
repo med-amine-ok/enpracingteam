@@ -32,7 +32,7 @@ const STARTING_STATUSES: ProjectStatus[] = ["planned", "active"];
 const UNIT_OF_CATEGORY: Partial<Record<ProjectCategory, string>> = {
   ic: "fs-team",
   ev: "fs-team",
-  complementary_competition: "mate-rov",
+  complementary_competition: "rov-team",
 };
 
 const textareaClass =
@@ -183,21 +183,21 @@ function NewProjectForm({
             />
           </div>
           {canNameManager ? (
-          <div className="sm:col-span-2">
-            <SelectField
-              label={t("newManager")}
-              value={managerId}
-              onChange={(event) => setManagerId(event.target.value)}
-            >
-              <option value="">{t("newNoManager")}</option>
-              {managers.map((member) => (
-                <option key={member.id} value={member.id}>
-                  {member.first_name} {member.last_name}
-                </option>
-              ))}
-            </SelectField>
-            <p className="mt-1.5 text-xs text-muted">{t("newManagerHint")}</p>
-          </div>
+            <div className="sm:col-span-2">
+              <SelectField
+                label={t("newManager")}
+                value={managerId}
+                onChange={(event) => setManagerId(event.target.value)}
+              >
+                <option value="">{t("newNoManager")}</option>
+                {managers.map((member) => (
+                  <option key={member.id} value={member.id}>
+                    {member.first_name} {member.last_name}
+                  </option>
+                ))}
+              </SelectField>
+              <p className="mt-1.5 text-xs text-muted">{t("newManagerHint")}</p>
+            </div>
           ) : null}
         </div>
       </Card>

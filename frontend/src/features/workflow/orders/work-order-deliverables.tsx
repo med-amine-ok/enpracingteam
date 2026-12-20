@@ -8,7 +8,9 @@ import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, LinesPlaceholder } from "@/components/ui/card";
 import { LoadError } from "@/components/ui/load-error";
+import { SelectField } from "@/components/ui/select-field";
 import { TextField } from "@/components/ui/text-field";
+import { useSubsystemsList, useSubsystemStepsConfig } from "@/features/subsystems/queries";
 import { Link } from "@/i18n/navigation";
 import { errorText } from "@/lib/error-text";
 import { cn } from "@/lib/utils";
@@ -21,7 +23,7 @@ import { MemberPicker, TextArea, isLocked, isProposal, proposalOutline, useDay }
 export function WorkOrderDeliverables({ order }: { order: WorkOrderDetail }) {
   const t = useTranslations("WorkOrders");
   // Every Deliverable of the Work Order, with the proposals the viewer may see (theirs; all of them for the Head).
-  const deliverables = useDeliverables({ work_order: order.id, proposals: "include" } as never);
+  const deliverables = useDeliverables({ work_order: order.id, proposals: "include" });
   const [adding, setAdding] = useState(false);
   const mode = order.rights.plan ? "official" : order.rights.propose_deliverable ? "proposal" : null;
   return (
@@ -299,10 +301,22 @@ function DeliverableForm({
   onDone: () => void;
 }) {
   const t = useTranslations("WorkOrders");
+  const tDeliverables = useTranslations("Deliverables");
   const tErrors = useTranslations("Errors");
   const queryClient = useQueryClient();
   const official = mode === "official";
   const locked = isLocked(order.status);
+  const isTechDept = order.department.type === "fs_department" || order.department.type === "technical_department";
+  const [subsystem, setSubsystem] = useState(order.subsystem?.id ? String(order.subsystem.id) : "");
+  const [lifecycleStep, setLifecycleStep] = useState("");
+  const subsystems = useSubsystemsList(
+    {
+      org_unit: order.department.id,
+      ...(order.project?.id ? { project: order.project.id } : {}),
+    },
+    isTechDept,
+  );
+  const steps = useSubsystemStepsConfig(Number(subsystem) || 0);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [criteria, setCriteria] = useState("");
@@ -321,6 +335,8 @@ function DeliverableForm({
             title: title.trim(),
             description,
             acceptance_criteria: criteria,
+            ...(subsystem ? { subsystem: Number(subsystem) } : {}),
+            ...(lifecycleStep ? { lifecycle_step: Number(lifecycleStep) } : {}),
             start_date: start || null,
             original_deadline: deadline || null,
             ...(weight.trim() && weightValue !== null ? { weight: (weightValue / 1000).toFixed(3) } : {}),
@@ -334,6 +350,8 @@ function DeliverableForm({
               title: title.trim(),
               description,
               acceptance_criteria: criteria,
+              ...(subsystem ? { subsystem: Number(subsystem) } : {}),
+              ...(lifecycleStep ? { lifecycle_step: Number(lifecycleStep) } : {}),
               justification,
               submit,
             },
@@ -368,6 +386,39 @@ function DeliverableForm({
           value={title}
           onChange={(event) => setTitle(event.target.value)}
         />
+        {isTechDept && (subsystems.data?.length ?? 0) > 0 ? (
+          <div className="grid gap-4 sm:grid-cols-2">
+            <SelectField
+              label={t("subsystemOptional")}
+              value={subsystem}
+              onChange={(event) => {
+                setSubsystem(event.target.value);
+                setLifecycleStep("");
+              }}
+            >
+              <option value="">{t("noSubsystem")}</option>
+              {(subsystems.data ?? []).map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.name}
+                </option>
+              ))}
+            </SelectField>
+            {subsystem && (steps.data?.step_progress?.length ?? 0) > 0 ? (
+              <SelectField
+                label={tDeliverables("lifecycleStep")}
+                value={lifecycleStep}
+                onChange={(event) => setLifecycleStep(event.target.value)}
+              >
+                <option value="">{tDeliverables("noLifecycleStep")}</option>
+                {(steps.data?.step_progress ?? []).map((row) => (
+                  <option key={row.lifecycle_step_id} value={row.lifecycle_step_id}>
+                    {row.step_order}. {row.step_name}
+                  </option>
+                ))}
+              </SelectField>
+            ) : null}
+          </div>
+        ) : null}
         <TextArea label={t("description")} value={description} onChange={setDescription} />
         <TextArea
           label={official ? t("acceptanceCriteria") : t("suggestedCriteria")}

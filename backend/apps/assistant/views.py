@@ -30,9 +30,9 @@ ID = OpenApiParameter("id", int, OpenApiParameter.PATH)
 
 
 def manages_sources(request):
-    """The Executive Bureau ("the board of directors"), the Team Manager, the admins."""
+    """Club admins, Team Manager, and explicit Executive Bureau positions (not auto-synced leader memberships)."""
     access = meeting_access_for(request)
-    return access.is_admin or access.is_bureau
+    return access.is_admin or access.is_team_manager or access.has_bureau_position
 
 
 class AssistantViewSet(viewsets.ViewSet):

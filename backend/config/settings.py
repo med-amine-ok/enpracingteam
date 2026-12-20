@@ -15,6 +15,7 @@ from pathlib import Path
 import environ
 from corsheaders.defaults import default_headers
 from datetime import timedelta
+from decimal import Decimal
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -62,6 +63,7 @@ INSTALLED_APPS = [
     "apps.members",
     "apps.projects",
     "apps.subsystems",
+    "apps.bom",
     "apps.tasks",
     "apps.task_management",
     "apps.communication",
@@ -133,6 +135,9 @@ SPECTACULAR_SETTINGS = {
     "ENUM_NAME_OVERRIDES": {
         # A list of choices without a field of its own name (the e-mails a member turned off).
         "EmailTopicEnum": "apps.members.models.EmailTopic",
+        "PermissionGroupCategoryEnum": "apps.members.serializers.PERMISSION_GROUP_CATEGORIES",
+        "RoleScopeEnum": "apps.members.models.RoleScope",
+        "RoleScopeLevelEnum": "apps.members.models.RoleScopeLevel",
         # The work module (documentation/documentation_Tasks).
         "WorkOrderStatusEnum": "apps.task_management.models.WorkOrderStatus",
         "DeliverableStatusEnum": "apps.task_management.models.DeliverableStatus",
@@ -140,6 +145,7 @@ SPECTACULAR_SETTINGS = {
         "DependencyStateEnum": "apps.task_management.models.DependencyState",
         "ExecutionStateEnum": "apps.task_management.models.ExecutionState",
         "DependencyTypeEnum": "apps.task_management.models.LinkType",
+        "DepProposalActionEnum": "apps.task_management.models.DepProposalAction",
         "ReleaseConditionEnum": "apps.task_management.models.ReleaseCondition",
         "WorkBlockerOriginEnum": "apps.task_management.models.BlockerOrigin",
         "OriginEnum": "apps.tasks.models.BlockerOrigin",
@@ -197,6 +203,18 @@ SPECTACULAR_SETTINGS = {
         "PartCategoryEnum": "apps.purchasing.models.PartCategory",
         "ProjectStatusEnum": "apps.projects.models.ProjectStatus",
         "SponsorshipStatusEnum": "apps.finance.models.SponsorshipStatus",
+        "BudgetBlockCodeEnum": "apps.finance.models.BudgetBlockCode",
+        "BudgetSubBlockEnum": "apps.finance.models.BudgetSubBlock",
+        "BudgetPriorityEnum": "apps.finance.models.BudgetPriority",
+        "BudgetSponsorshipStatusEnum": "apps.finance.models.BudgetSponsorshipStatus",
+        "BomExportRendererEnum": "apps.bom.models.BomExportRenderer",
+        "BomStatusEnum": "apps.bom.models.BomStatus",
+        "MakeOrBuyEnum": "apps.bom.models.MakeOrBuy",
+        "CostItemTypeEnum": "apps.bom.models.CostItemType",
+        "BomCurrencyEnum": "apps.bom.models.BomCurrency",
+        "CurrencyEnum": "apps.purchasing.models.Currency",
+        "BomUnitEnum": "apps.bom.models.BomUnit",
+        "PriorityEnum": "apps.tasks.models.TaskPriority",
         "PurchaseActionEnum": "apps.purchasing.models.PurchaseAction",
         "PurchaseStatusEnum": "apps.purchasing.models.PurchaseStatus",
         "StockMovementTypeEnum": "apps.inventory.models.StockMovementType",
@@ -276,6 +294,10 @@ DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", default="noreply@enpracing.team")
 EMAIL_FILE_PATH = env("EMAIL_FILE_PATH", default=None)
 # Address of the web pages, for the links in the notification e-mails (apps/communication/emails.py).
 FRONTEND_URL = env("FRONTEND_URL", default="http://localhost:3000").rstrip("/")
+# Scheduled deliverable alert preferences (apps/communication/alerts.py).
+NOTIFICATION_TIMEZONE = env("NOTIFICATION_TIMEZONE", default="Africa/Algiers")
+REMINDER_DAYS_BEFORE = [int(day) for day in env.list("REMINDER_DAYS_BEFORE", default=["3", "1"])]
+DELIVERABLE_LATE_MAX_WARNINGS = env.int("DELIVERABLE_LATE_MAX_WARNINGS", default=5)
 
 # First month of the club's budget year (apps/finance/years.py): September, so 2026-2027 runs from
 # 1 September 2026 to 31 August 2027.
@@ -318,7 +340,7 @@ ROOT_URLCONF = "config.urls"
 TEMPLATES = [
     {
         "BACKEND": "django.template.backends.django.DjangoTemplates",
-        "DIRS": [],
+        "DIRS": [BASE_DIR / "templates"],
         "APP_DIRS": True,
         "OPTIONS": {
             "context_processors": [
@@ -433,6 +455,8 @@ STATIC_ROOT = env("STATIC_ROOT", default=str(BASE_DIR / "staticfiles"))
 # the API, which checks who may download them. Production: ERP_DATA\media (docker-compose.prod.yml).
 MEDIA_ROOT = env("MEDIA_ROOT", default=str(BASE_DIR / "media"))
 DOCUMENT_MAX_UPLOAD_MB = env.int("DOCUMENT_MAX_UPLOAD_MB", default=50)
+BUDGET_DEFAULT_ROV_CONTINGENCY_RATE = Decimal(env("BUDGET_DEFAULT_ROV_CONTINGENCY_RATE", default="0.15"))
+BUDGET_ITEM_PHOTO_MAX_BYTES = env.int("BUDGET_ITEM_PHOTO_MAX_BYTES", default=5 * 1024 * 1024)
 
 # The team's assistant (decision D-021, knowledge base: PROJECTS/ERP/assistant_design.md): local models served
 # by Ollama on this PC (from Docker in production: http://host.docker.internal:11434). ASSISTANT_BACKEND=fake:

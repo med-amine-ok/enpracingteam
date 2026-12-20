@@ -53,20 +53,33 @@ class QualityTests(SimpleTestCase):
         self.assertEqual(f.revision_penalty([("major", True)], V1)[0], D("0.1000"))
         # Round 2: 0.10 × 1.25 = 0.125; P = 1 − 0.9 × 0.875 = 0.2125.
         self.assertEqual(f.revision_penalty([("major", True), ("major", True)], V1)[0], D("0.2125"))
-        # A round is capped at 0.30: critical in round 6 is 0.15 × 2.25 = 0.3375 → 0.30.
-        detail = f.revision_penalty([("minor", False)] * 5 + [("critical", True)], V1)[1]
+        # A round is capped at 0.30: critical on attributable round 6 is 0.15 × 2.25 = 0.3375 → 0.30.
+        detail = f.revision_penalty([("minor", True)] * 5 + [("critical", True)], V1)[1]
         self.assertEqual(detail[-1]["penalty"], "0.3000")
+        self.assertEqual(detail[-1]["attributable_index"], 6)
         # The whole penalty is capped at 0.60.
         self.assertEqual(f.revision_penalty([("critical", True)] * 8, V1)[0], D("0.6000"))
 
-    def test_a_round_not_attributable_costs_nothing_but_still_counts_as_a_round(self):
+    def test_a_round_not_attributable_costs_nothing_and_does_not_escalate_index(self):
+        # Policy D-1: non-attributable rounds cost 0 and do NOT advance the attributable escalation index i.
         penalty, detail = f.revision_penalty([("critical", False), ("minor", True)], V1)
         self.assertEqual(detail[0]["penalty"], "0.0000")
-        self.assertEqual(penalty, D("0.0250"))  # minor × e₂ = 0.02 × 1.25
+        self.assertIsNone(detail[0]["attributable_index"])
+        self.assertEqual(detail[1]["attributable_index"], 1)
+        self.assertEqual(penalty, D("0.0200"))  # minor × e₁ = 0.02 × 1.00
 
     def test_the_quality_factor(self):
         self.assertEqual(f.quality_factor(D("4.5"), D("0")), D("0.9000"))
         self.assertEqual(f.quality_factor(D("5"), D("0.2125")), D("0.7875"))
+
+    def test_unrounded_intermediate_precision_avoids_rounding_drift(self):
+        # Policy D-2: quantize_result=False retains full Decimal precision until final earned_each rounding.
+        raw_p, _ = f.revision_penalty([("major", True), ("minor", True), ("major", True)], V1, quantize_result=False)
+        q_raw = f.quality_factor(D("4.5"), raw_p, quantize_result=False)
+        alloc = f.allocated_points(5, D("33.333"), quantize_result=False)
+        earned = f.earned_points(5, D("33.333"), q_raw, D("1.0"), quantize_result=False)
+        self.assertEqual(earned, alloc * q_raw * D("1.0"))
+        self.assertEqual(f.member_share(earned, 3), (earned / D(3)).quantize(D("0.0001")))
 
 
 JUNE_1, JUNE_20 = date(2026, 6, 1), date(2026, 6, 20)

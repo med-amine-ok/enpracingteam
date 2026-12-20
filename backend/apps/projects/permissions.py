@@ -1,10 +1,44 @@
-"""DRF permission classes: the rules of access.py applied before a request is handled, so that a
-refused action answers 403 (with a translated message) before its data is even checked."""
+"""DRF permission classes for apps.projects: unified Club/Technical-Team RBAC + Project Manager rules."""
 
 from django.utils.translation import gettext_lazy as _
 from rest_framework.permissions import SAFE_METHODS, BasePermission
 
+from apps.members.access import is_club_system_admin, is_technical_team_admin
+from apps.projects.models import Project, ProjectMember
+
 from .access import work_access_for
+
+
+def is_project_manager_of(user, project: Project | None) -> bool:
+    """Return True if user is the designated active Project Manager of `project`."""
+    if not user or not getattr(user, "is_authenticated", False) or project is None:
+        return False
+    if project.project_manager_id == user.pk:
+        return True
+    return ProjectMember.objects.filter(
+        project_id=project.pk,
+        member_id=user.pk,
+        is_project_manager=True,
+        is_active=True,
+    ).exists()
+
+
+def can_designate_project_manager(user, project: Project | None) -> bool:
+    """Who may designate, swap, or demote a Project Manager: Club System Admins or the owning Technical Team Admin."""
+    if not user or not getattr(user, "is_authenticated", False) or project is None:
+        return False
+    if is_club_system_admin(user):
+        return True
+    if project.is_technical and project.org_unit_id is not None:
+        return is_technical_team_admin(user, project.org_unit)
+    return False
+
+
+def can_manage_project_team(user, project: Project | None) -> bool:
+    """Who may add/edit/remove scoped members of a project."""
+    if not user or not getattr(user, "is_authenticated", False) or project is None:
+        return False
+    return can_designate_project_manager(user, project) or is_project_manager_of(user, project)
 
 
 class ProjectPermission(BasePermission):
@@ -12,10 +46,64 @@ class ProjectPermission(BasePermission):
         if view.action == "create" and not work_access_for(request).can_create_project():
             self.message = _("Only club admins and unit leaders can create projects.")
             return False
+        if view.action == "destroy" and not is_club_system_admin(request.user):
+            self.message = _("Only club system administrators can delete projects.")
+            return False
         return True
 
     def has_object_permission(self, request, view, project):
         if request.method in SAFE_METHODS:
             return True
+        if view.action == "destroy":
+            self.message = _("Only club system administrators can delete projects.")
+            return is_club_system_admin(request.user)
         self.message = _("You cannot change this project.")
         return work_access_for(request).can_edit_project(project)
+
+
+class IsProjectAdminOrManager(BasePermission):
+    """
+    Grants access to Club System Admins, the owning Technical Team Admin (isolated per team),
+    OR the designated active Project Manager of the target project.
+    """
+
+    message = _("You must be an administrator or the designated project manager for this project.")
+
+    def has_permission(self, request, view):
+        user = request.user
+        if not user or not user.is_authenticated:
+            return False
+        if is_club_system_admin(user):
+            return True
+        project_pk = view.kwargs.get("pk")
+        if project_pk is None:
+            return False
+        project = Project.objects.select_related("org_unit").filter(pk=project_pk).first()
+        return can_manage_project_team(user, project)
+
+    def has_object_permission(self, request, view, obj):
+        user = request.user
+        if is_club_system_admin(user):
+            return True
+        project = obj if isinstance(obj, Project) else getattr(obj, "project", None)
+        return can_manage_project_team(user, project)
+
+
+class IsDraftOwnerOrSuperuser(BasePermission):
+    """
+    Grants access strictly to Club System Admins who own the target ProjectWizardDraft
+    (or Django Superusers, who may inspect/manage all drafts).
+    """
+
+    message = _("You must be the club administrator who owns this draft (or a superuser).")
+
+    def has_permission(self, request, view):
+        return is_club_system_admin(request.user)
+
+    def has_object_permission(self, request, view, obj):
+        user = request.user
+        if not is_club_system_admin(user):
+            return False
+        if user.is_superuser:
+            return True
+        return getattr(obj, "created_by_id", None) == user.pk

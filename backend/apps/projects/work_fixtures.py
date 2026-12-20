@@ -37,14 +37,14 @@ def build_team():
 
     lead_role = Role.objects.create(
         code="t-lead", name="Lead Engineer", role_type=MemberRoleType.HEAD_OF_DEPARTMENT, scope=RoleScope.FS_TEAM,
-        is_leadership=True,
+        is_leadership=True, grants_executive_bureau=True,
     )
     engineer_role = Role.objects.create(
         code="t-engineer", name="Engineer", role_type=MemberRoleType.MEMBER, scope=RoleScope.FS_TEAM
     )
     manager_role = Role.objects.create(
         code="t-manager", name="Project Manager", role_type=MemberRoleType.HEAD_OF_DEPARTMENT, scope=RoleScope.CLUB,
-        is_leadership=True, can_be_project_manager=True,
+        is_leadership=True, grants_executive_bureau=True, can_be_project_manager=True,
     )
 
     admin = person("admin", is_superuser=True, is_staff=True)

@@ -24,12 +24,18 @@ import { SelectField } from "@/components/ui/select-field";
 import { TextField } from "@/components/ui/text-field";
 import { useMe } from "@/features/auth/use-me";
 import { useFollowedMembers, useLeads } from "@/features/engagement/queries";
-import type { Member, OrgUnit } from "@/features/members/api";
+import type { Member, MemberLevel, RoleType } from "@/features/members/api";
 import { MembershipBadges, StatusBadge } from "@/features/members/member-badges";
 import { currentMemberships } from "@/features/members/memberships";
-import { filterMembers, type StatusFilter } from "@/features/members/search";
+import { deriveDirectoryOrgFilters, filterMembers, type StatusFilter } from "@/features/members/search";
 import { DeleteMemberButton } from "./delete-member";
-import { useMemberAdding, useMembers, useOrgUnits, useUnitLivery } from "@/features/members/use-members";
+import {
+  useDirectoryOrgFilters,
+  useMemberAdding,
+  useMembers,
+  useOrgUnits,
+  useUnitLivery,
+} from "@/features/members/use-members";
 import { Link } from "@/i18n/navigation";
 import { clubToday } from "@/lib/dates";
 import { errorText } from "@/lib/error-text";
@@ -45,6 +51,7 @@ export function Directory() {
   const tErrors = useTranslations("Errors");
   const members = useMembers();
   const units = useOrgUnits();
+  const directoryFilters = useDirectoryOrgFilters();
   const me = useMe();
   const followed = useFollowedMembers(useLeads());
   const adding = useMemberAdding();
@@ -56,20 +63,66 @@ export function Directory() {
     [followed.data, me.data],
   );
   const [query, setQuery] = useState("");
-  const [unitId, setUnitId] = useState<number | null>(null);
+  const [selectedUnitId, setSelectedUnitId] = useState<number | null>(null);
+  const [subUnitId, setSubUnitId] = useState<number | null>(null);
+  const [roleType, setRoleType] = useState<RoleType | null>(null);
+  const [memberLevel, setMemberLevel] = useState<MemberLevel | null>(null);
   const [status, setStatus] = useState<StatusFilter>("active");
   const [view, setView] = useState<"grid" | "list">("grid");
   // Typing stays fluid: the list follows a moment later.
   const deferredQuery = useDeferredValue(query);
 
+  const orgFilters = useMemo(
+    () => directoryFilters.data ?? (units.data ? deriveDirectoryOrgFilters(units.data, members.data) : null),
+    [directoryFilters.data, units.data, members.data],
+  );
+
+  const primaryUnits = useMemo(
+    () => (orgFilters ? [...orgFilters.club_departments, ...orgFilters.project_teams] : []),
+    [orgFilters],
+  );
+  const effectivePrimaryId = selectedUnitId ?? orgFilters?.root?.id ?? null;
+  const selectedPrimary = useMemo(
+    () => primaryUnits.find((unit) => unit.id === effectivePrimaryId) ?? null,
+    [primaryUnits, effectivePrimaryId],
+  );
+  const showSubUnitFilter = Boolean(selectedPrimary?.has_sub_unit_filter);
+  const effectiveSubUnitId =
+    showSubUnitFilter && subUnitId !== null && selectedPrimary?.sub_units.some((sub) => sub.id === subUnitId)
+      ? subUnitId
+      : null;
+  const effectiveFilterUnitId = effectiveSubUnitId ?? effectivePrimaryId;
+
+  const roleTypeOptions = useMemo(() => orgFilters?.role_types ?? [], [orgFilters]);
+  const selectedRoleTypeOption = useMemo(
+    () => (roleType ? (roleTypeOptions.find((opt) => opt.role_type === roleType) ?? null) : null),
+    [roleTypeOptions, roleType],
+  );
+  const showLevelFilter = Boolean(selectedRoleTypeOption?.has_level_filter && selectedRoleTypeOption.levels.length > 0);
+  const effectiveLevel =
+    showLevelFilter &&
+    memberLevel !== null &&
+    selectedRoleTypeOption?.levels.some((opt) => opt.member_level === memberLevel)
+      ? memberLevel
+      : null;
+
   const results = useMemo(
     () =>
-      members.data ? filterMembers(members.data, { query: deferredQuery, unitId, status }, clubToday(new Date())) : [],
-    [members.data, deferredQuery, unitId, status],
-  );
-  const sortedUnits = useMemo(
-    () => [...(units.data ?? [])].filter((unit) => unit.is_active !== false).sort(byName),
-    [units.data],
+      members.data
+        ? filterMembers(
+            members.data,
+            {
+              query: deferredQuery,
+              unitId: effectiveFilterUnitId,
+              roleType,
+              memberLevel: effectiveLevel,
+              status,
+            },
+            clubToday(new Date()),
+            units.data,
+          )
+        : [],
+    [members.data, units.data, deferredQuery, effectiveFilterUnitId, roleType, effectiveLevel, status],
   );
 
   return (
@@ -83,8 +136,8 @@ export function Directory() {
         ) : null}
       </PageHeader>
 
-      <div className="grid gap-4 rounded-lg border border-line bg-surface p-4 shadow-card sm:grid-cols-2 sm:p-5 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)_auto] lg:items-end">
-        <div className="sm:col-span-2 lg:col-span-1">
+      <div className="space-y-4 rounded-lg border border-line bg-surface p-4 shadow-card sm:p-5">
+        <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
           <TextField
             label={t("searchLabel")}
             type="search"
@@ -93,52 +146,143 @@ export function Directory() {
             value={query}
             onChange={(event) => setQuery(event.target.value)}
           />
+          <div
+            role="group"
+            aria-label={t("view")}
+            className="flex h-11 justify-self-start border border-line sm:justify-self-end"
+          >
+            {(
+              [
+                ["grid", LayoutGrid, t("viewGrid")],
+                ["list", List, t("viewList")],
+              ] as const
+            ).map(([value, Icon, label]) => (
+              <button
+                key={value}
+                type="button"
+                aria-pressed={view === value}
+                aria-label={label}
+                title={label}
+                onClick={() => setView(value)}
+                className={cn(
+                  "grid w-11 place-items-center transition-colors",
+                  view === value ? "bg-navy text-white" : "bg-surface text-muted hover:text-ink",
+                )}
+              >
+                <Icon className="size-4" aria-hidden="true" />
+              </button>
+            ))}
+          </div>
         </div>
-        <SelectField
-          label={t("unitLabel")}
-          value={unitId ?? ""}
-          onChange={(event) => setUnitId(event.target.value ? Number(event.target.value) : null)}
-        >
-          <option value="">{t("allUnits")}</option>
-          {sortedUnits.map((unit) => (
-            <option key={unit.id} value={unit.id}>
-              {unit.name}
-            </option>
-          ))}
-        </SelectField>
-        <SelectField
-          label={t("statusLabel")}
-          value={status}
-          onChange={(event) => setStatus(event.target.value as StatusFilter)}
-        >
-          {STATUSES.map((value) => (
-            <option key={value} value={value}>
-              {value === "all" ? t("allStatuses") : tMember(`statuses.${value}`)}
-            </option>
-          ))}
-        </SelectField>
-        <div role="group" aria-label={t("view")} className="flex h-11 border border-line">
-          {(
-            [
-              ["grid", LayoutGrid, t("viewGrid")],
-              ["list", List, t("viewList")],
-            ] as const
-          ).map(([value, Icon, label]) => (
-            <button
-              key={value}
-              type="button"
-              aria-pressed={view === value}
-              aria-label={label}
-              title={label}
-              onClick={() => setView(value)}
-              className={cn(
-                "grid w-11 place-items-center transition-colors",
-                view === value ? "bg-navy text-white" : "bg-surface text-muted hover:text-ink",
-              )}
+
+        <div className="grid gap-3 sm:grid-cols-2 lg:flex lg:items-end">
+          <div className="min-w-0 lg:flex-1">
+            <SelectField
+              label={t("unitLabel")}
+              value={effectivePrimaryId ?? ""}
+              disabled={!orgFilters}
+              onChange={(event) => {
+                setSelectedUnitId(event.target.value ? Number(event.target.value) : null);
+                setSubUnitId(null);
+              }}
             >
-              <Icon className="size-4" aria-hidden="true" />
-            </button>
-          ))}
+              {orgFilters?.root ? <option value={orgFilters.root.id}>{orgFilters.root.name}</option> : null}
+              {orgFilters && orgFilters.club_departments.length > 0 ? (
+                <optgroup label={t("clubDepartmentsGroup")}>
+                  {orgFilters.club_departments.map((unit) => (
+                    <option key={unit.id} value={unit.id}>
+                      {unit.name}
+                    </option>
+                  ))}
+                </optgroup>
+              ) : null}
+              {orgFilters && orgFilters.project_teams.length > 0 ? (
+                <optgroup label={t("projectTeamsGroup")}>
+                  {orgFilters.project_teams.map((unit) => (
+                    <option key={unit.id} value={unit.id}>
+                      {unit.name}
+                    </option>
+                  ))}
+                </optgroup>
+              ) : null}
+            </SelectField>
+          </div>
+
+          {showSubUnitFilter && selectedPrimary ? (
+            <div className="min-w-0 lg:flex-1">
+              <SelectField
+                label={t("subUnitLabel")}
+                value={effectiveSubUnitId ?? ""}
+                disabled={selectedPrimary.sub_units.length === 0}
+                onChange={(event) => setSubUnitId(event.target.value ? Number(event.target.value) : null)}
+              >
+                <option value="">
+                  {selectedPrimary.sub_units.length > 0
+                    ? t("allSubUnits", { unit: selectedPrimary.name })
+                    : t("noSubUnits", { unit: selectedPrimary.name })}
+                </option>
+                {selectedPrimary.sub_units.map((sub) => (
+                  <option key={sub.id} value={sub.id}>
+                    {sub.name}
+                  </option>
+                ))}
+              </SelectField>
+            </div>
+          ) : null}
+
+          <div className="min-w-0 lg:flex-1">
+            <SelectField
+              label={t("roleTypeLabel")}
+              value={roleType ?? ""}
+              disabled={roleTypeOptions.length === 0}
+              onChange={(event) => {
+                setRoleType(event.target.value ? (event.target.value as RoleType) : null);
+                setMemberLevel(null);
+              }}
+            >
+              <option value="">{t("allRoleTypes")}</option>
+              {roleTypeOptions.map((option) => (
+                <option key={option.role_type} value={option.role_type}>
+                  {tMember.has(`roleTypes.${option.role_type}`)
+                    ? tMember(`roleTypes.${option.role_type}`)
+                    : option.label}
+                </option>
+              ))}
+            </SelectField>
+          </div>
+
+          {showLevelFilter && selectedRoleTypeOption ? (
+            <div className="min-w-0 lg:flex-1">
+              <SelectField
+                label={t("levelLabel")}
+                value={effectiveLevel ?? ""}
+                onChange={(event) => setMemberLevel(event.target.value ? (event.target.value as MemberLevel) : null)}
+              >
+                <option value="">{t("allLevels")}</option>
+                {selectedRoleTypeOption.levels.map((option) => (
+                  <option key={option.member_level} value={option.member_level}>
+                    {tMember.has(`levels.${option.member_level}`)
+                      ? tMember(`levels.${option.member_level}`)
+                      : option.label}
+                  </option>
+                ))}
+              </SelectField>
+            </div>
+          ) : null}
+
+          <div className="min-w-0 lg:flex-1">
+            <SelectField
+              label={t("statusLabel")}
+              value={status}
+              onChange={(event) => setStatus(event.target.value as StatusFilter)}
+            >
+              {STATUSES.map((value) => (
+                <option key={value} value={value}>
+                  {value === "all" ? t("allStatuses") : tMember(`statuses.${value}`)}
+                </option>
+              ))}
+            </SelectField>
+          </div>
         </div>
       </div>
 
@@ -516,8 +660,4 @@ function CardsPlaceholder() {
       ))}
     </ul>
   );
-}
-
-function byName(a: OrgUnit, b: OrgUnit) {
-  return a.name.localeCompare(b.name);
 }

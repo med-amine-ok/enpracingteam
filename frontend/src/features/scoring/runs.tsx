@@ -35,7 +35,7 @@ import {
 /** The calculation runs (guide §14.4); the publication admins run and publish them. */
 export function RunsPage() {
   return (
-    <ScoringGate>
+    <ScoringGate require="publish">
       <Runs />
     </ScoringGate>
   );

@@ -51,6 +51,7 @@ const PROPOSAL_TONES: Record<ProposalStatus, BadgeTone> = {
   pending_review: "warning",
   approved: "success",
   rejected: "danger",
+  cancelled: "neutral",
 };
 
 const SEVERITY_TONES: Record<BlockerSeverity, BadgeTone> = {

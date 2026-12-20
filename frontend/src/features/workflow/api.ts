@@ -20,6 +20,7 @@ export type WorkOrderDetail = Schemas["WorkOrderDetail"];
 export type WorkOrderWrite = Schemas["WorkOrderWriteRequest"];
 export type WorkOrderChange = Schemas["PatchedWorkOrderUpdateRequest"];
 export type WorkOrderStatus = Schemas["WorkOrderStatusEnum"];
+export type WorkOrderStatusHistory = Schemas["WorkOrderStatusHistory"];
 export type ProposalStatus = Schemas["WorkProposalStatusEnum"];
 export type Deliverable = Schemas["Deliverable"];
 export type DeliverableDetail = Schemas["DeliverableDetail"];
@@ -31,6 +32,7 @@ export type ExecutionState = Schemas["ExecutionStateEnum"];
 export type Milestone = Schemas["Milestone"];
 export type MilestoneHistory = Schemas["MilestoneHistory"];
 export type Assignment = Schemas["Assignment"];
+export type AssignmentHistory = Schemas["AssignmentHistory"];
 export type AssignmentRole = Schemas["AssignmentRoleEnum"];
 export type Submission = Schemas["Submission"];
 export type SubmitBody = Schemas["WorkSubmitRequest"];
@@ -42,7 +44,9 @@ export type DependencyLink = Schemas["DependencyLink"];
 export type DependencyBody = Schemas["DependencyCreateRequest"];
 export type DependencyType = Schemas["DependencyTypeEnum"];
 export type ReleaseCondition = Schemas["ReleaseConditionEnum"];
+export type DepProposalAction = Schemas["DepProposalActionEnum"];
 export type DependencyProposal = Schemas["DependencyProposal"];
+export type ManualReleaseAudit = Schemas["ManualReleaseAudit"];
 export type ReliefInterval = Schemas["ReliefInterval"];
 export type ReliefClaim = Schemas["ReliefIntervalRequest"];
 export type ReliefDecision = Schemas["ReliefDecisionRequest"];
@@ -54,13 +58,32 @@ export type BlockerStatus = Schemas["WorkBlockerStatusEnum"];
 export type BlockerSeverity = Schemas["SeverityEnum"];
 export type BlockerOrigin = Schemas["WorkBlockerOriginEnum"];
 export type BlockerImpact = Schemas["BlockerImpactEnum"];
+export type BlockerInvolvement = Schemas["BlockerInvolvement"];
+export type BlockerInvolvementRole = Schemas["InvolvementRoleEnum"];
+export type BlockerInvolvementWrite = Schemas["BlockerInvolvementWriteRequest"];
 export type Activity = Schemas["Activity"];
 export type WorkAction = Schemas["WorkActionEnum"];
 export type Priority = Schemas["PriorityEnum"];
 export type Member = Schemas["MemberSummary"];
 export type Unit = Schemas["OrgUnitSummary"];
+export type WorkSubsystemBrief = Schemas["WorkSubsystemBrief"];
+export type LifecycleStepBrief = Schemas["LifecycleStepBrief"];
+
+export type WorkMe = Schemas["WorkMe"];
+export type DepartmentProgress = Schemas["DepartmentProgress"];
+export type ProjectProgress = Schemas["WorkProjectProgress"];
+export type ProjectOverview = Schemas["ProjectOverview"];
+export type SeasonOverview = Schemas["SeasonOverview"];
+export type Workload = Schemas["Workload"];
+export type WorkDashboard = Schemas["WorkDashboard"];
+export type Proposals = Schemas["ProposalsInbox"];
+export type OperationalReport = Schemas["OperationalReport"];
+export type SearchResults = Schemas["WorkSearchResults"];
+export type ProgressEntry = Schemas["ProgressLogEntry"];
+
 export type WorkOrderFilters = NonNullable<operations["work_work_orders_list"]["parameters"]["query"]>;
 export type DeliverableFilters = NonNullable<operations["work_deliverables_list"]["parameters"]["query"]>;
+export type ActivityFilters = NonNullable<operations["work_activity_list"]["parameters"]["query"]>;
 
 export const WORK_ORDER_STATUSES: WorkOrderStatus[] = [
   "draft",
@@ -83,6 +106,7 @@ export const DEPENDENCY_STATES: DependencyState[] = ["no_blocking_dependencies",
 export const EXECUTION_STATES: ExecutionState[] = ["normal", "partially_blocked", "fully_blocked"];
 export const DEPENDENCY_TYPES: DependencyType[] = ["blocks", "follows", "relates_to", "duplicates"];
 export const RELEASE_CONDITIONS: ReleaseCondition[] = ["validated", "submitted", "milestone_completed"];
+export const DEP_PROPOSAL_ACTIONS: DepProposalAction[] = ["add", "change", "remove"];
 export const BLOCKER_SEVERITIES: BlockerSeverity[] = ["low", "medium", "high", "critical"];
 export const BLOCKER_ORIGINS: BlockerOrigin[] = [
   "technical",
@@ -93,108 +117,11 @@ export const BLOCKER_ORIGINS: BlockerOrigin[] = [
   "other",
 ];
 export const BLOCKER_IMPACTS: BlockerImpact[] = ["none", "partial", "full"];
+export const INVOLVEMENT_ROLES: BlockerInvolvementRole[] = ["reporter", "resolver", "validator", "informed"];
 export const REVISION_SEVERITIES: RevisionSeverity[] = ["minor", "moderate", "major", "critical"];
 export const EVIDENCE_TYPES: EvidenceType[] = ["drive", "github", "cad", "report", "other"];
 export const PRIORITIES: Priority[] = ["high", "medium", "low"];
 export const BUDGET_TIERS = [1, 2, 3, 4, 5] as const;
-
-// --- The answers the API types as plain objects (aggregates) ---
-
-/** What the viewer may do (GET /api/work/me/). `scoring` is absent for whoever has no scoring access. */
-export type WorkMe = {
-  is_head: boolean;
-  headed_department_ids: number[] | null;
-  is_club_admin: boolean;
-  scoring?: { admin: boolean; config: boolean; publish: boolean };
-  current_season: Season | null;
-};
-
-export type DepartmentProgress = Unit & { progress: number | null };
-export type ProjectProgress = {
-  id: number;
-  name: string;
-  status: string;
-  season: number | null;
-  progress: number | null;
-  departments: DepartmentProgress[];
-};
-export type ProjectOverview = ProjectProgress & { work_orders: WorkOrder[]; can_manage: boolean };
-export type SeasonOverview = { season: Season; progress: number | null; projects: ProjectProgress[] };
-
-export type Workload = { member_id: number; name: string; open_deliverables: number };
-export type WorkDashboard = {
-  member: {
-    cards: {
-      active: number;
-      due_soon: number;
-      overdue: number;
-      waiting: number;
-      revision_requested: number;
-      blockers: number;
-      validated: number;
-    };
-    deliverables: Deliverable[];
-    recent: Activity[];
-  };
-  head: null | {
-    cards: {
-      active_work_orders: number;
-      active_deliverables: number;
-      wo_proposals: number;
-      deliverable_proposals: number;
-      to_review: number;
-      open_blockers: number;
-      relief_claims: number;
-      attention: number;
-    };
-    to_review: Deliverable[];
-    attention: Deliverable[];
-    workload: Workload[];
-    high_blockers: Blocker[];
-  };
-};
-
-type ProposalGroups = { work_orders: WorkOrder[]; deliverables: Deliverable[]; dependencies: DependencyProposal[] };
-export type Proposals = { to_decide: ProposalGroups; mine: ProposalGroups };
-
-export type OperationalReport = {
-  work_orders_by_status: Partial<Record<WorkOrderStatus, number>>;
-  deliverables_by_status: Partial<Record<DeliverableStatus, number>>;
-  departments: (DepartmentProgress & { work_orders: number })[];
-  work_orders: {
-    id: number;
-    code: string | null;
-    title: string;
-    status: WorkOrderStatus;
-    department: string;
-    progress: number | null;
-    budget_tier?: number | null;
-  }[];
-  overdue: Deliverable[];
-  waiting: number;
-  workload: Workload[];
-};
-
-export type SearchResults = {
-  work_orders: { id: number; code: string | null; title: string; status: WorkOrderStatus }[];
-  deliverables: { id: number; code: string | null; title: string; status: DeliverableStatus }[];
-  milestones: { id: number; title: string; deliverable: number; is_completed: boolean }[];
-  blockers: {
-    id: number;
-    description: string;
-    status: BlockerStatus;
-    deliverable: number | null;
-    work_order: number | null;
-  }[];
-};
-
-export type ProgressEntry = {
-  id: number;
-  progress: number;
-  note: string;
-  recorded_at: string;
-  recorded_by: string | null;
-};
 
 /** An API call with the session renewed if needed, a network failure becoming ApiError(0). */
 function call<T extends { response: Response }>(request: () => Promise<T>) {
@@ -205,27 +132,26 @@ const id = (value: number) => ({ params: { path: { id: value } } });
 
 // --- Viewer, seasons, projects ---
 
-export async function fetchWorkMe() {
-  return dataOf(await call(() => api.GET("/api/work/me/"))) as unknown as WorkMe;
+export async function fetchWorkMe(): Promise<WorkMe> {
+  return dataOf(await call(() => api.GET("/api/work/me/")));
 }
 
 export async function fetchSeasons() {
   return dataOf(await call(() => api.GET("/api/work/seasons/")));
 }
 
-export async function fetchSeasonOverview(season: number) {
-  return dataOf(await call(() => api.GET("/api/work/seasons/{id}/overview/", id(season)))) as unknown as SeasonOverview;
+export async function fetchSeasonOverview(season: number): Promise<SeasonOverview> {
+  return dataOf(await call(() => api.GET("/api/work/seasons/{id}/overview/", id(season))));
 }
 
-export async function fetchWorkProjects(season?: number) {
-  const query = season ? { season } : {};
+export async function fetchWorkProjects(season?: number): Promise<ProjectProgress[]> {
   return dataOf(
-    await call(() => api.GET("/api/work/projects/", { params: { query } as never })),
-  ) as unknown as ProjectProgress[];
+    await call(() => api.GET("/api/work/projects/", { params: { query: season ? { season } : {} } })),
+  );
 }
 
-export async function fetchProjectOverview(project: number) {
-  return dataOf(await call(() => api.GET("/api/work/projects/{id}/", id(project)))) as unknown as ProjectOverview;
+export async function fetchProjectOverview(project: number): Promise<ProjectOverview> {
+  return dataOf(await call(() => api.GET("/api/work/projects/{id}/", id(project))));
 }
 
 // --- Work Orders ---
@@ -245,7 +171,10 @@ export async function fetchWorkOrder(workOrder: number) {
 export async function createWorkOrder(body: WorkOrderWrite, asProposal = false) {
   return dataOf(
     await call(() =>
-      api.POST("/api/work/work-orders/", { body, params: { query: asProposal ? { proposal: "1" } : {} } as never }),
+      api.POST("/api/work/work-orders/", {
+        body,
+        params: { query: asProposal ? { proposal: "1" } : {} },
+      }),
     ),
   );
 }
@@ -254,13 +183,47 @@ export async function updateWorkOrder(workOrder: number, body: WorkOrderChange) 
   return dataOf(await call(() => api.PATCH("/api/work/work-orders/{id}/", { ...id(workOrder), body })));
 }
 
-type WorkOrderAction = "submit-proposal" | "approve" | "reject" | "to-planning" | "activate" | "cancel";
+export type WorkOrderAction =
+  | "submit-proposal"
+  | "approve"
+  | "reject"
+  | "to-planning"
+  | "activate"
+  | "complete"
+  | "cancel";
 
-/** approve/reject take a `note`; cancel takes a `reason`. */
+/** approve/reject take a `note`; complete/cancel take a `reason`. */
 export async function workOrderAction(workOrder: number, action: WorkOrderAction, text = "") {
-  const path = `/api/work/work-orders/{id}/${action}/` as "/api/work/work-orders/{id}/approve/";
-  const body = action === "cancel" ? { reason: text } : { note: text };
-  return dataOf(await call(() => api.POST(path, { ...id(workOrder), body: body as never })));
+  switch (action) {
+    case "submit-proposal":
+      return dataOf(await call(() => api.POST("/api/work/work-orders/{id}/submit-proposal/", id(workOrder))));
+    case "approve":
+      return dataOf(
+        await call(() => api.POST("/api/work/work-orders/{id}/approve/", { ...id(workOrder), body: { note: text } })),
+      );
+    case "reject":
+      return dataOf(
+        await call(() => api.POST("/api/work/work-orders/{id}/reject/", { ...id(workOrder), body: { note: text } })),
+      );
+    case "to-planning":
+      return dataOf(await call(() => api.POST("/api/work/work-orders/{id}/to-planning/", id(workOrder))));
+    case "activate":
+      return dataOf(await call(() => api.POST("/api/work/work-orders/{id}/activate/", id(workOrder))));
+    case "complete":
+      return dataOf(
+        await call(() =>
+          api.POST("/api/work/work-orders/{id}/complete/", { ...id(workOrder), body: { reason: text } }),
+        ),
+      );
+    case "cancel":
+      return dataOf(
+        await call(() => api.POST("/api/work/work-orders/{id}/cancel/", { ...id(workOrder), body: { reason: text } })),
+      );
+  }
+}
+
+export async function fetchWorkOrderHistory(workOrder: number): Promise<WorkOrderStatusHistory[]> {
+  return dataOf(await call(() => api.GET("/api/work/work-orders/{id}/history/", id(workOrder))));
 }
 
 export async function setRubric(
@@ -302,8 +265,8 @@ export async function createDeliverable(body: DeliverableWrite & { work_order: n
   return dataOf(
     await call(() =>
       api.POST("/api/work/deliverables/", {
-        body: body as DeliverableWrite,
-        params: { query: asProposal ? { proposal: "1" } : {} } as never,
+        body,
+        params: { query: asProposal ? { proposal: "1" } : {} },
       }),
     ),
   );
@@ -313,20 +276,41 @@ export async function updateDeliverable(deliverable: number, body: DeliverableCh
   return dataOf(await call(() => api.PATCH("/api/work/deliverables/{id}/", { ...id(deliverable), body })));
 }
 
-type DeliverableAction = "submit-proposal" | "reject" | "mark-ready" | "start" | "cancel" | "reopen";
+export type DeliverableAction = "submit-proposal" | "reject" | "mark-ready" | "start" | "resume" | "cancel" | "reopen";
 
-/** reject takes a `note`; cancel and reopen a `reason`. */
+/** reject takes a `note`; cancel and reopen take a `reason`. */
 export async function deliverableAction(deliverable: number, action: DeliverableAction, text = "") {
-  const path = `/api/work/deliverables/{id}/${action}/` as "/api/work/deliverables/{id}/cancel/";
-  const body = action === "reject" ? { note: text } : { reason: text };
-  return dataOf(await call(() => api.POST(path, { ...id(deliverable), body: body as never })));
+  switch (action) {
+    case "submit-proposal":
+      return dataOf(await call(() => api.POST("/api/work/deliverables/{id}/submit-proposal/", id(deliverable))));
+    case "reject":
+      return dataOf(
+        await call(() => api.POST("/api/work/deliverables/{id}/reject/", { ...id(deliverable), body: { note: text } })),
+      );
+    case "mark-ready":
+      return dataOf(await call(() => api.POST("/api/work/deliverables/{id}/mark-ready/", id(deliverable))));
+    case "start":
+      return dataOf(await call(() => api.POST("/api/work/deliverables/{id}/start/", id(deliverable))));
+    case "resume":
+      return dataOf(await call(() => api.POST("/api/work/deliverables/{id}/resume/", id(deliverable))));
+    case "cancel":
+      return dataOf(
+        await call(() =>
+          api.POST("/api/work/deliverables/{id}/cancel/", { ...id(deliverable), body: { reason: text } }),
+        ),
+      );
+    case "reopen":
+      return dataOf(
+        await call(() =>
+          api.POST("/api/work/deliverables/{id}/reopen/", { ...id(deliverable), body: { reason: text } }),
+        ),
+      );
+  }
 }
 
 /** Approving a proposal sets its official criteria, dates, weight and members (spec §4.2). */
 export async function approveDeliverable(deliverable: number, body: DeliverableChange) {
-  return dataOf(
-    await call(() => api.POST("/api/work/deliverables/{id}/approve/", { ...id(deliverable), body: body as never })),
-  );
+  return dataOf(await call(() => api.POST("/api/work/deliverables/{id}/approve/", { ...id(deliverable), body })));
 }
 
 export async function updateDeliverableProgress(deliverable: number, progress: number, note = "") {
@@ -337,10 +321,12 @@ export async function updateDeliverableProgress(deliverable: number, progress: n
   );
 }
 
-export async function fetchProgressLog(deliverable: number) {
-  return dataOf(
-    await call(() => api.GET("/api/work/deliverables/{id}/progress-log/", id(deliverable))),
-  ) as unknown as ProgressEntry[];
+export async function fetchProgressLog(deliverable: number): Promise<ProgressEntry[]> {
+  return dataOf(await call(() => api.GET("/api/work/deliverables/{id}/progress-log/", id(deliverable))));
+}
+
+export async function fetchAssignmentHistory(deliverable: number): Promise<AssignmentHistory[]> {
+  return dataOf(await call(() => api.GET("/api/work/deliverables/{id}/assignments/history/", id(deliverable))));
 }
 
 export async function assignMember(deliverable: number, member: number, role: AssignmentRole = "member") {
@@ -382,7 +368,7 @@ export async function createMilestone(deliverable: number, title: string, descri
 }
 
 export async function updateMilestone(milestone: number, body: { title?: string; description?: string }) {
-  return dataOf(await call(() => api.PATCH("/api/work/milestones/{id}/", { ...id(milestone), body: body as never })));
+  return dataOf(await call(() => api.PATCH("/api/work/milestones/{id}/", { ...id(milestone), body })));
 }
 
 export async function completeMilestone(milestone: number, isCompleted: boolean, note = "") {
@@ -431,6 +417,10 @@ export async function manualRelease(link: number, reason: string) {
   return dataOf(
     await call(() => api.POST("/api/work/dependencies/{id}/manual-release/", { ...id(link), body: { reason } })),
   );
+}
+
+export async function fetchManualReleaseAudit(link: number): Promise<ManualReleaseAudit[]> {
+  return dataOf(await call(() => api.GET("/api/work/dependencies/{id}/manual-release-audit/", id(link))));
 }
 
 export function fetchDependencyProposals(status?: string) {
@@ -490,38 +480,66 @@ export async function cancelBlocker(blocker: number, reason: string) {
   return dataOf(await call(() => api.POST("/api/work/blockers/{id}/cancel/", { ...id(blocker), body: { reason } })));
 }
 
-export async function validateBlockerImpact(blocker: number, impactConfirmed: boolean, impactNote = "") {
+export async function validateBlockerImpact(
+  blocker: number,
+  impactConfirmed: boolean,
+  impactNote = "",
+  reliefApproved = false,
+  reliefDays = 0,
+) {
   return dataOf(
     await call(() =>
       api.POST("/api/work/blockers/{id}/validate-impact/", {
         ...id(blocker),
-        body: { impact_confirmed: impactConfirmed, impact_note: impactNote },
+        body: {
+          impact_confirmed: impactConfirmed,
+          impact_note: impactNote,
+          relief_approved: reliefApproved,
+          relief_days: reliefDays,
+        },
       }),
     ),
   );
 }
 
-// --- Inbox, dashboard, reports, search ---
-
-export async function fetchProposals() {
-  return dataOf(await call(() => api.GET("/api/work/proposals/"))) as unknown as Proposals;
+export async function addBlockerInvolvement(blocker: number, body: BlockerInvolvementWrite) {
+  return dataOf(await call(() => api.POST("/api/work/blockers/{id}/involvement/", { ...id(blocker), body })));
 }
 
-export async function fetchWorkDashboard(department?: number) {
-  const query = department ? { department } : {};
+export async function removeBlockerInvolvement(blocker: number, memberId: number) {
   return dataOf(
-    await call(() => api.GET("/api/work/dashboard/", { params: { query } as never })),
-  ) as unknown as WorkDashboard;
+    await call(() =>
+      api.DELETE("/api/work/blockers/{id}/involvement/{member_id}/", {
+        params: { path: { id: blocker, member_id: memberId } },
+      }),
+    ),
+  );
 }
 
-export async function fetchOperationalReport(query: { season?: number; department?: number; project?: number } = {}) {
-  return dataOf(
-    await call(() => api.GET("/api/work/reports/", { params: { query } as never })),
-  ) as unknown as OperationalReport;
+// --- Inbox, dashboard, reports, search, global operational activity ---
+
+export async function fetchProposals(): Promise<Proposals> {
+  return dataOf(await call(() => api.GET("/api/work/proposals/")));
 }
 
-export async function searchWork(q: string) {
+export async function fetchWorkDashboard(department?: number): Promise<WorkDashboard> {
   return dataOf(
-    await call(() => api.GET("/api/work/search/", { params: { query: { q } } as never })),
-  ) as unknown as SearchResults;
+    await call(() => api.GET("/api/work/dashboard/", { params: { query: department ? { department } : {} } })),
+  );
+}
+
+export async function fetchOperationalReport(
+  query: { season?: number; department?: number; project?: number } = {},
+): Promise<OperationalReport> {
+  return dataOf(await call(() => api.GET("/api/work/reports/", { params: { query } })));
+}
+
+export async function searchWork(q: string): Promise<SearchResults> {
+  return dataOf(await call(() => api.GET("/api/work/search/", { params: { query: { q } } })));
+}
+
+export function fetchGlobalWorkActivity(query: Omit<ActivityFilters, "page"> = {}) {
+  return fetchAllPages(async (page) =>
+    dataOf(await call(() => api.GET("/api/work/activity/", { params: { query: { ...query, page } } }))),
+  );
 }

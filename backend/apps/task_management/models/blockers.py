@@ -54,6 +54,10 @@ class Blocker(models.Model):
         verbose_name = _("blocker")
         verbose_name_plural = _("blockers")
         ordering = ["-reported_at", "-id"]
+        indexes = [
+            models.Index(fields=["deliverable", "status"], name="idx_blk_del_status"),
+            models.Index(fields=["work_order", "status"], name="idx_blk_wo_status"),
+        ]
         constraints = [
             models.CheckConstraint(
                 condition=Q(deliverable__isnull=False) | Q(work_order__isnull=False), name="ck_blocker_target"
@@ -82,6 +86,32 @@ class BlockerInvolvement(models.Model):
         constraints = [models.UniqueConstraint(fields=["blocker", "member"], name="uq_blkinv_blocker_member")]
 
 
+class BlockerResolution(models.Model):
+    """Dedicated immutable resolution record created when a blocker is resolved."""
+
+    blocker = models.OneToOneField(
+        Blocker, on_delete=models.CASCADE, related_name="resolution", verbose_name=_("blocker")
+    )
+    resolved_by = models.ForeignKey(
+        MEMBER, null=True, blank=True, on_delete=models.SET_NULL, related_name="blocker_resolutions",
+        verbose_name=_("resolved by"),
+    )
+    resolution_note = models.TextField(_("resolution note"))
+    resolved_at = models.DateTimeField(_("resolved at"), auto_now_add=True)
+    related_blocker = models.ForeignKey(
+        Blocker, null=True, blank=True, on_delete=models.SET_NULL, related_name="related_resolutions",
+        verbose_name=_("related blocker"),
+    )
+
+    class Meta:
+        verbose_name = _("blocker resolution")
+        verbose_name_plural = _("blocker resolutions")
+        ordering = ["-resolved_at", "-id"]
+
+    def __str__(self):
+        return f"Resolution for Blocker #{self.blocker_id}"
+
+
 class BlockerValidation(models.Model):
     """The Head's verdict on a blocker's real impact on delivery (§11.3). Relief, if any, is an approved
     ReliefInterval linked to the blocker, so that it joins the union of the Deliverable's relief."""
@@ -91,6 +121,8 @@ class BlockerValidation(models.Model):
     validated_at = models.DateTimeField(auto_now_add=True)
     impact_confirmed = models.BooleanField(default=False)
     impact_note = models.TextField(blank=True)
+    relief_approved = models.BooleanField(_("relief approved"), default=False)
+    relief_days = models.PositiveSmallIntegerField(_("relief days"), default=0)
 
     class Meta:
         verbose_name = _("blocker impact validation")

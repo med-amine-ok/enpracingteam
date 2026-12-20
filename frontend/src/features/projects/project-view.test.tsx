@@ -20,6 +20,10 @@ vi.mock("next/navigation", async (importOriginal) => ({
   useParams: () => ({ id: "1" }),
   useSearchParams: () => new URLSearchParams(search),
 }));
+vi.mock("@/i18n/navigation", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/i18n/navigation")>()),
+  useRouter: () => ({ push: vi.fn() }),
+}));
 vi.mock("@/features/work/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/features/work/api")>()),
   fetchProject: vi.fn(),
@@ -38,8 +42,16 @@ const ev: ProjectDetail = {
       id: 1,
       member: { id: 4, first_name: "Nour", last_name: "Demo" },
       role: "Ergonomie",
+      role_ref: null,
+      scope_type: "project",
+      org_unit: null,
+      is_project_manager: false,
+      assigned_by: null,
       start_date: null,
       end_date: null,
+      is_active: true,
+      created_at: "2026-10-01T10:00:00Z",
+      updated_at: "2026-10-01T10:00:00Z",
     },
   ],
 };

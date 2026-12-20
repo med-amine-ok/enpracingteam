@@ -1,12 +1,13 @@
 "use client";
 
-import { Plus, Unlock, X } from "lucide-react";
+import { History, Pencil, Plus, Trash2, Unlock, X } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useDeferredValue, useState, type FormEvent } from "react";
 import { Alert } from "@/components/ui/alert";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
+import { Card, LinesPlaceholder } from "@/components/ui/card";
+import { LoadError } from "@/components/ui/load-error";
 import { SelectField } from "@/components/ui/select-field";
 import { TextField } from "@/components/ui/text-field";
 import { Link } from "@/i18n/navigation";
@@ -24,7 +25,7 @@ import {
   type DependencyType,
   type ReleaseCondition,
 } from "../api";
-import { useDeliverable, useDeliverables } from "../queries";
+import { useDeliverable, useDeliverables, useManualReleaseAudit } from "../queries";
 import {
   ConfirmDialog,
   MutationError,
@@ -77,7 +78,12 @@ export function Dependencies({ deliverable }: { deliverable: DeliverableDetail }
           {prerequisites.length === 0 ? <p className="text-sm text-muted">{t("prerequisitesNone")}</p> : null}
           <ul className="space-y-2">
             {prerequisites.map((link) => (
-              <LinkItem key={link.id} link={link} other={link.prerequisite} />
+              <LinkItem
+                key={link.id}
+                link={link}
+                other={link.prerequisite}
+                canPropose={Boolean(deliverable.rights.propose_dependency && !deliverable.rights.add_dependency)}
+              />
             ))}
           </ul>
         </section>
@@ -86,7 +92,12 @@ export function Dependencies({ deliverable }: { deliverable: DeliverableDetail }
           {dependents.length === 0 ? <p className="text-sm text-muted">{t("dependentsNone")}</p> : null}
           <ul className="space-y-2">
             {dependents.map((link) => (
-              <LinkItem key={link.id} link={link} other={link.dependent} />
+              <LinkItem
+                key={link.id}
+                link={link}
+                other={link.dependent}
+                canPropose={Boolean(deliverable.rights.propose_dependency && !deliverable.rights.add_dependency)}
+              />
             ))}
           </ul>
         </section>
@@ -95,20 +106,57 @@ export function Dependencies({ deliverable }: { deliverable: DeliverableDetail }
   );
 }
 
-function LinkItem({ link, other }: { link: DependencyLink; other: LinkEnd }) {
+function LinkItem({
+  link,
+  other,
+  canPropose,
+}: {
+  link: DependencyLink;
+  other: LinkEnd;
+  canPropose: boolean;
+}) {
   const t = useTranslations("Deliverables");
   const tWorkflow = useTranslations("Workflow");
   const { moment } = useDates();
-  const [mode, setMode] = useState<"release" | "cancel" | null>(null);
+  const [mode, setMode] = useState<"release" | "cancel" | "propose-change" | "propose-remove" | null>(null);
   const [reason, setReason] = useState("");
+  const [showAudit, setShowAudit] = useState(false);
+  const [nextType, setNextType] = useState<DependencyType>(link.link_type);
+  const [nextCondition, setNextCondition] = useState<ReleaseCondition>(link.release_condition ?? "validated");
   const close = () => setMode(null);
   const release = useWorkMutation(() => manualRelease(link.id, reason.trim()), close);
   const cancel = useWorkMutation(() => cancelDependency(link.id, reason.trim()), close);
+  const proposeChange = useWorkMutation(
+    () =>
+      proposeDependency({
+        action: "change",
+        dependency_link: link.id,
+        link_type: nextType,
+        release_condition: nextType === "blocks" ? nextCondition : "validated",
+        reason: reason.trim(),
+      }),
+    close,
+  );
+  const proposeRemove = useWorkMutation(
+    () =>
+      proposeDependency({
+        action: "remove",
+        dependency_link: link.id,
+        link_type: link.link_type,
+        release_condition: link.release_condition ?? "validated",
+        reason: reason.trim(),
+      }),
+    close,
+  );
   const condition = link.release_condition ?? "validated";
-  function open(next: "release" | "cancel") {
+  function open(next: "release" | "cancel" | "propose-change" | "propose-remove") {
     setReason("");
+    setNextType(link.link_type);
+    setNextCondition(link.release_condition ?? "validated");
     release.reset();
     cancel.reset();
+    proposeChange.reset();
+    proposeRemove.reset();
     setMode(next);
   }
   return (
@@ -135,17 +183,29 @@ function LinkItem({ link, other }: { link: DependencyLink; other: LinkEnd }) {
         <Badge tone={STATE_TONES[link.state]}>{tWorkflow(`linkState.${link.state}`)}</Badge>
       </div>
       {link.manually_released ? (
-        <p className="text-xs text-muted">
-          {t("manuallyReleasedBy", {
-            name: memberName(link.manual_release_by) || t("someone"),
-            date: moment(link.manual_release_at),
-          })}
-          {link.manual_release_reason ? (
-            <span dir="auto" className="block italic">
-              {link.manual_release_reason}
-            </span>
-          ) : null}
-        </p>
+        <div className="space-y-1 text-xs text-muted">
+          <p>
+            {t("manuallyReleasedBy", {
+              name: memberName(link.manual_release_by) || t("someone"),
+              date: moment(link.manual_release_at),
+            })}
+            {link.manual_release_reason ? (
+              <span dir="auto" className="block italic">
+                {link.manual_release_reason}
+              </span>
+            ) : null}
+          </p>
+          <Button
+            variant="ghost"
+            size="sm"
+            aria-expanded={showAudit}
+            onClick={() => setShowAudit((openState) => !openState)}
+          >
+            <History className="size-3.5" aria-hidden="true" />
+            {showAudit ? t("hideManualReleaseAudit") : t("manualReleaseAudit")}
+          </Button>
+          {showAudit ? <ManualReleaseAuditList linkId={link.id} /> : null}
+        </div>
       ) : link.released_at ? (
         <p className="text-xs text-muted">{t("releasedAt", { date: moment(link.released_at) })}</p>
       ) : null}
@@ -169,6 +229,71 @@ function LinkItem({ link, other }: { link: DependencyLink; other: LinkEnd }) {
           <X className="size-4" aria-hidden="true" />
           {t("dependencyCancel")}
         </Button>
+      ) : null}
+      {link.state !== "cancelled" && canPropose && !link.rights.cancel ? (
+        <div className="flex flex-wrap gap-2">
+          <Button variant="ghost" size="sm" onClick={() => open("propose-change")}>
+            <Pencil className="size-3.5" aria-hidden="true" />
+            {t("proposeChange")}
+          </Button>
+          <Button variant="ghost" size="sm" onClick={() => open("propose-remove")}>
+            <Trash2 className="size-3.5" aria-hidden="true" />
+            {t("proposeRemove")}
+          </Button>
+        </div>
+      ) : null}
+      {mode === "propose-change" ? (
+        <ConfirmDialog
+          title={t("proposeChangeTitle")}
+          confirm={t("proposeChange")}
+          pending={proposeChange.isPending}
+          error={proposeChange.error}
+          disabled={!reason.trim()}
+          onConfirm={() => proposeChange.mutate()}
+          onClose={close}
+        >
+          <div className="grid gap-3 sm:grid-cols-2">
+            <SelectField
+              label={t("dependencyType")}
+              value={nextType}
+              onChange={(event) => setNextType(event.target.value as DependencyType)}
+            >
+              {DEPENDENCY_TYPES.map((value) => (
+                <option key={value} value={value}>
+                  {tWorkflow(`dependencyType.${value}`)}
+                </option>
+              ))}
+            </SelectField>
+            {nextType === "blocks" ? (
+              <SelectField
+                label={t("releaseCondition")}
+                value={nextCondition}
+                onChange={(event) => setNextCondition(event.target.value as ReleaseCondition)}
+              >
+                {RELEASE_CONDITIONS.filter((c) => c !== "milestone_completed").map((value) => (
+                  <option key={value} value={value}>
+                    {tWorkflow(`releaseCondition.${value}`)}
+                  </option>
+                ))}
+              </SelectField>
+            ) : null}
+          </div>
+          <TextArea label={t("reason")} value={reason} onChange={setReason} required rows={2} />
+        </ConfirmDialog>
+      ) : null}
+      {mode === "propose-remove" ? (
+        <ConfirmDialog
+          title={t("proposeRemoveTitle")}
+          confirm={t("proposeRemove")}
+          pending={proposeRemove.isPending}
+          error={proposeRemove.error}
+          disabled={!reason.trim()}
+          onConfirm={() => proposeRemove.mutate()}
+          onClose={close}
+        >
+          <p>{t("proposeRemoveHint")}</p>
+          <TextArea label={t("reason")} value={reason} onChange={setReason} required rows={2} />
+        </ConfirmDialog>
       ) : null}
       {mode === "release" ? (
         <ConfirmDialog
@@ -214,6 +339,32 @@ function LinkItem({ link, other }: { link: DependencyLink; other: LinkEnd }) {
   );
 }
 
+function ManualReleaseAuditList({ linkId }: { linkId: number }) {
+  const t = useTranslations("Deliverables");
+  const { moment } = useDates();
+  const audit = useManualReleaseAudit(linkId, true);
+  if (audit.isError) {
+    return <LoadError error={audit.error} className="mt-1" />;
+  }
+  if (!audit.data) {
+    return <LinesPlaceholder lines={1} />;
+  }
+  if (audit.data.length === 0) {
+    return <p className="text-xs text-muted">{t("noManualReleaseAudit")}</p>;
+  }
+  return (
+    <ul className="space-y-1 border-s-2 border-line ps-2.5 text-xs">
+      {audit.data.map((entry) => (
+        <li key={entry.id}>
+          <span className="font-medium text-ink">{memberName(entry.released_by) || t("someone")}</span> ·{" "}
+          <span className="tabular-nums">{moment(entry.released_at)}</span>
+          {entry.reason ? <p dir="auto" className="italic">{entry.reason}</p> : null}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 type Side = "prerequisite" | "dependent";
 
 /** A Head adds a link directly; anybody else proposes it to a Head (guide §9.4). */
@@ -249,6 +400,7 @@ function DependencyForm({
 
   const save = useWorkMutation((): Promise<unknown> => {
     const body: DependencyBody = {
+      action: "add",
       prerequisite: side === "prerequisite" ? otherId : deliverable.id,
       dependent: side === "prerequisite" ? deliverable.id : otherId,
       link_type: type,

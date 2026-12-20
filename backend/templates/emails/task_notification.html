@@ -1,0 +1,40 @@
+{% extends "emails/base.html" %}
+{% block content %}
+<p style="margin:0 0 14px 0;font-size:15px;">{{ greeting }}</p>
+
+{% for line in lines %}
+<p style="margin:0 0 14px 0;font-size:14px;line-height:1.55;">{{ line }}</p>
+{% endfor %}
+
+{% if reason %}
+<div style="margin:0 0 16px 0;padding:12px 14px;background:#fef2f2;border-{% if is_rtl %}right{% else %}left{% endif %}:4px solid #dc2626;border-radius:4px;font-size:14px;">
+  <strong>{{ reason_label }}</strong> {{ reason }}
+</div>
+{% endif %}
+
+{% if extra_note %}
+<div style="margin:0 0 16px 0;padding:12px 14px;background:#eff6ff;border-{% if is_rtl %}right{% else %}left{% endif %}:4px solid #2563eb;border-radius:4px;font-size:14px;">
+  {{ extra_note }}
+</div>
+{% endif %}
+
+{% if meta_rows %}
+<table role="presentation" width="100%" cellspacing="0" cellpadding="6" style="border-collapse:collapse;font-size:14px;margin-bottom:20px;">
+  {% for label, value in meta_rows %}
+  <tr{% if not forloop.last %} style="border-bottom:1px solid #e5e7eb;"{% endif %}>
+    <td style="color:#6b7280;width:40%;"><strong>{{ label }}</strong></td>
+    <td>{{ value }}</td>
+  </tr>
+  {% endfor %}
+</table>
+{% endif %}
+
+<p style="margin:0;">
+  <a href="{{ action_url }}" style="display:inline-block;padding:10px 18px;background:{% if is_warning %}#b91c1c{% else %}#1d4ed8{% endif %};color:#ffffff;text-decoration:none;border-radius:6px;font-size:14px;font-weight:bold;">
+    {{ cta_label }}
+  </a>
+</p>
+<p style="margin:12px 0 0 0;font-size:12px;color:#6b7280;word-break:break-all;">
+  {{ direct_link_label }} {{ action_url }}
+</p>
+{% endblock %}

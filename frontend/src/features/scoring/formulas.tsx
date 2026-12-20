@@ -36,7 +36,7 @@ const GROUP_KEYS = Object.keys(FORMULA_GROUPS) as (keyof typeof FORMULA_GROUPS)[
 /** The scoring configuration (guide §14.5): versions are never edited, a change is a new version. */
 export function FormulasPage() {
   return (
-    <ScoringGate>
+    <ScoringGate require="config">
       <Formulas />
     </ScoringGate>
   );

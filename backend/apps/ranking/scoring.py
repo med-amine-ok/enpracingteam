@@ -185,6 +185,7 @@ def scored_tasks_by_member(member_ids):
     tasks = (
         Task.objects.filter(scored=True, points__isnull=False, assignees__member_id__in=member_ids)
         .prefetch_related("blockers", "assignees")
+        .order_by("pk")
         .distinct()
     )
     by_member = {member_id: [] for member_id in member_ids}

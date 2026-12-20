@@ -24,7 +24,8 @@ def governing_bodies():
         ("team-manager", "Team Manager", RoleScope.FS_TEAM),
     ):
         roles[code] = Role.objects.create(
-            code=code, name=name, role_type=MemberRoleType.ADMIN, scope=scope, is_leadership=True
+            code=code, name=name, role_type=MemberRoleType.ADMIN, scope=scope, is_leadership=True,
+            grants_executive_bureau=True,
         )
     return board, bureau, roles
 

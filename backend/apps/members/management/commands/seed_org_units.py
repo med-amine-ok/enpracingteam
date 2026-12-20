@@ -9,21 +9,30 @@ GOV = OrgUnitType.GOVERNING_BODY
 DEPT = OrgUnitType.CLUB_DEPARTMENT
 FS_TEAM = OrgUnitType.FS_TEAM
 FS_DEPT = OrgUnitType.FS_DEPARTMENT
-POLE = OrgUnitType.CLUB_POLE
+TECH_TEAM = OrgUnitType.TECHNICAL_TEAM
 
 
-def unit(code, name, type_, parent=None, aliases=()):
+def unit(code, name, type_, parent=None, aliases=(), legacy_codes=()):
     """
-    code    : stable identity. NEVER change it once it is in use.
-    name    : display name. Change it freely.
-    parent  : code of the parent unit (it must appear EARLIER in the list).
-    aliases : old names, used once to adopt existing rows that have no code yet.
+    code         : stable identity. NEVER change it once it is in use.
+    name         : display name. Change it freely.
+    parent       : code of the parent unit (it must appear EARLIER in the list).
+    aliases      : old names, used once to adopt existing rows that have no code yet.
+    legacy_codes : old codes migrated in-place (e.g. 'mate-rov' -> 'rov-team').
     """
-    return {"code": code, "name": name, "type": type_, "parent": parent, "aliases": list(aliases)}
+    return {
+        "code": code,
+        "name": name,
+        "type": type_,
+        "parent": parent,
+        "aliases": list(aliases),
+        "legacy_codes": list(legacy_codes),
+    }
 
 
 # ------------------------------------------------------------------
-# THE STRUCTURE. Edit this list, then run: python manage.py seed_org_units
+# THE CANONICAL STRUCTURE (Project B / ENPRacingTeam101 source of truth).
+# Edit this list, then run: python manage.py seed_org_units
 # ------------------------------------------------------------------
 UNITS = [
     unit("enp-racing-team", "ENP Racing Team", ROOT),
@@ -41,24 +50,33 @@ UNITS = [
          aliases=["Département Médias & Journalisme Scientifique"]),
     unit("dept-information-systems", "Information Systems Department", DEPT, "enp-racing-team",
          aliases=["Département Systèmes d'Information"]),
-    unit("dept-business-projects", "Business Projects Department", DEPT, "enp-racing-team",
-         aliases=["Département Business Projects", "Département Business & Innovation"]),
+    unit("dept-business-projects", "Business & Innovation Department", DEPT, "enp-racing-team",
+         aliases=["Département Business Projects", "Département Business & Innovation", "Business Projects Department"]),
     unit("dept-operations", "Operations & Partnerships Department", DEPT, "enp-racing-team",
          aliases=["Département Opérations & Partenariats"]),
 
     unit("fs-team", "Formula Student Team", FS_TEAM, "dept-projet"),
-    # The complementary competition's team (charter art. 5), with the club's roles (decision D-025).
-    unit("mate-rov", "MATE ROV", POLE, "dept-projet"),
+    unit("fs-team-board", "Team Board", GOV, "fs-team"),
     unit("fs-suspension-steering", "Suspension & Steering", FS_DEPT, "fs-team"),
     unit("fs-chassis-ergonomics", "Chassis & Ergonomics", FS_DEPT, "fs-team"),
     unit("fs-powertrain", "Powertrain", FS_DEPT, "fs-team"),
     unit("fs-aerodynamics", "Aerodynamics", FS_DEPT, "fs-team"),
     unit("fs-electronics", "Electronics", FS_DEPT, "fs-team"),
+
+    unit("rov-team", "MATE ROV Team", TECH_TEAM, "dept-projet",
+         aliases=["MATE ROV"], legacy_codes=["mate-rov"]),
 ]
 
 
 class Command(BaseCommand):
-    help = "Sync the organizational structure with the UNITS list (safe to re-run)."
+    help = "Sync the organizational structure with the canonical UNITS list (safe to re-run)."
+
+    def add_arguments(self, parser):
+        parser.add_argument(
+            "--prune",
+            action="store_true",
+            help="Explicitly prune obsolete system-seeded org units not listed in UNITS.",
+        )
 
     @transaction.atomic
     def handle(self, *args, **options):
@@ -69,7 +87,7 @@ class Command(BaseCommand):
             parent = by_code[spec["parent"]] if spec["parent"] else None
             by_code[spec["code"]] = self._sync(spec, parent)
 
-        self._prune(set(by_code))
+        self._prune(set(by_code), force_prune=bool(options.get("prune")))
 
         unmanaged = OrgUnit.objects.filter(code__isnull=True)
         if unmanaged.exists():
@@ -96,13 +114,20 @@ class Command(BaseCommand):
     def _sync(self, spec, parent):
         obj = OrgUnit.objects.filter(code=spec["code"]).first()
 
-        if obj is None:  # first run: adopt an existing row that has no code yet
+        if obj is None and spec["legacy_codes"]:
+            obj = OrgUnit.objects.filter(code__in=spec["legacy_codes"]).order_by("id").first()
+
+        if obj is None:
             names = [spec["name"], *spec["aliases"]]
             obj = OrgUnit.objects.filter(code__isnull=True, name__in=names).order_by("id").first()
 
         if obj is None:
             OrgUnit.objects.create(
-                code=spec["code"], name=spec["name"], type=spec["type"], parent=parent
+                code=spec["code"],
+                name=spec["name"],
+                type=spec["type"],
+                parent=parent,
+                is_system_seeded=True,
             )
             self.stdout.write(f"  created: {spec['name']}")
             return OrgUnit.objects.get(code=spec["code"])
@@ -113,6 +138,7 @@ class Command(BaseCommand):
             "type": spec["type"],
             "parent_id": parent.id if parent else None,
             "is_active": True,
+            "is_system_seeded": True,
         }
         changed = [f for f, v in desired.items() if getattr(obj, f) != v]
         if changed:
@@ -122,11 +148,20 @@ class Command(BaseCommand):
             self.stdout.write(f"  updated: {spec['name']} ({', '.join(changed)})")
         return obj
 
-    def _prune(self, kept_codes):
-        """Units removed from the list: delete if unused, otherwise deactivate."""
-        obsolete = list(OrgUnit.objects.filter(code__isnull=False).exclude(code__in=kept_codes))
+    def _prune(self, kept_codes, *, force_prune: bool = False):
+        """
+        Safely prune obsolete *system-seeded* org units removed from UNITS.
+        Never deletes or deactivates admin-created org units (is_system_seeded=False).
+        """
+        obsolete = list(
+            OrgUnit.objects.filter(is_system_seeded=True, code__isnull=False)
+            .exclude(code__in=kept_codes)
+        )
+        if not force_prune and not obsolete:
+            return
+
         progress = True
-        while obsolete and progress:  # several passes so children go before their parent
+        while obsolete and progress:
             progress = False
             for obj in list(obsolete):
                 try:

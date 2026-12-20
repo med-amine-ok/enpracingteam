@@ -34,7 +34,10 @@ class EquipmentSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Equipment
-        fields = ["id", "name", "category", "status", "location", "requires_certification", "loanable", "certified"]
+        fields = [
+            "id", "name", "reference", "category", "status", "location",
+            "requires_certification", "loanable", "certified",
+        ]
         read_only_fields = fields
 
     def get_certified(self, equipment) -> bool:
@@ -201,8 +204,8 @@ class EquipmentWriteSerializer(serializers.ModelSerializer):
     class Meta:
         model = Equipment
         fields = [
-            "name", "category", "location", "description", "requires_certification", "loanable", "purchased_at",
-            "status",
+            "name", "reference", "category", "location", "description", "requires_certification", "loanable",
+            "purchased_at", "status",
         ]
 
 

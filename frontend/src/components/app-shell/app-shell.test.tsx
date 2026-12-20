@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fetchMe, logout } from "@/features/auth/api";
 import { fetchReportingRights } from "@/features/team/api";
+import { fetchWorkMe } from "@/features/workflow/api";
 import { me } from "@/test/fixtures";
 import { renderWithProviders } from "@/test/render";
 import { AppShell } from "./app-shell";
@@ -18,6 +19,7 @@ vi.mock("@/features/notifications/api", () => ({
   markAllRead: vi.fn(),
 }));
 vi.mock("@/features/team/api", () => ({ fetchReportingRights: vi.fn() }));
+vi.mock("@/features/workflow/api", () => ({ fetchWorkMe: vi.fn() }));
 vi.mock("@/i18n/navigation", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/i18n/navigation")>()),
   useRouter: () => router,
@@ -37,6 +39,12 @@ describe("AppShell", () => {
     router.replace.mockReset();
     vi.mocked(fetchMe).mockReset().mockResolvedValue(me());
     vi.mocked(fetchReportingRights).mockReset().mockResolvedValue({ dashboard: false, reports: false });
+    vi.mocked(fetchWorkMe).mockReset().mockResolvedValue({
+      is_head: false,
+      headed_department_ids: [],
+      is_club_admin: false,
+      current_season: null,
+    });
     address.page = "/";
   });
 
@@ -117,5 +125,25 @@ describe("AppShell", () => {
     await user.click(await screen.findByRole("button", { name: "Se déconnecter" }));
     await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/login"));
     expect(queryClient.getQueryData(["tasks"])).toBeUndefined();
+  });
+
+  it("hides Season FCSS scoring from ordinary members and routes config-only admins directly to /scoring/formulas", async () => {
+    const { unmount } = renderShell();
+    expect(await screen.findByRole("link", { name: "Évaluation mensuelle" })).toHaveAttribute("href", "/fr/ranking");
+    expect(screen.queryByRole("link", { name: "Notation saison (FCSS)" })).not.toBeInTheDocument();
+    unmount();
+
+    vi.mocked(fetchWorkMe).mockResolvedValue({
+      is_head: false,
+      headed_department_ids: [],
+      is_club_admin: false,
+      scoring: { admin: false, config: true, publish: false },
+      current_season: null,
+    });
+    renderShell();
+    expect(await screen.findByRole("link", { name: "Notation saison (FCSS)" })).toHaveAttribute(
+      "href",
+      "/fr/scoring/formulas",
+    );
   });
 });

@@ -315,6 +315,57 @@ describe("NotificationItem", () => {
     expect(container.querySelectorAll("bdi").length).toBeGreaterThanOrEqual(2);
   });
 
+  it("renders BOM workflow and deliverable alert notifications and links to their pages", () => {
+    const submitted = notification(10, "bom_submitted", {
+      data: { bom: "Chassis Main BOM", revision: "r1", project: "Formula Student IC 2027" },
+      target: { type: "bom", id: 12 },
+    });
+    expect(textOf(submitted)).toHaveTextContent("Rayan Demo a soumis la BOM « Chassis Main BOM » (r1) pour examen.");
+    expect(notificationHref(submitted)).toBe("/bom/12");
+
+    const approved = notification(11, "bom_approved", {
+      data: { bom: "Chassis Main BOM", revision: "r1", project: "Formula Student IC 2027" },
+      target: { type: "bom", id: 12 },
+    });
+    expect(textOf(approved)).toHaveTextContent("Rayan Demo a approuvé la BOM « Chassis Main BOM » (r1).");
+
+    const changes = notification(12, "bom_changes_requested", {
+      data: { bom: "Chassis Main BOM", revision: "r1", project: "Formula Student IC 2027", reason: "Ajouter les vis" },
+      target: { type: "bom", id: 12 },
+    });
+    expect(textOf(changes)).toHaveTextContent(
+      "Rayan Demo a demandé des modifications sur la BOM « Chassis Main BOM » (r1) : « Ajouter les vis »",
+    );
+
+    const reminder = notification(13, "deliverable_reminder", {
+      actor: null,
+      data: { title: "Plan CAO Spaceframe", due_date: "2026-12-13", days_left: 3, project: "Formula Student IC 2027" },
+      target: { type: "deliverable", id: 42 },
+    });
+    expect(textOf(reminder)).toHaveTextContent(
+      "Rappel : le livrable « Plan CAO Spaceframe » est à rendre le 13 décembre (3 jours restants).",
+    );
+    expect(notificationHref(reminder)).toBe("/work/deliverables/42");
+
+    const late = notification(14, "deliverable_late", {
+      actor: null,
+      data: { title: "FEA Étrier", due_date: "2026-12-08", days_overdue: 2, project: "Formula Student IC 2027" },
+      target: { type: "deliverable", id: 43 },
+    });
+    expect(textOf(late)).toHaveTextContent(
+      "En retard : le livrable « FEA Étrier » était dû le 8 décembre (2 jours de retard).",
+    );
+    expect(notificationHref(late)).toBe("/work/deliverables/43");
+    expect(notificationHref(notification(15, "work_event", { target: { type: "dependency_link", id: 9 } }))).toBe(
+      "/work/dependencies",
+    );
+    expect(notificationHref(notification(16, "work_event", { target: { type: "project", id: 5 } }))).toBe(
+      "/projects/5",
+    );
+
+    expect(textOf(submitted, "ar")).toHaveTextContent("أرسل Rayan Demo قائمة المواد «Chassis Main BOM» (r1) للمراجعة.");
+  });
+
   it("leads to its task or subsystem, and opening it marks it read", async () => {
     expect(notificationHref(notification(1, "task_done"))).toBe("/tasks/7");
     expect(

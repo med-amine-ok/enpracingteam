@@ -63,6 +63,8 @@ EMAILED = {
     Kind.TASK_ASSIGNED, Kind.VALIDATION_REQUESTED, Kind.TASK_DUE_SOON, Kind.TASK_OVERDUE,
     Kind.PURCHASE_APPROVAL_REQUESTED, Kind.PURCHASE_TO_ORDER, Kind.STOCK_LOW, Kind.BUDGET_EXCEEDED,
     Kind.TASK_SUBMITTED, Kind.TASK_REVISION, Kind.BLOCKER_DECLARED,
+    Kind.BOM_SUBMITTED, Kind.BOM_APPROVED, Kind.BOM_CHANGES_REQUESTED,
+    Kind.DELIVERABLE_REMINDER, Kind.DELIVERABLE_LATE,
     Kind.MEETING_UPDATED, Kind.MEETING_REMINDER, Kind.ACTION_ASSIGNED,
     Kind.LOAN_REQUESTED, Kind.LOAN_OVERDUE, Kind.RESERVATION_CANCELLED, Kind.RANKING_PUBLISHED,
     Kind.RANKING_TO_PUBLISH, Kind.WARNING_REPORTED, Kind.WARNING_ISSUED, Kind.EXCLUSION_PENDING,
@@ -72,25 +74,73 @@ EXCERPT_LENGTH = 140
 REMIND_DAYS_BEFORE = 3
 
 
-def notify(kind, recipients, *, target, data, actor=None, email=None):
+def _resolve_cc_emails(cc) -> list[str]:
+    if not cc:
+        return []
+    member_ids: list[int] = []
+    emails: list[str] = []
+    for item in cc:
+        if item is None:
+            continue
+        if isinstance(item, str):
+            if item.strip():
+                emails.append(item.strip())
+        elif isinstance(item, Member):
+            if item.is_active and item.email and item.email.strip():
+                emails.append(item.email.strip())
+        else:
+            member_ids.append(int(item))
+    if member_ids:
+        for email in Member.objects.filter(pk__in=member_ids, is_active=True).values_list("email", flat=True):
+            if email and email.strip():
+                emails.append(email.strip())
+    return list(dict.fromkeys(emails))
+
+
+def _enqueue_email(notification_id: int, *, cc_emails: list[str] | None = None, dedupe_key: str = "") -> None:
+    if cc_emails or dedupe_key:
+        send_notification_email.enqueue(notification_id, cc_emails=cc_emails or [], dedupe_key=dedupe_key)
+    else:
+        send_notification_email.enqueue(notification_id)
+
+
+def notify(kind, recipients, *, target, data, actor=None, email=None, cc=None, dedupe_key=""):
     """One notification per recipient, e-mailed too once the change is saved: for the kinds in EMAILED,
     unless `email` says otherwise."""
-    ids = {member.pk for member in recipients if member is not None}
+    ids = {
+        member.pk if isinstance(member, Member) else int(member)
+        for member in recipients
+        if member is not None
+    }
     if actor is not None:
         ids.discard(actor.pk)
     members = Member.objects.filter(pk__in=ids, is_active=True).order_by("pk")
     target_type, target_id = target
+    payload = {**data, "dedupe_key": dedupe_key} if dedupe_key and "dedupe_key" not in data else data
     notifications = Notification.objects.bulk_create(
         Notification(
-            member=member, kind=kind, actor=actor, data=data,
+            member=member, kind=kind, actor=actor, data=payload,
             related_entity_type=target_type, related_entity_id=target_id,
         )
         for member in members
     )
     if (kind in EMAILED if email is None else email) and notifications:
         sent = [notification.pk for notification in notifications]
-        transaction.on_commit(lambda: [send_notification_email.enqueue(pk) for pk in sent])
+        cc_emails = _resolve_cc_emails(cc)
+        transaction.on_commit(
+            lambda: [_enqueue_email(pk, cc_emails=cc_emails, dedupe_key=dedupe_key) for pk in sent]
+        )
     return notifications
+
+
+def enqueue_email_for_notification(notification: Notification, *, cc=None, dedupe_key: str = "") -> None:
+    """Re-enqueue only the e-mail for an already-created in-app Notification (avoids duplicates on retry)."""
+    cc_emails = _resolve_cc_emails(cc)
+    notif_id = notification.pk
+    effective_dedupe = dedupe_key or str((notification.data or {}).get("dedupe_key") or "")
+    transaction.on_commit(
+        lambda: _enqueue_email(notif_id, cc_emails=cc_emails, dedupe_key=effective_dedupe)
+    )
 
 
 # --- Tasks ---
@@ -590,11 +640,14 @@ def operations_members(*, heads_only=False):
 
 
 def bureau_members():
-    """The active members of the Executive Bureau, with the Team Manager (in it by role)."""
-    from apps.meetings.access import BUREAU_UNIT, team_managers  # the meetings app builds on this one
+    """Active holders of explicit Executive Bureau positions and Team Managers (excluding auto-synced
+    executive-bureau-member leader memberships, matching DisciplineAccess.sees_all)."""
+    from apps.meetings.access import team_managers  # the meetings app builds on this one
+    from apps.members.access import bureau_positions
 
-    in_bureau = Q(memberships__end_date__isnull=True, memberships__org_unit__code=BUREAU_UNIT)
-    return list(Member.objects.filter(in_bureau | team_managers("memberships__"), is_active=True).distinct())
+    return list(
+        Member.objects.filter(bureau_positions("memberships__") | team_managers("memberships__"), is_active=True).distinct()
+    )
 
 
 def club_admins():
@@ -676,4 +729,62 @@ def budget_exceeded(budget, spent, actor):
             "unit": budget.org_unit.name, "fiscal_year": budget.fiscal_year,
             "allocated": str(budget.allocated_amount), "spent": str(spent),
         },
+    )
+
+
+# --- Engineering Bill of Materials (apps.bom) ---
+
+
+def bom_data(bom, *, reason=""):
+    data = {
+        "bom": bom.title,
+        "code": bom.code,
+        "revision": bom.revision_label,
+        "project": bom.project.name,
+        "project_id": bom.project_id,
+        "status": bom.status,
+    }
+    if reason:
+        data["reason"] = excerpt(reason)
+    return data
+
+
+def bom_submitted(bom, recipient_ids, actor=None):
+    return notify(
+        Kind.BOM_SUBMITTED,
+        recipient_ids,
+        target=("bom", bom.pk),
+        actor=actor,
+        data=bom_data(bom),
+    )
+
+
+def bom_approved(bom, recipient_ids, actor=None):
+    return notify(
+        Kind.BOM_APPROVED,
+        recipient_ids,
+        target=("bom", bom.pk),
+        actor=actor,
+        data=bom_data(bom),
+    )
+
+
+def bom_changes_requested(bom, recipient_ids, actor=None, comment=""):
+    reason = (comment or "").strip()
+    if not reason:
+        from apps.bom.models import BomApprovalLog, BomStatus
+
+        reason = (
+            BomApprovalLog.objects.filter(bom=bom, to_status=BomStatus.DRAFT)
+            .order_by("-created_at", "-id")
+            .values_list("comment", flat=True)
+            .first()
+            or ""
+        )
+    return notify(
+        Kind.BOM_CHANGES_REQUESTED,
+        recipient_ids,
+        target=("bom", bom.pk),
+        actor=actor,
+        data=bom_data(bom, reason=reason),
     )

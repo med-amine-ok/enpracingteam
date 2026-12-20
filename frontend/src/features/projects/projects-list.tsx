@@ -1,7 +1,7 @@
 "use client";
 
 import { useUnitLivery } from "@/features/members/use-members";
-import { FolderKanban, FolderPlus, Layers, UserRound } from "lucide-react";
+import { FolderKanban, FolderPlus, GitBranch, Layers, Sparkles, UserRound } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { Alert } from "@/components/ui/alert";
@@ -9,7 +9,7 @@ import { Button, buttonClassName } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page-header";
 import { Segmented } from "@/components/ui/segmented";
 import { PROJECT_HEALTHS, type Project, type ProjectHealth } from "@/features/work/api";
-import { CategoryBadge, ProjectHealthBadge } from "@/features/work/badges";
+import { CategoryBadge, ProjectHealthBadge, ProjectKindBadge } from "@/features/work/badges";
 import { ProgressBar } from "@/features/work/lifecycle-steps";
 import { useProjectCreating, useProjects } from "@/features/work/queries";
 import { Link } from "@/i18n/navigation";
@@ -31,12 +31,20 @@ export function ProjectsList() {
   return (
     <div className="mx-auto max-w-6xl space-y-6">
       <PageHeader eyebrow={t("eyebrow")} title={t("title")} description={t("intro")}>
-        {creating.data?.can_create ? (
-          <Link href="/projects/new" className={buttonClassName("primary", "md")}>
-            <FolderPlus className="size-4" aria-hidden="true" />
-            {t("newProject")}
-          </Link>
-        ) : null}
+        <div className="flex flex-wrap gap-2">
+          {creating.data?.can_use_wizard ? (
+            <Link href="/projects/wizard" className={buttonClassName("secondary", "md")}>
+              <Sparkles className="size-4" aria-hidden="true" />
+              {t("wizardButton")}
+            </Link>
+          ) : null}
+          {creating.data?.can_create ? (
+            <Link href="/projects/new" className={buttonClassName("primary", "md")}>
+              <FolderPlus className="size-4" aria-hidden="true" />
+              {t("newProject")}
+            </Link>
+          ) : null}
+        </div>
       </PageHeader>
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="flex flex-wrap items-center gap-3">
@@ -125,8 +133,15 @@ function ProjectCard({ project }: { project: Project }) {
         <div className="space-y-2">
           <div className="flex flex-wrap gap-2">
             <CategoryBadge category={project.category} />
+            <ProjectKindBadge kind={project.project_kind} />
             <ProjectHealthBadge health={project.health} />
           </div>
+          {project.parent_project ? (
+            <p className="inline-flex items-center gap-1 text-xs text-muted">
+              <GitBranch className="size-3" aria-hidden="true" />
+              {t("parentProgram", { name: project.parent_project.name })}
+            </p>
+          ) : null}
           {/* Project names are data, shown as saved in the ERP. */}
           <h2 dir="auto" className="text-start font-display text-xl font-bold tracking-wide text-navy uppercase">
             {project.name}
@@ -159,6 +174,14 @@ function ProjectCard({ project }: { project: Project }) {
             ) : null}
           </div>
           <ProgressBar done={project.tasks_done} total={project.tasks_total} label={t("progressLabel")} />
+          {project.sub_projects.length > 0 ? (
+            <p className="text-xs font-medium text-navy">
+              {t("subProjectsCount", {
+                count: project.sub_projects.length,
+                shown: String(project.sub_projects.length),
+              })}
+            </p>
+          ) : null}
           {project.subsystems_count > 0 ? (
             <p className="text-xs text-muted">
               {t("subsystems", { count: project.subsystems_count, shown: String(project.subsystems_count) })}

@@ -85,6 +85,13 @@ class NotificationKind(models.TextChoices):
     # Work Orders, Deliverables, dependencies and blockers (documentation/documentation_Tasks): `data.event`
     # says which (apps/task_management/services/notify.py); never anything about scoring.
     WORK_EVENT = "work_event", _("Work update")
+    # Engineering Bill of Materials approval workflow (apps.bom).
+    BOM_SUBMITTED = "bom_submitted", _("BOM submitted")
+    BOM_APPROVED = "bom_approved", _("BOM approved")
+    BOM_CHANGES_REQUESTED = "bom_changes_requested", _("BOM changes requested")
+    # Scheduled deliverable deadline reminders & overdue warnings (apps.communication.alerts).
+    DELIVERABLE_REMINDER = "deliverable_reminder", _("Deliverable due soon")
+    DELIVERABLE_LATE = "deliverable_late", _("Deliverable overdue")
 
 
 class Notification(models.Model):
@@ -140,3 +147,100 @@ class MediaContact(models.Model):
 
     def __str__(self):
         return self.journalist_name
+
+
+class NotificationEventType(models.TextChoices):
+    """Canonical event types recorded in `NotificationLog` across task_management, BOM, and ERP e-mails."""
+
+    # Task management & deliverable alerts
+    WORK_ORDER_ASSIGNED = "work_order_assigned", _("Work order assigned")
+    DELIVERABLE_ASSIGNED = "deliverable_assigned", _("Deliverable assigned")
+    WORK_ORDER_PROPOSED = "work_order_proposed", _("Work order proposal")
+    DELIVERABLE_PROPOSED = "deliverable_proposed", _("Deliverable proposal")
+    PROPOSAL_ACCEPTED = "proposal_accepted", _("Proposal accepted")
+    PROPOSAL_REJECTED = "proposal_rejected", _("Proposal rejected")
+    DELIVERABLE_STARTED = "deliverable_started", _("Deliverable started")
+    DELIVERABLE_SUBMITTED = "deliverable_submitted", _("Deliverable submitted")
+    DELIVERABLE_FINISHED = "deliverable_finished", _("Deliverable finished")
+    DELIVERABLE_REMINDER = "deliverable_reminder", _("Deliverable due soon")
+    DELIVERABLE_LATE = "deliverable_late", _("Deliverable overdue")
+    WORK_EVENT = "work_event", _("Work update")
+    # BOM workflow
+    BOM_SUBMITTED = "bom_submitted", _("BOM submitted")
+    BOM_APPROVED = "bom_approved", _("BOM approved")
+    BOM_CHANGES_REQUESTED = "bom_changes_requested", _("BOM changes requested")
+    # Core ERP e-mailed notification kinds
+    TASK_ASSIGNED = "task_assigned", _("Task assigned")
+    VALIDATION_REQUESTED = "validation_requested", _("Validation awaited")
+    TASK_DUE_SOON = "task_due_soon", _("Due soon")
+    TASK_OVERDUE = "task_overdue", _("Overdue")
+    TASK_SUBMITTED = "task_submitted", _("Task submitted")
+    TASK_REVISION = "task_revision", _("Task to rework")
+    BLOCKER_DECLARED = "blocker_declared", _("Blocker declared")
+    PURCHASE_APPROVAL_REQUESTED = "purchase_approval_requested", _("Purchase to approve")
+    PURCHASE_TO_ORDER = "purchase_to_order", _("Purchase to order")
+    STOCK_LOW = "stock_low", _("Low stock")
+    BUDGET_EXCEEDED = "budget_exceeded", _("Budget exceeded")
+    MEETING_SCHEDULED = "meeting_scheduled", _("Session scheduled")
+    MEETING_UPDATED = "meeting_updated", _("Session changed")
+    MEETING_REMINDER = "meeting_reminder", _("Session reminder")
+    ACTION_ASSIGNED = "action_assigned", _("Action assigned to you")
+    LOAN_REQUESTED = "loan_requested", _("Loan to decide")
+    LOAN_OVERDUE = "loan_overdue", _("Loan overdue")
+    RESERVATION_CANCELLED = "reservation_cancelled", _("Reservation cancelled")
+    RANKING_PUBLISHED = "ranking_published", _("Ranking published")
+    RANKING_TO_PUBLISH = "ranking_to_publish", _("Ranking to publish")
+    WARNING_REPORTED = "warning_reported", _("Breach reported")
+    WARNING_ISSUED = "warning_issued", _("Warning given")
+    EXCLUSION_PENDING = "exclusion_pending", _("Exclusion to confirm")
+    VOLUNTEERING_REMINDER = "volunteering_reminder", _("Volunteering of the month")
+    WELCOME = "welcome", _("Welcome e-mail")
+
+
+class NotificationLogStatus(models.TextChoices):
+    SENT = "sent", _("Sent")
+    FAILED = "failed", _("Failed")
+
+
+class NotificationLog(models.Model):
+    """Immutable audit and deduplication ledger for every notification e-mail attempt."""
+
+    event_type = models.CharField(_("event type"), max_length=50, choices=NotificationEventType.choices)
+    recipient = models.ForeignKey(
+        "members.Member",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="notification_logs",
+        verbose_name=_("recipient"),
+    )
+    recipient_email = models.EmailField(_("recipient e-mail"), blank=True, default="")
+    cc_emails = models.JSONField(_("CC e-mails"), default=list, blank=True)
+    object_type = models.CharField(_("related record type"), max_length=50, blank=True, default="")
+    object_id = models.BigIntegerField(_("related record ID"), null=True, blank=True)
+    dedupe_key = models.CharField(_("deduplication key"), max_length=120, blank=True, default="")
+    subject = models.CharField(_("subject"), max_length=255, blank=True, default="")
+    status = models.CharField(
+        _("status"),
+        max_length=20,
+        choices=NotificationLogStatus.choices,
+        default=NotificationLogStatus.SENT,
+    )
+    error = models.TextField(_("error"), blank=True, default="")
+    sent_at = models.DateTimeField(_("sent at"), auto_now_add=True)
+
+    class Meta:
+        verbose_name = _("notification log")
+        verbose_name_plural = _("notification logs")
+        ordering = ["-sent_at", "-id"]
+        indexes = [
+            models.Index(
+                fields=["event_type", "object_type", "object_id", "dedupe_key"],
+                name="idx_notiflog_dedupe",
+            ),
+            models.Index(fields=["recipient", "-sent_at"], name="idx_notiflog_recip_sent"),
+            models.Index(fields=["status", "-sent_at"], name="idx_notiflog_status_sent"),
+        ]
+
+    def __str__(self):
+        return f"[{self.status}] {self.event_type} -> {self.recipient_email or self.recipient_id}"

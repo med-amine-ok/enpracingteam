@@ -31,17 +31,29 @@ def missing_for_completeness(evidence, declares_complete):
 
 @transaction.atomic
 def submit(actor, deliverable, note="", evidence=(), declares_complete=True):
-    """An assigned member submits. An incomplete submission is recorded and reviewed, but it does not establish
-    A (§4.3 rule 5). The first complete one freezes the credit set."""
+    """An assigned member submits. Server computes `is_complete = bool(evidence) and declares_complete` (§12.1).
+    Concurrency & idempotency: under `select_for_update`, if the deliverable is already SUBMITTED with an
+    unreviewed latest submission matching `is_complete`, returns `(existing_submission, False)` so retries /
+    concurrent threads never create duplicate submissions or FCSS rows. Otherwise returns `(submission, True)`."""
     deliverable = locked(deliverable)
     if not Assignment.objects.filter(deliverable=deliverable, member=actor, is_active=True).exists():
         raise PermissionDenied("Only the members assigned to this Deliverable submit it.")
+    is_complete = not missing_for_completeness(evidence, declares_complete)
+    if deliverable.status == DeliverableStatus.SUBMITTED:
+        latest = deliverable.submissions.order_by("-submission_number").first()
+        if (
+            latest is not None
+            and not Review.objects.filter(submission=latest).exists()
+            and latest.is_complete == is_complete
+        ):
+            return latest, False
+        refuse("This Deliverable already has a pending submission awaiting review.")
     if deliverable.status not in SUBMITTABLE:
         refuse("Submit while the work is in progress or after a revision request.")
     last = deliverable.submissions.order_by("-submission_number").first()
     submission = Submission.objects.create(
         deliverable=deliverable, submission_number=(last.submission_number + 1) if last else 1,
-        is_complete=not missing_for_completeness(evidence, declares_complete), submitted_by=actor,
+        is_complete=is_complete, submitted_by=actor,
         submission_note=note or "",
     )
     SubmissionEvidence.objects.bulk_create(
@@ -59,7 +71,7 @@ def submit(actor, deliverable, note="", evidence=(), declares_complete=True):
         dependencies.evaluate_from(deliverable, actor)
     notify.deliverable_event("deliverable_submitted", deliverable, notify.heads_of(deliverable.work_order.department),
                              actor, number=submission.submission_number)
-    return submission
+    return submission, True
 
 
 def freeze(deliverable, submission):
@@ -95,8 +107,8 @@ def review(access, submission, data):
     ).exists():
         refuse("Only the latest submission awaiting review is reviewed.")
     decision = data["decision"]
-    if data.get("raw_quality") is not None and not access.is_scoring_admin:
-        raise PermissionDenied("The quality mark is entered by the club admins.")
+    if data.get("raw_quality") is not None and not access.can_enter_quality(deliverable.work_order.department_id):
+        raise PermissionDenied("Only a Ranking Admin or the active Head of this department may enter quality marks.")
     if decision == ReviewDecision.VALIDATED and not submission.is_complete:
         refuse("An incomplete submission cannot be validated: request a revision.", "decision")
     review = Review.objects.create(submission=submission, reviewer=actor, decision=decision,

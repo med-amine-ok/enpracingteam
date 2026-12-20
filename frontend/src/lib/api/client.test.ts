@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import { apiHeaders } from "./client";
 import { CSRF_COOKIE, readCookie } from "./cookies";
 
-async function headersFor(method: string) {
-  const request = new Request("http://localhost:8000/api/auth/me/", { method });
+async function headersFor(method: string, path = "/api/auth/me/") {
+  const request = new Request(`http://localhost:8000${path}`, { method });
   const result = await apiHeaders.onRequest!({ request } as Parameters<NonNullable<typeof apiHeaders.onRequest>>[0]);
   return (result as Request).headers;
 }
@@ -25,6 +25,9 @@ describe("API headers", () => {
     document.cookie = `${CSRF_COOKIE}=token-123; path=/`;
     for (const method of ["POST", "PUT", "PATCH", "DELETE"]) {
       expect((await headersFor(method)).get("X-CSRF-Token"), method).toBe("token-123");
+    }
+    for (const path of ["/api/auth/refresh/", "/api/auth/logout/"]) {
+      expect((await headersFor("POST", path)).get("X-CSRF-Token"), path).toBe("token-123");
     }
   });
 

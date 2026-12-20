@@ -1,0 +1,378 @@
+"""DRF serializers for the Procurement Budget Planner (/api/finance/plan/*)."""
+from __future__ import annotations
+
+from decimal import Decimal
+
+from django.db.models import Max
+from rest_framework import serializers
+
+from apps.finance.models import (
+    BudgetBlock,
+    BudgetBlockCode,
+    BudgetItem,
+    BudgetPriority,
+    BudgetSponsorshipStatus,
+    BudgetSubBlock,
+)
+from apps.finance.services.budget_service import BudgetPhotoService
+from apps.finance.services.status_normalizer import (
+    STATUS_LABELS,
+    normalize_sponsorship_status,
+)
+
+
+class BudgetBlockSerializer(serializers.ModelSerializer):
+    project_code = serializers.CharField(source="project.code", read_only=True, allow_null=True)
+    contingency_status_label = serializers.CharField(
+        source="get_contingency_status_display", read_only=True
+    )
+
+    class Meta:
+        model = BudgetBlock
+        fields = [
+            "id",
+            "code",
+            "name",
+            "subtitle",
+            "project",
+            "project_code",
+            "position",
+            "contingency_rate",
+            "contingency_category",
+            "contingency_label",
+            "contingency_description",
+            "contingency_priority",
+            "contingency_status",
+            "contingency_status_label",
+            "notes",
+            "created_at",
+            "updated_at",
+        ]
+        read_only_fields = ["id", "code", "project_code", "contingency_status_label", "created_at", "updated_at"]
+
+    def validate_contingency_rate(self, value: Decimal) -> Decimal:
+        if value < Decimal("0") or value > Decimal("1"):
+            raise serializers.ValidationError(
+                "contingency_rate must be between 0 and 1 (e.g. 0.15 for 15%)."
+            )
+        return value
+
+
+class BudgetItemSerializer(serializers.ModelSerializer):
+    block = serializers.SlugRelatedField(
+        slug_field="code",
+        queryset=BudgetBlock.objects.all(),
+    )
+    block_name = serializers.CharField(source="block.name", read_only=True)
+    project_code = serializers.CharField(source="project.code", read_only=True, allow_null=True)
+    project_name = serializers.CharField(source="project.name", read_only=True, allow_null=True)
+    supplier_ref_name = serializers.CharField(source="supplier_ref.name", read_only=True, allow_null=True)
+    sub_block_label = serializers.SerializerMethodField()
+    status = serializers.CharField(required=False)
+    status_label = serializers.CharField(source="get_status_display", read_only=True)
+    is_secured = serializers.BooleanField(read_only=True)
+    photo = serializers.SerializerMethodField()
+    has_local_photo = serializers.SerializerMethodField()
+    total_cost = serializers.DecimalField(max_digits=14, decimal_places=2, read_only=True)
+    position = serializers.IntegerField(required=False, min_value=1)
+
+    class Meta:
+        model = BudgetItem
+        fields = [
+            "id",
+            "block",
+            "block_name",
+            "project",
+            "project_code",
+            "project_name",
+            "sub_block",
+            "sub_block_label",
+            "position",
+            "source_row",
+            "category",
+            "name",
+            "description",
+            "quantity",
+            "unit_price",
+            "delivery_fee",
+            "total_cost",
+            "supplier",
+            "supplier_ref",
+            "supplier_ref_name",
+            "priority",
+            "status",
+            "status_label",
+            "status_raw",
+            "is_secured",
+            "photo",
+            "has_local_photo",
+            "photo_url",
+            "photo_path",
+            "notes",
+            "created_at",
+            "updated_at",
+        ]
+        read_only_fields = [
+            "id",
+            "block_name",
+            "project_code",
+            "project_name",
+            "supplier_ref_name",
+            "sub_block_label",
+            "source_row",
+            "total_cost",
+            "status_label",
+            "is_secured",
+            "photo",
+            "has_local_photo",
+            "photo_path",
+            "created_at",
+            "updated_at",
+        ]
+
+    def get_sub_block_label(self, obj: BudgetItem) -> str:
+        return str(obj.get_sub_block_display()) if obj.sub_block else ""
+
+    def get_photo(self, obj: BudgetItem) -> str | None:
+        return BudgetPhotoService.resolve_photo_url(obj, request=self.context.get("request"))
+
+    def get_has_local_photo(self, obj: BudgetItem) -> bool:
+        return bool(obj.photo_path)
+
+    def validate_category(self, value: str) -> str:
+        cleaned = (value or "").strip()
+        if not cleaned:
+            raise serializers.ValidationError("category cannot be empty.")
+        return cleaned
+
+    def validate_name(self, value: str) -> str:
+        cleaned = (value or "").strip()
+        if not cleaned:
+            raise serializers.ValidationError("name cannot be empty.")
+        return cleaned
+
+    def validate_description(self, value: str) -> str:
+        return (value or "").strip()
+
+    def validate_supplier(self, value: str) -> str:
+        return (value or "").strip()
+
+    def validate_quantity(self, value: Decimal) -> Decimal:
+        if value <= Decimal("0"):
+            raise serializers.ValidationError("quantity must be greater than 0.")
+        return value
+
+    def validate_unit_price(self, value: Decimal) -> Decimal:
+        if value < Decimal("0"):
+            raise serializers.ValidationError("unit_price must be >= 0.")
+        return value
+
+    def validate_delivery_fee(self, value: Decimal) -> Decimal:
+        if value < Decimal("0"):
+            raise serializers.ValidationError("delivery_fee must be >= 0.")
+        return value
+
+    def validate_priority(self, value: str) -> str:
+        val = (value or "").strip().upper()
+        if val not in BudgetPriority.values:
+            raise serializers.ValidationError(
+                f"Invalid priority '{value}'. Must be one of: {', '.join(BudgetPriority.values)}."
+            )
+        return val
+
+    def validate_photo_url(self, value: str | None) -> str | None:
+        if value is None:
+            return None
+        cleaned = value.strip()
+        if not cleaned:
+            return None
+        if not cleaned.startswith(("http://", "https://")):
+            raise serializers.ValidationError("photo_url must start with http:// or https://.")
+        return cleaned
+
+    def validate(self, attrs):
+        if "status" in attrs:
+            raw_input = attrs["status"]
+            norm_status, raw_clean = normalize_sponsorship_status(raw_input)
+            attrs["status"] = norm_status
+            if "status_raw" not in attrs:
+                attrs["status_raw"] = raw_clean or STATUS_LABELS.get(norm_status, "")
+        elif "status_raw" in attrs and self.instance is None:
+            norm_status, raw_clean = normalize_sponsorship_status(attrs["status_raw"])
+            attrs["status"] = norm_status
+            attrs["status_raw"] = raw_clean
+        elif self.instance is None and "status" not in attrs:
+            attrs["status"] = BudgetSponsorshipStatus.UNSECURED
+            attrs.setdefault("status_raw", STATUS_LABELS.get(BudgetSponsorshipStatus.UNSECURED, ""))
+
+        block = attrs.get("block") or (self.instance.block if self.instance else None)
+        sub_block = attrs.get(
+            "sub_block", self.instance.sub_block if self.instance else BudgetSubBlock.NONE
+        )
+        category = attrs.get("category", self.instance.category if self.instance else "")
+
+        if block and block.code == BudgetBlockCode.MATE_ROV and not sub_block:
+            up = category.upper()
+            if up.startswith("FLOTTEUR"):
+                attrs["sub_block"] = BudgetSubBlock.FLOTTEUR
+            elif up.startswith("EXCELLENCE"):
+                attrs["sub_block"] = BudgetSubBlock.EXCELLENCE
+            else:
+                attrs["sub_block"] = BudgetSubBlock.ROV
+
+        if attrs.get("supplier_ref") is not None and not attrs.get("supplier"):
+            if self.instance is None or not self.instance.supplier:
+                attrs["supplier"] = attrs["supplier_ref"].name
+
+        return attrs
+
+    def create(self, validated_data):
+        block = validated_data["block"]
+        if validated_data.get("project") is None and block.project_id is not None:
+            validated_data["project"] = block.project
+        if "position" not in validated_data or validated_data["position"] is None:
+            max_pos = (
+                BudgetItem.objects.filter(block=block).aggregate(m=Max("position"))["m"] or 0
+            )
+            validated_data["position"] = max_pos + 1
+        return super().create(validated_data)
+
+
+# ------------------------------------------------------------------
+# Structured OpenAPI Response Serializers (Zero OpenApiTypes.OBJECT)
+# ------------------------------------------------------------------
+
+
+class BudgetContingencyLineSerializer(serializers.Serializer):
+    is_computed = serializers.BooleanField()
+    block = serializers.CharField()
+    category = serializers.CharField()
+    name = serializers.CharField()
+    description = serializers.CharField(allow_blank=True)
+    quantity = serializers.CharField()
+    unit_price = serializers.CharField()
+    delivery_fee = serializers.CharField()
+    total_cost = serializers.CharField()
+    supplier = serializers.CharField()
+    priority = serializers.ChoiceField(choices=BudgetPriority.choices)
+    status = serializers.ChoiceField(choices=BudgetSponsorshipStatus.choices)
+    status_label = serializers.CharField()
+    rate = serializers.CharField()
+    rate_percentage = serializers.CharField()
+
+
+class BudgetSubBlockTotalSerializer(serializers.Serializer):
+    code = serializers.CharField()
+    label = serializers.CharField()
+    item_count = serializers.IntegerField()
+    total = serializers.CharField()
+
+
+class BudgetBlockSummarySerializer(serializers.Serializer):
+    code = serializers.CharField()
+    name = serializers.CharField()
+    subtitle = serializers.CharField(allow_blank=True)
+    project_id = serializers.IntegerField(allow_null=True)
+    project_code = serializers.CharField(allow_null=True)
+    position = serializers.IntegerField()
+    item_count = serializers.IntegerField()
+    items_total = serializers.CharField()
+    contingency_rate = serializers.CharField()
+    contingency_amount = serializers.CharField()
+    contingency_line = BudgetContingencyLineSerializer(allow_null=True)
+    total = serializers.CharField()
+    secured_amount = serializers.CharField()
+    remaining_amount = serializers.CharField()
+    secured_ratio = serializers.CharField()
+    secured_percentage = serializers.CharField()
+    sub_blocks = BudgetSubBlockTotalSerializer(many=True)
+    notes = serializers.CharField(allow_blank=True)
+
+
+class BudgetStatusBreakdownSerializer(serializers.Serializer):
+    status = serializers.ChoiceField(choices=BudgetSponsorshipStatus.choices)
+    label = serializers.CharField()
+    is_secured = serializers.BooleanField()
+    count = serializers.IntegerField()
+    total = serializers.CharField()
+
+
+class BudgetPriorityBreakdownSerializer(serializers.Serializer):
+    priority = serializers.ChoiceField(choices=BudgetPriority.choices)
+    count = serializers.IntegerField()
+    total = serializers.CharField()
+
+
+class BudgetProjectBreakdownSerializer(serializers.Serializer):
+    project_id = serializers.IntegerField(allow_null=True)
+    project_code = serializers.CharField()
+    project_name = serializers.CharField()
+    item_count = serializers.IntegerField()
+    items_total = serializers.CharField()
+    secured_amount = serializers.CharField()
+
+
+class BudgetPlanSummarySerializer(serializers.Serializer):
+    currency = serializers.CharField()
+    can_edit = serializers.BooleanField(required=False)
+    item_count = serializers.IntegerField()
+    fs_total = serializers.CharField()
+    rov_items_total = serializers.CharField()
+    rov_contingency_rate = serializers.CharField()
+    rov_contingency_amount = serializers.CharField()
+    rov_total = serializers.CharField()
+    rov_sub_totals = serializers.DictField(child=serializers.CharField())
+    grand_total = serializers.CharField()
+    secured_amount = serializers.CharField()
+    remaining_amount = serializers.CharField()
+    secured_ratio = serializers.CharField()
+    secured_percentage = serializers.CharField()
+    blocks = BudgetBlockSummarySerializer(many=True)
+    blocks_by_code = serializers.DictField(child=BudgetBlockSummarySerializer())
+    by_status = BudgetStatusBreakdownSerializer(many=True)
+    by_priority = BudgetPriorityBreakdownSerializer(many=True)
+    by_project = BudgetProjectBreakdownSerializer(many=True)
+
+
+class BudgetPlanBlockListResponseSerializer(serializers.Serializer):
+    results = BudgetBlockSerializer(many=True)
+    summary = BudgetPlanSummarySerializer()
+
+
+class BudgetPlanBlockDetailResponseSerializer(BudgetBlockSerializer):
+    summary = BudgetPlanSummarySerializer(read_only=True)
+
+    class Meta(BudgetBlockSerializer.Meta):
+        fields = BudgetBlockSerializer.Meta.fields + ["summary"]
+
+
+class BudgetPlanItemListResponseSerializer(serializers.Serializer):
+    count = serializers.IntegerField()
+    next = serializers.CharField(allow_null=True)
+    previous = serializers.CharField(allow_null=True)
+    results = BudgetItemSerializer(many=True)
+    summary = BudgetPlanSummarySerializer()
+
+
+class BudgetPlanItemWithSummarySerializer(BudgetItemSerializer):
+    summary = BudgetPlanSummarySerializer(read_only=True)
+
+    class Meta(BudgetItemSerializer.Meta):
+        fields = BudgetItemSerializer.Meta.fields + ["summary"]
+
+
+class BudgetPlanItemDeleteResponseSerializer(serializers.Serializer):
+    deleted_id = serializers.IntegerField()
+    summary = BudgetPlanSummarySerializer()
+
+
+class BudgetPlanPhotoUploadRequestSerializer(serializers.Serializer):
+    file = serializers.ImageField()
+
+
+class BudgetPlanPhotoResponseSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    photo = serializers.CharField(allow_null=True)
+    url = serializers.CharField(allow_null=True, required=False)
+    photo_path = serializers.CharField(allow_null=True)
+    photo_url = serializers.CharField(allow_null=True)

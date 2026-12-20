@@ -11,12 +11,14 @@ import {
   UsersRound,
 } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Card } from "@/components/ui/card";
 import { KpiCard } from "@/components/ui/kpi-card";
+import { SelectField } from "@/components/ui/select-field";
+import { useOrgUnits } from "@/features/members/use-members";
 import { Link } from "@/i18n/navigation";
 import { AuditTimeline } from "./audit-timeline";
-import { useScoringDashboard } from "./queries";
+import { useDepartmentScoringDashboard, useScoringConfig, useScoringDashboard } from "./queries";
 import {
   PanelPlaceholder,
   QueryFailure,
@@ -24,6 +26,12 @@ import {
   ScoringGate,
   ScoringHeader,
   SeasonSelect,
+  TableFrame,
+  td,
+  tdEnd,
+  th,
+  thEnd,
+  useDecimal,
   useWhen,
 } from "./scoring-parts";
 import { ValidationIssueList } from "./validation-issues";
@@ -40,8 +48,23 @@ export function ScoringDashboardPage() {
 function Dashboard() {
   const t = useTranslations("Scoring");
   const when = useWhen();
+  const decimal = useDecimal();
   const [season, setSeason] = useState<number | null>(null);
+  const [departmentId, setDepartmentId] = useState<number | null>(null);
   const dashboard = useScoringDashboard(season);
+  const activeConfig = useScoringConfig();
+  const units = useOrgUnits();
+  const departments = useMemo(
+    () =>
+      (units.data ?? [])
+        .filter(
+          (u) =>
+            u.type === "fs_department" || u.type === "technical_department" || u.type === "club_department",
+        )
+        .sort((a, b) => a.name.localeCompare(b.name)),
+    [units.data],
+  );
+  const deptDashboard = useDepartmentScoringDashboard(departmentId, season);
   const data = dashboard.data;
 
   if (dashboard.isError) {
@@ -147,6 +170,15 @@ function Dashboard() {
                     <span className="text-muted">{t("dashboard.noFormula")}</span>
                   )}
                 </p>
+                {activeConfig.data ? (
+                  <p className="mt-1.5 text-xs text-muted">
+                    {t("dashboard.activeConfigHint", {
+                      early: decimal(activeConfig.data.tf_early, 2),
+                      onTime: decimal(activeConfig.data.tf_on_time, 2),
+                      cap: decimal(activeConfig.data.revision_cap, 2),
+                    })}
+                  </p>
+                ) : null}
                 <Link href="/scoring/formulas" className="mt-2 inline-block text-sm text-navy hover:underline">
                   {t("dashboard.openFormulas")}
                 </Link>
@@ -163,6 +195,77 @@ function Dashboard() {
               </Card>
             </div>
           </div>
+          {departments.length > 0 ? (
+            <Card
+              title={t("dashboard.departmentLeaderboard")}
+              description={t("dashboard.departmentLeaderboardIntro")}
+            >
+              <div className="mb-4 w-64">
+                <SelectField
+                  label={t("department")}
+                  value={departmentId ?? ""}
+                  onChange={(event) => setDepartmentId(event.target.value ? Number(event.target.value) : null)}
+                >
+                  <option value="">{t("dashboard.selectDepartment")}</option>
+                  {departments.map((dept) => (
+                    <option key={dept.id} value={dept.id}>
+                      {dept.name}
+                    </option>
+                  ))}
+                </SelectField>
+              </div>
+              {departmentId && deptDashboard.isError ? (
+                <QueryFailure error={deptDashboard.error} />
+              ) : departmentId && !deptDashboard.data ? (
+                <PanelPlaceholder lines={3} />
+              ) : departmentId && deptDashboard.data ? (
+                <div className="space-y-4">
+                  <div className="grid gap-3 sm:grid-cols-3">
+                    <KpiCard
+                      label={t("dashboard.departmentTotal")}
+                      value={decimal(deptDashboard.data.total_points, 3)}
+                    />
+                    <KpiCard
+                      label={t("dashboard.departmentDeliverables")}
+                      value={deptDashboard.data.deliverables_scored}
+                    />
+                    <KpiCard label={t("dashboard.departmentMembers")} value={deptDashboard.data.member_count} />
+                  </div>
+                  {deptDashboard.data.members.length === 0 ? (
+                    <p className="text-sm text-muted">{t("dashboard.departmentEmpty")}</p>
+                  ) : (
+                    <TableFrame minWidth="32rem">
+                      <thead>
+                        <tr className="border-b border-line">
+                          <th className={th}>{t("rankings.rank")}</th>
+                          <th className={th}>{t("rankings.member")}</th>
+                          <th className={thEnd}>{t("rankings.deliverables")}</th>
+                          <th className={thEnd}>{t("rankings.total")}</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-line">
+                        {deptDashboard.data.members.map((row) => (
+                          <tr key={row.member_id} data-testid="dept-ranking-row">
+                            <td className={td}>#{row.rank}</td>
+                            <td className={td}>
+                              <Link
+                                href={`/scoring/members/${row.member_id}`}
+                                className="font-medium text-navy hover:underline"
+                              >
+                                <bdi>{row.name}</bdi>
+                              </Link>
+                            </td>
+                            <td className={tdEnd}>{row.deliverables}</td>
+                            <td className={tdEnd}>{decimal(row.total, 3)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </TableFrame>
+                  )}
+                </div>
+              ) : null}
+            </Card>
+          ) : null}
         </>
       )}
     </div>

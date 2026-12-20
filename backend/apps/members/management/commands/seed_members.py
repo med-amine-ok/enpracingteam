@@ -159,11 +159,11 @@ MEMBERSHIPS = [
 
     # ================ Formula Student Team ================
 
-    # --- Team-level leadership ---
-    *group("fs-team", "team-lead", None, _youcef_bengoumida),
-    *group("fs-team", "chief-engineer", None, _aimen_hamour),
-    *group("fs-team", "manufacturing-workshop-lead", None, _zahreddine_sebaa),
-    *group("fs-team", "team-manager", None, _imane_lounis),
+    # --- Team Board (Formula Student leadership) ---
+    *group("fs-team-board", "team-lead", None, _youcef_bengoumida),
+    *group("fs-team-board", "chief-engineer", None, _aimen_hamour),
+    *group("fs-team-board", "manufacturing-workshop-lead", None, _zahreddine_sebaa),
+    *group("fs-team-board", "team-manager", None, _imane_lounis),
 
     # --- Suspension & Steering ---
     *group("fs-suspension-steering", "suspension-steering-lead-engineer", None, _chakib_tetbirt),
@@ -215,6 +215,21 @@ class Command(BaseCommand):
         for key, person in people.items():
             member = self._sync_member(person)
             self._sync_memberships(member, wanted[key], units, roles)
+
+        # Populate OrgUnit.head_member where unset from active HEAD_OF_DEPARTMENT memberships.
+        from apps.members.models import MemberRoleType
+
+        for unit in OrgUnit.objects.filter(head_member__isnull=True, is_active=True):
+            head_m = (
+                Membership.objects.filter(
+                    org_unit=unit, end_date__isnull=True, role__role_type=MemberRoleType.HEAD_OF_DEPARTMENT
+                )
+                .order_by("id")
+                .first()
+            )
+            if head_m is not None:
+                unit.head_member_id = head_m.member_id
+                unit.save(update_fields=["head_member", "updated_at"])
 
         stale = Member.objects.filter(code__isnull=False).exclude(code__in=list(people))
         if stale.exists():
@@ -282,9 +297,16 @@ class Command(BaseCommand):
     def _sync_memberships(self, member, rows, units, roles):
         wanted = [(units[u], roles[r], level) for u, r, level in rows]
 
-        # Governing-body rows (Board, Executive Bureau) go last, so they are never
-        # primary. The sort is stable, so every other row keeps its order in MEMBERSHIPS.
-        wanted.sort(key=lambda w: w[0].type == OrgUnitType.GOVERNING_BODY)
+        # Club-level governing-body rows (Board, Executive Bureau) always go last, so operational
+        # memberships — including technical-team board roles (e.g. fs-team-board) — become primary
+        # before Board / Executive Bureau. The sort is stable, keeping MEMBERSHIPS order otherwise.
+        wanted.sort(
+            key=lambda w: (
+                w[0].code in ("board", "executive-bureau"),
+                w[0].code == "executive-bureau",
+                w[0].type == OrgUnitType.GOVERNING_BODY,
+            )
+        )
 
         active = {
             (m.org_unit_id, m.role_id): m
@@ -300,9 +322,21 @@ class Command(BaseCommand):
                 m.save()
                 self.stdout.write(f"  ended: {m}")
 
-        # Non-primary rows first, so a primary that moves is freed before the new one is set.
-        for index in [*range(1, len(wanted)), 0]:
-            unit, role, level = wanted[index]
+        # Free any existing active primary membership that is moving to another row so
+        # uq_membership_one_active_primary never collides while we write non-bureau rows first.
+        primary_key = (wanted[0][0].id, wanted[0][1].id)
+        for key, m in active.items():
+            if m.is_primary and key != primary_key and key in wanted_keys:
+                m.is_primary = False
+                m.save(update_fields=["is_primary"])
+
+        # Write non-bureau rows before executive-bureau rows so the post_save Executive Bureau
+        # sync signal never prematurely ends a bureau row before the member's leadership role exists.
+        ordered = sorted(
+            enumerate(wanted),
+            key=lambda item: item[1][0].code == "executive-bureau",
+        )
+        for index, (unit, role, level) in ordered:
             self._upsert(member, unit, role, level, index == 0, active)
 
     def _upsert(self, member, unit, role, level, primary, active):

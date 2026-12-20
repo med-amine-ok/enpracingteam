@@ -5,7 +5,13 @@ from django.core.exceptions import PermissionDenied
 from django.db.models import Q
 from django.utils.translation import gettext_lazy as _
 
-from .access import DEPARTMENT_HEADS_GROUP, headed_unit_ids, is_club_admin
+from .access import (
+    DEPARTMENT_HEADS_GROUP,
+    RANKING_GROUP_NAMES,
+    RANKING_ROLE_CODES,
+    headed_unit_ids,
+    is_club_admin,
+)
 from .models import (AlumniProfile, LoginOTP, Member, Membership,
                      OrgUnit, OrgUnitType, Role, RoleScope)
 
@@ -19,7 +25,9 @@ def limit_membership_choices(request, db_field, kwargs):
     if db_field.name == "org_unit":
         kwargs["queryset"] = OrgUnit.objects.filter(pk__in=headed_unit_ids(request.user))
     elif db_field.name == "role":
-        kwargs["queryset"] = Role.objects.filter(is_leadership=False)
+        kwargs["queryset"] = Role.objects.filter(is_leadership=False).exclude(
+            Q(code__in=RANKING_ROLE_CODES) | Q(permission_group__name__in=RANKING_GROUP_NAMES)
+        )
 
 
 class MembershipInline(admin.TabularInline):
@@ -59,8 +67,8 @@ class MemberAdmin(BaseUserAdmin):
     inlines = [MembershipInline, AlumniProfileInline]
     fieldsets = (
         (None, {"fields": ("email", "password")}),
-        (_("Personal info"), {"fields": ("first_name", "last_name", "phone", "facebook_url", "skill")}),
-        (_("Club"), {"fields": ("status", "join_date", "study_level", "study_field", "race_number")}),
+        (_("Personal info"), {"fields": ("first_name", "last_name", "phone", "facebook_url", "skill", "skills")}),
+        (_("Club"), {"fields": ("status", "join_date", "study_level", "study_field", "academic_year", "race_number")}),
         (_("Preferences"), {"fields": ("language",)}),
         (
             _("Permissions"),
@@ -120,19 +128,39 @@ class MemberAdmin(BaseUserAdmin):
 
 @admin.register(OrgUnit)
 class OrgUnitAdmin(admin.ModelAdmin):
-    list_display = ("name", "type", "parent", "is_temporary", "is_active")
-    list_filter = ("type", "is_active", "is_temporary")
-    search_fields = ("name", "code")
+    list_display = ("name", "short_name", "code", "type", "parent", "head_member", "is_temporary", "is_active", "is_system_seeded")
+    list_filter = ("type", "is_active", "is_temporary", "is_system_seeded")
+    search_fields = ("name", "short_name", "code")
+    autocomplete_fields = ("parent", "head_member")
     ordering = ("id",)
-    list_select_related = ("parent",)
+    list_select_related = ("parent", "head_member")
 
 
 @admin.register(Role)
 class RoleAdmin(admin.ModelAdmin):
-    list_display = ("name", "scope", "role_type", "is_leadership",
-                    "can_be_project_manager")
-    list_filter = ("scope", "role_type", "is_leadership")
+    list_display = (
+        "name",
+        "code",
+        "scope",
+        "role_type",
+        "permission_group",
+        "default_scope_level",
+        "is_leadership",
+        "grants_executive_bureau",
+        "can_be_project_manager",
+        "is_system_seeded",
+    )
+    list_filter = (
+        "scope",
+        "role_type",
+        "permission_group",
+        "default_scope_level",
+        "is_leadership",
+        "grants_executive_bureau",
+        "is_system_seeded",
+    )
     search_fields = ("name", "code")
+    list_select_related = ("permission_group", "project")
 
 
 class OrgUnitFilter(admin.SimpleListFilter):

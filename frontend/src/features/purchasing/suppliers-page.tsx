@@ -5,6 +5,7 @@ import { Factory, Mail, MapPin, Pencil, Phone, Plus, Search, UserRound } from "l
 import { useTranslations } from "next-intl";
 import { useDeferredValue, useId, useState, type FormEvent } from "react";
 import { Alert } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page-header";
 import { SelectField } from "@/components/ui/select-field";
@@ -166,6 +167,9 @@ function SupplierCard({ supplier }: { supplier: Supplier }) {
           <div className="flex flex-wrap gap-2">
             <SupplierTypeBadge type={supplier.type} />
             <SupplierStatusBadge status={supplier.status} />
+            {supplier.partner_since ? (
+              <Badge tone="neutral">{t("suppliers.partnerSince", { year: String(supplier.partner_since) })}</Badge>
+            ) : null}
           </div>
         </div>
         {supplier.can_edit ? (
@@ -183,6 +187,15 @@ function SupplierCard({ supplier }: { supplier: Supplier }) {
         <p dir="auto" className="text-sm text-ink rtl:text-right">
           {supplier.technical_capabilities}
         </p>
+      ) : null}
+      {Array.isArray(supplier.categories) && supplier.categories.length > 0 ? (
+        <div className="flex flex-wrap gap-1.5">
+          {supplier.categories.map((cat) => (
+            <Badge key={String(cat)} tone="neutral">
+              {String(cat)}
+            </Badge>
+          ))}
+        </div>
       ) : null}
       <ul className="space-y-1.5 text-sm text-muted">
         {place || supplier.address ? (
@@ -255,6 +268,8 @@ type SupplierValues = {
   email: string;
   phone: string;
   average_lead_time_days: string;
+  partner_since: string;
+  categories: string;
   comments: string;
 };
 
@@ -277,6 +292,8 @@ function SupplierForm({ supplier, onDone }: { supplier?: Supplier; onDone: () =>
     email: supplier?.email ?? "",
     phone: supplier?.phone ?? "",
     average_lead_time_days: supplier?.average_lead_time_days?.toString() ?? "",
+    partner_since: supplier?.partner_since?.toString() ?? "",
+    categories: Array.isArray(supplier?.categories) ? supplier.categories.join(", ") : "",
     comments: supplier?.comments ?? "",
   });
   const [contactedBy, setContactedBy] = useState<number | null>(supplier?.contacted_by?.id ?? null);
@@ -302,12 +319,19 @@ function SupplierForm({ supplier, onDone }: { supplier?: Supplier; onDone: () =>
     }
     setProblem("");
     const lead = values.average_lead_time_days.trim();
+    const since = values.partner_since.trim();
+    const parsedCategories = values.categories
+      .split(",")
+      .map((entry) => entry.trim())
+      .filter(Boolean);
     save.mutate({
       ...values,
       name: values.name.trim(),
       type: (values.type || null) as SupplierType | null,
       status: values.status as SupplierStatus,
       average_lead_time_days: lead ? Number(lead) : null,
+      partner_since: since ? Number(since) : null,
+      categories: parsedCategories,
       contacted_by_id: contactedBy,
     });
   }
@@ -363,6 +387,24 @@ function SupplierForm({ supplier, onDone }: { supplier?: Supplier; onDone: () =>
           value={values.average_lead_time_days}
           onChange={(event) => set("average_lead_time_days")(event.target.value)}
         />
+        <TextField
+          label={t("suppliers.partnerSinceLabel")}
+          type="number"
+          min={1990}
+          max={2100}
+          step={1}
+          inputMode="numeric"
+          value={values.partner_since}
+          onChange={(event) => set("partner_since")(event.target.value)}
+        />
+        <div className="sm:col-span-2">
+          <TextField
+            label={t("suppliers.categoriesLabel")}
+            placeholder={t("suppliers.categoriesPlaceholder")}
+            value={values.categories}
+            onChange={(event) => set("categories")(event.target.value)}
+          />
+        </div>
       </div>
       <div className="space-y-1.5">
         <label htmlFor={capabilitiesId} className="block text-xs font-semibold tracking-widest text-muted uppercase">

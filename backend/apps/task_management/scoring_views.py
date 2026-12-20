@@ -1,26 +1,32 @@
-"""The confidential scoring API, under /api/scoring/ (guide §13–14, plan §3.3).
+"""The confidential scoring API, under /api/scoring/ (guide §13–14, plan §3.3, policy D-3).
 
-Everything, the quality inputs included, belongs to the club admins only (decision of 25/11/2026: the Heads review
-the work but do not enter ranking data).
-Whoever may not see an endpoint gets 404, as if it did not exist (plan §4.4)."""
+Security & 3-Tier Ranking RBAC (Policy D-3):
+  - `IsScoringAdmin`: superuser or active `ranking-admin` role / `Ranking Admins` group.
+  - `IsScoringConfigAdmin`: superuser or active `ranking-config-admin` role / `Ranking Config Admins` group.
+  - `IsScoringPublishAdmin`: superuser or active `ranking-publish-admin` role / `Ranking Publish Admins` group.
+  - `IsQualityInputAuthorized`: `IsScoringAdmin` (all departments) OR active Department Head strictly for
+    their own headed department(s).
+  - Whoever lacks access receives HTTP 404 NotFound (never 401/403) so confidential endpoints do not appear to exist.
+"""
 
 from decimal import Decimal
 
 from django.db.models import Q
 from django.shortcuts import get_object_or_404
-from drf_spectacular.types import OpenApiTypes
-from drf_spectacular.utils import extend_schema, extend_schema_field
+from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import serializers, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.permissions import BasePermission
 from rest_framework.response import Response
+from rest_framework.views import APIView
 
+from apps.members.models import OrgUnit
 from apps.members.serializers import MemberSummarySerializer
 
 from .access import access_for, hidden
 from .models import (
-    CalculationRun, Deliverable, DeliverableStatus, FormulaVersion, QualityDataStatus, RankingAuditLog, ScoreSnapshot,
-    Season,
+    CalculationRun, Deliverable, DeliverableStatus, FormulaVersion, QualityDataStatus, RankingAuditLog,
+    ReviewDecision, RevisionSeverity, ScoreSnapshot, Season, TimeInput,
 )
 from .services import scoring
 from .services.common import refuse
@@ -34,11 +40,36 @@ class ScoringAdmin(BasePermission):
         return True
 
 
-# --- Serializers (scoring data: never used by the operational API) ---
+class ScoringConfigOrAdmin(BasePermission):
+    def has_permission(self, request, view):
+        access = access_for(request)
+        if not (access.is_scoring_admin or access.is_scoring_config_admin):
+            raise hidden()
+        return True
+
+
+class ScoringPublishOrAdmin(BasePermission):
+    def has_permission(self, request, view):
+        access = access_for(request)
+        if not (access.is_scoring_admin or access.is_scoring_publish_admin):
+            raise hidden()
+        return True
+
+
+class IsQualityInputAuthorized(BasePermission):
+    """D-3: Ranking Admins (all departments) or active Department Heads (strictly own headed departments)."""
+
+    def has_permission(self, request, view):
+        if not access_for(request).can_access_quality_inputs:
+            raise hidden()
+        return True
+
+
+# --- Serializers (scoring data: never used by the operational API; zero OpenApiTypes.OBJECT) ---
 
 
 class FormulaVersionSerializer(serializers.ModelSerializer):
-    created_by = MemberSummarySerializer(read_only=True)
+    created_by = MemberSummarySerializer(read_only=True, allow_null=True)
     reason = serializers.CharField(write_only=True)
 
     class Meta:
@@ -54,11 +85,20 @@ class FormulaVersionSerializer(serializers.ModelSerializer):
         return attrs
 
 
+class RunIssueSerializer(serializers.Serializer):
+    deliverable = serializers.IntegerField(required=False)
+    code = serializers.CharField(required=False, allow_blank=True)
+    title = serializers.CharField(required=False, allow_blank=True)
+    level = serializers.ChoiceField(choices=["error", "warning", "info"])
+    message = serializers.CharField()
+
+
 class RunSerializer(serializers.ModelSerializer):
     formula_version = serializers.SlugRelatedField(slug_field="code", read_only=True)
-    triggered_by = MemberSummarySerializer(read_only=True)
-    published_by = MemberSummarySerializer(read_only=True)
+    triggered_by = MemberSummarySerializer(read_only=True, allow_null=True)
+    published_by = MemberSummarySerializer(read_only=True, allow_null=True)
     season_label = serializers.CharField(source="season.label", read_only=True)
+    issues = RunIssueSerializer(many=True, read_only=True)
 
     class Meta:
         model = CalculationRun
@@ -69,11 +109,44 @@ class RunSerializer(serializers.ModelSerializer):
         ]
 
 
+class RunCreateSerializer(serializers.Serializer):
+    season = serializers.IntegerField()
+    formula_version = serializers.IntegerField(required=False, allow_null=True)
+    notes = serializers.CharField(required=False, allow_blank=True, default="")
+
+
+class ScoringReasonSerializer(serializers.Serializer):
+    reason = serializers.CharField(required=False, allow_blank=True, default="")
+
+
+class ScoreWorkOrderBriefSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    code = serializers.CharField(allow_null=True)
+    title = serializers.CharField()
+
+
+class ScoreDeliverableBriefSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    code = serializers.CharField(allow_null=True)
+    title = serializers.CharField()
+    work_order = ScoreWorkOrderBriefSerializer()
+
+
+class RevisionRoundOutSerializer(serializers.Serializer):
+    round = serializers.IntegerField()
+    attributable_index = serializers.IntegerField(allow_null=True, required=False)
+    severity = serializers.CharField()
+    attributable = serializers.BooleanField()
+    escalation = serializers.CharField()
+    penalty = serializers.CharField()
+
+
 class ScoreSnapshotSerializer(serializers.ModelSerializer):
     member = MemberSummarySerializer(read_only=True)
     deliverable = serializers.SerializerMethodField()
     formula_version = serializers.SlugRelatedField(slug_field="code", read_only=True)
     department_name = serializers.CharField(source="department.name", read_only=True, default="")
+    revision_rounds = RevisionRoundOutSerializer(many=True, read_only=True)
 
     class Meta:
         model = ScoreSnapshot
@@ -84,16 +157,40 @@ class ScoreSnapshotSerializer(serializers.ModelSerializer):
             "member_count", "earned_points", "is_superseded", "superseded_by", "superseded_reason", "created_at",
         ]
 
-    @extend_schema_field(OpenApiTypes.OBJECT)
-    def get_deliverable(self, snapshot):
+    def get_deliverable(self, snapshot) -> ScoreDeliverableBriefSerializer:
         deliverable = snapshot.deliverable
-        return {"id": deliverable.pk, "code": deliverable.code, "title": deliverable.title,
-                "work_order": {"id": deliverable.work_order_id, "code": deliverable.work_order.code,
-                               "title": deliverable.work_order.title}}
+        return {
+            "id": deliverable.pk,
+            "code": deliverable.code,
+            "title": deliverable.title,
+            "work_order": {
+                "id": deliverable.work_order_id,
+                "code": deliverable.work_order.code,
+                "title": deliverable.work_order.title,
+            },
+        }
+
+
+class TimeInputSerializer(serializers.ModelSerializer):
+    deliverable_code = serializers.CharField(source="deliverable.code", read_only=True, allow_null=True)
+    deliverable_title = serializers.CharField(source="deliverable.title", read_only=True)
+    work_order_id = serializers.IntegerField(source="deliverable.work_order_id", read_only=True)
+    department_id = serializers.IntegerField(source="deliverable.work_order.department_id", read_only=True)
+    department_name = serializers.CharField(source="deliverable.work_order.department.name", read_only=True)
+    formula_version = serializers.SlugRelatedField(slug_field="code", read_only=True, allow_null=True)
+
+    class Meta:
+        model = TimeInput
+        fields = [
+            "id", "deliverable", "deliverable_code", "deliverable_title", "work_order_id", "department_id",
+            "department_name", "snapshot", "start_date", "original_deadline", "effective_deadline",
+            "first_submission_at", "total_relief_days", "delay_ratio", "time_factor", "formula_version",
+            "calculated_at",
+        ]
 
 
 class AuditSerializer(serializers.ModelSerializer):
-    actor = MemberSummarySerializer(read_only=True)
+    actor = MemberSummarySerializer(read_only=True, allow_null=True)
 
     class Meta:
         model = RankingAuditLog
@@ -108,6 +205,120 @@ class QualityWriteSerializer(serializers.Serializer):
     reason = serializers.CharField(required=False, allow_blank=True, default="")
 
 
+class QualityRoundOutSerializer(serializers.Serializer):
+    number = serializers.IntegerField()
+    complete = serializers.BooleanField()
+    submitted_at = serializers.DateTimeField(allow_null=True)
+    decision = serializers.ChoiceField(choices=ReviewDecision.choices, allow_null=True)
+    severity = serializers.ChoiceField(choices=RevisionSeverity.choices, allow_null=True)
+    attributable = serializers.BooleanField(allow_null=True)
+
+
+class QualityDeliverableOutSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    code = serializers.CharField(allow_null=True)
+    title = serializers.CharField()
+    status = serializers.ChoiceField(choices=DeliverableStatus.choices)
+    acceptance_criteria = serializers.CharField()
+
+
+class QualityDeptBriefSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    name = serializers.CharField()
+
+
+class QualityInputRowSerializer(serializers.Serializer):
+    deliverable = QualityDeliverableOutSerializer()
+    work_order = ScoreWorkOrderBriefSerializer()
+    department = QualityDeptBriefSerializer()
+    season = serializers.IntegerField()
+    members = MemberSummarySerializer(many=True)
+    first_complete_submission_at = serializers.DateTimeField(allow_null=True)
+    rounds = QualityRoundOutSerializer(many=True)
+    raw_quality = serializers.CharField(allow_null=True)
+    data_status = serializers.ChoiceField(choices=QualityDataStatus.choices)
+    note = serializers.CharField()
+    last_modified_at = serializers.DateTimeField(allow_null=True)
+    entered_by = MemberSummarySerializer(allow_null=True)
+
+
+class MemberRankingRowSerializer(serializers.Serializer):
+    member_id = serializers.IntegerField()
+    name = serializers.CharField()
+    total = serializers.CharField()
+    deliverables = serializers.IntegerField()
+    rank = serializers.IntegerField()
+
+
+class DepartmentRankingRowSerializer(serializers.Serializer):
+    department_id = serializers.IntegerField(allow_null=True)
+    name = serializers.CharField()
+    total = serializers.CharField()
+    member_count = serializers.IntegerField()
+    rank = serializers.IntegerField()
+
+
+class RunRankingsSerializer(serializers.Serializer):
+    run = RunSerializer()
+    members = MemberRankingRowSerializer(many=True)
+    departments = DepartmentRankingRowSerializer(many=True)
+
+
+class MemberScoresSerializer(serializers.Serializer):
+    member_id = serializers.IntegerField()
+    total = serializers.CharField()
+    scores = ScoreSnapshotSerializer(many=True)
+    earlier = ScoreSnapshotSerializer(many=True)
+
+
+class ValidationIssueSerializer(serializers.Serializer):
+    kind = serializers.ChoiceField(
+        choices=["quality_missing", "quality_correction", "quality_unconfirmed", "weights", "no_cutoff"]
+    )
+    deliverable = serializers.IntegerField(required=False)
+    work_order = serializers.IntegerField(required=False)
+    season = serializers.IntegerField(required=False)
+    code = serializers.CharField(allow_null=True, required=False)
+    title = serializers.CharField(required=False)
+    department = serializers.CharField(required=False)
+    total = serializers.CharField(required=False)
+
+
+class ScoringDashboardSeasonSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    label = serializers.CharField()
+    scoring_cutoff_at = serializers.DateTimeField(allow_null=True)
+
+
+class ScoringDashboardSerializer(serializers.Serializer):
+    season = ScoringDashboardSeasonSerializer()
+    deliverables = serializers.IntegerField()
+    validated = serializers.IntegerField()
+    quality_complete = serializers.IntegerField()
+    departments = serializers.IntegerField()
+    members = serializers.IntegerField()
+    issues = ValidationIssueSerializer(many=True)
+    latest_run = RunSerializer(allow_null=True)
+    published_run = RunSerializer(allow_null=True)
+    current_formula = serializers.CharField(allow_null=True)
+    recent = AuditSerializer(many=True)
+
+
+class DepartmentRefSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    code = serializers.CharField()
+    name = serializers.CharField()
+
+
+class DepartmentScoringDashboardSerializer(serializers.Serializer):
+    department = DepartmentRefSerializer()
+    season_id = serializers.IntegerField(allow_null=True)
+    total_points = serializers.CharField()
+    deliverables_scored = serializers.IntegerField()
+    member_count = serializers.IntegerField()
+    members = MemberRankingRowSerializer(many=True)
+
+
 def season_of(request):
     value = request.query_params.get("season")
     if value:
@@ -118,29 +329,32 @@ def season_of(request):
     return season
 
 
-# --- The Heads' ranking data management ---
+# --- Quality inputs (D-3: Ranking Admins for all depts; active Department Heads strictly own dept) ---
 
 
 class QualityInputViewSet(viewsets.GenericViewSet):
-    """The quality marks of the submitted and validated Deliverables, entered by the club admins."""
+    """The quality marks of the submitted and validated Deliverables (Ranking Admins + own-dept Heads)."""
 
-    permission_classes = [ScoringAdmin]
+    permission_classes = [IsQualityInputAuthorized]
     pagination_class = None
     queryset = Deliverable.objects.all()
     serializer_class = QualityWriteSerializer
 
     def scope(self, request):
+        access = access_for(request)
         queryset = Deliverable.objects.filter(
             status__in=(DeliverableStatus.VALIDATED, DeliverableStatus.SUBMITTED, DeliverableStatus.REVISION_REQUESTED)
-        ).select_related("work_order__department", "work_order__season", "first_complete").prefetch_related(
+        ).select_related(
+            "work_order__department", "work_order__season", "first_complete", "quality_input__entered_by"
+        ).prefetch_related(
             "assignments__member", "submissions__review__revision"
         )
+        if not access.is_scoring_admin:
+            queryset = queryset.filter(work_order__department_id__in=access.led_unit_ids)
         return queryset
 
     def row(self, deliverable):
-        from .models import QualityInput
-
-        quality = QualityInput.objects.filter(deliverable=deliverable).select_related("entered_by").first()
+        quality = getattr(deliverable, "quality_input", None)
         rounds = [
             {"number": item.submission_number, "complete": item.is_complete, "submitted_at": item.submitted_at,
              "decision": item.review.decision if hasattr(item, "review") else None,
@@ -169,7 +383,15 @@ class QualityInputViewSet(viewsets.GenericViewSet):
             "entered_by": MemberSummarySerializer(quality.entered_by).data if quality and quality.entered_by else None,
         }
 
-    @extend_schema(responses=OpenApiTypes.OBJECT, summary="Quality inputs to enter or confirm (season, department, status filters)")
+    @extend_schema(
+        parameters=[
+            OpenApiParameter("season", int, description="Filter by season id."),
+            OpenApiParameter("department", int, description="Filter by department id."),
+            OpenApiParameter("data_status", str, description="Comma-separated quality data statuses."),
+        ],
+        responses=QualityInputRowSerializer(many=True),
+        summary="Quality inputs to enter or confirm (Ranking Admins: all depts; Department Heads: own dept only)",
+    )
     def list(self, request):
         queryset = self.scope(request)
         season = request.query_params.get("season")
@@ -184,7 +406,11 @@ class QualityInputViewSet(viewsets.GenericViewSet):
             rows = [row for row in rows if row["data_status"] in wanted.split(",")]
         return Response(rows)
 
-    @extend_schema(request=QualityWriteSerializer, responses=OpenApiTypes.OBJECT, summary="Save, confirm or flag a quality input")
+    @extend_schema(
+        request=QualityWriteSerializer,
+        responses=QualityInputRowSerializer,
+        summary="Save, confirm or flag a quality input (404 for unauthorized departments)",
+    )
     def update(self, request, pk=None):
         deliverable = get_object_or_404(self.scope(request), pk=pk)
         serializer = QualityWriteSerializer(data=request.data)
@@ -193,6 +419,7 @@ class QualityInputViewSet(viewsets.GenericViewSet):
         if deliverable.status != DeliverableStatus.VALIDATED:
             refuse("The quality mark is entered once the Deliverable is validated.")
         set_quality(request.user, deliverable, data.get("raw_quality"), data["data_status"], data["note"], data["reason"])
+        deliverable = self.scope(request).get(pk=deliverable.pk)
         return Response(self.row(deliverable))
 
     @extend_schema(responses=AuditSerializer(many=True), summary="The changes of a quality input")
@@ -203,17 +430,61 @@ class QualityInputViewSet(viewsets.GenericViewSet):
         return Response(AuditSerializer(rows, many=True).data)
 
 
-# --- The scoring admins' workspace ---
+# --- Time Inputs (read-only computed time factors) ---
+
+
+class TimeInputViewSet(viewsets.GenericViewSet):
+    """Strictly read-only computed TimeInput rows (`IsScoringAdmin`; 404 to all others)."""
+
+    permission_classes = [ScoringAdmin]
+    pagination_class = None
+    queryset = TimeInput.objects.all()
+    serializer_class = TimeInputSerializer
+
+    def _base_qs(self):
+        return TimeInput.objects.select_related(
+            "deliverable__work_order__department", "formula_version"
+        ).order_by("-calculated_at", "id")
+
+    @extend_schema(
+        parameters=[
+            OpenApiParameter("season", int, description="Filter by season id."),
+            OpenApiParameter("department", int, description="Filter by department id."),
+            OpenApiParameter("deliverable", int, description="Filter by deliverable id."),
+        ],
+        responses=TimeInputSerializer(many=True),
+        summary="Read-only computed time-factor inputs (Ranking Admins only)",
+    )
+    def list(self, request):
+        qs = self._base_qs()
+        if (val := request.query_params.get("season")) and val.isdigit():
+            qs = qs.filter(deliverable__work_order__season_id=val)
+        if (val := request.query_params.get("department")) and val.isdigit():
+            qs = qs.filter(deliverable__work_order__department_id=val)
+        if (val := request.query_params.get("deliverable")) and val.isdigit():
+            qs = qs.filter(deliverable_id=val)
+        return Response(TimeInputSerializer(qs[:500], many=True).data)
+
+    @extend_schema(
+        parameters=[OpenApiParameter("id", int, OpenApiParameter.PATH, description="Deliverable ID.")],
+        responses=TimeInputSerializer,
+        summary="Read-only computed TimeInput for one Deliverable (Ranking Admins only)",
+    )
+    def retrieve(self, request, pk=None):
+        ti = get_object_or_404(self._base_qs(), deliverable_id=pk)
+        return Response(TimeInputSerializer(ti).data)
+
+
+# --- Formula versions & Scoring Configuration ---
 
 
 class FormulaVersionViewSet(viewsets.GenericViewSet):
-    permission_classes = [ScoringAdmin]
+    permission_classes = [ScoringConfigOrAdmin]
     pagination_class = None
     queryset = FormulaVersion.objects.all()
     serializer_class = FormulaVersionSerializer
 
     @extend_schema(responses=FormulaVersionSerializer(many=True))
-
     def list(self, request):
         return Response(FormulaVersionSerializer(FormulaVersion.objects.select_related("created_by"), many=True).data)
 
@@ -228,7 +499,11 @@ class FormulaVersionViewSet(viewsets.GenericViewSet):
         formula = scoring.new_formula(request.user, data, reason)
         return Response(FormulaVersionSerializer(formula).data, status=status.HTTP_201_CREATED)
 
-    @extend_schema(request=OpenApiTypes.OBJECT, responses=FormulaVersionSerializer, summary="Make this version the current one (configuration admins)")
+    @extend_schema(
+        request=ScoringReasonSerializer,
+        responses=FormulaVersionSerializer,
+        summary="Make this version the current one (configuration admins)",
+    )
     @action(detail=True, methods=["post"], url_path="set-current")
     def set_current(self, request, pk=None):
         if not access_for(request).is_scoring_config_admin:
@@ -238,14 +513,32 @@ class FormulaVersionViewSet(viewsets.GenericViewSet):
         return Response(FormulaVersionSerializer(scoring.set_current(request.user, formula, reason)).data)
 
 
+class ScoringConfigView(APIView):
+    """GET /api/scoring/scoring-config/ — active FormulaVersion configuration."""
+
+    permission_classes = [ScoringConfigOrAdmin]
+
+    @extend_schema(responses=FormulaVersionSerializer, summary="Active FCSS formula configuration")
+    def get(self, request):
+        fv = FormulaVersion.objects.select_related("created_by").filter(is_current=True).first()
+        if fv is None:
+            raise hidden()
+        return Response(FormulaVersionSerializer(fv).data)
+
+
+# --- Calculation runs ---
+
+
 class RunViewSet(viewsets.GenericViewSet):
-    permission_classes = [ScoringAdmin]
+    permission_classes = [ScoringPublishOrAdmin]
     pagination_class = None
     queryset = CalculationRun.objects.all()
     serializer_class = RunSerializer
 
-    @extend_schema(responses=RunSerializer(many=True))
-
+    @extend_schema(
+        parameters=[OpenApiParameter("season", int, description="Filter by season id.")],
+        responses=RunSerializer(many=True),
+    )
     def list(self, request):
         runs = CalculationRun.objects.select_related("formula_version", "triggered_by", "published_by", "season")
         season = request.query_params.get("season")
@@ -255,21 +548,24 @@ class RunViewSet(viewsets.GenericViewSet):
 
     @extend_schema(responses=RunSerializer)
     def retrieve(self, request, pk=None):
-        run = get_object_or_404(CalculationRun.objects.select_related("formula_version", "season"), pk=pk)
+        run = get_object_or_404(
+            CalculationRun.objects.select_related("formula_version", "triggered_by", "published_by", "season"), pk=pk
+        )
         return Response(RunSerializer(run).data)
 
-    @extend_schema(request=OpenApiTypes.OBJECT, responses=RunSerializer, summary="Run a calculation for a season (publication admins)")
+    @extend_schema(request=RunCreateSerializer, responses=RunSerializer, summary="Run a calculation for a season (publication admins)")
     def create(self, request):
         if not access_for(request).is_scoring_publish_admin:
             raise hidden()
-        season = get_object_or_404(Season, pk=request.data.get("season") or 0)
-        formula = None
-        if request.data.get("formula_version"):
-            formula = get_object_or_404(FormulaVersion, pk=request.data["formula_version"])
-        run = scoring.run(request.user, season, formula, request.data.get("notes", ""))
+        serializer = RunCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        season = get_object_or_404(Season, pk=data["season"])
+        formula = get_object_or_404(FormulaVersion, pk=data["formula_version"]) if data.get("formula_version") else None
+        run = scoring.run(request.user, season, formula, data.get("notes", ""))
         return Response(RunSerializer(run).data, status=status.HTTP_201_CREATED)
 
-    @extend_schema(request=OpenApiTypes.OBJECT, responses=RunSerializer, summary="Publish (finalise) a completed calculation (publication admins)")
+    @extend_schema(request=ScoringReasonSerializer, responses=RunSerializer, summary="Publish (finalise) a completed calculation (publication admins)")
     @action(detail=True, methods=["post"])
     def publish(self, request, pk=None):
         if not access_for(request).is_scoring_publish_admin:
@@ -277,7 +573,11 @@ class RunViewSet(viewsets.GenericViewSet):
         run = get_object_or_404(CalculationRun, pk=pk)
         return Response(RunSerializer(scoring.publish(request.user, run, request.data.get("reason", ""))).data)
 
-    @extend_schema(responses=OpenApiTypes.OBJECT, summary="Members' and departments' rankings in this run (department filter)")
+    @extend_schema(
+        parameters=[OpenApiParameter("department", int, description="Filter leaderboard by department id.")],
+        responses=RunRankingsSerializer,
+        summary="Members' and departments' rankings in this run (department filter)",
+    )
     @action(detail=True)
     def rankings(self, request, pk=None):
         run = get_object_or_404(CalculationRun, pk=pk)
@@ -286,6 +586,9 @@ class RunViewSet(viewsets.GenericViewSet):
         for row in members + departments:
             row["total"] = str(row["total"])
         return Response({"run": RunSerializer(run).data, "members": members, "departments": departments})
+
+
+# --- Score Snapshots ---
 
 
 class ScoreViewSet(viewsets.GenericViewSet):
@@ -299,7 +602,17 @@ class ScoreViewSet(viewsets.GenericViewSet):
             "member", "deliverable__work_order", "department", "formula_version"
         )
 
-    @extend_schema(responses=ScoreSnapshotSerializer(many=True), summary="Score snapshots (run, member, deliverable, department, current=1)")
+    @extend_schema(
+        parameters=[
+            OpenApiParameter("calculation_run", int),
+            OpenApiParameter("member", int),
+            OpenApiParameter("deliverable", int),
+            OpenApiParameter("department", int),
+            OpenApiParameter("current", str),
+        ],
+        responses=ScoreSnapshotSerializer(many=True),
+        summary="Score snapshots (run, member, deliverable, department, current=1)",
+    )
     def list(self, request):
         queryset = self.snapshots()
         for name in ("calculation_run", "member", "deliverable", "department"):
@@ -314,7 +627,14 @@ class ScoreViewSet(viewsets.GenericViewSet):
     def retrieve(self, request, pk=None):
         return Response(ScoreSnapshotSerializer(get_object_or_404(self.snapshots(), pk=pk)).data)
 
-    @extend_schema(responses=OpenApiTypes.OBJECT, summary="A member's score in a run, traced to every Deliverable (guide §14.2)")
+    @extend_schema(
+        parameters=[
+            OpenApiParameter("member_id", int, OpenApiParameter.PATH),
+            OpenApiParameter("run", int, description="Optional calculation run id."),
+        ],
+        responses=MemberScoresSerializer,
+        summary="A member's score in a run, traced to every Deliverable (guide §14.2)",
+    )
     @action(detail=False, url_path=r"member/(?P<member_id>\d+)")
     def member(self, request, member_id=None):
         run_id = request.query_params.get("run")
@@ -326,23 +646,39 @@ class ScoreViewSet(viewsets.GenericViewSet):
         rows = ScoreSnapshotSerializer(queryset, many=True).data
         total = sum((Decimal(row["earned_points"]) for row in rows), Decimal("0"))
         history = ScoreSnapshot.objects.filter(member_id=member_id).exclude(pk__in=[row["id"] for row in rows])
-        return Response({"member_id": int(member_id), "total": str(total), "scores": rows,
-                         "earlier": ScoreSnapshotSerializer(history.select_related(
-                             "member", "deliverable__work_order", "department", "formula_version")[:200], many=True).data})
+        return Response({
+            "member_id": int(member_id),
+            "total": str(total),
+            "scores": rows,
+            "earlier": ScoreSnapshotSerializer(
+                history.select_related("member", "deliverable__work_order", "department", "formula_version")[:200],
+                many=True,
+            ).data,
+        })
 
 
-class ScoringDashboardView(viewsets.GenericViewSet):
+# --- Scoring Dashboards & Audit ---
+
+
+class ScoringDashboardView(APIView):
     permission_classes = [ScoringAdmin]
-    pagination_class = None
-    queryset = CalculationRun.objects.none()
 
-    @extend_schema(responses=OpenApiTypes.OBJECT, operation_id="scoring_dashboard", summary="The scoring process for a season: completeness, latest run, publication")
-    def list(self, request):
+    @extend_schema(
+        parameters=[OpenApiParameter("season", int, description="Optional season id.")],
+        responses=ScoringDashboardSerializer,
+        operation_id="scoring_dashboard",
+        summary="The scoring process for a season: completeness, latest run, publication",
+    )
+    def get(self, request):
         season = season_of(request)
         issues = scoring.validation_issues(season)
         deliverables = scoring.season_deliverables(season)
-        latest = CalculationRun.objects.filter(season=season).select_related("formula_version", "season").first()
-        published = CalculationRun.objects.filter(season=season, is_published=True).first()
+        latest = CalculationRun.objects.filter(season=season).select_related(
+            "formula_version", "triggered_by", "published_by", "season"
+        ).first()
+        published = CalculationRun.objects.filter(season=season, is_published=True).select_related(
+            "formula_version", "triggered_by", "published_by", "season"
+        ).first()
         validated = deliverables.filter(status=DeliverableStatus.VALIDATED).count()
         complete = deliverables.filter(
             status=DeliverableStatus.VALIDATED,
@@ -363,10 +699,40 @@ class ScoringDashboardView(viewsets.GenericViewSet):
             "recent": AuditSerializer(RankingAuditLog.objects.select_related("actor")[:10], many=True).data,
         })
 
-    @extend_schema(responses=OpenApiTypes.OBJECT, summary="Missing or inconsistent scoring inputs for a season (guide screen 29)")
-    @action(detail=False)
-    def validation(self, request):
+
+class ScoringValidationView(APIView):
+    permission_classes = [ScoringAdmin]
+
+    @extend_schema(
+        parameters=[OpenApiParameter("season", int, description="Optional season id.")],
+        responses=ValidationIssueSerializer(many=True),
+        operation_id="scoring_dashboard_validation_list",
+        summary="Missing or inconsistent scoring inputs for a season (guide screen 29)",
+    )
+    def get(self, request):
         return Response(scoring.validation_issues(season_of(request)))
+
+
+class DepartmentScoringDashboardView(APIView):
+    """GET /api/scoring/dashboards/department/<id>/ — department leaderboard (Ranking Admins only)."""
+
+    permission_classes = [ScoringAdmin]
+
+    @extend_schema(
+        parameters=[
+            OpenApiParameter("department_id", int, OpenApiParameter.PATH),
+            OpenApiParameter("season", int, description="Optional season id."),
+        ],
+        responses=DepartmentScoringDashboardSerializer,
+        summary="Department FCSS leaderboard and totals (Ranking Admins only)",
+    )
+    def get(self, request, department_id: int):
+        dept = get_object_or_404(OrgUnit, pk=department_id)
+        season = None
+        season_param = request.query_params.get("season")
+        if season_param and season_param.isdigit():
+            season = get_object_or_404(Season, pk=season_param)
+        return Response(scoring.department_ranking_dashboard(dept, season=season))
 
 
 class AuditViewSet(viewsets.GenericViewSet):
@@ -375,17 +741,27 @@ class AuditViewSet(viewsets.GenericViewSet):
     queryset = RankingAuditLog.objects.all()
     serializer_class = AuditSerializer
 
-    @extend_schema(responses=AuditSerializer(many=True), summary="The scoring audit log (action, entity_type, entity_id, actor filters)")
+    @extend_schema(
+        parameters=[
+            OpenApiParameter("action", str),
+            OpenApiParameter("entity_type", str),
+            OpenApiParameter("entity_id", int),
+            OpenApiParameter("actor", int),
+            OpenApiParameter("search", str),
+        ],
+        responses=AuditSerializer(many=True),
+        summary="The scoring audit log (action, entity_type, entity_id, actor filters)",
+    )
     def list(self, request):
         rows = RankingAuditLog.objects.select_related("actor")
-        params = request.query_params
+        params_ = request.query_params
         for name in ("action", "entity_type"):
-            if params.get(name):
-                rows = rows.filter(**{name: params[name]})
+            if params_.get(name):
+                rows = rows.filter(**{name: params_[name]})
         for name in ("entity_id", "actor"):
-            value = params.get(name)
+            value = params_.get(name)
             if value and value.isdigit():
                 rows = rows.filter(**{f"{name}_id" if name == "actor" else name: value})
-        if params.get("search"):
-            rows = rows.filter(Q(reason__icontains=params["search"]) | Q(action__icontains=params["search"]))
+        if params_.get("search"):
+            rows = rows.filter(Q(reason__icontains=params_["search"]) | Q(action__icontains=params_["search"]))
         return Response(AuditSerializer(rows[:300], many=True).data)

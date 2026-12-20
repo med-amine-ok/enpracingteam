@@ -50,9 +50,18 @@ describe("buildOrgChart", () => {
     expect(aeroNode.people.map((person) => person.member.first_name)).toEqual(["Amel", "Nour", "Yanis"]);
   });
 
-  it("counts each person once in a branch", () => {
+  it("counts each person once in a branch and rolls up allPeople recursively with primary preference", () => {
     // Amel is in the bureau and in aerodynamics: 3 different people in the whole team.
     expect(tree[0].total).toBe(3);
+    expect(tree[0].allPeople.map((p) => p.member.first_name)).toEqual(["Amel", "Nour", "Yanis"]);
+    // Amel's non-governing aerodynamics membership wins over her governing-body Executive Bureau row on ENP Racing Team.
+    const amelAtRoot = tree[0].allPeople.find((p) => p.member.first_name === "Amel")!;
+    expect(amelAtRoot.membership.org_unit.name).toBe("Aerodynamics");
+    // Formula Student Team automatically contains all 3 members of its child department (Aerodynamics).
+    const fsNode = tree[0].children[1].children[0];
+    expect(fsNode.unit.name).toBe("Formula Student Team");
+    expect(fsNode.total).toBe(3);
+    expect(fsNode.allPeople.map((p) => p.member.first_name)).toEqual(["Amel", "Nour", "Yanis"]);
     expect(tree[0].children[0].total).toBe(1);
   });
 });

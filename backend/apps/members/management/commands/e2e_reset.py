@@ -28,7 +28,14 @@ from apps.finance.access import BUREAU_UNIT, TREASURER_ROLE
 from apps.purchasing.access import OPERATIONS_UNIT
 
 E2E_SUFFIX = "_e2e"
-SEEDS = ["seed_org_units", "seed_roles", "seed_lifecycle_steps", "seed_demo"]
+SEEDS = [
+    "seed_org_units",
+    "seed_roles",
+    "seed_lifecycle_steps",
+    "seed_task_management",
+    "seed_bom_templates",
+    "seed_demo",
+]
 # One demo person gets a phone number, to check in the browser who may see it. Fictitious: "000"
 # is no operator prefix.
 DEMO_PHONE = ("rayan.demo@example.invalid", "+213 000 00 00 01")
@@ -75,6 +82,7 @@ class Command(BaseCommand):
         email, phone = DEMO_PHONE
         Member.objects.filter(email=email).update(phone=phone)
         self._extra_people()
+        call_command("sync_group", stdout=self.stdout, stderr=self.stderr)
         cache.clear()  # login limits (codes asked per hour, resend delay)
 
         self.stdout.write(self.style.SUCCESS(
@@ -91,6 +99,15 @@ class Command(BaseCommand):
                 member=person, org_unit=OrgUnit.objects.get(code=unit), role=Role.objects.get(code=role),
                 is_primary=True,
             )
+            if key == "nadia":
+                # Secondary Ranking Admin role on the same unit so E2E tests can exercise the
+                # confidential /scoring workspace without changing org-chart member counts.
+                Membership.objects.create(
+                    member=person,
+                    org_unit=OrgUnit.objects.get(code=unit),
+                    role=Role.objects.get(code="ranking-admin"),
+                    is_primary=False,
+                )
 
     def _recreate(self, database):
         """DROP then CREATE the database, from the server's maintenance database."""

@@ -11,6 +11,12 @@ export type ProjectDetail = Schemas["ProjectDetail"];
 export type ProjectStatus = Schemas["ProjectStatusEnum"];
 export type ProjectHealth = Schemas["ProjectHealthEnum"];
 export type ProjectCategory = Schemas["CategoryEnum"];
+export type ProjectKind = Schemas["ProjectKindEnum"];
+export type ProjectMemberScope = Schemas["ScopeTypeEnum"];
+export type ProjectTeamMember = Schemas["ProjectTeamMember"];
+export type ProjectMemberWrite = Schemas["ProjectMemberWriteRequest"];
+export type ProjectMemberUpdate = Schemas["PatchedProjectMemberUpdateRequest"];
+export type ProjectRelationSummary = Schemas["ProjectRelationSummary"];
 export type Subsystem = Schemas["Subsystem"];
 export type SubsystemStatus = Schemas["SubsystemStatusEnum"];
 export type StepState = Schemas["StepState"];
@@ -60,6 +66,8 @@ export const BLOCKER_ORIGINS: BlockerOrigin[] = ["technical", "supplier", "finan
 export const TASK_PRIORITIES: TaskPriority[] = ["high", "medium", "low"];
 export const PROJECT_STATUSES: ProjectStatus[] = ["planned", "active", "on_hold", "completed"];
 export const PROJECT_HEALTHS: ProjectHealth[] = ["on_track", "at_risk", "planning", "on_hold", "completed"];
+export const PROJECT_KINDS: ProjectKind[] = ["club", "technical_program", "technical_part", "technical_standalone"];
+export const PROJECT_MEMBER_SCOPES: ProjectMemberScope[] = ["project", "department", "subsystem"];
 export const SUBSYSTEM_STATUSES: SubsystemStatus[] = ["planned", "active", "blocked", "complete"];
 
 /** An API call with the session renewed if needed, a network failure becoming ApiError(0). */
@@ -81,6 +89,41 @@ export async function fetchProject(id: number) {
 
 export async function updateProject(id: number, body: Schemas["PatchedProjectRequest"]) {
   return dataOf(await call(() => api.PATCH("/api/projects/{id}/", { params: { path: { id } }, body })));
+}
+
+export async function deleteProject(id: number) {
+  ensureOk(await call(() => api.DELETE("/api/projects/{id}/", { params: { path: { id } } })));
+}
+
+export async function fetchProjectMembers(
+  projectId: number,
+  query: NonNullable<operations["projects_members_list"]["parameters"]["query"]> = {},
+) {
+  return dataOf(
+    await call(() => api.GET("/api/projects/{id}/members/", { params: { path: { id: projectId }, query } })),
+  );
+}
+
+export async function addProjectMember(projectId: number, body: ProjectMemberWrite) {
+  return dataOf(
+    await call(() => api.POST("/api/projects/{id}/members/", { params: { path: { id: projectId } }, body })),
+  );
+}
+
+export async function updateProjectMember(projectId: number, pmId: number, body: ProjectMemberUpdate) {
+  return dataOf(
+    await call(() =>
+      api.PATCH("/api/projects/{id}/members/{pm_id}/", { params: { path: { id: projectId, pm_id: pmId } }, body }),
+    ),
+  );
+}
+
+export async function removeProjectMember(projectId: number, pmId: number) {
+  ensureOk(
+    await call(() =>
+      api.DELETE("/api/projects/{id}/members/{pm_id}/", { params: { path: { id: projectId, pm_id: pmId } } }),
+    ),
+  );
 }
 
 export type ProjectCreate = Schemas["ProjectRequest"];

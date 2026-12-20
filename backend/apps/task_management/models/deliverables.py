@@ -23,6 +23,14 @@ class Deliverable(models.Model):
     work_order = models.ForeignKey(
         WorkOrder, on_delete=models.PROTECT, related_name="deliverables", verbose_name=_("work order")
     )
+    subsystem = models.ForeignKey(
+        "subsystems.Subsystem", null=True, blank=True, on_delete=models.PROTECT, related_name="deliverables",
+        verbose_name=_("subsystem"),
+    )
+    lifecycle_step = models.ForeignKey(
+        "subsystems.LifecycleStep", null=True, blank=True, on_delete=models.PROTECT, related_name="deliverables",
+        verbose_name=_("lifecycle step"),
+    )
     title = models.CharField(_("title"), max_length=255)
     description = models.TextField(_("description"), blank=True)
     acceptance_criteria = models.TextField(_("acceptance criteria"), blank=True)
@@ -69,6 +77,9 @@ class Deliverable(models.Model):
         verbose_name_plural = _("deliverables")
         ordering = ["work_order_id", "id"]
         indexes = [
+            models.Index(fields=["work_order", "status"], name="idx_del_wo_status"),
+            models.Index(fields=["subsystem"], name="idx_del_subsystem"),
+            models.Index(fields=["lifecycle_step"], name="idx_del_lifecycle_step"),
             models.Index(fields=["status"], name="idx_del_status"),
             models.Index(fields=["dep_state"], name="idx_del_dep_state"),
             models.Index(fields=["original_deadline"], name="idx_del_deadline"),
@@ -226,7 +237,10 @@ class Assignment(models.Model):
         verbose_name_plural = _("assignments")
         ordering = ["deliverable_id", "-role", "member__last_name", "member__first_name"]
         constraints = [models.UniqueConstraint(fields=["deliverable", "member"], name="uq_assign_del_member")]
-        indexes = [models.Index(fields=["member", "is_active"], name="idx_assign_member_active")]
+        indexes = [
+            models.Index(fields=["member", "is_active"], name="idx_assign_member_active"),
+            models.Index(fields=["deliverable", "is_active"], name="idx_assign_del_active"),
+        ]
 
 
 class AssignmentHistory(models.Model):

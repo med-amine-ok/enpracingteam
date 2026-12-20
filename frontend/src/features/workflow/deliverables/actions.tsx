@@ -38,9 +38,10 @@ export function DeliverableActions({ deliverable, onEdit }: { deliverable: Deliv
   const close = () => setMode(null);
   const markReady = useWorkMutation(() => deliverableAction(deliverable.id, "mark-ready"));
   const start = useWorkMutation(() => deliverableAction(deliverable.id, "start"));
+  const resumeWork = useWorkMutation(() => deliverableAction(deliverable.id, "resume"));
   const cancel = useWorkMutation(() => deliverableAction(deliverable.id, "cancel", reason.trim()), close);
   const reopen = useWorkMutation(() => deliverableAction(deliverable.id, "reopen", reason.trim()), close);
-  const any = rights.mark_ready || rights.start || rights.cancel || rights.reopen || rights.edit;
+  const any = rights.mark_ready || rights.start || rights.resume || rights.cancel || rights.reopen || rights.edit;
   if (!any) {
     return null;
   }
@@ -50,14 +51,20 @@ export function DeliverableActions({ deliverable, onEdit }: { deliverable: Deliv
     reopen.reset();
     setMode(next);
   }
-  const resume = deliverable.status === "revision_requested";
+  const showResume = Boolean(rights.resume);
+  const resumeLabel = deliverable.status === "revision_requested";
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap gap-2">
-        {rights.start ? (
+        {showResume ? (
+          <Button size="sm" loading={resumeWork.isPending} onClick={() => resumeWork.mutate()}>
+            <Play className="size-4" aria-hidden="true" />
+            {t("resume")}
+          </Button>
+        ) : rights.start ? (
           <Button size="sm" loading={start.isPending} onClick={() => start.mutate()}>
             <Play className="size-4" aria-hidden="true" />
-            {t(resume ? "resume" : "start")}
+            {t(resumeLabel ? "resume" : "start")}
           </Button>
         ) : null}
         {rights.mark_ready ? (
@@ -85,7 +92,7 @@ export function DeliverableActions({ deliverable, onEdit }: { deliverable: Deliv
           </Button>
         ) : null}
       </div>
-      <MutationError error={start.error ?? markReady.error} />
+      <MutationError error={resumeWork.error ?? start.error ?? markReady.error} />
       {mode === "cancel" ? (
         <ConfirmDialog
           title={t("cancelTitle")}

@@ -12,6 +12,14 @@ from .language import activate_member_language
 SAFE_METHODS = ("GET", "HEAD", "OPTIONS")
 
 
+def verify_cookie_csrf(request):
+    """Double-submit CSRF check for cookie-authenticated unsafe requests (including refresh and logout)."""
+    sent = request.headers.get("X-CSRF-Token")
+    cookie_csrf = request.COOKIES.get(settings.AUTH_COOKIE_CSRF)
+    if not sent or not cookie_csrf or not hmac.compare_digest(sent, cookie_csrf):
+        raise PermissionDenied(_("CSRF check failed."))
+
+
 class CookieJWTAuthentication(JWTAuthentication):
     """
     Reads the access token from an Authorization header if present (mobile /
@@ -45,10 +53,7 @@ class CookieJWTAuthentication(JWTAuthentication):
         validated = self.get_validated_token(raw_token)
 
         if request.method not in SAFE_METHODS:
-            sent = request.headers.get("X-CSRF-Token")
-            cookie_csrf = request.COOKIES.get(settings.AUTH_COOKIE_CSRF)
-            if not sent or not cookie_csrf or not hmac.compare_digest(sent, cookie_csrf):
-                raise PermissionDenied(_("CSRF check failed."))
+            verify_cookie_csrf(request)
 
         return self.get_user(validated), validated
         

@@ -101,6 +101,11 @@ const ICONS: Record<NotificationKind, LucideIcon> = {
   volunteering_decided: HeartHandshake,
   volunteering_reminder: CalendarHeart,
   work_event: ClipboardList,
+  bom_submitted: Send,
+  bom_approved: BadgeCheck,
+  bom_changes_requested: RotateCcw,
+  deliverable_reminder: Clock,
+  deliverable_late: AlarmClock,
 };
 
 /** The ground of a breach or warning, or the serious behaviour of an exclusion, in the reader's language. */
@@ -155,6 +160,9 @@ function blockerUpdateKey(data: NotificationData) {
 export function notificationHref(notification: Notification) {
   const { target } = notification;
   const data = notification.data as NotificationData;
+  if (target?.type === "bom") {
+    return `/bom/${target.id}`;
+  }
   if (target?.type === "task") {
     return `/tasks/${target.id}`;
   }
@@ -166,6 +174,12 @@ export function notificationHref(notification: Notification) {
   }
   if (target?.type === "blocker") {
     return "/work/blockers";
+  }
+  if (target?.type === "dependency_link" || target?.type === "dependency_proposal") {
+    return "/work/dependencies";
+  }
+  if (target?.type === "project") {
+    return `/projects/${target.id}`;
   }
   if (target?.type === "subsystem" && data.project_id) {
     return `/projects/${data.project_id}?tab=subsystems`;
@@ -291,6 +305,11 @@ export function NotificationText({ notification }: { notification: Notification 
     objective: data.objective ?? "",
     training: data.training ?? "",
     volunteering: data.volunteering ?? "",
+    bom: data.bom ?? "",
+    revision: data.revision ?? "",
+    title: data.title ?? "",
+    daysLeft: data.days_left ?? 0,
+    daysOverdue: data.days_overdue ?? 0,
     day: data.date
       ? format.dateTime(new Date(`${data.date}T12:00:00Z`), { day: "numeric", month: "long", numberingSystem: "latn" })
       : "",
@@ -352,6 +371,10 @@ export function NotificationText({ notification }: { notification: Notification 
       return data.accepted
         ? t.rich("kinds.excuse_accepted", { ...values, ...tags })
         : t.rich("kinds.excuse_refused", { ...values, ...tags });
+    case "bom_changes_requested":
+      return data.reason
+        ? t.rich("kinds.bom_changes_requested_reason", { ...values, ...tags })
+        : t.rich("kinds.bom_changes_requested", { ...values, ...tags });
     case "work_event": {
       const sentence = { ...values, title: data.title ?? "", ...tags };
       const event = `workEvents.${data.event}`;
@@ -382,6 +405,8 @@ export function NotificationItem({ notification, onOpen }: NotificationItemProps
   const Icon = ICONS[notification.kind];
   const late = [
     "task_overdue",
+    "deliverable_late",
+    "bom_changes_requested",
     "stock_low",
     "budget_exceeded",
     "task_revision",

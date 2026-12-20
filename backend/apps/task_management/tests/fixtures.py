@@ -1,7 +1,8 @@
 """A small team for the work module's tests (built on apps/projects/work_fixtures.build_team):
 
 Electronics (Head `lead`; `engineer`, `engineer2` work there), Aerodynamics (Head `aero_lead`; `teammate`),
-`admin` a superuser, `outsider` nobody's Head, `scorer` a club admin (who alone does the scoring). One current season."""
+`admin` a superuser, `club_admin` a non-ranking club admin (`Admins` group only), `outsider` nobody's Head,
+`scorer` a member holding the 3 dedicated Ranking groups. One current season."""
 
 from datetime import datetime
 from io import StringIO
@@ -11,6 +12,7 @@ from django.contrib.auth.models import Group
 from django.core.management import call_command
 
 from apps.members.models import Membership, Role
+from apps.members.services import RANKING_GROUPS
 from apps.projects.work_fixtures import build_team, person
 
 from ..models import Season
@@ -29,7 +31,10 @@ def build():
     t.engineer2 = person("engineer2")
     Membership.objects.create(member=t.engineer2, org_unit=t.electronics, role=Role.objects.get(code="t-engineer"),
                               member_level="main")
+    t.club_admin = person("clubadmin")
+    t.club_admin.groups.add(Group.objects.get_or_create(name="Admins")[0])
     t.scorer = person("scorer")
-    # Scoring belongs to the club admins only: here through the "Admins" group.
-    t.scorer.groups.add(Group.objects.get_or_create(name="Admins")[0])
+    # Policy D-3: Confidential FCSS scoring belongs strictly to the 3 isolated Ranking roles/groups + superuser.
+    for group_name in RANKING_GROUPS:
+        t.scorer.groups.add(Group.objects.get_or_create(name=group_name)[0])
     return t

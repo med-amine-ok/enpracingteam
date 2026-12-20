@@ -3,8 +3,8 @@
 from django.db import transaction
 
 from ..models import (
-    Action, Blocker, BlockerImpact, BlockerInvolvement, BlockerStatus, BlockerValidation, Deliverable, EntityType,
-    ExecutionState, InvolvementRole,
+    Action, Blocker, BlockerImpact, BlockerInvolvement, BlockerResolution, BlockerStatus, BlockerValidation,
+    Deliverable, EntityType, ExecutionState, InvolvementRole,
 )
 from . import notify
 from .activity import log
@@ -89,8 +89,8 @@ def update(actor, blocker, data):
 
 
 @transaction.atomic
-def resolve(actor, blocker, note):
-    """Resolved is terminal; a resolution note is required (§11.3)."""
+def resolve(actor, blocker, note, *, related_blocker=None):
+    """Resolved is terminal; a resolution note is required (§11.3). Creates dedicated BlockerResolution."""
     blocker = locked(blocker)
     if blocker.status != BlockerStatus.OPEN:
         refuse("This blocker is not open.")
@@ -99,6 +99,14 @@ def resolve(actor, blocker, note):
     blocker.resolved_by = actor
     blocker.resolved_at = now()
     blocker.save()
+    BlockerResolution.objects.update_or_create(
+        blocker=blocker,
+        defaults={
+            "resolved_by": actor,
+            "resolution_note": blocker.resolution_note,
+            "related_blocker": related_blocker or blocker.previous,
+        },
+    )
     refresh_execution(blocker.deliverable)
     log(EntityType.BLOCKER, blocker.pk, Action.RESOLVED, actor, reason=blocker.resolution_note,
         deliverable=blocker.deliverable, work_order=blocker.work_order)
@@ -123,7 +131,7 @@ def cancel(actor, blocker, reason):
 
 
 @transaction.atomic
-def validate_impact(actor, blocker, confirmed, note=""):
+def validate_impact(actor, blocker, confirmed, note="", *, relief_approved=False, relief_days=0):
     """The Head's verdict on the blocker's real impact on delivery, required before any relief (§11.3).
     Resolving a blocker does not validate its impact (§14)."""
     blocker = locked(blocker)
@@ -131,10 +139,64 @@ def validate_impact(actor, blocker, confirmed, note=""):
         refuse("This blocker's impact is already validated.")
     if confirmed and blocker.deliverable_id is None:
         refuse("Relief concerns a Deliverable: this blocker is on a Work Order.")
+    eff_relief_approved = bool(confirmed and relief_approved)
+    eff_relief_days = int(relief_days or 0) if eff_relief_approved else 0
+    if eff_relief_days < 0:
+        refuse("Relief days cannot be negative.", "relief_days")
     validation = BlockerValidation.objects.create(
-        blocker=blocker, validated_by=actor, impact_confirmed=confirmed, impact_note=note or ""
+        blocker=blocker, validated_by=actor, impact_confirmed=confirmed, impact_note=note or "",
+        relief_approved=eff_relief_approved, relief_days=eff_relief_days,
     )
     involve(blocker, actor, InvolvementRole.VALIDATOR)
-    log(EntityType.BLOCKER, blocker.pk, Action.IMPACT_VALIDATED, actor, new={"impact_confirmed": confirmed},
+    log(EntityType.BLOCKER, blocker.pk, Action.IMPACT_VALIDATED, actor,
+        new={"impact_confirmed": confirmed, "relief_approved": eff_relief_approved, "relief_days": eff_relief_days},
         reason=note, deliverable=blocker.deliverable, work_order=blocker.work_order)
     return validation
+
+
+@transaction.atomic
+def add_involvement(actor, blocker, member, role=InvolvementRole.INFORMED, note=""):
+    """Add or update a member's involvement on an open blocker (Head)."""
+    blocker = locked(blocker)
+    if blocker.status != BlockerStatus.OPEN:
+        refuse("Cannot change involvement on a resolved or cancelled blocker.")
+    if not member.is_active:
+        refuse("This member's account is not active.", "member")
+    inv, created = BlockerInvolvement.objects.update_or_create(
+        blocker=blocker,
+        member=member,
+        defaults={"involvement_role": role, "note": (note or "").strip()},
+    )
+    if role == InvolvementRole.RESOLVER and blocker.resolver_id != member.pk:
+        blocker.resolver = member
+        blocker.save(update_fields=["resolver", "updated_at"])
+        notify.blocker_event("blocker_assigned", blocker, [member], actor)
+    log(
+        EntityType.BLOCKER, blocker.pk, Action.UPDATED, actor,
+        new={"involvement_member": member.pk, "involvement_role": role},
+        reason=note or ("added involvement" if created else "updated involvement"),
+        deliverable=blocker.deliverable, work_order=blocker.work_order,
+    )
+    return inv
+
+
+@transaction.atomic
+def remove_involvement(actor, blocker, member_id: int):
+    """Remove a member's involvement from an open blocker (Head)."""
+    blocker = locked(blocker)
+    if blocker.status != BlockerStatus.OPEN:
+        refuse("Cannot change involvement on a resolved or cancelled blocker.")
+    inv = BlockerInvolvement.objects.filter(blocker=blocker, member_id=member_id).first()
+    if inv is None:
+        refuse("This member is not involved in this blocker.")
+    if blocker.resolver_id == member_id:
+        blocker.resolver = None
+        blocker.save(update_fields=["resolver", "updated_at"])
+    old_role = inv.involvement_role
+    inv.delete()
+    log(
+        EntityType.BLOCKER, blocker.pk, Action.UPDATED, actor,
+        old={"involvement_member": member_id, "involvement_role": old_role},
+        reason="removed involvement",
+        deliverable=blocker.deliverable, work_order=blocker.work_order,
+    )

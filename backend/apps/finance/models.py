@@ -1,3 +1,5 @@
+from decimal import Decimal, ROUND_HALF_UP
+
 from django.db import models
 from django.db.models import Q
 from django.utils import timezone
@@ -129,3 +131,235 @@ class Sponsorship(models.Model):
 
     def __str__(self):
         return self.sponsor_name
+
+
+class BudgetBlockCode(models.TextChoices):
+    FS_IC_EV = "fs_ic_ev", _("Formula Student IC + EV")
+    MATE_ROV = "mate_rov", _("MATE ROV Pioneer")
+
+
+class BudgetSubBlock(models.TextChoices):
+    NONE = "", _("—")
+    ROV = "rov", _("ROV (vehicle + 48V electrical + station)")
+    FLOTTEUR = "flotteur", _("Vertical profiling float (MATE Floats)")
+    EXCELLENCE = "excellence", _("Excellence (spares, prototype, 3D printing)")
+
+
+class BudgetPriority(models.TextChoices):
+    P1 = "P1", _("P1")
+    P2 = "P2", _("P2")
+
+
+class BudgetSponsorshipStatus(models.TextChoices):
+    SECURED_FILE = "secured_file", _("Secured (file provided)")
+    SECURED = "secured", _("Secured")
+    ESTIMATE = "estimate", _("Estimate")
+    UNSECURED = "unsecured", _("Unsecured")
+    TO_FUND = "to_fund", _("To fund")
+    TO_BUILD = "to_build", _("To manufacture")
+    TO_CONFIRM = "to_confirm", _("To confirm")
+
+
+SECURED_BUDGET_STATUSES = frozenset(
+    {BudgetSponsorshipStatus.SECURED_FILE, BudgetSponsorshipStatus.SECURED}
+)
+
+
+class BudgetBlock(models.Model):
+    """Top-level procurement budget block (e.g. Formula Student IC+EV vs MATE ROV Pioneer)."""
+
+    code = models.SlugField(_("code"), max_length=50, unique=True)
+    name = models.CharField(_("name"), max_length=200)
+    subtitle = models.CharField(_("subtitle"), max_length=255, blank=True, default="")
+    project = models.ForeignKey(
+        "projects.Project",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="budget_blocks",
+        verbose_name=_("project"),
+    )
+    position = models.PositiveIntegerField(_("position"), default=1)
+    contingency_rate = models.DecimalField(
+        _("contingency rate"),
+        max_digits=5,
+        decimal_places=4,
+        default=Decimal("0.0000"),
+    )
+    contingency_category = models.CharField(
+        _("contingency category"), max_length=120, blank=True, default="Imprévus"
+    )
+    contingency_label = models.CharField(
+        _("contingency label"), max_length=200, blank=True, default=""
+    )
+    contingency_description = models.TextField(
+        _("contingency description"), blank=True, default=""
+    )
+    contingency_priority = models.CharField(
+        _("contingency priority"),
+        max_length=2,
+        choices=BudgetPriority.choices,
+        default=BudgetPriority.P1,
+    )
+    contingency_status = models.CharField(
+        _("contingency status"),
+        max_length=20,
+        choices=BudgetSponsorshipStatus.choices,
+        default=BudgetSponsorshipStatus.UNSECURED,
+    )
+    notes = models.TextField(_("notes"), blank=True, default="")
+    created_at = models.DateTimeField(_("created at"), auto_now_add=True)
+    updated_at = models.DateTimeField(_("updated at"), auto_now=True)
+
+    class Meta:
+        verbose_name = _("budget block")
+        verbose_name_plural = _("budget blocks")
+        ordering = ["position", "id"]
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(contingency_rate__gte=0) & Q(contingency_rate__lte=1),
+                name="ck_budget_block_contingency_rate",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.name} ({self.code})"
+
+
+class BudgetItem(models.Model):
+    """Detailed procurement budget line item (in Algerian Dinars, DA).
+    `total_cost` is always computed server-side: quantity * unit_price + delivery_fee."""
+
+    block = models.ForeignKey(
+        BudgetBlock,
+        on_delete=models.PROTECT,
+        related_name="items",
+        verbose_name=_("budget block"),
+    )
+    project = models.ForeignKey(
+        "projects.Project",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="budget_items",
+        verbose_name=_("project"),
+    )
+    sub_block = models.CharField(
+        _("sub-block"),
+        max_length=20,
+        choices=BudgetSubBlock.choices,
+        blank=True,
+        default=BudgetSubBlock.NONE,
+    )
+    position = models.PositiveIntegerField(_("position"), default=1)
+    source_row = models.PositiveIntegerField(_("source row"), null=True, blank=True)
+    category = models.CharField(_("category"), max_length=150)
+    name = models.CharField(_("name"), max_length=255)
+    description = models.TextField(_("description"), blank=True, default="")
+    quantity = models.DecimalField(
+        _("quantity"),
+        max_digits=12,
+        decimal_places=2,
+        default=Decimal("1.00"),
+    )
+    unit_price = models.DecimalField(
+        _("unit price"),
+        max_digits=14,
+        decimal_places=2,
+        default=Decimal("0.00"),
+    )
+    delivery_fee = models.DecimalField(
+        _("delivery fee"),
+        max_digits=14,
+        decimal_places=2,
+        default=Decimal("0.00"),
+    )
+    total_cost = models.DecimalField(
+        _("total cost"),
+        max_digits=14,
+        decimal_places=2,
+        default=Decimal("0.00"),
+        editable=False,
+    )
+    supplier = models.CharField(_("supplier"), max_length=500, blank=True, default="")
+    supplier_ref = models.ForeignKey(
+        "purchasing.Supplier",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="budget_items",
+        verbose_name=_("linked supplier"),
+    )
+    priority = models.CharField(
+        _("priority"),
+        max_length=2,
+        choices=BudgetPriority.choices,
+        default=BudgetPriority.P1,
+    )
+    status = models.CharField(
+        _("status"),
+        max_length=20,
+        choices=BudgetSponsorshipStatus.choices,
+        default=BudgetSponsorshipStatus.UNSECURED,
+    )
+    status_raw = models.CharField(_("raw status"), max_length=120, blank=True, default="")
+    photo_url = models.TextField(_("photo URL"), null=True, blank=True)
+    photo_path = models.CharField(_("photo path"), max_length=500, null=True, blank=True)
+    notes = models.TextField(_("notes"), blank=True, default="")
+    created_at = models.DateTimeField(_("created at"), auto_now_add=True)
+    updated_at = models.DateTimeField(_("updated at"), auto_now=True)
+
+    class Meta:
+        verbose_name = _("budget item")
+        verbose_name_plural = _("budget items")
+        ordering = ["block__position", "position", "id"]
+        indexes = [
+            models.Index(fields=["block", "position"], name="idx_bitem_block_pos"),
+            models.Index(fields=["block", "sub_block"], name="idx_bitem_block_sub"),
+            models.Index(fields=["project"], name="idx_bitem_project"),
+            models.Index(fields=["category"], name="idx_bitem_category"),
+            models.Index(fields=["priority"], name="idx_bitem_priority"),
+            models.Index(fields=["status"], name="idx_bitem_status"),
+        ]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["block", "source_row"],
+                condition=Q(source_row__isnull=False),
+                name="uq_bitem_block_source_row",
+            ),
+            models.CheckConstraint(condition=Q(quantity__gt=0), name="ck_bitem_qty_gt_0"),
+            models.CheckConstraint(
+                condition=Q(unit_price__gte=0), name="ck_bitem_unit_price_gte_0"
+            ),
+            models.CheckConstraint(
+                condition=Q(delivery_fee__gte=0), name="ck_bitem_delivery_fee_gte_0"
+            ),
+            models.CheckConstraint(
+                condition=Q(total_cost__gte=0), name="ck_bitem_total_cost_gte_0"
+            ),
+        ]
+
+    @staticmethod
+    def compute_total(
+        quantity: Decimal, unit_price: Decimal, delivery_fee: Decimal
+    ) -> Decimal:
+        q = Decimal(str(quantity))
+        u = Decimal(str(unit_price))
+        d = Decimal(str(delivery_fee))
+        return (q * u + d).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+    def save(self, *args, **kwargs):
+        self.total_cost = self.compute_total(self.quantity, self.unit_price, self.delivery_fee)
+        if kwargs.get("update_fields") is not None:
+            uf = set(kwargs["update_fields"])
+            if uf & {"quantity", "unit_price", "delivery_fee"}:
+                uf.add("total_cost")
+                kwargs["update_fields"] = list(uf)
+        super().save(*args, **kwargs)
+
+    @property
+    def is_secured(self) -> bool:
+        return self.status in SECURED_BUDGET_STATUSES
+
+    def __str__(self):
+        return f"[{self.block.code} #{self.position}] {self.name}"

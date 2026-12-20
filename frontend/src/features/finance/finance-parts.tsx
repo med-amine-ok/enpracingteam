@@ -3,6 +3,7 @@
 import {
   BedDouble,
   Bus,
+  ClipboardList,
   Handshake,
   Megaphone,
   PiggyBank,
@@ -27,6 +28,7 @@ const TABS = [
   { key: "budgets", href: "/finance", icon: PiggyBank, right: "budgets" },
   { key: "expenses", href: "/finance/expenses", icon: ReceiptText, right: "budgets" },
   { key: "sponsors", href: "/finance/sponsors", icon: Handshake, right: "sponsors" },
+  { key: "plan", href: "/finance/plan", icon: ClipboardList, right: "plan" },
 ] as const;
 
 /** The pages of the finance module, under its title: those the viewer may see (all while unknown). */
@@ -34,7 +36,10 @@ export function FinanceTabs({ current, summary }: { current: (typeof TABS)[numbe
   const t = useTranslations("Finance");
   const shown = TABS.filter(
     ({ right }) =>
-      !summary || (right === "budgets" ? summary.can_see_budgets : summary.can_see_sponsors) || right === current,
+      right === "plan" ||
+      !summary ||
+      (right === "budgets" ? summary.can_see_budgets : summary.can_see_sponsors) ||
+      right === current,
   );
   return (
     <PageTabs

@@ -75,3 +75,24 @@ class ReportRecipientsTests(DisciplineTestCase):
         self.ok(t.lead, "post", "/api/discipline/reports/",
                 {"member_id": t.engineer.id, "ground": "commitments", "facts": "Late"}, status=201)
         self.assertNotIn("Engineer", notified(Kind.WARNING_REPORTED))
+
+    def test_sec12_synced_bureau_leader_is_not_notified_of_pending_exclusion(self):
+        from apps.members.access import BUREAU_MEMBER_ROLE, BUREAU_UNIT
+        from apps.members.models import MemberRoleType, Membership, OrgUnit, Role, RoleScope
+
+        t = self.t
+        bureau = OrgUnit.objects.get(code=BUREAU_UNIT)
+        synced, _ = Role.objects.get_or_create(
+            code=BUREAU_MEMBER_ROLE,
+            defaults={
+                "name": "Executive Bureau Member",
+                "role_type": MemberRoleType.ADMIN,
+                "scope": RoleScope.CLUB,
+                "is_leadership": True,
+            },
+        )
+        self.assertTrue(
+            Membership.objects.filter(member=t.lead, org_unit=bureau, role=synced, end_date__isnull=True).exists()
+        )
+        self.ok(t.chair, "post", "/api/discipline/exclusions/", {"member_id": t.teammate.id, **THEFT}, status=201)
+        self.assertNotIn("Lead", notified(Kind.EXCLUSION_PENDING))

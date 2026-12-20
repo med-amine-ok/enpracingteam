@@ -4,8 +4,8 @@ scoring tables are not registered here (they belong to the separate scoring work
 from django.contrib import admin
 
 from .models import (
-    ActivityLog, Assignment, Blocker, Deliverable, DependencyLink, Milestone, ProjectDepartment, ReliefInterval, Season,
-    Submission, WorkOrder,
+    ActivityLog, Assignment, Blocker, BlockerResolution, Deliverable, DependencyLink, DependencyMilestoneRelease,
+    Milestone, ProjectDepartment, ReliefInterval, Season, Submission, WorkOrder,
 )
 
 
@@ -75,6 +75,16 @@ class ReliefIntervalAdmin(ReadOnlyWorkflow):
 @admin.register(Blocker)
 class BlockerAdmin(ReadOnlyWorkflow):
     list_display = ["description", "deliverable", "work_order", "severity", "impact", "status"]
+
+
+@admin.register(BlockerResolution)
+class BlockerResolutionAdmin(ReadOnlyWorkflow):
+    list_display = ["blocker", "resolved_by", "resolved_at", "related_blocker"]
+
+
+@admin.register(DependencyMilestoneRelease)
+class DependencyMilestoneReleaseAdmin(ReadOnlyWorkflow):
+    list_display = ["dependency_link", "milestone", "verified_by", "verified_at"]
 
 
 @admin.register(ActivityLog)

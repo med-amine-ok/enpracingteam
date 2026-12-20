@@ -354,15 +354,68 @@ class SchedulerTests(SimpleTestCase):
         out, err = StringIO(), StringIO()
         with (
             patch.object(run_scheduler.clock, "sleep", side_effect=sleep),
-            patch.object(run_scheduler, "call_command", side_effect=[None, RuntimeError("SMTP down")]) as run,
+            patch.object(
+                run_scheduler,
+                "call_command",
+                side_effect=[None, None, RuntimeError("SMTP down"), None],
+            ) as run,
             patch.object(run_scheduler.timezone, "now", return_value=self.at(20, 6, 30)),
             self.assertRaises(Stop),
         ):
             call_command("run_scheduler", stdout=out, stderr=err)
         self.assertEqual(waits[0], 30 * 60)  # 06:30 -> 07:00
-        self.assertEqual([c.args[0] for c in run.call_args_list], ["send_deadline_reminders"] * 2)
-        self.assertIn("Next: send_deadline_reminders at 2026-10-20 07:00", out.getvalue())
+        self.assertEqual(
+            [c.args[0] for c in run.call_args_list],
+            ["send_deadline_reminders", "send_deliverable_alerts"] * 2,
+        )
+        self.assertIn(
+            "Next: send_deadline_reminders, send_deliverable_alerts at 2026-10-20 07:00",
+            out.getvalue(),
+        )
         self.assertIn("send_deadline_reminders failed: SMTP down", err.getvalue())  # and it goes on
+
+    def test_sunday_runs_both_reminders_and_weekly_report_at_0700(self):
+        from apps.communication.management.commands import run_scheduler
+
+        sunday_morning = self.at(25, 6, 30)  # 2026-10-25 is a Sunday
+        moment, names = run_scheduler.next_jobs(sunday_morning)
+        self.assertEqual(moment, self.at(25, 7))
+        self.assertEqual(names, ["send_deadline_reminders", "send_deliverable_alerts", "send_weekly_report"])
+
+        class Stop(Exception):
+            pass
+
+        calls = 0
+
+        def sleep(_seconds):
+            nonlocal calls
+            calls += 1
+            if calls == 2:
+                raise Stop
+
+        out, err = StringIO(), StringIO()
+        with (
+            patch.object(run_scheduler.clock, "sleep", side_effect=sleep),
+            patch.object(run_scheduler, "call_command", side_effect=[RuntimeError("fail1"), None, None]) as run,
+            patch.object(run_scheduler.timezone, "now", return_value=sunday_morning),
+            self.assertRaises(Stop),
+        ):
+            call_command("run_scheduler", stdout=out, stderr=err)
+        self.assertEqual(
+            [c.args[0] for c in run.call_args_list],
+            ["send_deadline_reminders", "send_deliverable_alerts", "send_weekly_report"],
+        )
+        self.assertIn("send_deadline_reminders failed: fail1", err.getvalue())
+
+    def test_meeting_scheduled_respects_sessions_email_mute(self):
+        from apps.communication.emails import wants_email
+        from apps.communication.models import NotificationKind as Kind
+        from apps.members.models import EmailTopic, Member
+
+        member = Member(email="m@g.enp.edu.dz", muted_email_topics=[EmailTopic.SESSIONS])
+        self.assertFalse(wants_email(member, Kind.MEETING_SCHEDULED))
+        member.muted_email_topics = []
+        self.assertTrue(wants_email(member, Kind.MEETING_SCHEDULED))
 
 
 class MailBackendTests(SimpleTestCase):

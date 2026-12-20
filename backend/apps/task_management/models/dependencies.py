@@ -5,7 +5,7 @@ from django.db import models
 from django.db.models import F, Q
 from django.utils.translation import gettext_lazy as _
 
-from .choices import LinkStatus, LinkType, ProposalStatus, ReleaseCondition, ReliefStatus
+from .choices import DepProposalAction, LinkStatus, LinkType, ProposalStatus, ReleaseCondition, ReliefStatus
 from .deliverables import Deliverable, Milestone
 
 MEMBER = settings.AUTH_USER_MODEL
@@ -47,6 +47,10 @@ class DependencyLink(models.Model):
         verbose_name = _("dependency")
         verbose_name_plural = _("dependencies")
         ordering = ["-created_at", "-id"]
+        indexes = [
+            models.Index(fields=["dependent", "link_status"], name="idx_dep_dep_status"),
+            models.Index(fields=["prerequisite", "link_status"], name="idx_dep_prereq_status"),
+        ]
         constraints = [
             models.CheckConstraint(condition=~Q(prerequisite=F("dependent")), name="ck_dep_no_self"),
             models.CheckConstraint(
@@ -78,7 +82,11 @@ class DependencyProposal(models.Model):
     it (§10, rules 2–4)."""
 
     dependency_link = models.ForeignKey(
-        DependencyLink, null=True, blank=True, on_delete=models.SET_NULL, related_name="proposals"
+        DependencyLink, null=True, blank=True, on_delete=models.SET_NULL, related_name="proposals",
+        verbose_name=_("dependency"),
+    )
+    action = models.CharField(
+        _("action"), max_length=16, choices=DepProposalAction.choices, default=DepProposalAction.ADD
     )
     proposed_prerequisite = models.ForeignKey(Deliverable, on_delete=models.CASCADE, related_name="+")
     proposed_dependent = models.ForeignKey(Deliverable, on_delete=models.CASCADE, related_name="+")
@@ -105,7 +113,30 @@ class DependencyProposal(models.Model):
             models.CheckConstraint(
                 condition=~Q(proposed_prerequisite=F("proposed_dependent")), name="ck_dlp_no_self"
             ),
+            models.CheckConstraint(condition=Q(action__in=DepProposalAction.values), name="ck_dlp_action"),
         ]
+
+
+class DependencyMilestoneRelease(models.Model):
+    """Explicit verification record when a milestone-gated dependency is released."""
+
+    dependency_link = models.OneToOneField(
+        DependencyLink, on_delete=models.CASCADE, related_name="milestone_release", verbose_name=_("dependency")
+    )
+    milestone = models.ForeignKey(
+        Milestone, on_delete=models.PROTECT, related_name="milestone_releases", verbose_name=_("milestone")
+    )
+    verified_at = models.DateTimeField(_("verified at"), null=True, blank=True)
+    verified_by = models.ForeignKey(
+        MEMBER, null=True, blank=True, on_delete=models.SET_NULL, related_name="verified_milestone_releases",
+        verbose_name=_("verified by"),
+    )
+    created_at = models.DateTimeField(_("created at"), auto_now_add=True)
+
+    class Meta:
+        verbose_name = _("dependency milestone release")
+        verbose_name_plural = _("dependency milestone releases")
+        ordering = ["-created_at", "-id"]
 
 
 class ManualDependencyReleaseAudit(models.Model):

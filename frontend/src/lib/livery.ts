@@ -92,6 +92,7 @@ export type LiveryKey = keyof typeof LIVERIES;
 const UNIT_LIVERIES: Record<string, LiveryKey> = {
   "dept-projet": "projet",
   "fs-team": "projet",
+  "rov-team": "projet",
   "dept-training-industry": "formation",
   "dept-media": "medias",
   "dept-information-systems": "si",
@@ -104,7 +105,7 @@ export function livery(key: LiveryKey): Livery {
 }
 
 /** A unit as the org units list gives it: enough to climb to its department. */
-export type UnitInTree = { id: number; code: string | null; parent?: number | null };
+export type UnitInTree = { id: number; code?: string | null; parent?: number | null };
 
 /** The livery of a unit, from its code: its department's, the club's for the others (or a unit without code).
  * With the org units list, a unit added later under a department (any code) wears that department's livery. */
@@ -138,7 +139,7 @@ type MembershipLike = {
   is_primary?: boolean;
   start_date?: string | null;
   end_date?: string | null;
-  org_unit: { code: string | null };
+  org_unit: { code?: string | null };
 };
 
 /** A member's livery: the one of their main current membership (else their first current one). `today` is the
@@ -164,7 +165,9 @@ export const SECTION_LIVERIES: Record<string, LiveryKey> = {
   profile: "medias",
   directory: "medias",
   orgChart: "formation",
+  roles: "si",
   projects: "projet",
+  subsystems: "projet",
   tasks: "si",
   work: "projet",
   scoring: "business",

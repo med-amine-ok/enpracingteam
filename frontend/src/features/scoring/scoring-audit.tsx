@@ -21,15 +21,16 @@ export function ScoringAuditPage() {
   );
 }
 
-const EMPTY: Required<Omit<AuditFilters, "actor">> = { action: "", entity_type: "", entity_id: "", search: "" };
+type AuditDraft = { action: string; entity_type: string; entity_id: string; search: string };
+const EMPTY: AuditDraft = { action: "", entity_type: "", entity_id: "", search: "" };
 
 function ScoringAudit() {
   const t = useTranslations("Scoring");
   const labels = useAuditLabels();
-  const [draft, setDraft] = useState(EMPTY);
+  const [draft, setDraft] = useState<AuditDraft>(EMPTY);
   const [filters, setFilters] = useState<AuditFilters>({});
   const audit = useAudit(filters);
-  const set = (key: keyof typeof EMPTY) => (value: string) => setDraft((current) => ({ ...current, [key]: value }));
+  const set = (key: keyof AuditDraft) => (value: string) => setDraft((current) => ({ ...current, [key]: value }));
 
   if (audit.isError) {
     return <QueryFailure error={audit.error} />;
@@ -42,7 +43,13 @@ function ScoringAudit() {
         aria-label={t("audit.filters")}
         onSubmit={(event: FormEvent) => {
           event.preventDefault();
-          setFilters(Object.fromEntries(Object.entries(draft).filter(([, value]) => value.trim())));
+          const entityId = draft.entity_id.trim();
+          setFilters({
+            ...(draft.action.trim() ? { action: draft.action.trim() } : {}),
+            ...(draft.entity_type.trim() ? { entity_type: draft.entity_type.trim() } : {}),
+            ...(entityId && /^\d+$/.test(entityId) ? { entity_id: Number(entityId) } : {}),
+            ...(draft.search.trim() ? { search: draft.search.trim() } : {}),
+          });
         }}
       >
         <div className="w-52">

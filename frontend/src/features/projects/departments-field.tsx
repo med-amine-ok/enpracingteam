@@ -3,7 +3,14 @@
 import { useTranslations } from "next-intl";
 import type { OrgUnit } from "@/features/members/api";
 
-const DEPARTMENT_TYPES = new Set(["fs_department", "club_department", "club_pole", "fs_team"]);
+const DEPARTMENT_TYPES = new Set([
+  "fs_department",
+  "club_department",
+  "club_pole",
+  "fs_team",
+  "technical_team",
+  "technical_department",
+]);
 
 /** The units that may take part in a project: the departments and poles of the club and of the FS team. */
 export function departmentChoices(units: OrgUnit[], ownerId?: number | null) {

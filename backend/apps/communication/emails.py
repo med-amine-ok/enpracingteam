@@ -2,13 +2,19 @@
 The e-mails of the notifications (apps/communication/notify.py EMAILED), in the language each
 person chose in their profile (else the site's). Sent through Django's task framework
 (settings.TASKS): at once on this computer, by a worker in production, without changing this code.
+
+Every notification e-mail is rendered in both plain text and branded HTML (fr/en/ar with RTL
+support for Arabic), verified against `FORBIDDEN_RANKING_TERMS` on operational work/BOM kinds,
+and recorded in `NotificationLog` (`sent` / `failed`).
 """
 
+import logging
 from decimal import Decimal
 
 from django.conf import settings
-from django.core.mail import send_mail
+from django.core.mail import EmailMultiAlternatives, send_mail
 from django.tasks import task
+from django.template.loader import render_to_string
 from django.utils import formats, timezone, translation
 from django.utils.dateparse import parse_date, parse_datetime
 from django.utils.translation import gettext as _, ngettext
@@ -17,7 +23,16 @@ from apps.members.models import ALWAYS_EMAILED, EmailTopic, Member
 from apps.subsystems.models import step_display_name
 from apps.tasks.models import BlockerSeverity
 
-from .models import Notification, NotificationKind as Kind
+from .guards import RANKING_GUARDED_KINDS, assert_no_ranking_terms
+from .models import (
+    Notification,
+    NotificationEventType,
+    NotificationKind as Kind,
+    NotificationLog,
+    NotificationLogStatus,
+)
+
+logger = logging.getLogger("communication.notifications")
 
 # The subject of each e-mailed kind (apps/communication/notify.py EMAILED): a member may turn a subject
 # off in their profile (decision D-023), except the warnings and exclusions.
@@ -25,10 +40,14 @@ TOPICS = {
     Kind.TASK_ASSIGNED: EmailTopic.TASKS, Kind.VALIDATION_REQUESTED: EmailTopic.TASKS,
     Kind.TASK_DUE_SOON: EmailTopic.TASKS, Kind.TASK_OVERDUE: EmailTopic.TASKS, Kind.TASK_SUBMITTED: EmailTopic.TASKS,
     Kind.TASK_REVISION: EmailTopic.TASKS, Kind.BLOCKER_DECLARED: EmailTopic.TASKS,
+    Kind.BOM_SUBMITTED: EmailTopic.TASKS, Kind.BOM_APPROVED: EmailTopic.TASKS,
+    Kind.BOM_CHANGES_REQUESTED: EmailTopic.TASKS,
+    Kind.DELIVERABLE_REMINDER: EmailTopic.TASKS, Kind.DELIVERABLE_LATE: EmailTopic.TASKS,
+    Kind.WORK_EVENT: EmailTopic.TASKS,
     Kind.PURCHASE_APPROVAL_REQUESTED: EmailTopic.PURCHASES, Kind.PURCHASE_TO_ORDER: EmailTopic.PURCHASES,
     Kind.STOCK_LOW: EmailTopic.PURCHASES, Kind.BUDGET_EXCEEDED: EmailTopic.PURCHASES,
-    Kind.MEETING_UPDATED: EmailTopic.SESSIONS, Kind.MEETING_REMINDER: EmailTopic.SESSIONS,
-    Kind.ACTION_ASSIGNED: EmailTopic.SESSIONS,
+    Kind.MEETING_SCHEDULED: EmailTopic.SESSIONS, Kind.MEETING_UPDATED: EmailTopic.SESSIONS,
+    Kind.MEETING_REMINDER: EmailTopic.SESSIONS, Kind.ACTION_ASSIGNED: EmailTopic.SESSIONS,
     Kind.LOAN_REQUESTED: EmailTopic.WORKSHOP, Kind.LOAN_OVERDUE: EmailTopic.WORKSHOP,
     Kind.RESERVATION_CANCELLED: EmailTopic.WORKSHOP,
     Kind.RANKING_PUBLISHED: EmailTopic.RANKING, Kind.RANKING_TO_PUBLISH: EmailTopic.RANKING,
@@ -36,6 +55,73 @@ TOPICS = {
     Kind.WARNING_REPORTED: EmailTopic.DISCIPLINE, Kind.WARNING_ISSUED: EmailTopic.DISCIPLINE,
     Kind.EXCLUSION_PENDING: EmailTopic.DISCIPLINE,
 }
+
+WARNING_KINDS = frozenset(
+    {
+        Kind.TASK_OVERDUE,
+        Kind.DELIVERABLE_LATE,
+        Kind.BOM_CHANGES_REQUESTED,
+        Kind.TASK_REVISION,
+        Kind.BLOCKER_DECLARED,
+        Kind.BUDGET_EXCEEDED,
+        Kind.STOCK_LOW,
+        Kind.LOAN_OVERDUE,
+        Kind.RESERVATION_CANCELLED,
+        Kind.WARNING_REPORTED,
+        Kind.WARNING_ISSUED,
+        Kind.EXCLUSION_PENDING,
+    }
+)
+
+_STATUS_TRANSLATIONS: dict[str, dict[str, str]] = {
+    "draft": {"en": "Draft", "fr": "Brouillon", "ar": "مسودة"},
+    "in_review": {"en": "In review", "fr": "En revue", "ar": "قيد المراجعة"},
+    "approved": {"en": "Approved", "fr": "Approuvé", "ar": "معتمد"},
+    "superseded": {"en": "Superseded", "fr": "Remplacé", "ar": "مستبدل"},
+    "planning": {"en": "Planning", "fr": "En planification", "ar": "قيد التخطيط"},
+    "active": {"en": "Active", "fr": "Actif", "ar": "نشط"},
+    "ready": {"en": "Ready", "fr": "Prêt", "ar": "جاهز"},
+    "in_progress": {"en": "In progress", "fr": "En cours", "ar": "قيد التنفيذ"},
+    "submitted": {"en": "Submitted for review", "fr": "Soumis pour revue", "ar": "مُرسَل للمراجعة"},
+    "revision_requested": {"en": "Revision requested", "fr": "Révision demandée", "ar": "تعديل مطلوب"},
+    "validated": {"en": "Validated", "fr": "Validé", "ar": "تم التحقق"},
+    "completed": {"en": "Completed", "fr": "Terminé", "ar": "مكتمل"},
+    "cancelled": {"en": "Cancelled", "fr": "Annulé", "ar": "ملغى"},
+    "pending_review": {"en": "Pending review", "fr": "En attente de validation", "ar": "بانتظار المراجعة"},
+    "rejected": {"en": "Rejected", "fr": "Rejeté", "ar": "مرفوض"},
+}
+
+
+def _lang_key(language: str | None) -> str:
+    code = (language or settings.LANGUAGE_CODE or "fr").split("-")[0].lower()
+    return code if code in ("en", "fr", "ar") else "fr"
+
+
+def _tr(language: str, *, en: str, fr: str, ar: str) -> str:
+    """Resolve localized copy for en/fr/ar (falls back cleanly when compiled .mo lacks new strings)."""
+    lang = _lang_key(language)
+    if lang == "en":
+        return en
+    translated = _(en)
+    if translated != en:
+        return translated
+    return ar if lang == "ar" else fr
+
+
+def _status_label(status: str, language: str) -> str:
+    if not status:
+        return "—"
+    entry = _STATUS_TRANSLATIONS.get(status)
+    if entry:
+        return entry[_lang_key(language)]
+    return status
+
+
+def _display_name(member: Member | None) -> str:
+    if member is None:
+        return ""
+    full = f"{member.first_name} {member.last_name}".strip()
+    return full or member.email
 
 
 def wants_email(member, kind):
@@ -47,6 +133,18 @@ def wants_email(member, kind):
 
 def page_url(notification, language):
     """The ERP page of what the notification is about."""
+    if notification.related_entity_type == "bom":
+        return f"{settings.FRONTEND_URL}/{language}/bom/{notification.related_entity_id}"
+    if notification.related_entity_type == "deliverable":
+        return f"{settings.FRONTEND_URL}/{language}/work/deliverables/{notification.related_entity_id}"
+    if notification.related_entity_type == "work_order":
+        return f"{settings.FRONTEND_URL}/{language}/work/orders/{notification.related_entity_id}"
+    if notification.related_entity_type == "blocker":
+        return f"{settings.FRONTEND_URL}/{language}/work/blockers"
+    if notification.related_entity_type in ("dependency_link", "dependency_proposal"):
+        return f"{settings.FRONTEND_URL}/{language}/work/dependencies"
+    if notification.related_entity_type == "project":
+        return f"{settings.FRONTEND_URL}/{language}/projects/{notification.related_entity_id}"
     if notification.related_entity_type == "subsystem":
         return f"{settings.FRONTEND_URL}/{language}/projects/{notification.data['project_id']}?tab=subsystems"
     if notification.related_entity_type == "stock_item":
@@ -81,6 +179,8 @@ def dinars(amount):
 def compose(notification):
     """Subject and lines of the e-mail, in the active language (None: this kind is not e-mailed)."""
     data = notification.data
+    lang = translation.get_language() or settings.LANGUAGE_CODE
+
     if notification.kind == Kind.TASK_ASSIGNED:
         actor = notification.actor
         name = f"{actor.first_name} {actor.last_name}" if actor else ""
@@ -110,6 +210,94 @@ def compose(notification):
         return subject, [
             _("The task “%(task)s” (project %(project)s) is due on %(date)s and is not done yet.") % values
         ]
+    if notification.kind in (Kind.BOM_SUBMITTED, Kind.BOM_APPROVED, Kind.BOM_CHANGES_REQUESTED):
+        actor = notification.actor
+        actor_name = _display_name(actor) or _tr(lang, en="Someone", fr="Quelqu'un", ar="أحد الأعضاء")
+        values = {
+            "actor": actor_name,
+            "bom": data.get("bom", ""),
+            "revision": data.get("revision", ""),
+            "project": data.get("project", ""),
+        }
+        if notification.kind == Kind.BOM_SUBMITTED:
+            subject = _tr(
+                lang,
+                en="BOM to review: %(bom)s (%(revision)s)",
+                fr="BOM à examiner : %(bom)s (%(revision)s)",
+                ar="قائمة مواد للمراجعة: %(bom)s (%(revision)s)",
+            ) % values
+            line = _tr(
+                lang,
+                en="%(actor)s submitted the Bill of Materials “%(bom)s” (%(revision)s) for project %(project)s: it awaits your review.",
+                fr="%(actor)s a soumis la nomenclature « %(bom)s » (%(revision)s) du projet %(project)s : elle attend votre examen.",
+                ar="أرسل %(actor)s قائمة المواد «%(bom)s» (%(revision)s) لمشروع %(project)s وهي بانتظار مراجعتك.",
+            ) % values
+            return subject, [line]
+        if notification.kind == Kind.BOM_APPROVED:
+            subject = _tr(
+                lang,
+                en="BOM approved: %(bom)s (%(revision)s)",
+                fr="BOM approuvée : %(bom)s (%(revision)s)",
+                ar="تمت الموافقة على قائمة المواد: %(bom)s (%(revision)s)",
+            ) % values
+            line = _tr(
+                lang,
+                en="%(actor)s approved the Bill of Materials “%(bom)s” (%(revision)s) for project %(project)s.",
+                fr="%(actor)s a approuvé la nomenclature « %(bom)s » (%(revision)s) du projet %(project)s.",
+                ar="وافق %(actor)s على قائمة المواد «%(bom)s» (%(revision)s) لمشروع %(project)s.",
+            ) % values
+            return subject, [line]
+        subject = _tr(
+            lang,
+            en="BOM changes requested: %(bom)s (%(revision)s)",
+            fr="Modifications demandées sur la BOM : %(bom)s (%(revision)s)",
+            ar="طلب تعديلات على قائمة المواد: %(bom)s (%(revision)s)",
+        ) % values
+        line = _tr(
+            lang,
+            en="%(actor)s requested changes on the Bill of Materials “%(bom)s” (%(revision)s) for project %(project)s.",
+            fr="%(actor)s a demandé des modifications sur la nomenclature « %(bom)s » (%(revision)s) du projet %(project)s.",
+            ar="طلب %(actor)s تعديلات على قائمة المواد «%(bom)s» (%(revision)s) لمشروع %(project)s.",
+        ) % values
+        return subject, [line]
+    if notification.kind in (Kind.DELIVERABLE_REMINDER, Kind.DELIVERABLE_LATE):
+        raw_due = data.get("due_date") or ""
+        due = parse_date(raw_due) if raw_due else None
+        due_display = formats.date_format(due, "DATE_FORMAT") if due else "—"
+        values = {
+            "title": data.get("title", ""),
+            "project": data.get("project", ""),
+            "date": due_display,
+            "days_left": data.get("days_left", 0),
+            "days_overdue": data.get("days_overdue", 0),
+        }
+        if notification.kind == Kind.DELIVERABLE_REMINDER:
+            subject = _tr(
+                lang,
+                en="Reminder D-%(days_left)s — Upcoming deliverable: %(title)s",
+                fr="Rappel J-%(days_left)s — Échéance proche : %(title)s",
+                ar="تذكير قبل %(days_left)s يوم — موعد تسليم قريب: %(title)s",
+            ) % values
+            line = _tr(
+                lang,
+                en="The deliverable “%(title)s” (project %(project)s) is due on %(date)s (%(days_left)s day(s) remaining).",
+                fr="L'échéance du livrable « %(title)s » (projet %(project)s) est prévue le %(date)s (%(days_left)s jour(s) restant(s)).",
+                ar="موعد تسليم المخرج «%(title)s» (مشروع %(project)s) هو %(date)s (متبقي %(days_left)s يوم/أيام).",
+            ) % values
+            return subject, [line]
+        subject = _tr(
+            lang,
+            en="Overdue warning — Deliverable: %(title)s",
+            fr="Avertissement de retard : %(title)s",
+            ar="تنبيه تأخر المخرج: %(title)s",
+        ) % values
+        line = _tr(
+            lang,
+            en="Warning: the deliverable “%(title)s” (project %(project)s) passed its deadline on %(date)s (%(days_overdue)s day(s) overdue) and is not yet completed.",
+            fr="Avertissement : le livrable « %(title)s » (projet %(project)s) a dépassé son échéance du %(date)s (%(days_overdue)s jour(s) de retard) et n'est pas encore terminé.",
+            ar="تنبيه: تجاوز المخرج «%(title)s» (مشروع %(project)s) موعده النهائي بتاريخ %(date)s (متأخر بـ %(days_overdue)s يوم/أيام) ولم يكتمل بعد.",
+        ) % values
+        return subject, [line]
     if notification.kind == Kind.PURCHASE_APPROVAL_REQUESTED:
         if data["level"] == "operations":
             return _("Purchase to approve (Operations): %(part)s") % data, [
@@ -245,32 +433,188 @@ def compose(notification):
     return None
 
 
+def _build_meta_rows(notification: Notification, language: str) -> list[tuple[str, str]]:
+    """Structured metadata table rows rendered in HTML/text templates for BOM & deliverable alerts."""
+    data = notification.data or {}
+    rows: list[tuple[str, str]] = []
+    if notification.kind in (Kind.BOM_SUBMITTED, Kind.BOM_APPROVED, Kind.BOM_CHANGES_REQUESTED):
+        if data.get("bom"):
+            rows.append((_tr(language, en="Bill of Materials", fr="Nomenclature (BOM)", ar="قائمة المواد"), data["bom"]))
+        if data.get("revision"):
+            rows.append((_tr(language, en="Revision", fr="Révision", ar="الإصدار"), str(data["revision"])))
+        if data.get("project"):
+            rows.append((_tr(language, en="Project", fr="Projet", ar="المشروع"), data["project"]))
+        if data.get("status"):
+            rows.append((_tr(language, en="Status", fr="Statut", ar="الحالة"), _status_label(data["status"], language)))
+        if notification.actor:
+            rows.append(
+                (_tr(language, en="Triggered by", fr="Déclenché par", ar="بواسطة"), _display_name(notification.actor))
+            )
+    elif notification.kind in (Kind.DELIVERABLE_REMINDER, Kind.DELIVERABLE_LATE):
+        if data.get("title"):
+            rows.append((_tr(language, en="Deliverable", fr="Livrable", ar="المخرج"), data["title"]))
+        if data.get("work_order"):
+            rows.append((_tr(language, en="Work order", fr="Ordre de travail", ar="أمر العمل"), data["work_order"]))
+        if data.get("project"):
+            rows.append((_tr(language, en="Project", fr="Projet", ar="المشروع"), data["project"]))
+        if data.get("due_date"):
+            due = parse_date(str(data["due_date"]))
+            due_str = formats.date_format(due, "DATE_FORMAT") if due else str(data["due_date"])
+            rows.append((_tr(language, en="Deadline", fr="Échéance", ar="الموعد النهائي"), due_str))
+        if data.get("status"):
+            rows.append((_tr(language, en="Status", fr="Statut", ar="الحالة"), _status_label(data["status"], language)))
+        triggered_by = _tr(
+            language,
+            en="ERP System (Automatic alert)" if notification.kind == Kind.DELIVERABLE_LATE else "ERP System (Automatic reminder)",
+            fr="Système ERP (Alerte automatique)" if notification.kind == Kind.DELIVERABLE_LATE else "Système ERP (Rappel automatique)",
+            ar="نظام ERP (تنبيه تلقائي)" if notification.kind == Kind.DELIVERABLE_LATE else "نظام ERP (تذكير تلقائي)",
+        )
+        rows.append((_tr(language, en="Triggered by", fr="Déclenché par", ar="بواسطة"), triggered_by))
+    return rows
+
+
+def _guarded_allow_phrases(notification: Notification) -> list[str]:
+    """Legitimate user-provided entity titles/names that may naturally contain words like 'Formula Student'."""
+    data = notification.data or {}
+    phrases = ["Formula Student"]
+    for key in ("project", "title", "work_order", "bom", "reason", "excerpt", "extra_note"):
+        val = data.get(key)
+        if isinstance(val, str) and val.strip():
+            phrases.append(val)
+    if notification.actor:
+        phrases.append(_display_name(notification.actor))
+    if notification.member:
+        phrases.append(_display_name(notification.member))
+    return phrases
+
+
+def _record_log(
+    *,
+    event_type: str,
+    recipient: Member | None,
+    recipient_email: str,
+    cc_emails: list[str],
+    object_type: str,
+    object_id: int | None,
+    dedupe_key: str,
+    subject: str,
+    status: str,
+    error: str = "",
+) -> None:
+    try:
+        NotificationLog.objects.create(
+            event_type=event_type[:50],
+            recipient=recipient,
+            recipient_email=recipient_email,
+            cc_emails=cc_emails,
+            object_type=(object_type or "")[:50],
+            object_id=object_id,
+            dedupe_key=(dedupe_key or "")[:120],
+            subject=(subject or "")[:255],
+            status=status,
+            error=(error or "")[:2000],
+        )
+    except Exception:
+        logger.exception("Failed persisting NotificationLog record for event=%s", event_type)
+
+
 @task
-def send_notification_email(notification_id):
+def send_notification_email(notification_id, cc_emails=None, dedupe_key="", event_type=""):
     notification = Notification.objects.select_related("member", "actor").filter(pk=notification_id).first()
-    if notification is None or not notification.member.email:
+    if notification is None or not notification.member.is_active or not notification.member.email:
         return
     if not wants_email(notification.member, notification.kind):
         return
     language = notification.member.language or settings.LANGUAGE_CODE
+    is_rtl = _lang_key(language) == "ar"
+    action_url = page_url(notification, language)
+    data = notification.data or {}
+
     with translation.override(language):
         composed = compose(notification)
         if composed is None:
             return
         subject, lines = composed
-        message = "\n".join([
-            *lines,
-            "",
-            _("Open it in the ERP: %(url)s") % {"url": page_url(notification, language)},
-            "",
-            _("You receive this e-mail because this work concerns you in the ENP Racing Team ERP."),
-        ])
-    send_mail(
-        subject=subject,
-        message=message,
-        from_email=settings.DEFAULT_FROM_EMAIL,
-        recipient_list=[notification.member.email],
-    )
+        meta_rows = _build_meta_rows(notification, language)
+        reason = (data.get("reason") or "").strip() if notification.kind == Kind.BOM_CHANGES_REQUESTED else ""
+        extra_note = (data.get("extra_note") or "").strip()
+        tpl_ctx = {
+            "language": _lang_key(language),
+            "is_rtl": is_rtl,
+            "subject": subject,
+            "heading": subject,
+            "is_warning": notification.kind in WARNING_KINDS,
+            "greeting": _("Hello %(name)s,") % {"name": _display_name(notification.member)},
+            "lines": lines,
+            "reason": reason,
+            "reason_label": _tr(language, en="Reason:", fr="Motif :", ar="السبب:"),
+            "extra_note": extra_note,
+            "meta_rows": meta_rows,
+            "action_url": action_url,
+            "cta_label": _tr(language, en="Open in the ERP", fr="Voir sur l'ERP", ar="فتح في النظام"),
+            "direct_link_label": _tr(language, en="Direct link:", fr="Lien direct :", ar="الرابط المباشر:"),
+            "open_erp_line": _("Open it in the ERP: %(url)s") % {"url": action_url},
+            "footer_text": _("You receive this e-mail because this work concerns you in the ENP Racing Team ERP."),
+        }
+        text_body = render_to_string("emails/task_notification.txt", tpl_ctx)
+        html_body = render_to_string("emails/task_notification.html", tpl_ctx)
+
+    to_email = notification.member.email.strip()
+    effective_cc = [
+        email
+        for email in dict.fromkeys(e.strip() for e in (cc_emails or []) if e and e.strip())
+        if email.lower() != to_email.lower()
+    ]
+    log_event = event_type or notification.kind
+    effective_dedupe = dedupe_key or str(data.get("dedupe_key") or "")
+
+    if notification.kind in RANKING_GUARDED_KINDS:
+        allow = _guarded_allow_phrases(notification)
+        assert_no_ranking_terms(subject, allow_phrases=allow, context=f"{log_event} subject")
+        assert_no_ranking_terms(text_body, allow_phrases=allow, context=f"{log_event} text body")
+        assert_no_ranking_terms(html_body, allow_phrases=allow, context=f"{log_event} HTML body")
+
+    try:
+        message = EmailMultiAlternatives(
+            subject=subject[:255],
+            body=text_body,
+            from_email=settings.DEFAULT_FROM_EMAIL,
+            to=[to_email],
+            cc=effective_cc,
+        )
+        message.attach_alternative(html_body, "text/html")
+        message.send(fail_silently=False)
+        _record_log(
+            event_type=log_event,
+            recipient=notification.member,
+            recipient_email=to_email,
+            cc_emails=effective_cc,
+            object_type=notification.related_entity_type,
+            object_id=notification.related_entity_id,
+            dedupe_key=effective_dedupe,
+            subject=subject,
+            status=NotificationLogStatus.SENT,
+        )
+    except Exception as exc:
+        logger.exception(
+            "Failed sending notification email kind=%s recipient=%s target=%s:%s",
+            notification.kind,
+            to_email,
+            notification.related_entity_type,
+            notification.related_entity_id,
+        )
+        _record_log(
+            event_type=log_event,
+            recipient=notification.member,
+            recipient_email=to_email,
+            cc_emails=effective_cc,
+            object_type=notification.related_entity_type,
+            object_id=notification.related_entity_id,
+            dedupe_key=effective_dedupe,
+            subject=subject,
+            status=NotificationLogStatus.FAILED,
+            error=str(exc),
+        )
 
 
 @task
@@ -300,7 +644,36 @@ def send_welcome_email(member_id, added_by_id=None):
             _("You receive this e-mail because you are a member of the ENP Racing Team."),
         ]
         subject = _("Welcome to the ENP Racing Team ERP")
-    send_mail(
-        subject=subject, message="\n".join(lines), from_email=settings.DEFAULT_FROM_EMAIL,
-        recipient_list=[member.email],
-    )
+    to_email = member.email.strip()
+    try:
+        send_mail(
+            subject=subject,
+            message="\n".join(lines),
+            from_email=settings.DEFAULT_FROM_EMAIL,
+            recipient_list=[to_email],
+        )
+        _record_log(
+            event_type=NotificationEventType.WELCOME,
+            recipient=member,
+            recipient_email=to_email,
+            cc_emails=[],
+            object_type="member",
+            object_id=member.pk,
+            dedupe_key="",
+            subject=subject,
+            status=NotificationLogStatus.SENT,
+        )
+    except Exception as exc:
+        logger.exception("Failed sending welcome email recipient=%s", to_email)
+        _record_log(
+            event_type=NotificationEventType.WELCOME,
+            recipient=member,
+            recipient_email=to_email,
+            cc_emails=[],
+            object_type="member",
+            object_id=member.pk,
+            dedupe_key="",
+            subject=subject,
+            status=NotificationLogStatus.FAILED,
+            error=str(exc),
+        )

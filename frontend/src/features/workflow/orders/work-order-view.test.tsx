@@ -1,9 +1,10 @@
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { setWeights, workOrderAction } from "@/features/workflow/api";
+import { fetchWorkOrderActivity, fetchWorkOrderHistory, setWeights, workOrderAction } from "@/features/workflow/api";
 import { renderWithProviders } from "@/test/render";
 import { workOrderDetail } from "./test-fixtures";
+import { WorkOrderActivity } from "./work-order-activity";
 import { checkWeights, WeightEditor } from "./work-order-deliverables";
 import { ProposalBanner } from "./work-order-view";
 
@@ -11,6 +12,8 @@ vi.mock("@/features/workflow/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/features/workflow/api")>()),
   workOrderAction: vi.fn(),
   setWeights: vi.fn(),
+  fetchWorkOrderActivity: vi.fn(),
+  fetchWorkOrderHistory: vi.fn(),
 }));
 
 const pending = (rights: NonNullable<Parameters<typeof workOrderDetail>[2]>["rights"]) =>
@@ -128,5 +131,24 @@ describe("WeightEditor", () => {
     await user.type(screen.getByLabelText("Raison"), "Essais élargis");
     await user.click(save);
     expect(setWeights).toHaveBeenCalledWith(7, { "11": "40.000", "12": "60.000" }, "Essais élargis");
+  });
+});
+
+describe("WorkOrderActivity status history", () => {
+  it("displays Work Order status transitions alongside the activity log", async () => {
+    vi.mocked(fetchWorkOrderActivity).mockResolvedValue([]);
+    vi.mocked(fetchWorkOrderHistory).mockResolvedValue([
+      {
+        id: 1,
+        from_status: "planning",
+        to_status: "active",
+        changed_by: { id: 1, first_name: "Lina", last_name: "Demo" },
+        reason: "Plan approved",
+        changed_at: "2026-10-05T12:00:00Z",
+      },
+    ]);
+    renderWithProviders(<WorkOrderActivity order={workOrderDetail(7, "Batterie HV")} />);
+    expect(await screen.findByText("Plan approved")).toBeInTheDocument();
+    expect(screen.getByText(/Lina Demo/)).toBeInTheDocument();
   });
 });

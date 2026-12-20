@@ -44,7 +44,12 @@ export function useDepartments() {
   return useMemo(
     () =>
       (units.data ?? [])
-        .filter((unit) => unit.type === "fs_department" || unit.type === "club_department")
+        .filter(
+          (unit) =>
+            unit.type === "fs_department" ||
+            unit.type === "technical_department" ||
+            unit.type === "club_department",
+        )
         .sort((a, b) => a.name.localeCompare(b.name)),
     [units.data],
   );
@@ -58,12 +63,11 @@ export function DependenciesPage() {
   const [department, setDepartment] = useState("");
   const [cancelled, setCancelled] = useState(false);
   const cancelledId = useId();
-  // The list's filters (deliverable, work_order, department, state, all) are not in the generated schema.
-  const filters = {
+  const filters: DependencyQuery = {
     ...(state !== "all" ? { state } : {}),
     ...(department ? { department: Number(department) } : {}),
-    ...(cancelled ? { all: 1 } : {}),
-  } as unknown as DependencyQuery;
+    ...(cancelled ? { all: "1" } : {}),
+  };
   const links = useDependencies(filters);
   const names = useMemo(() => new Map(departments.map((unit) => [unit.id, unit.name])), [departments]);
 

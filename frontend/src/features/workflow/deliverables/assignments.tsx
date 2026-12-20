@@ -1,12 +1,13 @@
 "use client";
 
-import { UserMinus, UserPlus } from "lucide-react";
+import { History, Lock, UserMinus, UserPlus } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useMemo, useState, type FormEvent } from "react";
 import { Avatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
+import { Card, LinesPlaceholder } from "@/components/ui/card";
+import { LoadError } from "@/components/ui/load-error";
 import { SelectField } from "@/components/ui/select-field";
 import { useMembers } from "@/features/members/use-members";
 import {
@@ -17,7 +18,8 @@ import {
   type AssignmentRole,
   type DeliverableDetail,
 } from "../api";
-import { ConfirmDialog, MutationError, Panel, PanelButtons, TextArea, memberName, useWorkMutation } from "./shared";
+import { useAssignmentHistory } from "../queries";
+import { ConfirmDialog, MutationError, Panel, PanelButtons, TextArea, memberName, useDates, useWorkMutation } from "./shared";
 
 const ROLES: AssignmentRole[] = ["member", "lead"];
 
@@ -25,8 +27,10 @@ const ROLES: AssignmentRole[] = ["member", "lead"];
 export function Assignments({ deliverable }: { deliverable: DeliverableDetail }) {
   const t = useTranslations("Deliverables");
   const [adding, setAdding] = useState(false);
+  const [showHistory, setShowHistory] = useState(false);
   const active = deliverable.assignments.filter((assignment) => assignment.is_active !== false);
   const canAssign = deliverable.rights.assign;
+  const lockedBySubmission = Boolean(deliverable.first_complete_submission_at);
   return (
     <Card
       title={t("assignmentsTitle")}
@@ -40,6 +44,12 @@ export function Assignments({ deliverable }: { deliverable: DeliverableDetail })
       }
     >
       <div className="space-y-3">
+        {lockedBySubmission ? (
+          <p className="flex items-center gap-1.5 text-xs text-muted" data-testid="assignments-locked">
+            <Lock className="size-3.5 shrink-0" aria-hidden="true" />
+            <span>{t("assignmentsLocked")}</span>
+          </p>
+        ) : null}
         {adding ? <AssignForm deliverable={deliverable} onClose={() => setAdding(false)} /> : null}
         {active.length === 0 ? <p className="text-sm text-muted">{t("assignmentsNone")}</p> : null}
         <ul className="space-y-2">
@@ -47,8 +57,55 @@ export function Assignments({ deliverable }: { deliverable: DeliverableDetail })
             <AssignmentRow key={assignment.id} assignment={assignment} canAssign={canAssign} />
           ))}
         </ul>
+        <div className="pt-1">
+          <Button
+            variant="ghost"
+            size="sm"
+            aria-expanded={showHistory}
+            onClick={() => setShowHistory((open) => !open)}
+          >
+            <History className="size-4" aria-hidden="true" />
+            {showHistory ? t("hideAssignmentHistory") : t("assignmentHistory")}
+          </Button>
+          {showHistory ? <AssignmentHistoryList deliverableId={deliverable.id} /> : null}
+        </div>
       </div>
     </Card>
+  );
+}
+
+function AssignmentHistoryList({ deliverableId }: { deliverableId: number }) {
+  const t = useTranslations("Deliverables");
+  const tWorkflow = useTranslations("Workflow");
+  const { moment } = useDates();
+  const history = useAssignmentHistory(deliverableId, true);
+  if (history.isError) {
+    return <LoadError error={history.error} className="mt-2" />;
+  }
+  if (!history.data) {
+    return <LinesPlaceholder lines={2} />;
+  }
+  if (history.data.length === 0) {
+    return <p className="mt-2 text-xs text-muted">{t("noAssignmentHistory")}</p>;
+  }
+  return (
+    <ul className="mt-2 space-y-2 border-s-2 border-line ps-3 text-xs">
+      {history.data.map((entry) => (
+        <li key={entry.id} className="space-y-0.5">
+          <p className="text-ink">
+            <bdi className="font-medium">{memberName(entry.member)}</bdi> ·{" "}
+            <span>{tWorkflow(`action.${entry.action}` as "action.assigned")}</span>
+            {entry.changed_by ? ` (${memberName(entry.changed_by)})` : ""}
+          </p>
+          <p className="text-muted tabular-nums">{moment(entry.changed_at)}</p>
+          {entry.reason ? (
+            <p dir="auto" className="text-muted italic">
+              {entry.reason}
+            </p>
+          ) : null}
+        </li>
+      ))}
+    </ul>
   );
 }
 

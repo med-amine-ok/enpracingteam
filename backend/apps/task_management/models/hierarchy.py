@@ -68,6 +68,10 @@ class WorkOrder(models.Model):
         "projects.Project", null=True, blank=True, on_delete=models.SET_NULL, related_name="work_orders",
         verbose_name=_("project"),
     )
+    subsystem = models.ForeignKey(
+        "subsystems.Subsystem", null=True, blank=True, on_delete=models.PROTECT, related_name="work_orders",
+        verbose_name=_("subsystem"),
+    )
     title = models.CharField(_("title"), max_length=255)
     description = models.TextField(_("description"), blank=True)
     objectives = models.TextField(_("expected result"), blank=True)
@@ -109,6 +113,8 @@ class WorkOrder(models.Model):
         ordering = ["-created_at", "-id"]
         indexes = [
             models.Index(fields=["season", "department"], name="idx_wo_season_dept"),
+            models.Index(fields=["department", "status"], name="idx_wo_dept_status"),
+            models.Index(fields=["subsystem"], name="idx_wo_subsystem"),
             models.Index(fields=["status"], name="idx_wo_status"),
             models.Index(fields=["proposal_status"], name="idx_wo_proposal_status"),
         ]

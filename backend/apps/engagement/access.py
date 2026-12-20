@@ -25,12 +25,14 @@ class EngagementAccess:
         return self.work.is_viewer(member_id)
 
     def sees_all(self):
-        return self.is_admin or self.meetings.is_bureau
+        """Team-wide engagement authority: club admins, Team Manager, and explicit Executive Bureau positions
+        (excluding the auto-synced executive-bureau-member role that every leader holds)."""
+        return self.is_admin or self.meetings.is_team_manager or self.meetings.has_bureau_position
 
     def led_member_ids(self):
-        """The members of the units the viewer leads (the viewer included, when in one)."""
+        """The members of the units the viewer leads through their own leadership role (excluding Bureau sync)."""
         if self._led is None:
-            led = self.work.led_unit_ids
+            led = self.work.own_led_unit_ids
             self._led = set(
                 Membership.objects.filter(end_date__isnull=True, org_unit_id__in=led).values_list("member_id", flat=True)
             ) if led else set()

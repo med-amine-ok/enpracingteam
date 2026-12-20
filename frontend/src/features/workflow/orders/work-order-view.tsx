@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Ban, Pencil, Play, Send, Workflow as WorkflowIcon } from "lucide-react";
+import { Ban, CheckCircle2, Pencil, Play, Send, Workflow as WorkflowIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useParams } from "next/navigation";
 import { useState } from "react";
@@ -101,6 +101,7 @@ function WorkOrderSummary({ order }: { order: WorkOrderDetail }) {
         </Fact>
         <Fact label={t("project")}>{order.project?.name ?? t("noProject")}</Fact>
         <Fact label={t("department")}>{order.department?.name}</Fact>
+        {order.subsystem ? <Fact label={t("subsystem")}>{order.subsystem.name}</Fact> : null}
         <Fact label={t("status")}>
           <span className="flex flex-wrap gap-1.5">
             {order.status ? <WorkOrderStatusBadge status={order.status} /> : null}
@@ -200,27 +201,27 @@ export function ProposalBanner({ order }: { order: WorkOrderDetail }) {
   );
 }
 
-type LifecycleAction = "to-planning" | "activate" | "cancel";
+type LifecycleAction = "to-planning" | "activate" | "complete" | "cancel";
 
-/** The lifecycle actions the viewer may take (rights from the API): planning, activation, cancellation. */
+/** The lifecycle actions the viewer may take (rights from the API): planning, activation, completion, cancellation. */
 function WorkOrderActions({ order, onEdit }: { order: WorkOrderDetail; onEdit?: () => void }) {
   const t = useTranslations("WorkOrders");
   const tErrors = useTranslations("Errors");
   const queryClient = useQueryClient();
-  const [cancelling, setCancelling] = useState(false);
+  const [modal, setModal] = useState<"cancel" | "complete" | null>(null);
   const [reason, setReason] = useState("");
   const act = useMutation({
     mutationFn: (action: LifecycleAction) =>
-      workOrderAction(order.id, action, action === "cancel" ? reason.trim() : ""),
+      workOrderAction(order.id, action, action === "cancel" || action === "complete" ? reason.trim() : ""),
     onSuccess: async () => {
-      setCancelling(false);
+      setModal(null);
       setReason("");
       await refreshWorkflow(queryClient);
     },
   });
   const pending = (action: LifecycleAction) => act.isPending && act.variables === action;
   const canPlan = order.rights.activate && order.status === "draft";
-  if (!onEdit && !canPlan && !order.rights.activate && !order.rights.cancel) {
+  if (!onEdit && !canPlan && !order.rights.activate && !order.rights.complete && !order.rights.cancel) {
     return null;
   }
   return (
@@ -255,26 +256,63 @@ function WorkOrderActions({ order, onEdit }: { order: WorkOrderDetail; onEdit?: 
             {t("activate")}
           </Button>
         ) : null}
+        {order.rights.complete ? (
+          <Button
+            size="sm"
+            onClick={() => {
+              setReason("");
+              setModal("complete");
+            }}
+            loading={pending("complete")}
+            disabled={act.isPending}
+          >
+            <CheckCircle2 className="size-4" aria-hidden="true" />
+            {t("completeWorkOrder")}
+          </Button>
+        ) : null}
         {order.rights.cancel ? (
-          <Button size="sm" variant="ghost" onClick={() => setCancelling(true)} disabled={act.isPending}>
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => {
+              setReason("");
+              setModal("cancel");
+            }}
+            disabled={act.isPending}
+          >
             <Ban className="size-4" aria-hidden="true" />
             {t("cancelWorkOrder")}
           </Button>
         ) : null}
       </div>
-      {act.isError && !cancelling ? (
+      {act.isError && !modal ? (
         <Alert tone="error" className="w-full">
           {act.variables === "activate" ? <p className="font-semibold">{t("activateFailed")}</p> : null}
           <p>{errorText(act.error, tErrors)}</p>
         </Alert>
       ) : null}
-      {cancelling ? (
-        <Modal title={t("cancelTitle")} onClose={() => setCancelling(false)}>
+      {modal === "complete" ? (
+        <Modal title={t("completeTitle")} onClose={() => setModal(null)}>
+          <p className="text-sm text-ink">{t("completeText")}</p>
+          <TextArea label={t("reason")} rows={2} value={reason} onChange={setReason} />
+          {act.isError ? <Alert tone="error">{errorText(act.error, tErrors)}</Alert> : null}
+          <div className="flex justify-end gap-2">
+            <Button variant="ghost" onClick={() => setModal(null)} disabled={act.isPending}>
+              {t("cancel")}
+            </Button>
+            <Button onClick={() => act.mutate("complete")} loading={pending("complete")}>
+              {t("completeConfirm")}
+            </Button>
+          </div>
+        </Modal>
+      ) : null}
+      {modal === "cancel" ? (
+        <Modal title={t("cancelTitle")} onClose={() => setModal(null)}>
           <p className="text-sm text-ink">{t("cancelText")}</p>
           <TextArea label={t("reason")} required rows={3} value={reason} onChange={setReason} />
           {act.isError ? <Alert tone="error">{errorText(act.error, tErrors)}</Alert> : null}
           <div className="flex justify-end gap-2">
-            <Button variant="ghost" onClick={() => setCancelling(false)} disabled={act.isPending}>
+            <Button variant="ghost" onClick={() => setModal(null)} disabled={act.isPending}>
               {t("keep")}
             </Button>
             <Button onClick={() => act.mutate("cancel")} loading={pending("cancel")} disabled={!reason.trim()}>

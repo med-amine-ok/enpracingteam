@@ -16,7 +16,8 @@ test("lists the members and searches as you type", async ({ page }) => {
   await expect(page.getByText("Aucun membre ne correspond")).toBeVisible();
 
   await page.getByLabel("Rechercher").fill("");
-  await page.getByLabel("Unité").selectOption({ label: "Electronics" });
+  await page.getByLabel("Unité").selectOption({ label: "Formula Student Team" });
+  await page.getByLabel("Sous-unité").selectOption({ label: "Electronics" });
   await expect(page.getByText("2 membres", { exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: DEMO.lina.name })).toBeVisible();
   await expect(page.getByRole("heading", { name: DEMO.rayan.name })).toBeVisible();
@@ -40,6 +41,7 @@ test("is right to left in Arabic, with Arabic plurals", async ({ page }) => {
   await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
   await expect(page.getByRole("heading", { name: "دليل الأعضاء", level: 1 })).toBeVisible();
   await expect(page.getByText("12 عضوًا", { exact: true })).toBeVisible(); // many: 11 to 99
-  await page.getByLabel("الوحدة").selectOption({ label: "Electronics" });
+  await page.getByLabel("الوحدة").selectOption({ label: "Formula Student Team" });
+  await page.getByLabel("الوحدة الفرعية").selectOption({ label: "Electronics" });
   await expect(page.getByText("عضوان", { exact: true })).toBeVisible();
 });

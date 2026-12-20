@@ -57,7 +57,10 @@ export function WorkflowHeader({
 }) {
   const t = useTranslations("Workflow");
   const me = useWorkMe();
-  const tabs = TABS.filter(({ adminsOnly }) => !adminsOnly || Boolean(me.data?.scoring)).map(({ key, href, icon }) => ({
+  const canAccessQualityData = Boolean(
+    me.data?.scoring?.admin || (me.data?.headed_department_ids && me.data.headed_department_ids.length > 0),
+  );
+  const tabs = TABS.filter(({ adminsOnly }) => !adminsOnly || canAccessQualityData).map(({ key, href, icon }) => ({
     key,
     href,
     icon,

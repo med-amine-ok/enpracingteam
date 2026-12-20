@@ -10,17 +10,20 @@ import {
   CalendarDays,
   ChevronsLeft,
   ChevronsRight,
+  Cpu,
   FileText,
   FolderKanban,
   Gauge,
   HandHeart,
   House,
+  Layers,
   ListChecks,
   LoaderCircle,
   LogOut,
   Menu,
   Network,
   ShieldAlert,
+  ShieldCheck,
   ShoppingCart,
   Trophy,
   UserRound,
@@ -55,7 +58,10 @@ type NavKey =
   | "profile"
   | "directory"
   | "orgChart"
+  | "roles"
   | "projects"
+  | "subsystems"
+  | "bom"
   | "tasks"
   | "purchasing"
   | "stock"
@@ -72,7 +78,7 @@ type NavKey =
   | "scoring"
   | "notifications";
 
-type NavItem = { key: NavKey; icon: LucideIcon; href: string; needs?: "dashboard" | "scoring" };
+type NavItem = { key: NavKey; icon: LucideIcon; href: string; needs?: "dashboard" | "scoring" | "roles" };
 
 /**
  * The menu, in the groups of the team's Figma (decision D-022). `needs`: shown only to who may see it (the Team
@@ -93,6 +99,7 @@ const NAVIGATION: { group: "main" | "team" | "execution" | "logistics"; items: N
     items: [
       { key: "directory", icon: Users, href: "/directory" },
       { key: "orgChart", icon: Network, href: "/org-chart" },
+      { key: "roles", icon: ShieldCheck, href: "/admin/roles", needs: "roles" },
       { key: "team", icon: Gauge, href: "/team", needs: "dashboard" },
       { key: "ranking", icon: Trophy, href: "/ranking" },
       { key: "scoring", icon: Calculator, href: "/scoring", needs: "scoring" },
@@ -104,6 +111,8 @@ const NAVIGATION: { group: "main" | "team" | "execution" | "logistics"; items: N
     group: "execution",
     items: [
       { key: "projects", icon: FolderKanban, href: "/projects" },
+      { key: "subsystems", icon: Cpu, href: "/subsystems" },
+      { key: "bom", icon: Layers, href: "/bom" },
       { key: "tasks", icon: ListChecks, href: "/tasks" },
       { key: "work", icon: ClipboardList, href: "/work" },
       { key: "meetings", icon: CalendarDays, href: "/meetings" },
@@ -463,8 +472,23 @@ function NavigationLinks({
   const me = useMe();
   const rights = useReportingRights(Boolean(me.data));
   const work = useWorkMe();
-  const allowed = (needs: NavItem["needs"]) =>
-    !needs || (needs === "scoring" ? Boolean(work.data?.scoring) : Boolean(rights.data?.[needs]));
+  const allowed = (needs: NavItem["needs"]) => {
+    if (!needs) {
+      return true;
+    }
+    if (needs === "scoring") {
+      return Boolean(work.data?.scoring);
+    }
+    if (needs === "roles") {
+      return Boolean(me.data?.capabilities?.can_manage_roles);
+    }
+    return Boolean(rights.data?.[needs]);
+  };
+  const scoringHref = work.data?.scoring?.admin
+    ? "/scoring"
+    : work.data?.scoring?.publish
+      ? "/scoring/runs"
+      : "/scoring/formulas";
   return (
     // The list scrolls when the window is short: the account and "log out" stay in view below it.
     <div className="relative z-10 min-h-0 flex-1 overflow-x-hidden overflow-y-auto py-3">
@@ -480,10 +504,11 @@ function NavigationLinks({
             <ul>
               {shown.map(({ key, icon: Icon, href }) => {
                 const active = key === current;
+                const target = key === "scoring" ? scoringHref : href;
                 return (
                   <li key={key}>
                     <Link
-                      href={href}
+                      href={target}
                       onClick={onNavigate}
                       aria-current={active ? "page" : undefined}
                       aria-label={collapsed ? t(key) : undefined}

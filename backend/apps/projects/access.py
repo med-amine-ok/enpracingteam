@@ -32,7 +32,7 @@ Every logged-in member sees every project, subsystem and task: the work of the t
 
 from django.db.models import Q
 
-from apps.members.access import BUREAU_MEMBER_ROLE, is_club_admin
+from apps.members.access import BUREAU_MEMBER_ROLE, is_club_admin, is_club_system_admin, is_technical_team_admin
 from apps.members.models import Membership, OrgUnit
 from apps.subsystems.models import MemberSubsystem, Subsystem
 from apps.tasks.models import OPEN_STATUSES, UNRESOLVED, BlockerStatus, TaskStatus
@@ -138,7 +138,9 @@ class WorkAccess:
                 if self.own_led_unit_ids:
                     self._project_ids |= set(
                         Project.objects.filter(
-                            Q(departments__in=self.own_led_unit_ids) | Q(org_unit_id__in=self.above_led_unit_ids)
+                            Q(departments__in=self.own_led_unit_ids)
+                            | Q(department_participations__org_unit_id__in=self.own_led_unit_ids)
+                            | Q(org_unit_id__in=self.above_led_unit_ids)
                         ).values_list("pk", flat=True)
                     )
         return self._project_ids
@@ -168,11 +170,23 @@ class WorkAccess:
     def can_edit_project(self, project):
         return self.is_admin or self.manages(project) or self.leads(project.org_unit_id)
 
+    def can_delete_project(self, project):
+        return is_club_system_admin(self.viewer)
+
+    def can_manage_team(self, project):
+        if is_club_system_admin(self.viewer) or self.manages(project):
+            return True
+        if project.is_technical and project.org_unit_id is not None:
+            return is_technical_team_admin(self.viewer, project.org_unit)
+        return False
+
     def leads_department(self, project):
         """Heads one of the departments taking part in the project, or a department of the project's unit."""
         if project.org_unit_id in self.above_led_unit_ids:
             return True
-        return any(self.leads(unit.pk) for unit in project.departments.all())
+        if any(self.leads(unit.pk) for unit in project.departments.all()):
+            return True
+        return any(self.leads(pd.org_unit_id) for pd in project.department_participations.all())
 
     def is_involved(self, project):
         return (
@@ -291,7 +305,11 @@ class WorkAccess:
     def department_choices(self, project):
         """The departments a task of this project may be given to: the project's unit, those below it and the
         departments taking part. Who leads the whole project chooses any; a head, those they lead."""
-        ids = set(project.org_unit.descendant_ids()) | {unit.pk for unit in project.departments.all()}
+        ids = (
+            set(project.org_unit.descendant_ids())
+            | {unit.pk for unit in project.departments.all()}
+            | {pd.org_unit_id for pd in project.department_participations.all()}
+        )
         if not (self.is_admin or self.manages(project) or self.leads(project.org_unit_id)):
             ids &= self.own_led_unit_ids
         return ids

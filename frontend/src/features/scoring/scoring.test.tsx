@@ -1,17 +1,22 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { fetchOrgUnits } from "@/features/members/api";
 import { useSeasons, useWorkMe } from "@/features/workflow/queries";
 import { ApiError } from "@/lib/api/errors";
 import { downloadFile } from "@/lib/csv";
+import { unit } from "@/test/fixtures";
 import { renderWithProviders } from "@/test/render";
 import {
   createFormulaVersion,
+  fetchDepartmentScoringDashboard,
   fetchFormulaVersions,
   fetchRunRankings,
   fetchRuns,
+  fetchScoringConfig,
   fetchQualityInputs,
   fetchScoringDashboard,
+  fetchTimeInputs,
   fetchValidationIssues,
   publishRun,
   saveQualityInput,
@@ -19,16 +24,22 @@ import {
   type QualityInputRow,
   type Run,
   type RunRankings,
+  type TimeInput,
 } from "./api";
 import { FormulasPage } from "./formulas";
 import { RunDetailPage } from "./run-detail";
 import { RunsPage } from "./runs";
 import { ScoringDashboardPage } from "./scoring-dashboard";
 import { ScoringDataPage } from "./scoring-data";
+import { TimeInputsPage } from "./time-inputs";
 
+vi.mock("@/features/members/api", () => ({ fetchOrgUnits: vi.fn() }));
 vi.mock("./api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./api")>()),
   fetchScoringDashboard: vi.fn(),
+  fetchDepartmentScoringDashboard: vi.fn(),
+  fetchScoringConfig: vi.fn(),
+  fetchTimeInputs: vi.fn(),
   fetchRuns: vi.fn(),
   fetchRunRankings: vi.fn(),
   publishRun: vi.fn(),
@@ -120,6 +131,9 @@ const RANKINGS: RunRankings = {
 };
 
 beforeEach(() => {
+  vi.mocked(fetchOrgUnits).mockResolvedValue([unit(3, "Electronics", { type: "fs_department" })]);
+  vi.mocked(fetchScoringConfig).mockResolvedValue(FORMULA);
+  vi.mocked(fetchTimeInputs).mockResolvedValue([]);
   vi.mocked(useSeasons).mockReturnValue({
     data: [SEASON, { id: 0, year: 2025, label: "2025/2026", is_active: false }],
   } as unknown as ReturnType<typeof useSeasons>);
@@ -302,5 +316,92 @@ describe("ranking data", () => {
         reason: "Checked with the Head",
       }),
     );
+  });
+});
+
+const TIME_INPUT: TimeInput = {
+  id: 11,
+  deliverable: 4,
+  deliverable_code: "D-4",
+  deliverable_title: "Faisceau",
+  work_order_id: 2,
+  department_id: 3,
+  department_name: "Electronics",
+  snapshot: 88,
+  start_date: "2026-06-01",
+  original_deadline: "2026-06-20",
+  effective_deadline: "2026-06-26",
+  first_submission_at: "2026-06-25T14:00:00Z",
+  total_relief_days: 6,
+  delay_ratio: "0.0000",
+  time_factor: "1.000",
+  formula_version: "v1",
+  calculated_at: "2026-11-20T10:01:00Z",
+};
+
+describe("Phase 7 scoring tiers, time inputs, and department leaderboard", () => {
+  it("allows a config-only admin into FormulasPage and a publish-only admin into RunsPage (Policy D-3)", async () => {
+    me({ admin: false, config: true, publish: false });
+    const { unmount } = renderWithProviders(<FormulasPage />);
+    expect(await screen.findByTestId("formula-version")).toHaveTextContent("v1");
+    expect(screen.getByRole("button", { name: /Nouvelle version/ })).toBeInTheDocument();
+    unmount();
+
+    me({ admin: false, config: false, publish: true });
+    renderWithProviders(<RunsPage />);
+    expect(await screen.findByRole("link", { name: "#7" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Lancer un calcul/ })).toBeInTheDocument();
+  });
+
+  it("renders read-only computed TimeInputs and hides them from non-admins", async () => {
+    me(undefined);
+    const { unmount } = renderWithProviders(<TimeInputsPage />);
+    expect(screen.getByRole("heading", { name: "Page introuvable" })).toBeInTheDocument();
+    expect(fetchTimeInputs).not.toHaveBeenCalled();
+    unmount();
+
+    me({ admin: true, config: false, publish: false });
+    vi.mocked(fetchTimeInputs).mockResolvedValue([TIME_INPUT]);
+    renderWithProviders(<TimeInputsPage />);
+    const row = await screen.findByTestId("time-input-row");
+    expect(row).toHaveTextContent("D-4 — Faisceau");
+    expect(row).toHaveTextContent("Electronics");
+    expect(row).toHaveTextContent("Instantané n° 88");
+  });
+
+  it("loads the department leaderboard when a Ranking Admin selects a department on the dashboard", async () => {
+    me({ admin: true, config: false, publish: false });
+    vi.mocked(fetchScoringDashboard).mockResolvedValue({
+      season: { id: 1, label: "2026/2027", scoring_cutoff_at: "2026-12-31T23:00:00Z" },
+      deliverables: 5,
+      validated: 3,
+      quality_complete: 3,
+      departments: 1,
+      members: 2,
+      issues: [],
+      latest_run: run(7),
+      published_run: null,
+      current_formula: "v1",
+      recent: [],
+    });
+    vi.mocked(fetchDepartmentScoringDashboard).mockResolvedValue({
+      department: { id: 3, code: "ELEC", name: "Electronics" },
+      season_id: 1,
+      total_points: "6.750",
+      deliverables_scored: 3,
+      member_count: 2,
+      members: [
+        { member_id: 2, name: "Rayan Demo", total: "4.500", deliverables: 2, rank: 1 },
+        { member_id: 5, name: "Nour Demo", total: "2.250", deliverables: 1, rank: 2 },
+      ],
+    });
+    const user = userEvent.setup();
+    renderWithProviders(<ScoringDashboardPage />);
+    const deptSelect = await screen.findByLabelText("Département");
+    await user.selectOptions(deptSelect, "3");
+    const rows = await screen.findAllByTestId("dept-ranking-row");
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toHaveTextContent("Rayan Demo");
+    expect(fetchDepartmentScoringDashboard).toHaveBeenCalledWith(3, null);
   });
 });

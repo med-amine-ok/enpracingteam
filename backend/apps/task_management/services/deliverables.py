@@ -7,14 +7,16 @@ from rest_framework.exceptions import PermissionDenied
 
 from ..models import (
     Action, Assignment, AssignmentHistory, AssignmentRole, Deliverable, DeliverableProgressLog, DeliverableProposal,
-    DeliverableStatus, EntityType, Milestone, MilestoneHistory, ProposalStatus, RUNNING_WO_STATUSES,
-    WorkOrder, WorkOrderStatus,
+    DeliverableStatus, EntityType, FirstCompleteSubmissionSnapshot, Milestone, MilestoneHistory, ProposalStatus,
+    RUNNING_WO_STATUSES, WorkOrder, WorkOrderStatus,
 )
-from . import dependencies, formulas, notify, work_orders
+from . import _subsystem_helpers, dependencies, formulas, notify, work_orders
 from .activity import log
 from .common import now, refuse, require_reason
 
-OFFICIAL_FIELDS = ("title", "description", "acceptance_criteria", "start_date", "original_deadline")
+OFFICIAL_FIELDS = (
+    "title", "description", "acceptance_criteria", "start_date", "original_deadline", "subsystem", "lifecycle_step",
+)
 CLOSED = (DeliverableStatus.CANCELLED, DeliverableStatus.VALIDATED)
 # Cancellation (§4.3 rule 4; §17.3 left open): not while a submission awaits its review, and a validated
 # Deliverable must first be reopened (an explicit, audited action).
@@ -25,9 +27,10 @@ CANCELLABLE = (
 
 
 def locked(deliverable):
-    return Deliverable.objects.select_for_update(of=("self",)).select_related("work_order", "work_order__department").get(
-        pk=deliverable.pk
-    )
+    return Deliverable.objects.select_for_update(of=("self",)).select_related(
+        "work_order", "work_order__department", "work_order__project", "work_order__subsystem",
+        "subsystem", "lifecycle_step",
+    ).get(pk=deliverable.pk)
 
 
 def next_code(work_order):
@@ -45,7 +48,27 @@ def open_work_order(work_order):
 
 
 def values(deliverable, fields=OFFICIAL_FIELDS):
-    return {name: getattr(deliverable, name) for name in fields}
+    out = {}
+    for name in fields:
+        val = getattr(deliverable, name)
+        out[name] = val.pk if hasattr(val, "pk") else val
+    return out
+
+
+def _validate_deliverable_subsystem_and_step(work_order, data, *, member_id=None, context_label="Deliverable"):
+    """Validate optional subsystem & lifecycle_step against work_order.department/project."""
+    sub_in = data.get("subsystem", work_order.subsystem)
+    if sub_in is None and member_id is not None:
+        sub_in = _subsystem_helpers.resolve_mandatory_subsystem_for_member(
+            member_id, work_order.department, work_order.project_id, context_label=context_label
+        )
+    sub, _ = _subsystem_helpers.validate_subsystem_for_department(
+        work_order.department, work_order.project_id, sub_in
+    )
+    step = _subsystem_helpers.validate_lifecycle_step_for_deliverable(
+        work_order.department, work_order.project, sub, data.get("lifecycle_step")
+    )
+    return sub, step
 
 
 # --- Creation and proposals ---
@@ -54,10 +77,18 @@ def values(deliverable, fields=OFFICIAL_FIELDS):
 @transaction.atomic
 def create(actor, work_order, data, member_ids=()):
     """A Head creates an official Deliverable (§4.4). Its weight is set with the credit plan."""
-    work_order = WorkOrder.objects.select_for_update().get(pk=work_order.pk)
+    work_order = (
+        WorkOrder.objects.select_for_update(of=("self",))
+        .select_related("department", "project", "subsystem")
+        .get(pk=work_order.pk)
+    )
     open_work_order(work_order)
     if not work_order.is_official:
         refuse("Approve the Work Order proposal first.")
+    data = dict(data)
+    sub, step = _validate_deliverable_subsystem_and_step(work_order, data, context_label="Deliverable creation")
+    data["subsystem"] = sub
+    data["lifecycle_step"] = step
     deliverable = Deliverable(work_order=work_order, created_by=actor, **data)
     deliverable.code = next_code(work_order)
     deliverable.save()
@@ -71,10 +102,20 @@ def create(actor, work_order, data, member_ids=()):
 @transaction.atomic
 def propose(actor, work_order, data, *, justification="", submit=True):
     """A member proposes a Deliverable for a Work Order (§4.2). Not official, earns nothing, until approved."""
-    work_order = WorkOrder.objects.select_for_update().get(pk=work_order.pk)
+    work_order = (
+        WorkOrder.objects.select_for_update(of=("self",))
+        .select_related("department", "project", "subsystem")
+        .get(pk=work_order.pk)
+    )
     open_work_order(work_order)
     if not work_order.is_official:
         refuse("This Work Order is not approved yet.")
+    data = dict(data)
+    sub, step = _validate_deliverable_subsystem_and_step(
+        work_order, data, member_id=actor.pk, context_label="Deliverable proposal"
+    )
+    data["subsystem"] = sub
+    data["lifecycle_step"] = step
     deliverable = Deliverable.objects.create(
         work_order=work_order, created_by=actor, proposed_by=actor,
         proposal_status=ProposalStatus.PENDING_REVIEW if submit else ProposalStatus.DRAFT,
@@ -122,7 +163,22 @@ def approve(actor, deliverable, data, member_ids=(), note=""):
     """On approval the Head confirms the official criteria, dates, weight and assignments (§4.2)."""
     deliverable = locked(deliverable)
     decide_guard(actor, deliverable)
+    data = dict(data)
     weight = data.pop("weight", None)
+    if "subsystem" in data or "lifecycle_step" in data:
+        work_order = deliverable.work_order
+        target_sub = data["subsystem"] if "subsystem" in data else deliverable.subsystem
+        sub, _ = _subsystem_helpers.validate_subsystem_for_department(
+            work_order.department, work_order.project_id, target_sub
+        )
+        target_step = data["lifecycle_step"] if "lifecycle_step" in data else deliverable.lifecycle_step
+        step = _subsystem_helpers.validate_lifecycle_step_for_deliverable(
+            work_order.department, work_order.project, sub, target_step
+        )
+        if "subsystem" in data:
+            data["subsystem"] = sub
+        if "lifecycle_step" in data:
+            data["lifecycle_step"] = step
     for name, value in data.items():
         setattr(deliverable, name, value)
     deliverable.proposal_status = ProposalStatus.APPROVED
@@ -168,22 +224,44 @@ def reject(actor, deliverable, note):
 
 @transaction.atomic
 def update(actor, deliverable, data, *, reason=""):
-    """The Head edits the official details. Once the Work Order is active, a change of criteria or dates is
-    audited with its reason (§4.4: "Change official deadline: subject to audit")."""
+    """The Head edits the official details. Per D-4, once active official dates are hard-locked (superuser override
+    with reason only), while acceptance criteria changes require a reason."""
     deliverable = locked(deliverable)
     if deliverable.status in CLOSED:
         refuse("A validated or cancelled Deliverable no longer changes.")
-    if deliverable.proposal_status == ProposalStatus.REJECTED:
-        refuse("A rejected proposal no longer changes.")
+    if deliverable.proposal_status in (ProposalStatus.REJECTED, ProposalStatus.CANCELLED):
+        refuse("A rejected or cancelled proposal no longer changes.")
+    data = dict(data)
+    if "subsystem" in data or "lifecycle_step" in data:
+        work_order = deliverable.work_order
+        target_sub = data["subsystem"] if "subsystem" in data else deliverable.subsystem
+        sub, _ = _subsystem_helpers.validate_subsystem_for_department(
+            work_order.department, work_order.project_id, target_sub
+        )
+        target_step = data["lifecycle_step"] if "lifecycle_step" in data else deliverable.lifecycle_step
+        step = _subsystem_helpers.validate_lifecycle_step_for_deliverable(
+            work_order.department, work_order.project, sub, target_step
+        )
+        if "subsystem" in data:
+            data["subsystem"] = sub
+        if "lifecycle_step" in data:
+            data["lifecycle_step"] = step
     old = values(deliverable, tuple(data))
     for name, value in data.items():
         setattr(deliverable, name, value)
     changed = {name: value for name, value in values(deliverable, tuple(data)).items() if old[name] != value}
     if not changed:
         return deliverable
-    sensitive = {"acceptance_criteria", "start_date", "original_deadline"} & set(changed)
-    if sensitive and deliverable.work_order.is_locked:
-        reason = require_reason(reason, "Once the Work Order is active, criteria and dates change only with a reason.")
+    date_fields = {"start_date", "original_deadline"} & set(changed)
+    if date_fields and deliverable.work_order.is_locked:
+        if not getattr(actor, "is_superuser", False):
+            refuse(
+                "Official dates are locked once the Work Order is active (superuser emergency override required).",
+                "original_deadline",
+            )
+        reason = require_reason(reason, "An emergency deadline override on an active Work Order requires a reason.")
+    elif "acceptance_criteria" in changed and deliverable.work_order.is_locked:
+        reason = require_reason(reason, "Once the Work Order is active, acceptance criteria change only with a reason.")
     if deliverable.start_date and deliverable.original_deadline and deliverable.original_deadline < deliverable.start_date:
         refuse("The deadline cannot be before the start date.", "original_deadline")
     deliverable.save()
@@ -199,11 +277,13 @@ def update(actor, deliverable, data, *, reason=""):
 
 @transaction.atomic
 def set_weights(actor, work_order, weights, *, reason="", partial=False):
-    """The Head sets the official weights (§7.3). While planning they may not total 100 % yet; once the Work
-    Order is active they must, and the change needs a reason (§7.2)."""
+    """The Head sets official weights (§7.3). Per D-4, once active weights are hard-locked (superuser emergency
+    override with reason and total 100 % only)."""
     work_order = WorkOrder.objects.select_for_update().get(pk=work_order.pk)
     open_work_order(work_order)
-    if work_order.proposal_status in (ProposalStatus.DRAFT, ProposalStatus.PENDING_REVIEW, ProposalStatus.REJECTED):
+    if work_order.proposal_status in (
+        ProposalStatus.DRAFT, ProposalStatus.PENDING_REVIEW, ProposalStatus.REJECTED, ProposalStatus.CANCELLED
+    ):
         refuse("Weights are set on an approved Work Order.")
     active = {deliverable.pk: deliverable for deliverable in work_orders.active_deliverables(work_order)}
     unknown = set(weights) - set(active)
@@ -217,7 +297,12 @@ def set_weights(actor, work_order, weights, *, reason="", partial=False):
     if total > formulas.HUNDRED:
         refuse(f"The weights total {total.normalize():f} %, more than 100 %.", "weights")
     if work_order.is_locked:
-        reason = require_reason(reason, "The weights of an active Work Order change only with a reason.")
+        if not getattr(actor, "is_superuser", False):
+            refuse(
+                "Deliverable weights are locked once the Work Order is active (superuser emergency override required).",
+                "weights",
+            )
+        reason = require_reason(reason, "An emergency weight override on an active Work Order requires a reason.")
         if total != formulas.HUNDRED and not partial:
             refuse(f"The weights must total 100 %, not {total.normalize():f} %.", "weights")
     for pk, weight in new.items():
@@ -279,14 +364,39 @@ def mark_ready(actor, deliverable):
 
 @transaction.atomic
 def start(actor, deliverable):
-    """Ready → in progress, or back to work after a revision request. Work may go on while a prerequisite is
-    still awaited (§9.10 cases B and C): the dependency state is shown, not enforced here."""
+    """Ready → in progress, or back to work after a revision request. Per D-4, work may go on while a prerequisite
+    is still awaited (§9.10 cases B and C): the dependency state is shown, not enforced here."""
     deliverable = locked(deliverable)
     if deliverable.status not in (DeliverableStatus.READY, DeliverableStatus.REVISION_REQUESTED):
         refuse("Only a ready Deliverable, or one sent back for revision, is started.")
     if deliverable.work_order.status not in RUNNING_WO_STATUSES:
         refuse("Its Work Order is not active yet.")
     set_status(actor, deliverable, DeliverableStatus.IN_PROGRESS)
+    _subsystem_helpers.auto_activate_subsystems(
+        [deliverable.subsystem_id, deliverable.work_order.subsystem_id],
+        actor=actor,
+        work_order=deliverable.work_order,
+        reason=f"Deliverable {deliverable.code or deliverable.pk} started",
+    )
+    work_orders.follow_deliverables(deliverable.work_order, actor)
+    return deliverable
+
+
+@transaction.atomic
+def resume(actor, deliverable):
+    """Explicitly resume work after a revision request (REVISION_REQUESTED → IN_PROGRESS)."""
+    deliverable = locked(deliverable)
+    if deliverable.status != DeliverableStatus.REVISION_REQUESTED:
+        refuse("Only a Deliverable with revision requested can be resumed.")
+    if deliverable.work_order.status not in RUNNING_WO_STATUSES:
+        refuse("Its Work Order is not active yet.")
+    set_status(actor, deliverable, DeliverableStatus.IN_PROGRESS, reason="resumed after revision")
+    _subsystem_helpers.auto_activate_subsystems(
+        [deliverable.subsystem_id, deliverable.work_order.subsystem_id],
+        actor=actor,
+        work_order=deliverable.work_order,
+        reason=f"Deliverable {deliverable.code or deliverable.pk} resumed",
+    )
     work_orders.follow_deliverables(deliverable.work_order, actor)
     return deliverable
 
@@ -349,16 +459,23 @@ def update_progress(actor, deliverable, progress, note=""):
     DeliverableProgressLog.objects.create(deliverable=deliverable, progress_pct=progress, note=note or "", recorded_by=actor)
     log(EntityType.DELIVERABLE, deliverable.pk, Action.PROGRESS_UPDATED, actor, old={"progress": old},
         new={"progress": progress}, reason=note, deliverable=deliverable)
+    if progress == 100 and old < 100:
+        notify.deliverable_event(
+            "deliverable_finished", deliverable, notify.heads_of(deliverable.work_order.department), actor
+        )
     return deliverable
 
 
-# --- Assignments (§4.5) ---
+# --- Assignments (§4.5, D-4 hard FCSS freeze) ---
 
 
 @transaction.atomic
 def assign(actor, deliverable, member, role=AssignmentRole.MEMBER, reason=""):
+    deliverable = locked(deliverable)
     if deliverable.status in CLOSED:
         refuse("A validated or cancelled Deliverable keeps its assignments.")
+    if FirstCompleteSubmissionSnapshot.objects.filter(deliverable=deliverable).exists():
+        refuse("Assignments are frozen after the first complete submission (FCSS).")
     if not member.is_active:
         refuse("This member's account is not active.", "member")
     assignment, created = Assignment.objects.get_or_create(
@@ -376,25 +493,34 @@ def assign(actor, deliverable, member, role=AssignmentRole.MEMBER, reason=""):
                                      changed_by=actor, reason=reason or "")
     log(EntityType.ASSIGNMENT, assignment.pk, Action.ASSIGNED, actor, new={"member": member.pk, "role": role},
         reason=reason, deliverable=deliverable)
+    _subsystem_helpers.auto_activate_subsystems(
+        [deliverable.subsystem_id, deliverable.work_order.subsystem_id],
+        actor=actor,
+        work_order=deliverable.work_order,
+        reason=f"Member assigned to deliverable {deliverable.code or deliverable.pk}",
+    )
     notify.deliverable_event("deliverable_assigned", deliverable, [member], actor)
     return assignment
 
 
 @transaction.atomic
 def unassign(actor, assignment, reason=""):
-    """Operational only: the credit set frozen at the first complete submission does not change (§4.5)."""
+    """Per D-4, hard-frozen once FCSS exists for the Deliverable (§4.5)."""
     assignment = Assignment.objects.select_for_update(of=("self",)).select_related("deliverable", "member").get(pk=assignment.pk)
+    deliverable = locked(assignment.deliverable)
     if not assignment.is_active:
         refuse("This member is no longer assigned.")
-    if assignment.deliverable.status in CLOSED:
+    if deliverable.status in CLOSED:
         refuse("A validated or cancelled Deliverable keeps its assignments.")
+    if FirstCompleteSubmissionSnapshot.objects.filter(deliverable=deliverable).exists():
+        refuse("Assignments are frozen after the first complete submission (FCSS).")
     assignment.is_active = False
     assignment.unassigned_at = now()
     assignment.save(update_fields=["is_active", "unassigned_at"])
-    AssignmentHistory.objects.create(deliverable=assignment.deliverable, member=assignment.member, action="unassigned",
+    AssignmentHistory.objects.create(deliverable=deliverable, member=assignment.member, action="unassigned",
                                      previous_role=assignment.role, changed_by=actor, reason=reason or "")
     log(EntityType.ASSIGNMENT, assignment.pk, Action.UNASSIGNED, actor, old={"member": assignment.member_id},
-        reason=reason, deliverable=assignment.deliverable)
+        reason=reason, deliverable=deliverable)
     return assignment
 
 

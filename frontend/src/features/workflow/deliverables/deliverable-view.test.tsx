@@ -6,6 +6,7 @@ import { fetchMembers, fetchOrgUnits } from "@/features/members/api";
 import {
   cancelMilestone,
   completeMilestone,
+  fetchAssignmentHistory,
   fetchDeliverable,
   fetchDeliverableActivity,
   fetchWorkMe,
@@ -29,6 +30,7 @@ vi.mock("@/features/workflow/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/features/workflow/api")>()),
   fetchDeliverable: vi.fn(),
   fetchDeliverableActivity: vi.fn(),
+  fetchAssignmentHistory: vi.fn(),
   fetchWorkMe: vi.fn(),
   updateDeliverableProgress: vi.fn(),
   completeMilestone: vi.fn(),
@@ -48,6 +50,7 @@ const NO_RIGHTS: DeliverableDetail["rights"] = {
   assign: false,
   mark_ready: false,
   start: false,
+  resume: false,
   update_progress: false,
   manage_milestones: false,
   cancel_milestones: false,
@@ -97,8 +100,11 @@ function submission(id: number, number: number, overrides: Partial<Submission> =
   };
 }
 
-function detail(overrides: Partial<DeliverableDetail> = {}, rights: Partial<DeliverableDetail["rights"]> = {}) {
-  const value = {
+function detail(
+  overrides: Partial<DeliverableDetail> = {},
+  rights: Partial<DeliverableDetail["rights"]> = {},
+): DeliverableDetail {
+  return {
     id: 5,
     code: "D-5",
     title: "Châssis tubulaire",
@@ -107,10 +113,12 @@ function detail(overrides: Partial<DeliverableDetail> = {}, rights: Partial<Deli
       code: "WO-3",
       title: "Structure",
       status: "active",
-      department: { id: 1, name: "Mécanique" },
+      department: { id: 1, code: "MEC", name: "Mécanique", type: "fs_department" },
       project: { id: 1, name: "Voiture 2027" },
       season: 1,
     },
+    subsystem: null,
+    lifecycle_step: null,
     status: "in_progress",
     dep_state: "no_blocking_dependencies",
     execution_state: "normal",
@@ -133,13 +141,12 @@ function detail(overrides: Partial<DeliverableDetail> = {}, rights: Partial<Deli
     dependencies: { prerequisites: [], dependents: [] },
     blockers: [],
     relief: [],
-    first_complete_submission_at: "",
+    first_complete_submission_at: null,
     rights: { ...NO_RIGHTS, ...rights },
     proposal_decided_by: NOBODY,
     updated_at: "2026-11-10T08:00:00Z",
     ...overrides,
   };
-  return value as unknown as DeliverableDetail;
 }
 
 function show(value: DeliverableDetail) {
@@ -150,6 +157,7 @@ function show(value: DeliverableDetail) {
 beforeEach(() => {
   vi.mocked(fetchDeliverable).mockReset();
   vi.mocked(fetchDeliverableActivity).mockReset().mockResolvedValue([]);
+  vi.mocked(fetchAssignmentHistory).mockReset().mockResolvedValue([]);
   vi.mocked(fetchWorkMe).mockResolvedValue({
     is_head: false,
     headed_department_ids: null,
@@ -317,9 +325,38 @@ describe("confidential figures", () => {
   });
 
   it("gives the list no weight or points column when absent", () => {
-    const row = detail() as unknown as Deliverable;
+    const row: Deliverable = detail();
     renderWithProviders(<DeliverableTable deliverables={[row]} />);
     expect(screen.queryByRole("columnheader", { name: /Poids/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("columnheader", { name: /Points/ })).not.toBeInTheDocument();
+  });
+});
+
+describe("Phase 7 deliverable subsystem, FCSS lock, and assignment history", () => {
+  it("shows subsystem, lifecycle step, locked-assignments notice, and assignment history", async () => {
+    vi.mocked(fetchAssignmentHistory).mockResolvedValue([
+      {
+        id: 71,
+        member: LINA,
+        action: "assigned",
+        changed_by: LINA,
+        reason: "Initial crew",
+        changed_at: "2026-11-01T09:00:00Z",
+      },
+    ]);
+    const user = userEvent.setup();
+    show(
+      detail({
+        subsystem: { id: 9, code: "bms", name: "HV Battery & BMS", status: "active" },
+        lifecycle_step: { id: 2, step_order: 2, name: "Conception CAD" },
+        first_complete_submission_at: "2026-11-20T10:00:00Z",
+      }),
+    );
+    expect(await screen.findByText("HV Battery & BMS")).toBeInTheDocument();
+    expect(screen.getByText("2. Conception CAD")).toBeInTheDocument();
+    expect(screen.getByTestId("assignments-locked")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /Historique des affectations/ }));
+    expect(await screen.findByText("Initial crew")).toBeInTheDocument();
   });
 });

@@ -5,9 +5,9 @@ from django.db.models import Q
 from rest_framework.exceptions import PermissionDenied
 
 from ..models import (
-    Action, Deliverable, DeliverableStatus, DependencyLink, DependencyProposal, DependencyState,
-    EntityType, FirstCompleteSubmissionSnapshot, LinkStatus, LinkType, ManualDependencyReleaseAudit, ProposalStatus, ReleaseCondition, ReliefInterval,
-    ReliefStatus,
+    Action, Deliverable, DeliverableStatus, DepProposalAction, DependencyLink, DependencyMilestoneRelease,
+    DependencyProposal, DependencyState, EntityType, FirstCompleteSubmissionSnapshot, LinkStatus, LinkType,
+    ManualDependencyReleaseAudit, ProposalStatus, ReleaseCondition, ReliefInterval, ReliefStatus,
 )
 from . import formulas, notify
 from .activity import log
@@ -16,24 +16,25 @@ from .common import club_day, lock_dependency_graph, now, refuse, require_reason
 # --- The graph ---
 
 
-def would_cycle(prerequisite_id, dependent_id):
+def would_cycle(prerequisite_id, dependent_id, *, exclude_link_id=None):
     """Whether prerequisite → dependent closes a cycle, i.e. a path dependent ⇝ prerequisite already exists
-    among the active links (§10.8). Called under lock_dependency_graph()."""
+    among the active links (§10.8). Called under lock_dependency_graph() + row locks."""
     seen = set()
     frontier = [dependent_id]
     while frontier:
         if prerequisite_id in frontier:
             return True
         seen.update(frontier)
-        frontier = [
-            pk for pk in DependencyLink.objects.filter(
-                prerequisite_id__in=frontier, link_status=LinkStatus.ACTIVE
-            ).values_list("dependent_id", flat=True) if pk not in seen
-        ]
+        qs = DependencyLink.objects.select_for_update().filter(
+            prerequisite_id__in=frontier, link_status=LinkStatus.ACTIVE
+        )
+        if exclude_link_id is not None:
+            qs = qs.exclude(pk=exclude_link_id)
+        frontier = [pk for pk in qs.values_list("dependent_id", flat=True) if pk not in seen]
     return False
 
 
-def check_link(prerequisite, dependent, link_type, condition, milestone):
+def check_link(prerequisite, dependent, link_type, condition, milestone, *, exclude_link_id=None):
     if prerequisite.pk == dependent.pk:
         refuse("A Deliverable cannot depend on itself.")
     for deliverable in (prerequisite, dependent):
@@ -46,11 +47,14 @@ def check_link(prerequisite, dependent, link_type, condition, milestone):
             refuse("The Milestone must belong to the prerequisite Deliverable.", "release_milestone")
         if milestone.is_cancelled:
             refuse("This Milestone is cancelled.", "release_milestone")
-    if DependencyLink.objects.filter(
+    dup = DependencyLink.objects.filter(
         prerequisite=prerequisite, dependent=dependent, link_type=link_type, link_status=LinkStatus.ACTIVE
-    ).exists():
+    )
+    if exclude_link_id is not None:
+        dup = dup.exclude(pk=exclude_link_id)
+    if dup.exists():
         refuse("This dependency already exists.")
-    if would_cycle(prerequisite.pk, dependent.pk):
+    if would_cycle(prerequisite.pk, dependent.pk, exclude_link_id=exclude_link_id):
         refuse("This dependency would create a cycle: the prerequisite already depends on this Deliverable.")
 
 
@@ -78,6 +82,15 @@ def create(actor, prerequisite, dependent, link_type, condition, milestone=None,
         release_milestone=milestone, reason=reason or "", created_by=proposed_by or actor,
         approved_by=actor, approved_at=now(),
     )
+    if condition == ReleaseCondition.MILESTONE_COMPLETED and milestone is not None:
+        DependencyMilestoneRelease.objects.update_or_create(
+            dependency_link=link,
+            defaults={
+                "milestone": milestone,
+                "verified_at": now() if milestone.is_completed else None,
+                "verified_by": actor if milestone.is_completed else None,
+            },
+        )
     log(EntityType.DEPENDENCY_LINK, link.pk, Action.CREATED, actor, new={
         "prerequisite": prerequisite.pk, "dependent": dependent.pk, "type": link_type, "condition": condition,
         "milestone": milestone.pk if milestone else None,
@@ -91,12 +104,24 @@ def create(actor, prerequisite, dependent, link_type, condition, milestone=None,
 
 
 @transaction.atomic
-def propose(actor, prerequisite, dependent, link_type, condition, milestone=None, justification=""):
-    """A member proposes a link; it is active only once a Head approves it (§10, rule 2)."""
+def propose(
+    actor, prerequisite, dependent, link_type, condition, milestone=None, justification="",
+    *, action=DepProposalAction.ADD, dependency_link=None,
+):
+    """A member proposes adding, removing, or changing a dependency link; active only once a Head approves (§10)."""
     lock_dependency_graph()
+    if action in (DepProposalAction.REMOVE, DepProposalAction.CHANGE):
+        if dependency_link is None or dependency_link.link_status != LinkStatus.ACTIVE:
+            refuse("Choose an active dependency link to remove or change.", "dependency_link")
+        prerequisite = prerequisite or dependency_link.prerequisite
+        dependent = dependent or dependency_link.dependent
     condition, milestone = normalised(link_type, condition, milestone)
-    check_link(prerequisite, dependent, link_type, condition, milestone)
+    if action == DepProposalAction.ADD:
+        check_link(prerequisite, dependent, link_type, condition, milestone)
+    elif action == DepProposalAction.CHANGE:
+        check_link(prerequisite, dependent, link_type, condition, milestone, exclude_link_id=dependency_link.pk)
     proposal = DependencyProposal.objects.create(
+        dependency_link=dependency_link, action=action,
         proposed_prerequisite=prerequisite, proposed_dependent=dependent, proposed_link_type=link_type,
         proposed_release_condition=condition, proposed_milestone=milestone, justification=justification or "",
         proposed_by=actor,
@@ -110,19 +135,57 @@ def propose(actor, prerequisite, dependent, link_type, condition, milestone=None
 def decide(actor, proposal, approve, note=""):
     """One involved Head's approval is enough, even across two departments (§10, rule 4)."""
     proposal = DependencyProposal.objects.select_for_update(of=("self",)).select_related(
-        "proposed_prerequisite__work_order", "proposed_dependent__work_order", "proposed_milestone"
+        "dependency_link__dependent", "proposed_prerequisite__work_order",
+        "proposed_dependent__work_order", "proposed_milestone",
     ).get(pk=proposal.pk)
     if proposal.status != ProposalStatus.PENDING_REVIEW:
         refuse("This proposal is not awaiting a decision.")
     if proposal.proposed_by_id == actor.pk:
         raise PermissionDenied("Nobody decides on their own proposal.")
     if approve:
-        link = create(
-            actor, proposal.proposed_prerequisite, proposal.proposed_dependent, proposal.proposed_link_type,
-            proposal.proposed_release_condition, proposal.proposed_milestone, proposal.justification,
-            proposed_by=proposal.proposed_by,
-        )
-        proposal.dependency_link = link
+        if proposal.action == DepProposalAction.REMOVE:
+            link = proposal.dependency_link
+            if link is None or link.link_status != LinkStatus.ACTIVE:
+                refuse("The target dependency link is no longer active.")
+            lock_dependency_graph()
+            close_link(actor, link, note or proposal.justification or "Removed via approved proposal")
+        elif proposal.action == DepProposalAction.CHANGE:
+            link = proposal.dependency_link
+            if link is None or link.link_status != LinkStatus.ACTIVE:
+                refuse("The target dependency link is no longer active.")
+            lock_dependency_graph()
+            condition, milestone = normalised(
+                proposal.proposed_link_type, proposal.proposed_release_condition, proposal.proposed_milestone
+            )
+            check_link(
+                proposal.proposed_prerequisite, proposal.proposed_dependent,
+                proposal.proposed_link_type, condition, milestone, exclude_link_id=link.pk,
+            )
+            link.link_type = proposal.proposed_link_type
+            link.release_condition = condition
+            link.release_milestone = milestone
+            link.save(update_fields=["link_type", "release_condition", "release_milestone", "updated_at"])
+            if condition == ReleaseCondition.MILESTONE_COMPLETED and milestone is not None:
+                DependencyMilestoneRelease.objects.update_or_create(
+                    dependency_link=link,
+                    defaults={
+                        "milestone": milestone,
+                        "verified_at": now() if milestone.is_completed else None,
+                        "verified_by": actor if milestone.is_completed else None,
+                    },
+                )
+            else:
+                DependencyMilestoneRelease.objects.filter(dependency_link=link).delete()
+            if link.link_type == LinkType.BLOCKS:
+                evaluate(link, actor, announce=False)
+            refresh_state(link.dependent)
+        else:
+            link = create(
+                actor, proposal.proposed_prerequisite, proposal.proposed_dependent, proposal.proposed_link_type,
+                proposal.proposed_release_condition, proposal.proposed_milestone, proposal.justification,
+                proposed_by=proposal.proposed_by,
+            )
+            proposal.dependency_link = link
         proposal.status = ProposalStatus.APPROVED
     else:
         note = require_reason(note, "Explain the rejection.")
@@ -132,7 +195,8 @@ def decide(actor, proposal, approve, note=""):
     proposal.decision_note = note or ""
     proposal.save()
     log(EntityType.DEPENDENCY_LINK, proposal.dependency_link_id or 0, Action.APPROVED if approve else Action.REJECTED,
-        actor, new={"proposal": proposal.pk}, reason=note, deliverable=proposal.proposed_dependent)
+        actor, new={"proposal": proposal.pk, "action": proposal.action}, reason=note,
+        deliverable=proposal.proposed_dependent)
     notify.deliverable_event(
         "dependency_proposal_approved" if approve else "dependency_proposal_rejected", proposal.proposed_dependent,
         [proposal.proposed_by], actor, prerequisite=proposal.proposed_prerequisite.title,
@@ -218,6 +282,15 @@ def evaluate(link, actor=None, *, announce=True):
         return False
     link.released_at = now()
     link.save(update_fields=["released_at", "updated_at"])
+    if link.release_condition == ReleaseCondition.MILESTONE_COMPLETED and link.release_milestone_id:
+        DependencyMilestoneRelease.objects.update_or_create(
+            dependency_link=link,
+            defaults={
+                "milestone_id": link.release_milestone_id,
+                "verified_at": link.released_at,
+                "verified_by": actor,
+            },
+        )
     log(EntityType.DEPENDENCY_LINK, link.pk, Action.RELEASED, actor, new={"condition": link.release_condition},
         deliverable=link.dependent)
     if announce:

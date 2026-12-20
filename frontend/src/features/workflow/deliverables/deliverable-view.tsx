@@ -153,6 +153,12 @@ function Context({ deliverable }: { deliverable: DeliverableDetail }) {
   return (
     <Card title={t("deadlinesTitle")}>
       <dl className="grid gap-3">
+        {deliverable.subsystem ? <Detail label={t("subsystem")}>{deliverable.subsystem.name}</Detail> : null}
+        {deliverable.lifecycle_step ? (
+          <Detail label={t("lifecycleStep")}>
+            {deliverable.lifecycle_step.step_order}. {deliverable.lifecycle_step.name}
+          </Detail>
+        ) : null}
         {deliverable.start_date ? <Detail label={t("startDate")}>{day(deliverable.start_date)}</Detail> : null}
         <Detail label={tWorkflow("originalDeadline")}>
           {deliverable.original_deadline ? day(deliverable.original_deadline) : t("noDeadline")}

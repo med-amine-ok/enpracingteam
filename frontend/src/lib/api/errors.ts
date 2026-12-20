@@ -3,12 +3,18 @@
  * (empty when there is none); `status` is 0 when the API could not be reached at all.
  */
 export class ApiError extends Error {
+  readonly body?: unknown;
+
   constructor(
     readonly status: number,
     message: string,
+    body?: unknown,
   ) {
     super(message);
     this.name = "ApiError";
+    if (body !== undefined) {
+      Object.defineProperty(this, "body", { value: body, enumerable: false, configurable: true });
+    }
   }
 }
 
@@ -57,7 +63,7 @@ export async function send<T extends { response: Response; error?: unknown }>(ca
 /** Throws the API's error unless the answer is 2xx. */
 export function ensureOk<T extends { response: Response; error?: unknown }>(result: T) {
   if (!result.response.ok) {
-    throw new ApiError(result.response.status, apiErrorMessage(result.error));
+    throw new ApiError(result.response.status, apiErrorMessage(result.error), result.error);
   }
   return result;
 }

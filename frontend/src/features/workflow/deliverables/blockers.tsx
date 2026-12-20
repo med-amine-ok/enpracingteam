@@ -1,26 +1,32 @@
 "use client";
 
-import { OctagonAlert } from "lucide-react";
+import { OctagonAlert, UserMinus, UserPlus } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { SelectField } from "@/components/ui/select-field";
+import { TextField } from "@/components/ui/text-field";
+import { useMembers } from "@/features/members/use-members";
 import { BlockerStatusBadge, ImpactBadge, SeverityBadge } from "../badges";
 import {
   BLOCKER_IMPACTS,
   BLOCKER_ORIGINS,
   BLOCKER_SEVERITIES,
+  INVOLVEMENT_ROLES,
+  addBlockerInvolvement,
+  removeBlockerInvolvement,
   reportBlocker,
   type Blocker,
   type BlockerImpact,
+  type BlockerInvolvementRole,
   type BlockerOrigin,
   type BlockerSeverity,
   type DeliverableDetail,
 } from "../api";
 import { endName } from "./dependencies";
-import { ConfirmDialog, TextArea, memberName, useDates, useWorkMutation } from "./shared";
+import { ConfirmDialog, MutationError, TextArea, memberName, useDates, useWorkMutation } from "./shared";
 
 /** The actual obstacles on this Deliverable (guide §10): they never change its workflow status. */
 export function Blockers({ deliverable }: { deliverable: DeliverableDetail }) {
@@ -54,8 +60,12 @@ function BlockerItem({ deliverable, blocker }: { deliverable: DeliverableDetail;
   const t = useTranslations("Deliverables");
   const tWorkflow = useTranslations("Workflow");
   const { moment } = useDates();
+  const [addingMember, setAddingMember] = useState(false);
   const milestone = deliverable.milestones.find((item) => item.id === blocker.milestone);
   const link = deliverable.dependencies.prerequisites.find((item) => item.id === blocker.dependency_link);
+  const removeInv = useWorkMutation((memberId: number) => removeBlockerInvolvement(blocker.id, memberId));
+  const involvements = blocker.involvements ?? [];
+  const resolutionNote = blocker.resolution?.resolution_note || blocker.resolution_note;
   return (
     <li className="space-y-2 rounded-lg border border-line p-3">
       <div className="flex flex-wrap items-center gap-2">
@@ -84,12 +94,129 @@ function BlockerItem({ deliverable, blocker }: { deliverable: DeliverableDetail;
         {t("reportedBy", { name: memberName(blocker.reported_by) || t("someone"), date: moment(blocker.reported_at) })}
         {blocker.responsible_unit ? ` · ${blocker.responsible_unit.name}` : ""}
       </p>
-      {blocker.resolution_note ? (
-        <p dir="auto" className="text-xs text-ink italic">
-          {blocker.resolution_note}
+      {blocker.validation?.relief_approved ? (
+        <p className="text-xs text-ink">
+          <Badge tone="info">{t("blockerReliefApproved", { days: blocker.validation.relief_days })}</Badge>
         </p>
       ) : null}
+      {blocker.resolution ? (
+        <p className="text-xs text-muted">
+          {t("blockerResolvedBy", {
+            name: memberName(blocker.resolution.resolved_by) || t("someone"),
+            date: moment(blocker.resolution.resolved_at),
+          })}
+        </p>
+      ) : null}
+      {resolutionNote ? (
+        <p dir="auto" className="text-xs text-ink italic">
+          {resolutionNote}
+        </p>
+      ) : null}
+      {involvements.length > 0 || blocker.rights.manage_involvement ? (
+        <div className="space-y-1.5 border-t border-line/60 pt-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-2xs font-semibold tracking-wider text-muted uppercase">
+              {t("blockerInvolvements")}
+            </span>
+            {blocker.rights.manage_involvement && !addingMember ? (
+              <Button variant="ghost" size="sm" onClick={() => setAddingMember(true)}>
+                <UserPlus className="size-3.5" aria-hidden="true" />
+                {t("addInvolvement")}
+              </Button>
+            ) : null}
+          </div>
+          {involvements.length > 0 ? (
+            <ul className="space-y-1 text-xs">
+              {involvements.map((inv) => (
+                <li key={inv.id} className="flex flex-wrap items-center gap-1.5">
+                  <span className="font-medium text-ink">
+                    <bdi>{memberName(inv.member)}</bdi>
+                  </span>
+                  {inv.involvement_role ? (
+                    <Badge tone="neutral">{tWorkflow(`involvementRole.${inv.involvement_role}`)}</Badge>
+                  ) : null}
+                  {inv.note ? <span className="text-muted">· {inv.note}</span> : null}
+                  {blocker.rights.manage_involvement ? (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      aria-label={`${t("removeInvolvement")} ${memberName(inv.member)}`}
+                      disabled={removeInv.isPending}
+                      onClick={() => removeInv.mutate(inv.member.id)}
+                    >
+                      <UserMinus className="size-3.5" aria-hidden="true" />
+                    </Button>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          <MutationError error={removeInv.error} />
+          {addingMember ? (
+            <AddInvolvementForm blocker={blocker} onClose={() => setAddingMember(false)} />
+          ) : null}
+        </div>
+      ) : null}
     </li>
+  );
+}
+
+function AddInvolvementForm({ blocker, onClose }: { blocker: Blocker; onClose: () => void }) {
+  const t = useTranslations("Deliverables");
+  const tWorkflow = useTranslations("Workflow");
+  const members = useMembers();
+  const [memberId, setMemberId] = useState("");
+  const [role, setRole] = useState<BlockerInvolvementRole>("resolver");
+  const [note, setNote] = useState("");
+  const people = useMemo(() => {
+    const taken = new Set((blocker.involvements ?? []).map((inv) => inv.member.id));
+    return (members.data ?? [])
+      .filter((item) => item.status !== "alumni" && !taken.has(item.id))
+      .sort((a, b) => memberName(a).localeCompare(memberName(b)));
+  }, [members.data, blocker.involvements]);
+  const save = useWorkMutation(
+    () =>
+      addBlockerInvolvement(blocker.id, {
+        member: Number(memberId),
+        involvement_role: role,
+        note: note.trim(),
+      }),
+    onClose,
+  );
+  return (
+    <div className="space-y-2 rounded-md border border-line bg-canvas p-2.5">
+      <MutationError error={save.error} />
+      <div className="grid gap-2 sm:grid-cols-2">
+        <SelectField label={t("member")} value={memberId} onChange={(e) => setMemberId(e.target.value)}>
+          <option value="">{t("choose")}</option>
+          {people.map((person) => (
+            <option key={person.id} value={person.id}>
+              {memberName(person)}
+            </option>
+          ))}
+        </SelectField>
+        <SelectField
+          label={t("involvementRole")}
+          value={role}
+          onChange={(e) => setRole(e.target.value as BlockerInvolvementRole)}
+        >
+          {INVOLVEMENT_ROLES.map((value) => (
+            <option key={value} value={value}>
+              {tWorkflow(`involvementRole.${value}`)}
+            </option>
+          ))}
+        </SelectField>
+      </div>
+      <TextField label={t("involvementNote")} value={note} onChange={(e) => setNote(e.target.value)} />
+      <div className="flex justify-end gap-2">
+        <Button size="sm" variant="ghost" onClick={onClose} disabled={save.isPending}>
+          {t("close")}
+        </Button>
+        <Button size="sm" disabled={!memberId} loading={save.isPending} onClick={() => save.mutate()}>
+          {t("addInvolvement")}
+        </Button>
+      </div>
+    </div>
   );
 }
 

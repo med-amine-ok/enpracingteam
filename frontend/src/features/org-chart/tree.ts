@@ -5,21 +5,54 @@ export type UnitPerson = { member: Member; membership: Membership };
 
 export type UnitNode = {
   unit: OrgUnit;
-  /** People currently in this unit: leaders first, then by name. */
+  /** People with a direct active membership on this unit: leaders first, then by name. */
   people: UnitPerson[];
+  /**
+   * Every distinct individual in this unit and all descendant units below it without exception,
+   * preferring their direct membership on this unit, else their primary operational membership
+   * inside the subtree. Sorted leaders first, then by name (`allPeople.length === total`).
+   */
+  allPeople: UnitPerson[];
   children: UnitNode[];
   /** Distinct people in this unit and every unit below it. */
   total: number;
 };
 
-// Order of the branches under a unit: governing bodies before departments, the FS team last.
-const TYPE_ORDER: UnitType[] = ["root", "governing_body", "club_department", "club_pole", "fs_team", "fs_department"];
+// Order of the branches under a unit: governing bodies before departments, technical teams & depts after.
+const TYPE_ORDER: UnitType[] = [
+  "root",
+  "governing_body",
+  "club_department",
+  "club_pole",
+  "fs_team",
+  "fs_department",
+  "technical_team",
+  "technical_department",
+];
 
 function byName(a: UnitPerson, b: UnitPerson) {
   return a.member.last_name.localeCompare(b.member.last_name) || a.member.first_name.localeCompare(b.member.first_name);
 }
 
-/** The tree of the active units, each with its current members. */
+function byLeadershipThenName(a: UnitPerson, b: UnitPerson) {
+  return Number(!!b.membership.role.is_leadership) - Number(!!a.membership.role.is_leadership) || byName(a, b);
+}
+
+/** Priority score for picking the best representative membership for an individual inside a subtree (lower wins). */
+function membershipRank(person: UnitPerson, rootUnitId: number): number {
+  if (person.membership.org_unit.id === rootUnitId) {
+    return 0;
+  }
+  if (person.membership.is_primary) {
+    return 1;
+  }
+  if (person.membership.org_unit.type !== "governing_body") {
+    return 2;
+  }
+  return 3;
+}
+
+/** The tree of the active units, each with its direct members and full recursive subtree members. */
 export function buildOrgChart(units: OrgUnit[], members: Member[], today: string): UnitNode[] {
   const peopleByUnit = new Map<number, UnitPerson[]>();
   for (const member of members) {
@@ -40,15 +73,22 @@ export function buildOrgChart(units: OrgUnit[], members: Member[], today: string
   }
 
   function build(unit: OrgUnit): UnitNode {
-    const people = [...(peopleByUnit.get(unit.id) ?? [])].sort(
-      (a, b) => Number(!!b.membership.role.is_leadership) - Number(!!a.membership.role.is_leadership) || byName(a, b),
-    );
+    const people = [...(peopleByUnit.get(unit.id) ?? [])].sort(byLeadershipThenName);
     const children = sortUnits(childrenOf.get(unit.id) ?? []).map(build);
-    const everyone = new Set(people.map((person) => person.member.id));
+
+    const bestByMember = new Map<number, UnitPerson>();
+    const consider = (candidate: UnitPerson) => {
+      const existing = bestByMember.get(candidate.member.id);
+      if (!existing || membershipRank(candidate, unit.id) < membershipRank(existing, unit.id)) {
+        bestByMember.set(candidate.member.id, candidate);
+      }
+    };
+    people.forEach(consider);
     for (const child of children) {
-      collectIds(child, everyone);
+      child.allPeople.forEach(consider);
     }
-    return { unit, people, children, total: everyone.size };
+    const allPeople = [...bestByMember.values()].sort(byLeadershipThenName);
+    return { unit, people, allPeople, children, total: allPeople.length };
   }
 
   return sortUnits(childrenOf.get(null) ?? []).map(build);
@@ -58,9 +98,4 @@ function sortUnits(units: OrgUnit[]) {
   return [...units].sort(
     (a, b) => TYPE_ORDER.indexOf(a.type) - TYPE_ORDER.indexOf(b.type) || a.name.localeCompare(b.name),
   );
-}
-
-function collectIds(node: UnitNode, ids: Set<number>) {
-  node.people.forEach((person) => ids.add(person.member.id));
-  node.children.forEach((child) => collectIds(child, ids));
 }

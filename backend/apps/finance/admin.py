@@ -1,10 +1,12 @@
-# apps/finance/admin.py
 from django.contrib import admin
-from .models import Budget, Expense, Sponsorship
+
+from .models import Budget, BudgetBlock, BudgetItem, Expense, Sponsorship
+
 
 @admin.register(Budget)
 class BudgetAdmin(admin.ModelAdmin):
     list_display = ("org_unit", "fiscal_year", "allocated_amount")
+
 
 @admin.register(Expense)
 class ExpenseAdmin(admin.ModelAdmin):
@@ -12,7 +14,38 @@ class ExpenseAdmin(admin.ModelAdmin):
     list_filter = ("category",)
     readonly_fields = ("created_at",)
 
+
 @admin.register(Sponsorship)
 class SponsorshipAdmin(admin.ModelAdmin):
     list_display = ("sponsor_name", "amount", "status", "managed_by")
     list_filter = ("status",)
+
+
+@admin.register(BudgetBlock)
+class BudgetBlockAdmin(admin.ModelAdmin):
+    list_display = ("code", "name", "project", "position", "contingency_rate", "contingency_status")
+    list_filter = ("contingency_status",)
+    search_fields = ("code", "name", "subtitle")
+    list_select_related = ("project",)
+
+
+@admin.register(BudgetItem)
+class BudgetItemAdmin(admin.ModelAdmin):
+    list_display = (
+        "position",
+        "block",
+        "project",
+        "sub_block",
+        "category",
+        "name",
+        "quantity",
+        "unit_price",
+        "delivery_fee",
+        "total_cost",
+        "priority",
+        "status",
+    )
+    list_filter = ("block", "project", "sub_block", "priority", "status")
+    search_fields = ("name", "category", "supplier", "description")
+    readonly_fields = ("total_cost", "created_at", "updated_at")
+    list_select_related = ("block", "project", "supplier_ref")

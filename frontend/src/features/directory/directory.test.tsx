@@ -3,7 +3,14 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fetchMe } from "@/features/auth/api";
 import { fetchEngagementRights, fetchFollowedMembers } from "@/features/engagement/api";
-import { deleteMember, fetchMemberAdding, fetchMembers, fetchOrgUnits } from "@/features/members/api";
+import {
+  deleteMember,
+  fetchDirectoryOrgFilters,
+  fetchMemberAdding,
+  fetchMembers,
+  fetchOrgUnits,
+} from "@/features/members/api";
+import { deriveDirectoryOrgFilters } from "@/features/members/search";
 import { ApiError } from "@/lib/api/errors";
 import { me, member, membership, role, unit } from "@/test/fixtures";
 import { renderWithProviders } from "@/test/render";
@@ -13,16 +20,25 @@ vi.mock("@/features/members/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/features/members/api")>()),
   fetchMembers: vi.fn(),
   fetchOrgUnits: vi.fn(),
+  fetchDirectoryOrgFilters: vi.fn(),
   fetchMemberAdding: vi.fn(),
   deleteMember: vi.fn(),
 }));
 vi.mock("@/features/auth/api", () => ({ fetchMe: vi.fn() }));
 vi.mock("@/features/engagement/api", () => ({ fetchEngagementRights: vi.fn(), fetchFollowedMembers: vi.fn() }));
 
-const media = unit(1, "Media Department", { code: "dept-media" });
-const aero = unit(2, "Aerodynamics", { type: "fs_department" });
+const clubRoot = unit(100, "ENP Racing Team", { code: "enp-racing-team", type: "root", parent: null });
+const boardUnit = unit(101, "Board of Directors", { code: "board", type: "governing_body", parent: 100 });
+const media = unit(1, "Media Department", { code: "dept-media", type: "club_department", parent: 100 });
+const projectDept = unit(4, "Project Department", { code: "dept-projet", type: "club_department", parent: 100 });
+const fsTeam = unit(10, "Formula Student Team", { code: "fs-team", type: "fs_team", parent: 4 });
+const aero = unit(2, "Aerodynamics", { code: "fs-aerodynamics", type: "fs_department", parent: 10 });
+const teamBoard = unit(17, "Team Board", { code: "fs-team-board", type: "governing_body", parent: 10 });
+const rovTeam = unit(16, "MATE ROV Team", { code: "rov-team", type: "technical_team", parent: 4 });
+const defaultUnits = [clubRoot, boardUnit, media, projectDept, fsTeam, aero, teamBoard, rovTeam];
 const journalist = role(1, "Lead Journalist", { is_leadership: true });
 const engineer = role(2, "Aerodynamics Engineer");
+const teamLead = role(3, "Team Lead", { is_leadership: true });
 
 const lina = member(1, "Lina", "Demo", {
   race_number: 16,
@@ -47,7 +63,8 @@ const karim = member(3, "Karim", "Demo", {
 describe("Directory", () => {
   beforeEach(() => {
     vi.mocked(fetchMembers).mockResolvedValue([lina, rayan, karim]);
-    vi.mocked(fetchOrgUnits).mockResolvedValue([media, aero]);
+    vi.mocked(fetchOrgUnits).mockResolvedValue(defaultUnits);
+    vi.mocked(fetchDirectoryOrgFilters).mockResolvedValue(deriveDirectoryOrgFilters(defaultUnits));
     vi.mocked(fetchMemberAdding).mockResolvedValue({
       can_add: false,
       can_manage: false,
@@ -211,16 +228,160 @@ describe("Directory", () => {
     expect(screen.queryByRole("link", { name: "Profil Facebook de Karim Demo" })).not.toBeInTheDocument();
   });
 
-  it("searches as you type and filters by unit", async () => {
+  it("uses ENP Racing Team instead of 'All units' and cascades sub-unit filters for project teams", async () => {
     const user = userEvent.setup();
+    const youcef = member(4, "Youcef", "Lead", {
+      memberships: [membership(teamBoard, teamLead, { is_primary: true })],
+    });
+    const rovSw = unit(18, "ROV Software", { code: "rov-software", type: "technical_department", parent: 16 });
+    const rovMember = member(5, "Nadia", "Rov", { memberships: [membership(rovSw, engineer, { is_primary: true })] });
+    const allUnitsWithRovChild = [...defaultUnits, rovSw];
+    vi.mocked(fetchMembers).mockResolvedValue([lina, rayan, karim, youcef, rovMember]);
+    vi.mocked(fetchOrgUnits).mockResolvedValue(allUnitsWithRovChild);
+    vi.mocked(fetchDirectoryOrgFilters).mockResolvedValue(deriveDirectoryOrgFilters(allUnitsWithRovChild));
+
     renderWithProviders(<Directory />);
-    await screen.findByText("2 membres");
+    expect(await screen.findByText("4 membres")).toBeInTheDocument();
+
+    const unitSelect = screen.getByLabelText("Unité") as HTMLSelectElement;
+    const primaryOptionTexts = Array.from(unitSelect.options).map((opt) => opt.text);
+    // "Toutes les unités" is removed; ENP Racing Team is default & only club departments + project teams appear.
+    expect(primaryOptionTexts).not.toContain("Toutes les unités");
+    expect(primaryOptionTexts).toEqual([
+      "ENP Racing Team",
+      "Media Department",
+      "Project Department",
+      "Formula Student Team",
+      "MATE ROV Team",
+    ]);
+    expect(unitSelect.selectedOptions[0]?.text).toBe("ENP Racing Team");
+    expect(screen.queryByLabelText("Sous-unité")).not.toBeInTheDocument();
+
+    // Typing search still works
     await user.type(screen.getByLabelText("Rechercher"), "journalist");
     expect(await screen.findByText("1 membre")).toBeInTheDocument();
     await user.clear(screen.getByLabelText("Rechercher"));
-    await user.selectOptions(screen.getByLabelText("Unité"), "Aerodynamics");
+
+    // Selecting Formula Student Team reveals the cascading Sub-unit filter with Team Board & Aerodynamics
+    await user.selectOptions(unitSelect, "Formula Student Team");
+    expect(await screen.findByText("2 membres")).toBeInTheDocument();
+    const fsSubSelect = screen.getByLabelText("Sous-unité") as HTMLSelectElement;
+    expect(Array.from(fsSubSelect.options).map((opt) => opt.text)).toEqual([
+      "Tout dans Formula Student Team",
+      "Aerodynamics",
+      "Team Board",
+    ]);
+
+    await user.selectOptions(fsSubSelect, "Aerodynamics");
     expect(await screen.findByText("1 membre")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Rayan Demo" })).toBeInTheDocument();
+
+    await user.selectOptions(fsSubSelect, "Team Board");
+    expect(await screen.findByText("1 membre")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Youcef Lead" })).toBeInTheDocument();
+
+    // Switching to MATE ROV Team dynamically swaps the Sub-unit filter to MATE ROV Team's child units
+    await user.selectOptions(unitSelect, "MATE ROV Team");
+    expect(await screen.findByText("1 membre")).toBeInTheDocument();
+    const rovSubSelect = screen.getByLabelText("Sous-unité") as HTMLSelectElement;
+    expect(Array.from(rovSubSelect.options).map((opt) => opt.text)).toEqual([
+      "Tout dans MATE ROV Team",
+      "ROV Software",
+    ]);
+    expect(screen.getByRole("heading", { name: "Nadia Rov" })).toBeInTheDocument();
+
+    // Switching back to a club department or ENP Racing Team hides the Sub-unit filter
+    await user.selectOptions(unitSelect, "Media Department");
+    expect(screen.queryByLabelText("Sous-unité")).not.toBeInTheDocument();
+    expect(await screen.findByText("1 membre")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Lina Demo" })).toBeInTheDocument();
+
+    await user.selectOptions(unitSelect, "ENP Racing Team");
+    expect(await screen.findByText("4 membres")).toBeInTheDocument();
+  });
+
+  it("shows a disabled empty sub-unit filter for a project team that has no child units yet", async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<Directory />);
+    await screen.findByText("2 membres");
+
+    await user.selectOptions(screen.getByLabelText("Unité"), "MATE ROV Team");
+    const subSelect = screen.getByLabelText("Sous-unité") as HTMLSelectElement;
+    expect(subSelect).toBeDisabled();
+    expect(subSelect.selectedOptions[0]?.text).toBe("Aucune sous-unité dans MATE ROV Team");
+  });
+
+  it("filters by role type (member, head of department, admin) and adds main/junior filter for member", async () => {
+    const user = userEvent.setup();
+    const headRole = role(20, "Aerodynamics Lead", { is_leadership: true, role_type: "head_of_department" });
+    const adminRole = role(21, "Team Lead", { is_leadership: true, role_type: "admin" });
+    const boardAdminRole = role(22, "Board Member", { is_leadership: true, role_type: "admin" });
+    const mainEngineer = member(10, "Salma", "Main", {
+      memberships: [membership(aero, engineer, { is_primary: true, member_level: "main" })],
+    });
+    const juniorEngineer = member(11, "Amine", "Junior", {
+      memberships: [membership(aero, engineer, { is_primary: true, member_level: "junior" })],
+    });
+    // Dual-hat: Head of Media + Board Member (admin outside Formula Student Team)
+    const mediaHead = member(12, "Billel", "Head", {
+      memberships: [membership(media, headRole, { is_primary: true }), membership(boardUnit, boardAdminRole)],
+    });
+    const fsTeamLead = member(13, "Youcef", "Admin", {
+      memberships: [membership(teamBoard, adminRole, { is_primary: true })],
+    });
+    const roster = [mainEngineer, juniorEngineer, mediaHead, fsTeamLead];
+    vi.mocked(fetchMembers).mockResolvedValue(roster);
+    vi.mocked(fetchDirectoryOrgFilters).mockResolvedValue(deriveDirectoryOrgFilters(defaultUnits, roster));
+
+    renderWithProviders(<Directory />);
+    expect(await screen.findByText("4 membres")).toBeInTheDocument();
+
+    const roleSelect = screen.getByLabelText("Type de rôle") as HTMLSelectElement;
+    expect(Array.from(roleSelect.options).map((o) => o.text)).toEqual([
+      "Tous les types de rôle",
+      "Membre",
+      "Chef de département",
+      "Admin",
+    ]);
+    // Level filter is hidden until "Membre" is chosen
+    expect(screen.queryByLabelText("Niveau")).not.toBeInTheDocument();
+
+    // Head of department -> shows only Billel Head, no Level filter
+    await user.selectOptions(roleSelect, "head_of_department");
+    expect(screen.queryByLabelText("Niveau")).not.toBeInTheDocument();
+    expect(await screen.findByText("1 membre")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Billel Head" })).toBeInTheDocument();
+
+    // Admin under ENP Racing Team -> shows both Billel (Board) and Youcef (Team Board)
+    await user.selectOptions(roleSelect, "admin");
+    expect(screen.queryByLabelText("Niveau")).not.toBeInTheDocument();
+    expect(await screen.findByText("2 membres")).toBeInTheDocument();
+
+    // Admin under Formula Student Team -> shows ONLY Youcef (Team Board), NOT Billel (Board outside FS)
+    await user.selectOptions(screen.getByLabelText("Unité"), "Formula Student Team");
+    expect(await screen.findByText("1 membre")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Youcef Admin" })).toBeInTheDocument();
+
+    // Selecting "Membre" immediately adds the "Niveau" (Main / Junior) filter
+    await user.selectOptions(roleSelect, "member");
+    const levelSelect = screen.getByLabelText("Niveau") as HTMLSelectElement;
+    expect(Array.from(levelSelect.options).map((o) => o.text)).toEqual(["Tous les niveaux", "Principal", "Junior"]);
+    expect(await screen.findByText("2 membres")).toBeInTheDocument();
+
+    // Main only
+    await user.selectOptions(levelSelect, "main");
+    expect(await screen.findByText("1 membre")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Salma Main" })).toBeInTheDocument();
+
+    // Junior only
+    await user.selectOptions(levelSelect, "junior");
+    expect(await screen.findByText("1 membre")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Amine Junior" })).toBeInTheDocument();
+
+    // Switching role type back to "Tous les types de rôle" hides Niveau and resets the level filter
+    await user.selectOptions(roleSelect, "");
+    expect(screen.queryByLabelText("Niveau")).not.toBeInTheDocument();
+    expect(await screen.findByText("3 membres")).toBeInTheDocument();
   });
 
   it("says when nobody matches", async () => {

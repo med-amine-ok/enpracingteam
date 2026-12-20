@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, Calculator, FileClock, FlaskConical, LayoutDashboard, ListChecks } from "lucide-react";
+import { ArrowLeft, Calculator, Clock, FileClock, FlaskConical, LayoutDashboard, ListChecks } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { useId, useSyncExternalStore, type ReactNode } from "react";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
@@ -14,15 +14,34 @@ import { useSeasons, useWorkMe } from "@/features/workflow/queries";
 import { Link } from "@/i18n/navigation";
 import { isNotFound, type Member, type RunStatus } from "./api";
 
-export type ScoringTab = "dashboard" | "runs" | "formulas" | "data" | "audit";
+export type ScoringTab = "dashboard" | "runs" | "formulas" | "data" | "timeInputs" | "audit";
 
-const TABS: { key: ScoringTab; href: string; icon: PageTab["icon"] }[] = [
-  { key: "dashboard", href: "/scoring", icon: LayoutDashboard },
-  { key: "runs", href: "/scoring/runs", icon: Calculator },
-  { key: "formulas", href: "/scoring/formulas", icon: FlaskConical },
-  { key: "data", href: "/scoring/data", icon: ListChecks },
-  { key: "audit", href: "/scoring/audit", icon: FileClock },
+export type ScoringTier = "admin" | "config" | "publish";
+
+const TABS: { key: ScoringTab; href: string; icon: PageTab["icon"]; tier: ScoringTier }[] = [
+  { key: "dashboard", href: "/scoring", icon: LayoutDashboard, tier: "admin" },
+  { key: "runs", href: "/scoring/runs", icon: Calculator, tier: "publish" },
+  { key: "formulas", href: "/scoring/formulas", icon: FlaskConical, tier: "config" },
+  { key: "data", href: "/scoring/data", icon: ListChecks, tier: "admin" },
+  { key: "timeInputs", href: "/scoring/time-inputs", icon: Clock, tier: "admin" },
+  { key: "audit", href: "/scoring/audit", icon: FileClock, tier: "admin" },
 ];
+
+export function hasScoringTier(
+  scoring: { admin: boolean; config: boolean; publish: boolean } | undefined,
+  tier: ScoringTier,
+) {
+  if (!scoring) {
+    return false;
+  }
+  if (tier === "config") {
+    return Boolean(scoring.admin || scoring.config);
+  }
+  if (tier === "publish") {
+    return Boolean(scoring.admin || scoring.publish);
+  }
+  return Boolean(scoring.admin);
+}
 
 export const textareaClass =
   "w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink shadow-xs focus:border-navy focus:ring-3 focus:ring-navy/10 focus:outline-none";
@@ -41,7 +60,10 @@ export function ScoringHeader({
   children?: ReactNode;
 }) {
   const t = useTranslations("Scoring");
-  const tabs = TABS.map(({ key, href, icon }) => ({ key, href, icon, label: t(`tabs.${key}`) }));
+  const me = useWorkMe();
+  const scoring = me.data?.scoring;
+  const visible = scoring ? TABS.filter(({ tier }) => hasScoringTier(scoring, tier)) : TABS;
+  const tabs = visible.map(({ key, href, icon }) => ({ key, href, icon, label: t(`tabs.${key}`) }));
   return (
     <div className="space-y-4">
       <PageHeader eyebrow={t("eyebrow")} title={title ?? t(`tabs.${current}`)} description={description}>
@@ -73,10 +95,16 @@ export function QueryFailure({ error }: { error: unknown }) {
   return isNotFound(error) ? <ScoringNotFound /> : <LoadError error={error} />;
 }
 
-/** Renders the page only for a scoring admin (GET /api/work/me/ → scoring.admin); anybody else gets "not found". */
+/** Renders the page only when the viewer holds the required isolated Ranking role (Policy D-3); anybody else gets 404. */
 const noSubscription = () => () => {};
 
-export function ScoringGate({ children }: { children: ReactNode }) {
+export function ScoringGate({
+  children,
+  require = "admin",
+}: {
+  children: ReactNode;
+  require?: ScoringTier;
+}) {
   const me = useWorkMe();
   // The server never knows the viewer: until the page is mounted, both draw the same placeholder (no hydration
   // mismatch when the viewer's rights are already in the browser's cache).
@@ -97,16 +125,20 @@ export function ScoringGate({ children }: { children: ReactNode }) {
       </div>
     );
   }
-  if (!me.data.scoring?.admin) {
+  if (!hasScoringTier(me.data.scoring, require)) {
     return <ScoringNotFound />;
   }
   return <>{children}</>;
 }
 
-/** What the viewer may do in the workspace: configuration and publication are separate rights (guide §2.3). */
+/** What the viewer may do in the workspace: admin, configuration and publication are separate isolated tiers (D-3). */
 export function useScoringRights() {
   const me = useWorkMe();
-  return { config: Boolean(me.data?.scoring?.config), publish: Boolean(me.data?.scoring?.publish) };
+  return {
+    admin: Boolean(me.data?.scoring?.admin),
+    config: Boolean(me.data?.scoring?.config),
+    publish: Boolean(me.data?.scoring?.publish),
+  };
 }
 
 export function PanelPlaceholder({ lines = 5 }: { lines?: number }) {

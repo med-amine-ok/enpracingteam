@@ -147,10 +147,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /**
-         * @description The logged-in member, with their memberships (role + org unit).
-         *     PATCH changes their preferences (language, year and field of study); PUT is not offered.
-         */
+        /** @description The logged-in member, with memberships, capabilities, and preferences. */
         get: operations["auth_me_retrieve"];
         put?: never;
         post?: never;
@@ -158,9 +155,8 @@ export interface paths {
         options?: never;
         head?: never;
         /**
-         * Change my preferences: language (fr, en, ar, or empty for the browser), year and field of study, race number, the e-mails I turn off
-         * @description The logged-in member, with their memberships (role + org unit).
-         *     PATCH changes their preferences (language, year and field of study); PUT is not offered.
+         * Change my preferences: language, year and field of study, race number, muted e-mails
+         * @description The logged-in member, with memberships, capabilities, and preferences.
          */
         patch: operations["auth_me_partial_update"];
         trace?: never;
@@ -172,14 +168,14 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description The logged-in alumni's profile: graduation year, company, position, LinkedIn, mentoring (decision D-022). */
+        /** @description The logged-in alumni's profile (decision D-022). */
         get: operations["auth_me_alumni_retrieve"];
         put?: never;
         post?: never;
         delete?: never;
         options?: never;
         head?: never;
-        /** @description The logged-in alumni's profile: graduation year, company, position, LinkedIn, mentoring (decision D-022). */
+        /** @description The logged-in alumni's profile (decision D-022). */
         patch: operations["auth_me_alumni_partial_update"];
         trace?: never;
     };
@@ -231,6 +227,430 @@ export interface paths {
         put?: never;
         /** Renew the session with the refresh_token cookie */
         post: operations["auth_refresh_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/bom/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List BOM documents */
+        get: operations["bom_list"];
+        put?: never;
+        /** Create a new draft BOM document */
+        post: operations["bom_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/bom/{id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Retrieve full 4-level BOM tree with permissions and approval history */
+        get: operations["bom_retrieve"];
+        put?: never;
+        post?: never;
+        /** Delete a draft BOM document */
+        delete: operations["bom_destroy"];
+        options?: never;
+        head?: never;
+        /** Update draft BOM header, metadata, or cover/logo images */
+        patch: operations["bom_partial_update"];
+        trace?: never;
+    };
+    "/api/bom/{id}/approve/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Approve an in-review BOM (supersedes prior approved revision) */
+        post: operations["bom_approve"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/bom/{id}/competition-logo/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Stream the authenticated private competition logo of a BOM
+         * @description Stream BOM competition_logo through an authenticated endpoint with nosniff (SEC-07).
+         */
+        get: operations["bom_competition_logo_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/bom/{id}/completeness/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Inspect BOM pricing, Made breakdown, and cover metadata completeness */
+        get: operations["bom_completeness_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/bom/{id}/cover-image/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Stream the authenticated private cover image of a BOM
+         * @description Stream BOM cover_image through an authenticated endpoint with nosniff (SEC-07).
+         */
+        get: operations["bom_cover_image_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/bom/{id}/create-revision/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Clone an approved or superseded BOM into a new draft revision (r{N+1}) */
+        post: operations["bom_create_revision"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/bom/{id}/export/csv/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Export BOM flat table as UTF-8 CSV */
+        get: operations["bom_export_csv"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/bom/{id}/export/pdf/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Export BOM as competition-ready Landscape A4 PDF */
+        get: operations["bom_export_pdf"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/bom/{id}/generate-purchase-requests/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Generate workflow-submitted PurchaseRequests from selected BOM items */
+        post: operations["bom_generate_purchase_requests"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/bom/{id}/procurement-preview/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Preview live stock, open PurchaseRequests, and shortage quantities for BOM items */
+        get: operations["bom_procurement_preview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/bom/{id}/request-changes/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Return an in-review BOM to draft with a mandatory comment */
+        post: operations["bom_request_changes"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/bom/{id}/sections/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add a Level-1 section to a draft BOM */
+        post: operations["bom_sections_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/bom/{id}/submit/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Submit a draft BOM for review */
+        post: operations["bom_submit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/bom/assemblies/{assembly_id}/lines/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add one (or bulk via `items`) Level-3 part line to a BOM assembly */
+        post: operations["bom_lines_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/bom/assemblies/{id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete a draft BOM assembly */
+        delete: operations["bom_assemblies_destroy"];
+        options?: never;
+        head?: never;
+        /** Update a draft BOM assembly */
+        patch: operations["bom_assemblies_partial_update"];
+        trace?: never;
+    };
+    "/api/bom/cost-items/{id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete a draft P/M/F/T cost item */
+        delete: operations["bom_cost_items_destroy"];
+        options?: never;
+        head?: never;
+        /** Update a draft P/M/F/T cost item */
+        patch: operations["bom_cost_items_partial_update"];
+        trace?: never;
+    };
+    "/api/bom/lines/{line_id}/cost-items/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add a Level-4 P/M/F/T cost item to a Made BOM line */
+        post: operations["bom_cost_items_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/bom/lines/{id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete a draft BOM part line */
+        delete: operations["bom_lines_destroy"];
+        options?: never;
+        head?: never;
+        /** Update a draft BOM part line */
+        patch: operations["bom_lines_partial_update"];
+        trace?: never;
+    };
+    "/api/bom/rate-catalog/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List reusable P/M/F/T rate catalog items */
+        get: operations["bom_rate_catalog_list"];
+        put?: never;
+        /** Create a reusable P/M/F/T rate catalog item */
+        post: operations["bom_rate_catalog_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/bom/rate-catalog/{id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Retrieve a P/M/F/T rate catalog item */
+        get: operations["bom_rate_catalog_retrieve"];
+        put?: never;
+        post?: never;
+        /** Delete a P/M/F/T rate catalog item */
+        delete: operations["bom_rate_catalog_destroy"];
+        options?: never;
+        head?: never;
+        /** Update a P/M/F/T rate catalog item */
+        patch: operations["bom_rate_catalog_partial_update"];
+        trace?: never;
+    };
+    "/api/bom/sections/{id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete a draft BOM section */
+        delete: operations["bom_sections_destroy"];
+        options?: never;
+        head?: never;
+        /** Update a draft BOM section */
+        patch: operations["bom_sections_partial_update"];
+        trace?: never;
+    };
+    "/api/bom/sections/{section_id}/assemblies/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add a Level-2 assembly to a BOM section */
+        post: operations["bom_assemblies_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/bom/templates/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List active BOM structural templates */
+        get: operations["bom_templates_list"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1070,6 +1490,174 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/finance/plan/blocks/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List procurement budget blocks and contingency configuration
+         * @description GET /api/finance/plan/blocks/ — list budget blocks and their contingency configuration.
+         */
+        get: operations["finance_plan_blocks_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/finance/plan/blocks/{code}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Retrieve a procurement budget block with live summary
+         * @description GET / PATCH /api/finance/plan/blocks/<code>/ — inspect or update block config.
+         */
+        get: operations["finance_plan_blocks_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Update a procurement budget block (e.g. ROV contingency rate or status)
+         * @description GET / PATCH /api/finance/plan/blocks/<code>/ — inspect or update block config.
+         */
+        patch: operations["finance_plan_blocks_partial_update"];
+        trace?: never;
+    };
+    "/api/finance/plan/items/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List procurement budget items with filters and live summary
+         * @description GET  /api/finance/plan/items/ — filtered, ordered list + live computed `summary`.
+         *     POST /api/finance/plan/items/ — create item (computes `total_cost` server-side) + live `summary`.
+         */
+        get: operations["finance_plan_items_list"];
+        put?: never;
+        /**
+         * Create a procurement budget item (computes total_cost server-side)
+         * @description GET  /api/finance/plan/items/ — filtered, ordered list + live computed `summary`.
+         *     POST /api/finance/plan/items/ — create item (computes `total_cost` server-side) + live `summary`.
+         */
+        post: operations["finance_plan_items_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/finance/plan/items/{id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Retrieve a procurement budget item with live summary
+         * @description GET    /api/finance/plan/items/<pk>/ — single item with resolved `photo` + `summary`.
+         *     PATCH  /api/finance/plan/items/<pk>/ — partial update (recomputes total server-side) + `summary`.
+         *     PUT    /api/finance/plan/items/<pk>/ — full update (recomputes total server-side) + `summary`.
+         *     DELETE /api/finance/plan/items/<pk>/ — delete item and return live recomputed `summary`.
+         */
+        get: operations["finance_plan_items_retrieve"];
+        /**
+         * Replace a procurement budget item
+         * @description GET    /api/finance/plan/items/<pk>/ — single item with resolved `photo` + `summary`.
+         *     PATCH  /api/finance/plan/items/<pk>/ — partial update (recomputes total server-side) + `summary`.
+         *     PUT    /api/finance/plan/items/<pk>/ — full update (recomputes total server-side) + `summary`.
+         *     DELETE /api/finance/plan/items/<pk>/ — delete item and return live recomputed `summary`.
+         */
+        put: operations["finance_plan_items_update"];
+        post?: never;
+        /**
+         * Delete a procurement budget item and recompute summary
+         * @description GET    /api/finance/plan/items/<pk>/ — single item with resolved `photo` + `summary`.
+         *     PATCH  /api/finance/plan/items/<pk>/ — partial update (recomputes total server-side) + `summary`.
+         *     PUT    /api/finance/plan/items/<pk>/ — full update (recomputes total server-side) + `summary`.
+         *     DELETE /api/finance/plan/items/<pk>/ — delete item and return live recomputed `summary`.
+         */
+        delete: operations["finance_plan_items_destroy"];
+        options?: never;
+        head?: never;
+        /**
+         * Partially update a procurement budget item
+         * @description GET    /api/finance/plan/items/<pk>/ — single item with resolved `photo` + `summary`.
+         *     PATCH  /api/finance/plan/items/<pk>/ — partial update (recomputes total server-side) + `summary`.
+         *     PUT    /api/finance/plan/items/<pk>/ — full update (recomputes total server-side) + `summary`.
+         *     DELETE /api/finance/plan/items/<pk>/ — delete item and return live recomputed `summary`.
+         */
+        patch: operations["finance_plan_items_partial_update"];
+        trace?: never;
+    };
+    "/api/finance/plan/items/{id}/photo/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Stream the authenticated private photo of a procurement budget item
+         * @description GET    /api/finance/plan/items/<pk>/photo/ — stream private stored photo (authenticated, nosniff).
+         *     POST   /api/finance/plan/items/<pk>/photo/ — upload JPEG/PNG/WEBP (<= 5 MB), Pillow-verified.
+         *     DELETE /api/finance/plan/items/<pk>/photo/ — remove stored local photo (falls back to photo_url).
+         */
+        get: operations["finance_plan_items_photo_retrieve"];
+        put?: never;
+        /**
+         * Upload a Pillow-validated photo (JPEG/PNG/WEBP <= 5 MB) for a budget item
+         * @description GET    /api/finance/plan/items/<pk>/photo/ — stream private stored photo (authenticated, nosniff).
+         *     POST   /api/finance/plan/items/<pk>/photo/ — upload JPEG/PNG/WEBP (<= 5 MB), Pillow-verified.
+         *     DELETE /api/finance/plan/items/<pk>/photo/ — remove stored local photo (falls back to photo_url).
+         */
+        post: operations["finance_plan_items_photo_create"];
+        /**
+         * Delete the locally stored photo of a budget item
+         * @description GET    /api/finance/plan/items/<pk>/photo/ — stream private stored photo (authenticated, nosniff).
+         *     POST   /api/finance/plan/items/<pk>/photo/ — upload JPEG/PNG/WEBP (<= 5 MB), Pillow-verified.
+         *     DELETE /api/finance/plan/items/<pk>/photo/ — remove stored local photo (falls back to photo_url).
+         */
+        delete: operations["finance_plan_items_photo_destroy"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/finance/plan/summary/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Live computed 2027 procurement budget summary (FS, ROV + contingency, secured ratio)
+         * @description GET /api/finance/plan/summary/ — live computed totals matching Excel 2027 recap rows.
+         */
+        get: operations["finance_plan_summary_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/finance/sponsorships/": {
         parameters: {
             query?: never;
@@ -1323,7 +1911,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The engineering lifecycle steps, in order */
+        /**
+         * The engineering lifecycle steps, in order (global template catalog)
+         * @description Legacy read-only endpoint GET /api/lifecycle-steps/ (global steps in order).
+         */
         get: operations["lifecycle_steps_list"];
         put?: never;
         post?: never;
@@ -1648,6 +2239,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** List active team members (optional server-side filtering) */
         get: operations["members_list"];
         put?: never;
         post: operations["members_create"];
@@ -1710,10 +2302,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /**
-         * Give a member a unit and a role, or a position in the club (Board, Team Manager)
-         * @description Give a member a membership or a position in the club (decision D-025): the Board, the Team Manager.
-         */
+        /** Give a member a unit and a role, or a position in the club (Board, Team Manager) */
         post: operations["members_manage_memberships_create"];
         delete?: never;
         options?: never;
@@ -1730,10 +2319,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /**
-         * End a member's membership today (Board, Team Manager)
-         * @description End one of a member's memberships today (decision D-025): the Board, the Team Manager.
-         */
+        /** End a member's membership today (Board, Team Manager) */
         post: operations["members_manage_memberships_end_create"];
         delete?: never;
         options?: never;
@@ -1749,24 +2335,78 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * What the viewer may do in the "Add a member" form
-         * @description Add a member from the web app (decision D-024): club admins to any unit, department heads to theirs
-         *     and the units below them, with a role that is not a leadership one. The new member is e-mailed how
-         *     to sign in (a code sent to this address, no password).
+         * What the viewer may do in the 'Add a member' form
+         * @description Add a member from the web app (decision D-024).
          */
         get: operations["members_add_retrieve"];
         put?: never;
         /**
          * Add a member with their first membership (club admins, department heads)
-         * @description Add a member from the web app (decision D-024): club admins to any unit, department heads to theirs
-         *     and the units below them, with a role that is not a leadership one. The new member is e-mailed how
-         *     to sign in (a code sent to this address, no password).
+         * @description Add a member from the web app (decision D-024).
          */
         post: operations["members_add_create"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/memberships/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List organizational memberships
+         * @description GET  /api/memberships/ — List memberships (masks other users' ranking memberships).
+         *     POST /api/memberships/ — Create a membership (Club System Admin only; preserves existing primary & enforces Charter Art. 13/14).
+         */
+        get: operations["memberships_list"];
+        put?: never;
+        /**
+         * Create an organizational membership (Club System Admin)
+         * @description GET  /api/memberships/ — List memberships (masks other users' ranking memberships).
+         *     POST /api/memberships/ — Create a membership (Club System Admin only; preserves existing primary & enforces Charter Art. 13/14).
+         */
+        post: operations["memberships_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/memberships/{id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description GET    /api/memberships/<id>/ — Retrieve a membership.
+         *     PATCH  /api/memberships/<id>/ — Update a membership (Club System Admin only; member immutable).
+         *     DELETE /api/memberships/<id>/ — Soft-end a membership (Club System Admin only; preserves history).
+         */
+        get: operations["memberships_retrieve"];
+        put?: never;
+        post?: never;
+        /**
+         * @description GET    /api/memberships/<id>/ — Retrieve a membership.
+         *     PATCH  /api/memberships/<id>/ — Update a membership (Club System Admin only; member immutable).
+         *     DELETE /api/memberships/<id>/ — Soft-end a membership (Club System Admin only; preserves history).
+         */
+        delete: operations["memberships_destroy"];
+        options?: never;
+        head?: never;
+        /**
+         * Update an organizational membership (Club System Admin)
+         * @description GET    /api/memberships/<id>/ — Retrieve a membership.
+         *     PATCH  /api/memberships/<id>/ — Update a membership (Club System Admin only; member immutable).
+         *     DELETE /api/memberships/<id>/ — Soft-end a membership (Club System Admin only; preserves history).
+         */
+        patch: operations["memberships_partial_update"];
         trace?: never;
     };
     "/api/notifications/": {
@@ -1892,7 +2532,141 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /**
+         * List organizational units
+         * @description GET  /api/org-units/ — Paginated flat list of organizational units (or nested tree when ?tree=true).
+         *     POST /api/org-units/ — Create a new organizational unit (Club System Admin, or owning Technical-Team Admin for child technical depts).
+         */
         get: operations["org_units_list"];
+        put?: never;
+        /**
+         * Create an organizational unit
+         * @description GET  /api/org-units/ — Paginated flat list of organizational units (or nested tree when ?tree=true).
+         *     POST /api/org-units/ — Create a new organizational unit (Club System Admin, or owning Technical-Team Admin for child technical depts).
+         */
+        post: operations["org_units_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/org-units/{id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description GET   /api/org-units/<id_or_code>/ — Retrieve details for a single org unit.
+         *     PATCH /api/org-units/<id_or_code>/ — Update an organizational unit (Club System Admin, or owning Tech-Team Admin for child technical depts).
+         */
+        get: operations["org_units_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * @description GET   /api/org-units/<id_or_code>/ — Retrieve details for a single org unit.
+         *     PATCH /api/org-units/<id_or_code>/ — Update an organizational unit (Club System Admin, or owning Tech-Team Admin for child technical depts).
+         */
+        patch: operations["org_units_partial_update"];
+        trace?: never;
+    };
+    "/api/org-units/{id}/members/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List active members in an organizational unit (including descendants)
+         * @description GET /api/org-units/<id_or_code>/members/ — Active members of a unit and its descendants (contacts masked via ContactAccess).
+         */
+        get: operations["org_units_members_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/org-units/{id}/structure/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get project-centric hierarchy (programs, split parts, PM, Team Board, departments, heads, subsystems & members)
+         * @description GET /api/org-units/<id_or_code>/structure/ — Project-centric hierarchy for Project Department / technical teams.
+         */
+        get: operations["org_units_structure_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/org-units/directory-filters/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get structured organizational unit filters for the member directory
+         * @description GET /api/org-units/directory-filters/ — Structured unit & sub-unit filter options for the Directory.
+         */
+        get: operations["org_units_directory_filters_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/org-units/tree/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get nested organizational tree
+         * @description GET /api/org-units/tree/ — Strongly-typed nested organizational tree with O(1) member counts.
+         */
+        get: operations["org_units_tree_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/permission-groups/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the 7 predefined RBAC permission groups (Club System Admin)
+         * @description GET /api/permission-groups/ — Read-only catalog of the 7 predefined Django auth.Groups (Club System Admin only).
+         */
+        get: operations["permission_groups_list"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1911,7 +2685,7 @@ export interface paths {
         /** Projects (every member sees all of them) */
         get: operations["projects_list"];
         put?: never;
-        /** Create a project (club admins: the Board and the Team Manager, D-025) */
+        /** Create a project (club admins and unit leaders) */
         post: operations["projects_create"];
         delete?: never;
         options?: never;
@@ -1926,15 +2700,97 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** A project, with its current team */
+        /** A project, with its hierarchy and current team */
         get: operations["projects_retrieve"];
+        put?: never;
+        post?: never;
+        /** Safely delete a project (Club System Admins only; returns blocking relations if linked) */
+        delete: operations["projects_destroy"];
+        options?: never;
+        head?: never;
+        /** Change a project (admins and its manager; unit and manager: admins only) */
+        patch: operations["projects_partial_update"];
+        trace?: never;
+    };
+    "/api/projects/{id}/members/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List project team assignments
+         * @description GET  /api/projects/<pk>/members/ — List scoped project roster.
+         *     POST /api/projects/<pk>/members/ — Add a scoped member (or swap PM atomically).
+         */
+        get: operations["projects_members_list"];
+        put?: never;
+        /**
+         * Add a scoped member to a project (or swap Project Manager atomically)
+         * @description GET  /api/projects/<pk>/members/ — List scoped project roster.
+         *     POST /api/projects/<pk>/members/ — Add a scoped member (or swap PM atomically).
+         */
+        post: operations["projects_members_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/members/{pm_id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Retrieve a project member assignment
+         * @description GET    /api/projects/<pk>/members/<pm_id>/ — Retrieve one project member assignment.
+         *     PATCH  /api/projects/<pk>/members/<pm_id>/ — Update role, scope, org_unit, or PM flag.
+         *     DELETE /api/projects/<pk>/members/<pm_id>/ — Soft-end project member assignment.
+         */
+        get: operations["projects_members_retrieve"];
+        put?: never;
+        post?: never;
+        /**
+         * Soft-end a project member assignment
+         * @description GET    /api/projects/<pk>/members/<pm_id>/ — Retrieve one project member assignment.
+         *     PATCH  /api/projects/<pk>/members/<pm_id>/ — Update role, scope, org_unit, or PM flag.
+         *     DELETE /api/projects/<pk>/members/<pm_id>/ — Soft-end project member assignment.
+         */
+        delete: operations["projects_members_destroy"];
+        options?: never;
+        head?: never;
+        /**
+         * Update a project member assignment (or promote/swap Project Manager)
+         * @description GET    /api/projects/<pk>/members/<pm_id>/ — Retrieve one project member assignment.
+         *     PATCH  /api/projects/<pk>/members/<pm_id>/ — Update role, scope, org_unit, or PM flag.
+         *     DELETE /api/projects/<pk>/members/<pm_id>/ — Soft-end project member assignment.
+         */
+        patch: operations["projects_members_partial_update"];
+        trace?: never;
+    };
+    "/api/projects/{id}/subsystems/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List or tree-view subsystems of a project (rolls up child sub-projects for programs)
+         * @description GET /api/projects/<pk>/subsystems/ — list subsystems for a project (automatically includes
+         *     child sub-projects when `project_kind == 'technical_program'`). Supports `?view=tree` and `?org_unit=<id>`.
+         */
+        get: operations["projects_subsystems_retrieve"];
         put?: never;
         post?: never;
         delete?: never;
         options?: never;
         head?: never;
-        /** Change a project (admins and its manager; unit and manager: admins only) */
-        patch: operations["projects_partial_update"];
+        patch?: never;
         trace?: never;
     };
     "/api/projects/creating/": {
@@ -1948,6 +2804,154 @@ export interface paths {
         get: operations["projects_creating_retrieve"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/wizard/bootstrap/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Load wizard bootstrap catalogs (Club System Admins only)
+         * @description Single-shot catalog load for the Club & Technical Project Creation Wizard.
+         */
+        get: operations["projects_wizard_bootstrap_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/wizard/drafts/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List project wizard drafts
+         * @description List caller's drafts (superuser sees all) or create a new resumable ProjectWizardDraft.
+         */
+        get: operations["projects_wizard_drafts_list"];
+        put?: never;
+        /**
+         * Create a new project wizard draft
+         * @description List caller's drafts (superuser sees all) or create a new resumable ProjectWizardDraft.
+         */
+        post: operations["projects_wizard_drafts_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/wizard/drafts/{draft_id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Retrieve a project wizard draft
+         * @description Retrieve full draft state for resume or soft-discard an uncommitted draft.
+         */
+        get: operations["projects_wizard_drafts_retrieve"];
+        put?: never;
+        post?: never;
+        /**
+         * Soft-discard an uncommitted project wizard draft
+         * @description Retrieve full draft state for resume or soft-discard an uncommitted draft.
+         */
+        delete: operations["projects_wizard_drafts_destroy"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/wizard/drafts/{draft_id}/check-emails/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Batch-check candidate invite emails against existing members
+         * @description Batch-check candidate invite emails against existing Members.
+         */
+        post: operations["projects_wizard_drafts_check_emails_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/wizard/drafts/{draft_id}/commit/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Atomically commit a project wizard draft
+         * @description Atomically commit a validated wizard draft (supports Idempotency-Key header).
+         */
+        post: operations["projects_wizard_drafts_commit_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/wizard/drafts/{draft_id}/steps/{step_key}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Save a wizard step with optimistic version locking
+         * @description Save one wizard step with optimistic locking (`version`). Returns 409 on stale version.
+         */
+        patch: operations["projects_wizard_drafts_steps_partial_update"];
+        trace?: never;
+    };
+    "/api/projects/wizard/drafts/{draft_id}/validate/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run read-only dry-run validation on a project wizard draft
+         * @description Read-only cross-step dry-run validation returning errors by step, warnings, and summary.
+         */
+        post: operations["projects_wizard_drafts_validate_create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2444,6 +3448,64 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/roles/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List roles
+         * @description GET  /api/roles/ — List catalog & project-specific roles (masks ranking roles for non-admin/non-ranking callers).
+         *     POST /api/roles/ — Create a role bound strictly to one of the 7 predefined permission groups (Club System Admin only).
+         */
+        get: operations["roles_list"];
+        put?: never;
+        /**
+         * Create a catalog or project-specific role (Club System Admin)
+         * @description GET  /api/roles/ — List catalog & project-specific roles (masks ranking roles for non-admin/non-ranking callers).
+         *     POST /api/roles/ — Create a role bound strictly to one of the 7 predefined permission groups (Club System Admin only).
+         */
+        post: operations["roles_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/roles/{id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description GET    /api/roles/<id>/ — Retrieve role details.
+         *     PATCH  /api/roles/<id>/ — Update role (Club System Admin only).
+         *     DELETE /api/roles/<id>/ — Safe delete non-seeded, unreferenced role (Club System Admin only).
+         */
+        get: operations["roles_retrieve"];
+        put?: never;
+        post?: never;
+        /**
+         * @description GET    /api/roles/<id>/ — Retrieve role details.
+         *     PATCH  /api/roles/<id>/ — Update role (Club System Admin only).
+         *     DELETE /api/roles/<id>/ — Safe delete non-seeded, unreferenced role (Club System Admin only).
+         */
+        delete: operations["roles_destroy"];
+        options?: never;
+        head?: never;
+        /**
+         * Update a role (Club System Admin)
+         * @description GET    /api/roles/<id>/ — Retrieve role details.
+         *     PATCH  /api/roles/<id>/ — Update role (Club System Admin only).
+         *     DELETE /api/roles/<id>/ — Safe delete non-seeded, unreferenced role (Club System Admin only).
+         */
+        patch: operations["roles_partial_update"];
+        trace?: never;
+    };
     "/api/scoring/audit/": {
         parameters: {
             query?: never;
@@ -2486,7 +3548,27 @@ export interface paths {
             cookie?: never;
         };
         /** Missing or inconsistent scoring inputs for a season (guide screen 29) */
-        get: operations["scoring_dashboard_validation_retrieve"];
+        get: operations["scoring_dashboard_validation_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/scoring/dashboards/department/{department_id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Department FCSS leaderboard and totals (Ranking Admins only)
+         * @description GET /api/scoring/dashboards/department/<id>/ — department leaderboard (Ranking Admins only).
+         */
+        get: operations["scoring_dashboards_department_retrieve"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2529,6 +3611,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/scoring/inputs/time/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read-only computed time-factor inputs (Ranking Admins only)
+         * @description Strictly read-only computed TimeInput rows (`IsScoringAdmin`; 404 to all others).
+         */
+        get: operations["scoring_inputs_time_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/scoring/inputs/time/{id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read-only computed TimeInput for one Deliverable (Ranking Admins only)
+         * @description Strictly read-only computed TimeInput rows (`IsScoringAdmin`; 404 to all others).
+         */
+        get: operations["scoring_inputs_time_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/scoring/quality-inputs/": {
         parameters: {
             query?: never;
@@ -2537,10 +3659,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Quality inputs to enter or confirm (season, department, status filters)
-         * @description The quality marks of the submitted and validated Deliverables, entered by the club admins.
+         * Quality inputs to enter or confirm (Ranking Admins: all depts; Department Heads: own dept only)
+         * @description The quality marks of the submitted and validated Deliverables (Ranking Admins + own-dept Heads).
          */
-        get: operations["scoring_quality_inputs_retrieve"];
+        get: operations["scoring_quality_inputs_list"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2558,8 +3680,8 @@ export interface paths {
         };
         get?: never;
         /**
-         * Save, confirm or flag a quality input
-         * @description The quality marks of the submitted and validated Deliverables, entered by the club admins.
+         * Save, confirm or flag a quality input (404 for unauthorized departments)
+         * @description The quality marks of the submitted and validated Deliverables (Ranking Admins + own-dept Heads).
          */
         put: operations["scoring_quality_inputs_update"];
         post?: never;
@@ -2578,7 +3700,7 @@ export interface paths {
         };
         /**
          * The changes of a quality input
-         * @description The quality marks of the submitted and validated Deliverables, entered by the club admins.
+         * @description The quality marks of the submitted and validated Deliverables (Ranking Admins + own-dept Heads).
          */
         get: operations["scoring_quality_inputs_history_list"];
         put?: never;
@@ -2706,6 +3828,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/scoring/scoring-config/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Active FCSS formula configuration
+         * @description GET /api/scoring/scoring-config/ — active FormulaVersion configuration.
+         */
+        get: operations["scoring_scoring_config_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/subsystems/": {
         parameters: {
             query?: never;
@@ -2713,10 +3855,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Subsystems with their lifecycle progress and assigned members */
+        /** Subsystems with their lifecycle progress, rollups, and assigned members */
         get: operations["subsystems_list"];
         put?: never;
-        post?: never;
+        /** Create a technical subsystem (Club Admin, owning Tech Team Admin, or Dept Head) */
+        post: operations["subsystems_create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2730,15 +3873,108 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** A subsystem with its lifecycle progress */
+        /** Subsystem detail with lifecycle progress, children, active engineers, and cross-module counts */
         get: operations["subsystems_retrieve"];
+        put?: never;
+        post?: never;
+        /** Safely delete a subsystem (checks all PROTECT relations first) */
+        delete: operations["subsystems_destroy"];
+        options?: never;
+        head?: never;
+        /** Update subsystem metadata or status (records status history automatically) */
+        patch: operations["subsystems_partial_update"];
+        trace?: never;
+    };
+    "/api/subsystems/{id}/members/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List engineer assignments on a subsystem
+         * @description GET  /api/subsystems/{id}/members/ — list assignments (default active; ?include_inactive=true).
+         *     POST /api/subsystems/{id}/members/ — assign engineer (IsSubsystemManager).
+         */
+        get: operations["subsystems_members_list"];
+        put?: never;
+        /**
+         * Assign an engineer to this subsystem (must belong to the subsystem's department)
+         * @description GET  /api/subsystems/{id}/members/ — list assignments (default active; ?include_inactive=true).
+         *     POST /api/subsystems/{id}/members/ — assign engineer (IsSubsystemManager).
+         */
+        post: operations["subsystems_members_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/subsystems/{id}/status/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Change subsystem status with optional reason (records immutable status history)
+         * @description POST /api/subsystems/{id}/status/ — explicit status transition with reason & history.
+         */
+        post: operations["subsystems_status_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/subsystems/{id}/status-history/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Immutable status transition audit trail for a subsystem
+         * @description GET /api/subsystems/{id}/status-history/ — immutable status transition audit log.
+         */
+        get: operations["subsystems_status_history_list"];
         put?: never;
         post?: never;
         delete?: never;
         options?: never;
         head?: never;
-        /** Change the status of a subsystem (admins, project manager, leaders of its unit) */
-        patch: operations["subsystems_partial_update"];
+        patch?: never;
+        trace?: never;
+    };
+    "/api/subsystems/{id}/steps/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get a subsystem's configured lifecycle steps and available template/project steps
+         * @description GET /api/subsystems/{id}/steps/ — ordered step progress + available project/global catalog steps.
+         *     PUT /api/subsystems/{id}/steps/ — declaratively replace/reorder/override subsystem lifecycle steps.
+         */
+        get: operations["subsystems_steps_retrieve"];
+        /**
+         * Configure/reorder a subsystem's lifecycle steps (preserves completion on kept steps)
+         * @description GET /api/subsystems/{id}/steps/ — ordered step progress + available project/global catalog steps.
+         *     PUT /api/subsystems/{id}/steps/ — declaratively replace/reorder/override subsystem lifecycle steps.
+         */
+        put: operations["subsystems_steps_update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/subsystems/{id}/steps/{step_id}/": {
@@ -2755,10 +3991,244 @@ export interface paths {
         options?: never;
         head?: never;
         /**
-         * Tick or untick a lifecycle step of a subsystem
-         * @description Members assigned to the subsystem, the project manager and the leaders of its unit tick the steps; a step that requires validation only a leader of the unit (or a club admin). A step placed after a validation step waits for that validation.
+         * Tick or untick a lifecycle step of a subsystem (legacy compatible)
+         * @description Members assigned to the subsystem, the project manager and the leaders of its unit tick the steps; a step that requires validation only a leader of the unit (or a club/team admin). A step placed after a validation step waits for that validation.
          */
         patch: operations["subsystems_steps_partial_update"];
+        trace?: never;
+    };
+    "/api/subsystems/{id}/steps/{step_id}/toggle/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Toggle a subsystem lifecycle step (enforces strict sequential 1->N progression & rollback)
+         * @description POST /api/subsystems/{id}/steps/{step_id}/toggle/ — strict sequential step toggle.
+         */
+        post: operations["subsystems_steps_toggle_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/subsystems/{id}/steps/custom/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create a project-scoped custom lifecycle step and attach it to this subsystem
+         * @description POST /api/subsystems/{id}/steps/custom/ — create project-private custom step & attach.
+         */
+        post: operations["subsystems_steps_custom_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/subsystems/assignments/{id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Retrieve a subsystem assignment
+         * @description GET    /api/subsystems/assignments/{id}/ — retrieve assignment.
+         *     PATCH  /api/subsystems/assignments/{id}/ — edit level, start_date, or note (IsSubsystemManager).
+         *     DELETE /api/subsystems/assignments/{id}/ — soft-end assignment preserving history (IsSubsystemManager).
+         */
+        get: operations["subsystems_assignments_retrieve"];
+        put?: never;
+        post?: never;
+        /**
+         * Soft-end a subsystem assignment (sets end_date; never deletes history)
+         * @description GET    /api/subsystems/assignments/{id}/ — retrieve assignment.
+         *     PATCH  /api/subsystems/assignments/{id}/ — edit level, start_date, or note (IsSubsystemManager).
+         *     DELETE /api/subsystems/assignments/{id}/ — soft-end assignment preserving history (IsSubsystemManager).
+         */
+        delete: operations["subsystems_assignments_destroy"];
+        options?: never;
+        head?: never;
+        /**
+         * Update a subsystem assignment's level, start date, or note
+         * @description GET    /api/subsystems/assignments/{id}/ — retrieve assignment.
+         *     PATCH  /api/subsystems/assignments/{id}/ — edit level, start_date, or note (IsSubsystemManager).
+         *     DELETE /api/subsystems/assignments/{id}/ — soft-end assignment preserving history (IsSubsystemManager).
+         */
+        patch: operations["subsystems_assignments_partial_update"];
+        trace?: never;
+    };
+    "/api/subsystems/assignments/{id}/transition/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Atomically transition an engineer from one subsystem to another (preserves history)
+         * @description POST /api/subsystems/assignments/{id}/transition/ — atomically transition engineer to another subsystem.
+         */
+        post: operations["subsystems_assignments_transition_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/subsystems/clone-blueprint/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Clone blueprint subsystems from a source project into a target technical project
+         * @description POST /api/subsystems/clone-blueprint/ — clone subsystems from a source project into a target project.
+         */
+        post: operations["subsystems_clone_blueprint_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/subsystems/lifecycle-steps/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List global lifecycle template steps (optionally including a project's custom steps)
+         * @description GET  /api/subsystems/lifecycle-steps/ — list global template steps (or + project custom steps via ?project=<id>).
+         *     POST /api/subsystems/lifecycle-steps/ — create a new global default template step (Club System Admin only).
+         */
+        get: operations["subsystems_lifecycle_steps_list"];
+        put?: never;
+        /**
+         * Create a new global default lifecycle template step (Club System Admin only)
+         * @description GET  /api/subsystems/lifecycle-steps/ — list global template steps (or + project custom steps via ?project=<id>).
+         *     POST /api/subsystems/lifecycle-steps/ — create a new global default template step (Club System Admin only).
+         */
+        post: operations["subsystems_lifecycle_steps_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/subsystems/lifecycle-steps/{id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Retrieve a lifecycle step
+         * @description GET    /api/subsystems/lifecycle-steps/{id}/ — retrieve step details.
+         *     PATCH  /api/subsystems/lifecycle-steps/{id}/ — edit step (Club System Admin only).
+         *     DELETE /api/subsystems/lifecycle-steps/{id}/ — safe delete step if unused (Club System Admin only).
+         */
+        get: operations["subsystems_lifecycle_steps_retrieve"];
+        put?: never;
+        post?: never;
+        /**
+         * Safely delete an unused lifecycle step (Club System Admin only)
+         * @description GET    /api/subsystems/lifecycle-steps/{id}/ — retrieve step details.
+         *     PATCH  /api/subsystems/lifecycle-steps/{id}/ — edit step (Club System Admin only).
+         *     DELETE /api/subsystems/lifecycle-steps/{id}/ — safe delete step if unused (Club System Admin only).
+         */
+        delete: operations["subsystems_lifecycle_steps_destroy"];
+        options?: never;
+        head?: never;
+        /**
+         * Update a lifecycle step (Club System Admin only)
+         * @description GET    /api/subsystems/lifecycle-steps/{id}/ — retrieve step details.
+         *     PATCH  /api/subsystems/lifecycle-steps/{id}/ — edit step (Club System Admin only).
+         *     DELETE /api/subsystems/lifecycle-steps/{id}/ — safe delete step if unused (Club System Admin only).
+         */
+        patch: operations["subsystems_lifecycle_steps_partial_update"];
+        trace?: never;
+    };
+    "/api/subsystems/members/{member_id}/history/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Complete active and historical subsystem timeline for a member
+         * @description GET /api/subsystems/members/{member_id}/history/ — active + historical subsystem timeline (PII-safe).
+         */
+        get: operations["subsystems_members_history_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/subsystems/my-subsystems/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Subsystems currently assigned to the logged-in engineer
+         * @description GET /api/subsystems/my-subsystems/ — subsystems actively assigned to the authenticated engineer.
+         */
+        get: operations["subsystems_my_subsystems_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/subsystems/tree/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Nested subsystem hierarchy tree with rolled-up progress and member counts
+         * @description GET /api/subsystems/tree/ — nested hierarchy tree with rolled-up progress and member counts.
+         */
+        get: operations["subsystems_tree_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/tasks/": {
@@ -3174,6 +4644,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/work/activity/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Global operational activity feed (confidential budget/ranking keys scrubbed for members)
+         * @description Global operational activity feed with strict confidential ranking-key scrubbing.
+         */
+        get: operations["work_activity_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/work/assignments/{id}/role/": {
         parameters: {
             query?: never;
@@ -3200,7 +4690,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Unassign (Head, audited) */
+        /** Unassign (Head, audited; frozen once FCSS exists) */
         post: operations["work_assignments_unassign_create"];
         delete?: never;
         options?: never;
@@ -3253,6 +4743,40 @@ export interface paths {
         put?: never;
         post: operations["work_blockers_cancel_create"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/work/blockers/{id}/involvement/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add or update a member's involvement on an open blocker (Head) */
+        post: operations["work_blockers_involvement_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/work/blockers/{id}/involvement/{member_id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove a member's involvement from an open blocker (Head) */
+        delete: operations["work_blockers_involvement_destroy"];
         options?: never;
         head?: never;
         patch?: never;
@@ -3340,7 +4864,7 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** Edit the official details (Head; reason once its Work Order is active) */
+        /** Edit the official details (Head; dates hard-locked once active except superuser override) */
         patch: operations["work_deliverables_partial_update"];
         trace?: never;
     };
@@ -3387,8 +4911,25 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Assign a member (Head) */
+        /** Assign a member (Head; frozen once FCSS exists) */
         post: operations["work_deliverables_assign_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/work/deliverables/{id}/assignments/history/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Assignment history of this Deliverable */
+        get: operations["work_deliverables_assignments_history_list"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -3471,7 +5012,7 @@ export interface paths {
             cookie?: never;
         };
         /** The progress updates of a Deliverable */
-        get: operations["work_deliverables_progress_log_retrieve"];
+        get: operations["work_deliverables_progress_log_list"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3530,6 +5071,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/work/deliverables/{id}/resume/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Explicitly resume work after a revision request (REVISION_REQUESTED → IN_PROGRESS) */
+        post: operations["work_deliverables_resume_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/work/deliverables/{id}/start/": {
         parameters: {
             query?: never;
@@ -3556,7 +5114,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Submit the work with its evidence (assigned members) */
+        /** Submit the work with its evidence (assigned members; idempotent 200 on duplicate pending submit) */
         post: operations["work_deliverables_submit_create"];
         delete?: never;
         options?: never;
@@ -3648,6 +5206,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/work/dependencies/{id}/manual-release-audit/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Audit records for manual release(s) on this dependency link */
+        get: operations["work_dependencies_manual_release_audit_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/work/dependency-proposals/": {
         parameters: {
             query?: never;
@@ -3658,7 +5233,7 @@ export interface paths {
         /** Dependency proposals: mine, and those a Head of mine may decide (status=pending_review…) */
         get: operations["work_dependency_proposals_list"];
         put?: never;
-        /** Propose a dependency (any member); a Head of an involved department decides */
+        /** Propose adding, removing, or changing a dependency (any member); an involved Head decides */
         post: operations["work_dependency_proposals_create"];
         delete?: never;
         options?: never;
@@ -3948,7 +5523,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** A season's progress: the plain average of its projects, each with its departments */
+        /** A season's progress: the plain average of its executable projects, each with its departments */
         get: operations["work_seasons_overview_retrieve"];
         put?: never;
         post?: never;
@@ -4078,6 +5653,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/work/work-orders/{id}/complete/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Explicitly complete an active/in-progress Work Order once all active Deliverables are validated */
+        post: operations["work_work_orders_complete_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/work/work-orders/{id}/dependencies/": {
         parameters: {
             query?: never;
@@ -4087,6 +5679,23 @@ export interface paths {
         };
         /** The dependencies of its Deliverables (derived: no Work Order dependency table, §10.9) */
         get: operations["work_work_orders_dependencies_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/work/work-orders/{id}/history/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Status transition history of this Work Order */
+        get: operations["work_work_orders_history_list"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4172,7 +5781,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Set the Deliverables' official weights (once active: total 100 % and a reason) */
+        /** Set the Deliverables' official weights (hard-locked once active; superuser override with reason) */
         post: operations["work_work_orders_weights_create"];
         delete?: never;
         options?: never;
@@ -4221,7 +5830,7 @@ export interface components {
             deliverable?: number | null;
             work_order?: number | null;
             action: components["schemas"]["WorkActionEnum"];
-            readonly actor: components["schemas"]["MemberSummary"];
+            readonly actor: components["schemas"]["MemberSummary"] | null;
             old_value?: unknown;
             new_value?: unknown;
             reason?: string;
@@ -4330,6 +5939,17 @@ export interface components {
             /** Format: date-time */
             unassigned_at?: string | null;
         };
+        AssignmentHistory: {
+            readonly id: number;
+            readonly member: components["schemas"]["MemberSummary"];
+            action: string;
+            previous_role?: string;
+            new_role?: string;
+            readonly changed_by: components["schemas"]["MemberSummary"];
+            /** Format: date-time */
+            readonly changed_at: string;
+            reason?: string;
+        };
         /**
          * @description * `member` - Member
          *     * `lead` - Lead
@@ -4393,7 +6013,7 @@ export interface components {
             entity_type: string;
             /** Format: int64 */
             entity_id: number;
-            readonly actor: components["schemas"]["MemberSummary"];
+            readonly actor: components["schemas"]["MemberSummary"] | null;
             old_value?: unknown;
             new_value?: unknown;
             reason?: string;
@@ -4463,10 +6083,33 @@ export interface components {
          * @enum {string}
          */
         BlockerImpactEnum: "none" | "partial" | "full";
+        BlockerInvolvement: {
+            readonly id: number;
+            readonly member: components["schemas"]["MemberSummary"];
+            involvement_role?: components["schemas"]["InvolvementRoleEnum"];
+            /** Format: date-time */
+            readonly joined_at: string;
+            note?: string;
+        };
+        BlockerInvolvementWriteRequest: {
+            member: number;
+            /** @default informed */
+            involvement_role: components["schemas"]["InvolvementRoleEnum"];
+            /** @default  */
+            note: string;
+        };
         BlockerPermissions: {
             /** @description May validate or reject it (a leader of the task). */
             decide: boolean;
             resolve: boolean;
+        };
+        BlockerResolutionOut: {
+            readonly id: number;
+            readonly resolved_by: components["schemas"]["MemberSummary"];
+            resolution_note: string;
+            /** Format: date-time */
+            readonly resolved_at: string;
+            related_blocker?: number | null;
         };
         BlockerResolutionRequest: {
             /** @description How it was solved. */
@@ -4477,6 +6120,7 @@ export interface components {
             resolve: boolean;
             cancel: boolean;
             validate_impact: boolean;
+            manage_involvement: boolean;
         };
         /**
          * @description * `open` - Declared
@@ -4501,6 +6145,8 @@ export interface components {
         BlockerValidationOut: {
             impact_confirmed: boolean;
             impact_note: string;
+            relief_approved: boolean;
+            relief_days: number;
             /** Format: date-time */
             validated_at: string;
             validated_by: components["schemas"]["MemberSummary"] | null;
@@ -4520,6 +6166,475 @@ export interface components {
              * @description When the problem became known (default: today).
              */
             known_since?: string;
+        };
+        BomApprovalLog: {
+            readonly id: number;
+            readonly from_status: (components["schemas"]["BomStatusEnum"] | components["schemas"]["NullEnum"]) | null;
+            readonly to_status: components["schemas"]["BomStatusEnum"];
+            readonly actor: number;
+            readonly actor_name: string;
+            readonly comment: string;
+            /** Format: date-time */
+            readonly created_at: string;
+        };
+        BomAssembly: {
+            readonly id: number;
+            readonly section: number;
+            readonly code: string;
+            readonly name: string;
+            readonly sort_order: number;
+            /** Owning organisational unit */
+            readonly owner_org_unit: number | null;
+            readonly owner_org_unit_name: string | null;
+            readonly subsystem: number | null;
+            readonly subsystem_name: string | null;
+            /** Format: decimal */
+            readonly total_cost: string;
+            /**
+             * Total carbon (kg CO2e)
+             * Format: decimal
+             */
+            readonly total_carbon_kg: string;
+            readonly lines: components["schemas"]["BomLine"][];
+            /** Format: date-time */
+            readonly created_at: string;
+            /** Format: date-time */
+            readonly updated_at: string;
+        };
+        BomAssemblyWriteRequest: {
+            code?: string;
+            name?: string;
+            sort_order?: number;
+            owner_org_unit_id?: number | null;
+            subsystem_id?: number | null;
+        };
+        BomCompletenessResponse: {
+            bom_id: number;
+            revision_label: string;
+            status: components["schemas"]["BomStatusEnum"];
+            total_lines: number;
+            bought_lines: number;
+            made_lines: number;
+            priced_lines: number;
+            unpriced_bought_line_ids: number[];
+            empty_made_line_ids: number[];
+            unpriced_made_line_ids: number[];
+            unpriced_cost_item_ids: number[];
+            flagged_review_line_ids: number[];
+            flagged_review_cost_item_ids: number[];
+            missing_metadata_fields: string[];
+            /** Format: double */
+            completion_pct: number;
+            is_ready_for_submission: boolean;
+            total_cost: string;
+            total_carbon_kg: string;
+        };
+        BomCostItem: {
+            readonly id: number;
+            readonly bom_line: number;
+            item_code?: string;
+            sequence_number?: number;
+            item_type: components["schemas"]["CostItemTypeEnum"];
+            readonly item_type_display: string;
+            name: string;
+            comments?: string;
+            /** Format: decimal */
+            quantity?: string;
+            unit?: components["schemas"]["BomUnitEnum"];
+            /** Format: decimal */
+            unit_cost?: string | null;
+            cost_comments?: string;
+            /**
+             * Unit carbon (kg CO2e)
+             * Format: decimal
+             */
+            unit_carbon_kg?: string | null;
+            carbon_comments?: string;
+            /** Format: decimal */
+            readonly extended_cost: string;
+            /**
+             * Extended carbon (kg CO2e)
+             * Format: decimal
+             */
+            readonly extended_carbon_kg: string;
+            rate_catalog_item?: number | null;
+            catalog_part?: number | null;
+            readonly stock_available_qty: number | null;
+            needs_review?: boolean;
+            review_note?: string;
+            /** Format: date-time */
+            readonly created_at: string;
+            /** Format: date-time */
+            readonly updated_at: string;
+        };
+        BomCostItemWriteRequest: {
+            item_code?: string;
+            sequence_number?: number;
+            item_type?: components["schemas"]["CostItemTypeEnum"];
+            name?: string;
+            /** @default  */
+            comments: string;
+            /** Format: decimal */
+            quantity?: string;
+            unit?: components["schemas"]["BomUnitEnum"];
+            /** Format: decimal */
+            unit_cost?: string | null;
+            cost_comments?: string;
+            /** Format: decimal */
+            unit_carbon_kg?: string | null;
+            carbon_comments?: string;
+            rate_catalog_item_id?: number | null;
+            catalog_part_id?: number | null;
+            needs_review?: boolean;
+            review_note?: string;
+        };
+        /**
+         * @description * `EUR` - Euro (€)
+         *     * `GBP` - British Pound (£)
+         *     * `USD` - US Dollar ($)
+         *     * `DZD` - Algerian Dinar (DZD)
+         * @enum {string}
+         */
+        BomCurrencyEnum: "EUR" | "GBP" | "USD" | "DZD";
+        BomDocumentCreateRequest: {
+            project_id: number;
+            template_id?: number;
+            template_code?: string;
+            title: string;
+            code?: string;
+            currency?: components["schemas"]["BomCurrencyEnum"];
+            metadata?: unknown;
+            clone_from_bom_id?: number | null;
+            /** @default true */
+            populate_default_sections: boolean;
+        };
+        BomDocumentDetail: {
+            readonly id: number;
+            readonly project: number;
+            readonly project_code: string;
+            readonly project_name: string;
+            readonly template: number;
+            readonly template_code: string;
+            readonly template_name: string;
+            readonly code: string;
+            readonly title: string;
+            /** @default 1 */
+            readonly revision_number: number;
+            readonly revision_label: string;
+            readonly previous_revision: number | null;
+            readonly status: components["schemas"]["BomStatusEnum"];
+            readonly currency: components["schemas"]["BomCurrencyEnum"];
+            readonly metadata: unknown;
+            /** Format: decimal */
+            readonly total_cost: string;
+            /**
+             * Total carbon (kg CO2e)
+             * Format: decimal
+             */
+            readonly total_carbon_kg: string;
+            readonly created_by: number;
+            readonly created_by_name: string;
+            /** Format: date-time */
+            readonly submitted_at: string | null;
+            /** Format: date-time */
+            readonly approved_at: string | null;
+            /** Format: date-time */
+            readonly created_at: string;
+            /** Format: date-time */
+            readonly updated_at: string;
+            readonly template_detail: components["schemas"]["BomTemplate"];
+            readonly cover_image: string | null;
+            readonly competition_logo: string | null;
+            readonly submitted_by: number | null;
+            readonly submitted_by_name: string | null;
+            readonly approved_by: number | null;
+            readonly approved_by_name: string | null;
+            readonly permissions: components["schemas"]["BomPermissions"];
+            readonly sections: components["schemas"]["BomSection"][];
+            readonly approval_logs: components["schemas"]["BomApprovalLog"][];
+        };
+        BomDocumentList: {
+            readonly id: number;
+            readonly project: number;
+            readonly project_code: string;
+            readonly project_name: string;
+            readonly template: number;
+            readonly template_code: string;
+            readonly template_name: string;
+            readonly code: string;
+            readonly title: string;
+            /** @default 1 */
+            readonly revision_number: number;
+            readonly revision_label: string;
+            readonly previous_revision: number | null;
+            readonly status: components["schemas"]["BomStatusEnum"];
+            readonly currency: components["schemas"]["BomCurrencyEnum"];
+            readonly metadata: unknown;
+            /** Format: decimal */
+            readonly total_cost: string;
+            /**
+             * Total carbon (kg CO2e)
+             * Format: decimal
+             */
+            readonly total_carbon_kg: string;
+            readonly created_by: number;
+            readonly created_by_name: string;
+            /** Format: date-time */
+            readonly submitted_at: string | null;
+            /** Format: date-time */
+            readonly approved_at: string | null;
+            /** Format: date-time */
+            readonly created_at: string;
+            /** Format: date-time */
+            readonly updated_at: string;
+        };
+        /**
+         * @description * `fs_cost_pdf` - Formula Student Cost & Carbon PDF
+         *     * `generic_pdf` - Generic Technical / Project BOM PDF
+         * @enum {string}
+         */
+        BomExportRendererEnum: "fs_cost_pdf" | "generic_pdf";
+        BomGeneratePurchaseRequestsRequestRequest: {
+            selections: components["schemas"]["BomProcurementSelectionRequest"][];
+            priority?: (components["schemas"]["PriorityEnum"] | components["schemas"]["NullEnum"]) | null;
+            /** Format: date */
+            requested_date?: string | null;
+            /** @default  */
+            notes: string;
+        };
+        BomGeneratePurchaseRequestsResponse: {
+            created: components["schemas"]["BomGeneratedPurchaseRequest"][];
+        };
+        BomGeneratedPurchaseRequest: {
+            id: number;
+            part_id: number;
+            quantity: number;
+            status: string;
+            bom_line_id: number | null;
+            bom_cost_item_id: number | null;
+        };
+        BomLine: {
+            readonly id: number;
+            readonly assembly: number;
+            readonly line_code: string;
+            readonly sequence_number: number;
+            readonly name: string;
+            readonly make_or_buy: components["schemas"]["MakeOrBuyEnum"];
+            readonly make_or_buy_display: string;
+            readonly comments: string;
+            /** Format: decimal */
+            readonly quantity: string;
+            readonly unit: components["schemas"]["BomUnitEnum"];
+            /** Format: decimal */
+            readonly unit_cost: string | null;
+            readonly cost_comments: string;
+            /**
+             * Unit carbon (kg CO2e)
+             * Format: decimal
+             */
+            readonly unit_carbon_kg: string | null;
+            readonly carbon_comments: string;
+            /** Format: decimal */
+            readonly extended_cost: string;
+            /**
+             * Extended carbon (kg CO2e)
+             * Format: decimal
+             */
+            readonly extended_carbon_kg: string;
+            readonly catalog_part: number | null;
+            readonly catalog_part_name: string | null;
+            readonly stock_available_qty: number | null;
+            readonly shortage_qty: string | null;
+            /** Owning organisational unit */
+            readonly owner_org_unit: number | null;
+            readonly owner_org_unit_name: string | null;
+            readonly subsystem: number | null;
+            readonly subsystem_name: string | null;
+            readonly needs_review: boolean;
+            readonly review_note: string;
+            readonly cost_items: components["schemas"]["BomCostItem"][];
+            /** Format: date-time */
+            readonly created_at: string;
+            /** Format: date-time */
+            readonly updated_at: string;
+        };
+        BomLineWriteRequest: {
+            line_code?: string;
+            sequence_number?: number;
+            name?: string;
+            make_or_buy?: components["schemas"]["MakeOrBuyEnum"];
+            comments?: string;
+            /** Format: decimal */
+            quantity?: string;
+            unit?: components["schemas"]["BomUnitEnum"];
+            /** Format: decimal */
+            unit_cost?: string | null;
+            cost_comments?: string;
+            /** Format: decimal */
+            unit_carbon_kg?: string | null;
+            carbon_comments?: string;
+            catalog_part_id?: number | null;
+            owner_org_unit_id?: number | null;
+            subsystem_id?: number | null;
+            needs_review?: boolean;
+            review_note?: string;
+        };
+        BomPermissions: {
+            can_manage: boolean;
+            can_approve: boolean;
+            can_edit_dept: boolean;
+            can_submit: boolean;
+            can_create_revision: boolean;
+            can_manage_procurement: boolean;
+        };
+        BomProcurementItem: {
+            source_type: components["schemas"]["SourceTypeEnum"];
+            source_id: number;
+            code: string;
+            section_code: string;
+            assembly_name: string;
+            parent_part_name?: string | null;
+            name: string;
+            classification: string;
+            required_qty: string;
+            unit: string;
+            catalog_part_id: number | null;
+            estimated_unit_cost: string | null;
+            stock_available_qty: number;
+            existing_open_pr_qty: number;
+            recommended_order_qty: number;
+        };
+        BomProcurementPreviewResponse: {
+            bom_id: number;
+            revision_label: string;
+            currency: components["schemas"]["BomCurrencyEnum"];
+            total_purchasable_items: number;
+            items_with_shortage: number;
+            items: components["schemas"]["BomProcurementItem"][];
+        };
+        BomProcurementSelectionRequest: {
+            source_type: components["schemas"]["SourceTypeEnum"];
+            source_id: number;
+            quantity?: number | null;
+            notes?: string;
+        };
+        BomRateCatalogItem: {
+            readonly id: number;
+            code?: (string) | null;
+            project?: number | null;
+            item_type: components["schemas"]["CostItemTypeEnum"];
+            readonly item_type_display: string;
+            name: string;
+            default_unit?: components["schemas"]["BomUnitEnum"];
+            /** Format: decimal */
+            default_unit_cost?: string | null;
+            currency?: components["schemas"]["BomCurrencyEnum"];
+            /**
+             * Default unit carbon (kg CO2e)
+             * Format: decimal
+             */
+            default_unit_carbon_kg?: string | null;
+            default_cost_comment?: string;
+            default_carbon_comment?: string;
+            /** Active */
+            is_active?: boolean;
+            /** Format: date-time */
+            readonly created_at: string;
+            /** Format: date-time */
+            readonly updated_at: string;
+        };
+        BomRateCatalogItemRequest: {
+            code?: (string) | null;
+            project?: number | null;
+            item_type: components["schemas"]["CostItemTypeEnum"];
+            name: string;
+            default_unit?: components["schemas"]["BomUnitEnum"];
+            /** Format: decimal */
+            default_unit_cost?: string | null;
+            currency?: components["schemas"]["BomCurrencyEnum"];
+            /**
+             * Default unit carbon (kg CO2e)
+             * Format: decimal
+             */
+            default_unit_carbon_kg?: string | null;
+            default_cost_comment?: string;
+            default_carbon_comment?: string;
+            /** Active */
+            is_active?: boolean;
+        };
+        BomSection: {
+            readonly id: number;
+            /** BOM document */
+            readonly bom: number;
+            readonly code: string;
+            readonly name: string;
+            readonly color_hex: string;
+            readonly sort_order: number;
+            /** Format: decimal */
+            readonly total_cost: string;
+            /**
+             * Total carbon (kg CO2e)
+             * Format: decimal
+             */
+            readonly total_carbon_kg: string;
+            readonly assemblies: components["schemas"]["BomAssembly"][];
+            /** Format: date-time */
+            readonly created_at: string;
+            /** Format: date-time */
+            readonly updated_at: string;
+        };
+        BomSectionWriteRequest: {
+            code?: string;
+            name?: string;
+            color_hex?: string;
+            sort_order?: number;
+        };
+        /**
+         * @description * `draft` - Draft
+         *     * `in_review` - In review
+         *     * `approved` - Approved
+         *     * `superseded` - Superseded
+         *     * `archived` - Archived
+         * @enum {string}
+         */
+        BomStatusEnum: "draft" | "in_review" | "approved" | "superseded" | "archived";
+        BomTemplate: {
+            readonly id: number;
+            readonly code: string;
+            readonly name: string;
+            readonly description: string;
+            readonly export_renderer: components["schemas"]["BomExportRendererEnum"];
+            readonly default_currency: components["schemas"]["BomCurrencyEnum"];
+            /** Enable make/buy */
+            readonly enable_make_buy: boolean;
+            /** Enable P/M/F/T breakdown */
+            readonly enable_pmft_breakdown: boolean;
+            readonly enable_carbon_footprint: boolean;
+            readonly enable_cover_page: boolean;
+            /** Default sections */
+            readonly default_sections_json: unknown;
+            /** System seeded */
+            readonly is_system_seeded: boolean;
+            /** Active */
+            readonly is_active: boolean;
+        };
+        /**
+         * @description * `pcs` - Pieces
+         *     * `kg` - Kilograms
+         *     * `g` - Grams
+         *     * `m` - Meters
+         *     * `mm` - Millimeters
+         *     * `m2` - Square meters
+         *     * `L` - Liters
+         *     * `h` - Hours
+         *     * `min` - Minutes
+         *     * `set` - Set
+         * @enum {string}
+         */
+        BomUnitEnum: "pcs" | "kg" | "g" | "m" | "mm" | "m2" | "L" | "h" | "min" | "set";
+        BomWorkflowActionRequest: {
+            /** @default  */
+            comment: string;
         };
         BreachReport: {
             readonly id: number;
@@ -4583,6 +6698,65 @@ export interface components {
             /** Format: date-time */
             readonly updated_at: string;
         };
+        BudgetBlock: {
+            readonly id: number;
+            readonly code: string;
+            name: string;
+            subtitle?: string;
+            project?: number | null;
+            readonly project_code: string | null;
+            position?: number;
+            /** Format: decimal */
+            contingency_rate?: string;
+            contingency_category?: string;
+            contingency_label?: string;
+            contingency_description?: string;
+            contingency_priority?: components["schemas"]["BudgetPriorityEnum"];
+            contingency_status?: components["schemas"]["BudgetSponsorshipStatusEnum"];
+            readonly contingency_status_label: string;
+            notes?: string;
+            /** Format: date-time */
+            readonly created_at: string;
+            /** Format: date-time */
+            readonly updated_at: string;
+        };
+        BudgetBlockSummary: {
+            code: string;
+            name: string;
+            subtitle: string;
+            project_id: number | null;
+            project_code: string | null;
+            position: number;
+            item_count: number;
+            items_total: string;
+            contingency_rate: string;
+            contingency_amount: string;
+            contingency_line: components["schemas"]["BudgetContingencyLine"] | null;
+            total: string;
+            secured_amount: string;
+            remaining_amount: string;
+            secured_ratio: string;
+            secured_percentage: string;
+            sub_blocks: components["schemas"]["BudgetSubBlockTotal"][];
+            notes: string;
+        };
+        BudgetContingencyLine: {
+            is_computed: boolean;
+            block: string;
+            category: string;
+            name: string;
+            description: string;
+            quantity: string;
+            unit_price: string;
+            delivery_fee: string;
+            total_cost: string;
+            supplier: string;
+            priority: components["schemas"]["BudgetPriorityEnum"];
+            status: components["schemas"]["BudgetSponsorshipStatusEnum"];
+            status_label: string;
+            rate: string;
+            rate_percentage: string;
+        };
         /**
          * @description A budget with its expenses, its orders in progress and the budgets of the units below it (the
          *     view sets them as attributes).
@@ -4630,6 +6804,240 @@ export interface components {
             /** @description This budget and those below it, together. */
             readonly with_children: components["schemas"]["BudgetTotals"];
         };
+        BudgetItem: {
+            readonly id: number;
+            block: string;
+            readonly block_name: string;
+            project?: number | null;
+            readonly project_code: string | null;
+            readonly project_name: string | null;
+            sub_block?: components["schemas"]["BudgetSubBlockEnum"] | components["schemas"]["BlankEnum"];
+            readonly sub_block_label: string;
+            position?: number;
+            readonly source_row: number | null;
+            category: string;
+            name: string;
+            description?: string;
+            /** Format: decimal */
+            quantity?: string;
+            /** Format: decimal */
+            unit_price?: string;
+            /** Format: decimal */
+            delivery_fee?: string;
+            /** Format: decimal */
+            readonly total_cost: string;
+            supplier?: string;
+            /** Linked supplier */
+            supplier_ref?: number | null;
+            readonly supplier_ref_name: string | null;
+            priority?: components["schemas"]["BudgetPriorityEnum"];
+            status?: string;
+            readonly status_label: string;
+            /** Raw status */
+            status_raw?: string;
+            readonly is_secured: boolean;
+            readonly photo: string | null;
+            readonly has_local_photo: boolean;
+            photo_url?: string | null;
+            readonly photo_path: string | null;
+            notes?: string;
+            /** Format: date-time */
+            readonly created_at: string;
+            /** Format: date-time */
+            readonly updated_at: string;
+        };
+        BudgetItemRequest: {
+            block: string;
+            project?: number | null;
+            sub_block?: components["schemas"]["BudgetSubBlockEnum"] | components["schemas"]["BlankEnum"];
+            position?: number;
+            category: string;
+            name: string;
+            description?: string;
+            /** Format: decimal */
+            quantity?: string;
+            /** Format: decimal */
+            unit_price?: string;
+            /** Format: decimal */
+            delivery_fee?: string;
+            supplier?: string;
+            /** Linked supplier */
+            supplier_ref?: number | null;
+            priority?: components["schemas"]["BudgetPriorityEnum"];
+            status?: string;
+            /** Raw status */
+            status_raw?: string;
+            photo_url?: string | null;
+            notes?: string;
+        };
+        BudgetPlanBlockDetailResponse: {
+            readonly id: number;
+            readonly code: string;
+            name: string;
+            subtitle?: string;
+            project?: number | null;
+            readonly project_code: string | null;
+            position?: number;
+            /** Format: decimal */
+            contingency_rate?: string;
+            contingency_category?: string;
+            contingency_label?: string;
+            contingency_description?: string;
+            contingency_priority?: components["schemas"]["BudgetPriorityEnum"];
+            contingency_status?: components["schemas"]["BudgetSponsorshipStatusEnum"];
+            readonly contingency_status_label: string;
+            notes?: string;
+            /** Format: date-time */
+            readonly created_at: string;
+            /** Format: date-time */
+            readonly updated_at: string;
+            readonly summary: components["schemas"]["BudgetPlanSummary"];
+        };
+        BudgetPlanBlockListResponse: {
+            results: components["schemas"]["BudgetBlock"][];
+            summary: components["schemas"]["BudgetPlanSummary"];
+        };
+        BudgetPlanItemDeleteResponse: {
+            deleted_id: number;
+            summary: components["schemas"]["BudgetPlanSummary"];
+        };
+        BudgetPlanItemListResponse: {
+            count: number;
+            next: string | null;
+            previous: string | null;
+            results: components["schemas"]["BudgetItem"][];
+            summary: components["schemas"]["BudgetPlanSummary"];
+        };
+        BudgetPlanItemWithSummary: {
+            readonly id: number;
+            block: string;
+            readonly block_name: string;
+            project?: number | null;
+            readonly project_code: string | null;
+            readonly project_name: string | null;
+            sub_block?: components["schemas"]["BudgetSubBlockEnum"] | components["schemas"]["BlankEnum"];
+            readonly sub_block_label: string;
+            position?: number;
+            readonly source_row: number | null;
+            category: string;
+            name: string;
+            description?: string;
+            /** Format: decimal */
+            quantity?: string;
+            /** Format: decimal */
+            unit_price?: string;
+            /** Format: decimal */
+            delivery_fee?: string;
+            /** Format: decimal */
+            readonly total_cost: string;
+            supplier?: string;
+            /** Linked supplier */
+            supplier_ref?: number | null;
+            readonly supplier_ref_name: string | null;
+            priority?: components["schemas"]["BudgetPriorityEnum"];
+            status?: string;
+            readonly status_label: string;
+            /** Raw status */
+            status_raw?: string;
+            readonly is_secured: boolean;
+            readonly photo: string | null;
+            readonly has_local_photo: boolean;
+            photo_url?: string | null;
+            readonly photo_path: string | null;
+            notes?: string;
+            /** Format: date-time */
+            readonly created_at: string;
+            /** Format: date-time */
+            readonly updated_at: string;
+            readonly summary: components["schemas"]["BudgetPlanSummary"];
+        };
+        BudgetPlanPhotoResponse: {
+            id: number;
+            photo: string | null;
+            url?: string | null;
+            photo_path: string | null;
+            photo_url: string | null;
+        };
+        BudgetPlanPhotoUploadRequestRequest: {
+            /** Format: binary */
+            file: string;
+        };
+        BudgetPlanSummary: {
+            currency: string;
+            can_edit?: boolean;
+            item_count: number;
+            fs_total: string;
+            rov_items_total: string;
+            rov_contingency_rate: string;
+            rov_contingency_amount: string;
+            rov_total: string;
+            rov_sub_totals: {
+                [key: string]: string;
+            };
+            grand_total: string;
+            secured_amount: string;
+            remaining_amount: string;
+            secured_ratio: string;
+            secured_percentage: string;
+            blocks: components["schemas"]["BudgetBlockSummary"][];
+            blocks_by_code: {
+                [key: string]: components["schemas"]["BudgetBlockSummary"];
+            };
+            by_status: components["schemas"]["BudgetStatusBreakdown"][];
+            by_priority: components["schemas"]["BudgetPriorityBreakdown"][];
+            by_project: components["schemas"]["BudgetProjectBreakdown"][];
+        };
+        BudgetPriorityBreakdown: {
+            priority: components["schemas"]["BudgetPriorityEnum"];
+            count: number;
+            total: string;
+        };
+        /**
+         * @description * `P1` - P1
+         *     * `P2` - P2
+         * @enum {string}
+         */
+        BudgetPriorityEnum: "P1" | "P2";
+        BudgetProjectBreakdown: {
+            project_id: number | null;
+            project_code: string;
+            project_name: string;
+            item_count: number;
+            items_total: string;
+            secured_amount: string;
+        };
+        /**
+         * @description * `secured_file` - Secured (file provided)
+         *     * `secured` - Secured
+         *     * `estimate` - Estimate
+         *     * `unsecured` - Unsecured
+         *     * `to_fund` - To fund
+         *     * `to_build` - To manufacture
+         *     * `to_confirm` - To confirm
+         * @enum {string}
+         */
+        BudgetSponsorshipStatusEnum: "secured_file" | "secured" | "estimate" | "unsecured" | "to_fund" | "to_build" | "to_confirm";
+        BudgetStatusBreakdown: {
+            status: components["schemas"]["BudgetSponsorshipStatusEnum"];
+            label: string;
+            is_secured: boolean;
+            count: number;
+            total: string;
+        };
+        /**
+         * @description * `` - —
+         *     * `rov` - ROV (vehicle + 48V electrical + station)
+         *     * `flotteur` - Vertical profiling float (MATE Floats)
+         *     * `excellence` - Excellence (spares, prototype, 3D printing)
+         * @enum {string}
+         */
+        BudgetSubBlockEnum: "rov" | "flotteur" | "excellence";
+        BudgetSubBlockTotal: {
+            code: string;
+            label: string;
+            item_count: number;
+            total: string;
+        };
         BudgetTotals: {
             /** Format: decimal */
             readonly allocated_amount: string;
@@ -4654,14 +7062,35 @@ export interface components {
         CancelRequest: {
             reason?: string;
         };
+        Capabilities: {
+            is_club_admin: boolean;
+            is_system_admin: boolean;
+            can_manage_org_units: boolean;
+            can_manage_roles: boolean;
+            can_manage_memberships: boolean;
+            headed_department_ids: number[];
+            headed_club_department_ids: number[];
+            headed_fs_department_ids: number[];
+            headed_technical_department_ids: number[];
+            technical_team_admin_org_ids: number[];
+            managed_project_ids: number[];
+            is_department_head: boolean;
+            is_club_department_head: boolean;
+            is_fs_department_head: boolean;
+            is_fs_team_admin: boolean;
+            can_manage_subsystems: boolean;
+            can_create_projects: boolean;
+            ranking?: components["schemas"]["RankingCapabilities"] | null;
+        };
         /**
-         * @description * `ic` - Internal combustion (IC)
+         * @description * `formula_student` - Formula Student
+         *     * `ic` - Internal combustion (IC)
          *     * `ev` - Electric (EV)
          *     * `complementary_competition` - Complementary competition
          *     * `club_project` - Club project
          * @enum {string}
          */
-        CategoryEnum: "ic" | "ev" | "complementary_competition" | "club_project";
+        CategoryEnum: "formula_student" | "ic" | "ev" | "complementary_competition" | "club_project";
         Certification: {
             readonly id: number;
             readonly member: components["schemas"]["MemberSummary"];
@@ -4756,6 +7185,14 @@ export interface components {
             readonly updated_at: string;
             readonly messages: components["schemas"]["Message"][];
         };
+        /**
+         * @description * `P` - Process
+         *     * `M` - Material
+         *     * `F` - Fastener
+         *     * `T` - Tooling
+         * @enum {string}
+         */
+        CostItemTypeEnum: "P" | "M" | "F" | "T";
         CouncilDecisionRequest: {
             decision: string;
         };
@@ -4822,11 +7259,14 @@ export interface components {
             /** Decision */
             text: string;
         };
+        /** @description Head / Scoring Admin Deliverable serializer including optional `weight` and `allocated_points`. */
         Deliverable: {
             readonly id: number;
             code?: string | null;
             title: string;
             readonly work_order: components["schemas"]["WorkOrderBrief"];
+            readonly subsystem: components["schemas"]["WorkSubsystemBrief"] | null;
+            readonly lifecycle_step: components["schemas"]["LifecycleStepBrief"] | null;
             status?: components["schemas"]["DeliverableStatusEnum"];
             /** Dependency state */
             dep_state?: components["schemas"]["DependencyStateEnum"];
@@ -4845,7 +7285,9 @@ export interface components {
             relief_days?: number;
             readonly assignees: components["schemas"]["MemberSummary"][];
             proposal_status?: (components["schemas"]["WorkProposalStatusEnum"] | components["schemas"]["BlankEnum"] | components["schemas"]["NullEnum"]) | null;
-            readonly proposed_by: components["schemas"]["MemberSummary"];
+            readonly proposed_by: components["schemas"]["MemberSummary"] | null;
+            /** Format: date-time */
+            readonly created_at: string;
             /**
              * Weight (%)
              * Format: decimal
@@ -4853,14 +7295,15 @@ export interface components {
             weight?: string;
             /** Format: decimal */
             readonly allocated_points: string | null;
-            /** Format: date-time */
-            readonly created_at: string;
         };
+        /** @description Head / Scoring Admin Deliverable detail: includes weight, allocated_points, and review attribution. */
         DeliverableDetail: {
             readonly id: number;
             code?: string | null;
             title: string;
             readonly work_order: components["schemas"]["WorkOrderBrief"];
+            readonly subsystem: components["schemas"]["WorkSubsystemBrief"] | null;
+            readonly lifecycle_step: components["schemas"]["LifecycleStepBrief"] | null;
             status?: components["schemas"]["DeliverableStatusEnum"];
             /** Dependency state */
             dep_state?: components["schemas"]["DependencyStateEnum"];
@@ -4879,14 +7322,7 @@ export interface components {
             relief_days?: number;
             readonly assignees: components["schemas"]["MemberSummary"][];
             proposal_status?: (components["schemas"]["WorkProposalStatusEnum"] | components["schemas"]["BlankEnum"] | components["schemas"]["NullEnum"]) | null;
-            readonly proposed_by: components["schemas"]["MemberSummary"];
-            /**
-             * Weight (%)
-             * Format: decimal
-             */
-            weight?: string;
-            /** Format: decimal */
-            readonly allocated_points: string | null;
+            readonly proposed_by: components["schemas"]["MemberSummary"] | null;
             /** Format: date-time */
             readonly created_at: string;
             description?: string;
@@ -4898,17 +7334,24 @@ export interface components {
             readonly blockers: components["schemas"]["WorkBlocker"][];
             readonly relief: components["schemas"]["ReliefInterval"][];
             /** Format: date-time */
-            readonly first_complete_submission_at: string;
+            readonly first_complete_submission_at: string | null;
             readonly rights: components["schemas"]["DeliverableRights"];
             /** Format: date-time */
             proposal_submitted_at?: string | null;
             /** Format: date-time */
             proposal_decided_at?: string | null;
-            readonly proposal_decided_by: components["schemas"]["MemberSummary"];
+            readonly proposal_decided_by: components["schemas"]["MemberSummary"] | null;
             /** Decision note */
             proposal_note?: string;
             /** Format: date-time */
             readonly updated_at: string;
+            /**
+             * Weight (%)
+             * Format: decimal
+             */
+            weight?: string;
+            /** Format: decimal */
+            readonly allocated_points: string | null;
         };
         DeliverableLinks: {
             prerequisites: components["schemas"]["DependencyLink"][];
@@ -4921,6 +7364,7 @@ export interface components {
             assign: boolean;
             mark_ready: boolean;
             start: boolean;
+            resume: boolean;
             update_progress: boolean;
             manage_milestones: boolean;
             cancel_milestones: boolean;
@@ -4933,7 +7377,7 @@ export interface components {
             claim_relief: boolean;
             decide_relief: boolean;
             report_blocker: boolean;
-            /** @description May give the final quality mark (club admins only). */
+            /** @description May give the final quality mark (Ranking Admins or active Head of this department). */
             enter_quality: boolean;
         };
         /**
@@ -4947,7 +7391,15 @@ export interface components {
          * @enum {string}
          */
         DeliverableStatusEnum: "draft" | "ready" | "in_progress" | "submitted" | "revision_requested" | "validated" | "cancelled";
+        DeliverableSummary: {
+            readonly id: number;
+            readonly code: string | null;
+            readonly title: string;
+        };
         DeliverableWriteRequest: {
+            work_order?: number;
+            subsystem?: number | null;
+            lifecycle_step?: number | null;
             title: string;
             description?: string;
             acceptance_criteria?: string;
@@ -4964,6 +7416,34 @@ export interface components {
             reason?: string;
             note?: string;
         };
+        /**
+         * @description * `add` - Add
+         *     * `remove` - Remove
+         *     * `change` - Change
+         * @enum {string}
+         */
+        DepProposalActionEnum: "add" | "remove" | "change";
+        /** @description A unit as shown inside other objects (owner of a project, department of a subsystem). */
+        DepartmentProgress: {
+            readonly id: number;
+            readonly code: string | null;
+            name: string;
+            type: components["schemas"]["TypeEnum"];
+            /** Format: double */
+            progress: number | null;
+        };
+        DepartmentRankingRow: {
+            department_id: number | null;
+            name: string;
+            total: string;
+            member_count: number;
+            rank: number;
+        };
+        DepartmentRef: {
+            id: number;
+            code: string;
+            name: string;
+        };
         DepartmentRow: {
             unit: components["schemas"]["UnitRef"];
             members: number;
@@ -4979,9 +7459,20 @@ export interface components {
             attendance_rate: number | null;
             status: components["schemas"]["HealthColourEnum"];
         };
+        DepartmentScoringDashboard: {
+            department: components["schemas"]["DepartmentRef"];
+            season_id: number | null;
+            total_points: string;
+            deliverables_scored: number;
+            member_count: number;
+            members: components["schemas"]["MemberRankingRow"][];
+        };
         DependencyCreateRequest: {
-            prerequisite: number;
-            dependent: number;
+            prerequisite?: number | null;
+            dependent?: number | null;
+            /** @default add */
+            action: components["schemas"]["DepProposalActionEnum"];
+            dependency_link?: number | null;
             /** @default blocks */
             link_type: components["schemas"]["DependencyTypeEnum"];
             /** @default validated */
@@ -5004,13 +7495,13 @@ export interface components {
             /** Format: date-time */
             released_at?: string | null;
             manually_released?: boolean;
-            readonly manual_release_by: components["schemas"]["MemberSummary"];
+            readonly manual_release_by: components["schemas"]["MemberSummary"] | null;
             /** Format: date-time */
             manual_release_at?: string | null;
             manual_release_reason?: string;
             reason?: string;
-            readonly created_by: components["schemas"]["MemberSummary"];
-            readonly approved_by: components["schemas"]["MemberSummary"];
+            readonly created_by: components["schemas"]["MemberSummary"] | null;
+            readonly approved_by: components["schemas"]["MemberSummary"] | null;
             /** Format: date-time */
             approved_at?: string | null;
             /** Format: date-time */
@@ -5022,6 +7513,7 @@ export interface components {
         };
         DependencyProposal: {
             readonly id: number;
+            action?: components["schemas"]["DepProposalActionEnum"];
             readonly proposed_prerequisite: components["schemas"]["LinkEnd"];
             readonly proposed_dependent: components["schemas"]["LinkEnd"];
             proposed_link_type?: components["schemas"]["DependencyTypeEnum"];
@@ -5029,11 +7521,12 @@ export interface components {
             proposed_milestone?: number | null;
             justification?: string;
             status?: components["schemas"]["WorkProposalStatusEnum"];
-            readonly proposed_by: components["schemas"]["MemberSummary"];
-            readonly decided_by: components["schemas"]["MemberSummary"];
+            readonly proposed_by: components["schemas"]["MemberSummary"] | null;
+            readonly decided_by: components["schemas"]["MemberSummary"] | null;
             /** Format: date-time */
             decided_at?: string | null;
             decision_note?: string;
+            /** Dependency */
             dependency_link?: number | null;
             /** Format: date-time */
             readonly created_at: string;
@@ -5056,6 +7549,42 @@ export interface components {
         DependencyTypeEnum: "blocks" | "follows" | "relates_to" | "duplicates";
         Detail: {
             detail: string;
+        };
+        DirectoryLevelFilter: {
+            member_level: components["schemas"]["MemberLevelEnum"];
+            label: string;
+        };
+        DirectoryOrgFilters: {
+            root: components["schemas"]["DirectorySubUnitFilter"] | null;
+            club_departments: components["schemas"]["DirectoryPrimaryUnitFilter"][];
+            project_teams: components["schemas"]["DirectoryPrimaryUnitFilter"][];
+            role_types: components["schemas"]["DirectoryRoleTypeFilter"][];
+        };
+        DirectoryPrimaryUnitFilter: {
+            id: number;
+            code: string | null;
+            name: string;
+            short_name: string;
+            type: components["schemas"]["TypeEnum"];
+            parent: number | null;
+            member_count: number;
+            has_sub_unit_filter: boolean;
+            sub_units: components["schemas"]["DirectorySubUnitFilter"][];
+        };
+        DirectoryRoleTypeFilter: {
+            role_type: components["schemas"]["RoleTypeEnum"];
+            label: string;
+            has_level_filter: boolean;
+            levels: components["schemas"]["DirectoryLevelFilter"][];
+        };
+        DirectorySubUnitFilter: {
+            id: number;
+            code: string | null;
+            name: string;
+            short_name: string;
+            type: components["schemas"]["TypeEnum"];
+            parent: number | null;
+            member_count: number;
         };
         /**
          * @description * `work_not_done` - Assigned work not done without valid reason
@@ -5222,6 +7751,7 @@ export interface components {
         Equipment: {
             readonly id: number;
             readonly name: string;
+            readonly reference: string;
             readonly category: components["schemas"]["EquipmentCategoryEnum"];
             readonly status: components["schemas"]["EquipmentStatusEnum"];
             readonly location: string;
@@ -5253,6 +7783,7 @@ export interface components {
         EquipmentDetail: {
             readonly id: number;
             readonly name: string;
+            readonly reference: string;
             readonly category: components["schemas"]["EquipmentCategoryEnum"];
             readonly status: components["schemas"]["EquipmentStatusEnum"];
             readonly location: string;
@@ -5315,6 +7846,7 @@ export interface components {
         EquipmentStatusEnum: "available" | "borrowed" | "maintenance" | "out_of_service";
         EquipmentWriteRequest: {
             name: string;
+            reference?: string;
             category?: components["schemas"]["EquipmentCategoryEnum"];
             location?: string;
             description?: string;
@@ -5565,7 +8097,7 @@ export interface components {
         };
         FormulaVersion: {
             readonly id: number;
-            readonly created_by: components["schemas"]["MemberSummary"];
+            readonly created_by: components["schemas"]["MemberSummary"] | null;
             code: string;
             description?: string;
             /** Format: decimal */
@@ -5690,6 +8222,23 @@ export interface components {
             /** @description May change it and record its result (a head of the member). */
             assess: boolean;
         };
+        HeadDashboard: {
+            cards: components["schemas"]["HeadDashboardCards"];
+            to_review: components["schemas"]["Deliverable"][];
+            attention: components["schemas"]["Deliverable"][];
+            workload: components["schemas"]["Workload"][];
+            high_blockers: components["schemas"]["WorkBlocker"][];
+        };
+        HeadDashboardCards: {
+            active_work_orders: number;
+            active_deliverables: number;
+            wo_proposals: number;
+            deliverable_proposals: number;
+            to_review: number;
+            open_blockers: number;
+            relief_claims: number;
+            attention: number;
+        };
         Health: {
             status: string;
             database: string;
@@ -5728,6 +8277,10 @@ export interface components {
             impact_confirmed: boolean;
             /** @default  */
             impact_note: string;
+            /** @default false */
+            relief_approved: boolean;
+            /** @default 0 */
+            relief_days: number;
         };
         Indicator: {
             /** Format: double */
@@ -5777,6 +8330,14 @@ export interface components {
              */
             issued_at?: string | null;
         };
+        /**
+         * @description * `reporter` - Reporter
+         *     * `resolver` - Resolver
+         *     * `validator` - Validator
+         *     * `informed` - Informed
+         * @enum {string}
+         */
+        InvolvementRoleEnum: "reporter" | "resolver" | "validator" | "informed";
         /**
          * @description * `team_management` - Team management
          *     * `mechanical` - Mechanical
@@ -5836,15 +8397,50 @@ export interface components {
             project_id?: number | null;
             category?: components["schemas"]["KnowledgeCategoryEnum"] | components["schemas"]["BlankEnum"];
         };
+        /**
+         * @description * `error` - error
+         *     * `warning` - warning
+         *     * `info` - info
+         * @enum {string}
+         */
+        LevelEnum: "error" | "warning" | "info";
         LifecycleStep: {
             readonly id: number;
             /** Order */
-            step_order: number;
+            readonly step_order: number;
             readonly name: string;
+            readonly raw_name: string;
+            readonly project_id: number | null;
+            readonly is_custom: boolean;
+            /** System seeded */
+            readonly is_system_seeded: boolean;
             /** Validated by a unit leader */
+            readonly requires_validation: boolean;
+            /** Validation step */
+            readonly is_validation_step: boolean;
+            readonly applies_to_ic: boolean;
+            readonly applies_to_ev: boolean;
+            /** Format: date-time */
+            readonly created_at: string;
+        };
+        LifecycleStepBrief: {
+            readonly id: number;
+            name: string;
+            /** Order */
+            step_order: number;
+            /** Validation step */
+            is_validation_step?: boolean;
+        };
+        LifecycleStepCreateRequest: {
+            step_order: number;
+            name: string;
+            /** @default false */
+            is_validation_step: boolean;
             requires_validation?: boolean;
-            applies_to_ic?: boolean;
-            applies_to_ev?: boolean;
+            /** @default true */
+            applies_to_ic: boolean;
+            /** @default true */
+            applies_to_ev: boolean;
         };
         LinkEnd: {
             readonly id: number;
@@ -5942,9 +8538,25 @@ export interface components {
             cost?: string | null;
             status?: components["schemas"]["SettableEquipmentStatusEnum"] | components["schemas"]["BlankEnum"];
         };
-        /** @description The logged-in member: profile, memberships, their language choice and the e-mails they turned off. */
+        /**
+         * @description * `b` - Bought
+         *     * `m` - Made
+         * @enum {string}
+         */
+        MakeOrBuyEnum: "b" | "m";
+        ManualReleaseAudit: {
+            readonly id: number;
+            dependency_link: number;
+            readonly released_by: components["schemas"]["MemberSummary"];
+            /** Format: date-time */
+            readonly released_at: string;
+            reason: string;
+            unmet_condition: components["schemas"]["ReleaseConditionEnum"];
+        };
+        /** @description The logged-in member: profile, memberships, language, e-mail preferences, and precomputed capabilities. */
         Me: {
             readonly id: number;
+            readonly code: string | null;
             first_name: string;
             last_name: string;
             /**
@@ -5957,6 +8569,8 @@ export interface components {
             facebook_url?: (string) | null;
             /** Skills */
             skill?: string;
+            skills?: string[];
+            academic_year?: string;
             /** @default active */
             status: components["schemas"]["MemberStatusEnum"];
             /** Format: date */
@@ -5973,6 +8587,14 @@ export interface components {
             language?: components["schemas"]["LanguageEnum"] | components["schemas"]["BlankEnum"];
             /** @description The subjects of the e-mails the member turned off (the warnings are always e-mailed). */
             readonly muted_email_topics: components["schemas"]["EmailTopicEnum"][];
+            /** Staff status */
+            is_staff?: boolean;
+            /**
+             * Superuser status
+             * @description Designates that this user has all permissions without explicitly assigning them.
+             */
+            is_superuser?: boolean;
+            readonly capabilities: components["schemas"]["Capabilities"];
         };
         /** @description A session as listed, with the viewer's own attendance and what they may do. */
         Meeting: {
@@ -6132,10 +8754,7 @@ export interface components {
             /** @description Who runs it (default: who schedules it). */
             organiser_id?: number;
         };
-        /**
-         * @description Add a member from the web app (decision D-024): who they are and their first membership. They then
-         *     sign in with a code e-mailed to this address: no password.
-         */
+        /** @description Add a member from the web app (decision D-024): who they are and their first membership. */
         MemberAddRequest: {
             first_name: string;
             last_name: string;
@@ -6157,7 +8776,7 @@ export interface components {
             /** @description The projects under way or planned the member joins. */
             project_ids?: number[];
         };
-        /** @description What the viewer may do in the web app's "Add a member" form (decisions D-024, D-025). */
+        /** @description What the viewer may do in the web app's 'Add a member' form (decisions D-024, D-025). */
         MemberAdding: {
             can_add: boolean;
             /** @description Whether they edit the members (Board, Team Manager: D-025). */
@@ -6189,6 +8808,9 @@ export interface components {
             facebook_url?: string;
             /** Skills */
             skill?: string;
+            /** Skills list */
+            skills?: unknown;
+            academic_year?: string;
             status?: components["schemas"]["MemberStatusEnum"];
             /** Format: date */
             join_date?: string | null;
@@ -6210,16 +8832,36 @@ export interface components {
             facebook_url?: string;
             /** Skills */
             skill?: string;
+            /** Skills list */
+            skills?: unknown;
+            academic_year?: string;
             status?: components["schemas"]["MemberStatusEnum"];
             /** Format: date */
             join_date?: string | null;
+            /** @default false */
+            send_invite_email: boolean;
+        };
+        MemberDashboard: {
+            cards: components["schemas"]["MemberDashboardCards"];
+            deliverables: components["schemas"]["Deliverable"][];
+            recent: components["schemas"]["Activity"][];
+        };
+        MemberDashboardCards: {
+            active: number;
+            due_soon: number;
+            overdue: number;
+            waiting: number;
+            revision_requested: number;
+            blockers: number;
+            validated: number;
         };
         MemberDeleted: {
-            /** @description True: deleted for good. False: their work, purchases or records keep them, so their account was closed and their memberships and projects ended today instead. */
+            /** @description True: deleted for good. False: their records keep them, so their account was closed. */
             deleted: boolean;
         };
         MemberDetail: {
             readonly id: number;
+            readonly code: string | null;
             first_name: string;
             last_name: string;
             /**
@@ -6232,6 +8874,8 @@ export interface components {
             facebook_url?: (string) | null;
             /** Skills */
             skill?: string;
+            skills?: string[];
+            academic_year?: string;
             /** @default active */
             status: components["schemas"]["MemberStatusEnum"];
             /** Format: date */
@@ -6259,10 +8903,7 @@ export interface components {
          * @enum {string}
          */
         MemberLevelEnum: "main" | "junior";
-        /**
-         * @description A member as the club admins edit them in the web app (decision D-025): who they are, their status, the
-         *     projects they are in. Their memberships are added and ended through their own endpoints.
-         */
+        /** @description A member as the club admins edit them in the web app (decision D-025). */
         MemberManage: {
             readonly id: number;
             first_name: string;
@@ -6303,6 +8944,13 @@ export interface components {
             /** @description Whether they are its project manager. */
             manages: boolean;
         };
+        MemberRankingRow: {
+            member_id: number;
+            name: string;
+            total: string;
+            deliverables: number;
+            rank: number;
+        };
         MemberRow: {
             member: components["schemas"]["MemberSummary"];
             status: components["schemas"]["MemberHealthEnum"];
@@ -6312,6 +8960,12 @@ export interface components {
             overdue: number;
             open_tasks: number;
             open_points: number;
+        };
+        MemberScores: {
+            member_id: number;
+            total: string;
+            scores: components["schemas"]["ScoreSnapshot"][];
+            earlier: components["schemas"]["ScoreSnapshot"][];
         };
         MemberSheet: {
             member: components["schemas"]["MemberDetail"];
@@ -6332,13 +8986,83 @@ export interface components {
          * @enum {string}
          */
         MemberStatusEnum: "active" | "alumni" | "on_leave";
-        /** @description A person inside other objects (manager, assignee, author): the name only, never contact details. */
+        /** @description Full assignment record without exposing personal email/phone (SEC-08 PII safe). */
+        MemberSubsystem: {
+            readonly id: number;
+            readonly subsystem_id: number;
+            readonly subsystem_code: string | null;
+            readonly subsystem_name: string;
+            readonly member_id: number;
+            readonly member: components["schemas"]["MemberSummary"];
+            readonly member_full_name: string | null;
+            readonly member_level: components["schemas"]["MemberLevelEnum"];
+            /** Format: date */
+            readonly start_date: string | null;
+            /** Format: date */
+            readonly end_date: string | null;
+            readonly is_active: boolean;
+            readonly note: string;
+            /** Format: date-time */
+            readonly created_at: string;
+        };
+        MemberSubsystemAssignRequest: {
+            member_id: number;
+            /** @default main */
+            member_level: components["schemas"]["MemberLevelEnum"];
+            /** Format: date */
+            start_date?: string | null;
+            /** @default  */
+            note: string;
+        };
+        MemberSubsystemHistoryEntry: {
+            assignment_id: number;
+            subsystem_id: number;
+            subsystem_code: string | null;
+            subsystem_name: string;
+            project_id: number;
+            project_name: string;
+            org_unit_id: number;
+            org_unit_name: string;
+            member_level: components["schemas"]["MemberLevelEnum"];
+            /** Format: date */
+            start_date: string | null;
+            /** Format: date */
+            end_date: string | null;
+            is_active: boolean;
+            note: string;
+            current_subsystem_status: components["schemas"]["SubsystemStatusEnum"];
+            subsystem_status_at_end: (components["schemas"]["SubsystemStatusEnum"] | components["schemas"]["NullEnum"]) | null;
+            completed_steps: number;
+            total_steps: number;
+            /** Format: double */
+            progress_pct: number;
+        };
+        MemberSubsystemHistoryResponse: {
+            member_id: number;
+            member_full_name: string | null;
+            active_count: number;
+            active_incomplete_count: number;
+            history: components["schemas"]["MemberSubsystemHistoryEntry"][];
+        };
+        MemberSubsystemTransitionRequest: {
+            to_subsystem_id: number;
+            member_level?: (components["schemas"]["MemberLevelEnum"] | components["schemas"]["NullEnum"]) | null;
+            /** Format: date */
+            transition_date?: string | null;
+            /** @default  */
+            note: string;
+        };
+        MemberSubsystemTransitionResponse: {
+            ended_assignment: components["schemas"]["MemberSubsystem"];
+            new_assignment: components["schemas"]["MemberSubsystem"];
+        };
+        /** @description A person inside other objects (manager, assignee, author, head): name only, never contact details. */
         MemberSummary: {
             readonly id: number;
             first_name: string;
             last_name: string;
         };
-        /** @description A person inside other objects (manager, assignee, author): the name only, never contact details. */
+        /** @description A person inside other objects (manager, assignee, author, head): name only, never contact details. */
         MemberSummaryRequest: {
             first_name: string;
             last_name: string;
@@ -6421,6 +9145,7 @@ export interface components {
             readonly org_unit: components["schemas"]["OrgUnit"];
             readonly role: components["schemas"]["Role"];
             member_level?: (components["schemas"]["MemberLevelEnum"] | components["schemas"]["BlankEnum"] | components["schemas"]["NullEnum"]) | null;
+            readonly subsystem: components["schemas"]["SubsystemBrief"] | null;
             /** Format: date */
             start_date?: string | null;
             /** Format: date */
@@ -6428,16 +9153,59 @@ export interface components {
             /** Primary membership */
             is_primary?: boolean;
         };
-        /**
-         * @description A membership the club admins give a member in the web app (decision D-025): a unit, a role and a level,
-         *     or a position in the club.
-         */
+        /** @description A membership the club admins give a member in the web app (decision D-025). */
         MembershipAddRequest: {
             org_unit_id?: number | null;
             role_id?: number | null;
             member_level?: (components["schemas"]["MemberLevelEnum"] | components["schemas"]["NullEnum"]) | null;
             /** @description A position in the club, instead of a unit and a role. */
             position_id?: number | null;
+        };
+        /** @description Expanded serializer for /api/memberships/ endpoints including member summary (no PII). */
+        MembershipDetail: {
+            readonly id: number;
+            readonly member: components["schemas"]["MemberSummary"];
+            readonly org_unit: components["schemas"]["OrgUnit"];
+            readonly role: components["schemas"]["Role"];
+            member_level?: (components["schemas"]["MemberLevelEnum"] | components["schemas"]["BlankEnum"] | components["schemas"]["NullEnum"]) | null;
+            readonly subsystem: components["schemas"]["SubsystemBrief"] | null;
+            /** Format: date */
+            start_date?: string | null;
+            /** Format: date */
+            end_date?: string | null;
+            /**
+             * Primary membership
+             * @default true
+             */
+            is_primary: boolean;
+            /**
+             * Exception of the Executive Bureau (art. 13)
+             * @description Its reason, for a student of the preparatory classes outside the Media department.
+             */
+            charter_exception?: string;
+            /** Format: date-time */
+            readonly created_at: string;
+        };
+        /** @description Write serializer for POST/PATCH /api/memberships/ (delegates to MembershipService; member_id is immutable on update). */
+        MembershipWriteRequest: {
+            member_id?: number;
+            org_unit_id: number;
+            role_id: number;
+            member_level?: (components["schemas"]["MemberLevelEnum"] | components["schemas"]["BlankEnum"] | components["schemas"]["NullEnum"]) | null;
+            /** Home subsystem */
+            subsystem?: number | null;
+            /** Format: date */
+            start_date?: string | null;
+            /** Format: date */
+            end_date?: string | null;
+            is_primary?: boolean | null;
+            /** @default false */
+            replace_primary: boolean;
+            /**
+             * Exception of the Executive Bureau (art. 13)
+             * @description Its reason, for a student of the preparatory classes outside the Media department.
+             */
+            charter_exception?: string;
         };
         Message: {
             readonly id: number;
@@ -6462,12 +9230,12 @@ export interface components {
             readonly is_completed: boolean;
             /** Format: date-time */
             readonly completed_at: string | null;
-            readonly completed_by: components["schemas"]["MemberSummary"];
+            readonly completed_by: components["schemas"]["MemberSummary"] | null;
             /** Cancelled */
             readonly is_cancelled: boolean;
             /** Format: date-time */
             readonly cancelled_at: string | null;
-            readonly created_by: components["schemas"]["MemberSummary"];
+            readonly created_by: components["schemas"]["MemberSummary"] | null;
             /** Format: date-time */
             readonly created_at: string;
             /** Format: date-time */
@@ -6485,7 +9253,7 @@ export interface components {
             field_changed: string;
             old_value?: string;
             new_value?: string;
-            readonly changed_by: components["schemas"]["MemberSummary"];
+            readonly changed_by: components["schemas"]["MemberSummary"] | null;
             /** Format: date-time */
             readonly changed_at: string;
             note?: string;
@@ -6497,8 +9265,7 @@ export interface components {
         };
         MilestoneWriteRequest: {
             title: string;
-            /** @default  */
-            description: string;
+            description?: string;
         };
         MinutesRequest: {
             minutes: string;
@@ -6680,9 +9447,14 @@ export interface components {
          *     * `volunteering_decided` - Volunteering decided
          *     * `volunteering_reminder` - Volunteering of the month
          *     * `work_event` - Work update
+         *     * `bom_submitted` - BOM submitted
+         *     * `bom_approved` - BOM approved
+         *     * `bom_changes_requested` - BOM changes requested
+         *     * `deliverable_reminder` - Deliverable due soon
+         *     * `deliverable_late` - Deliverable overdue
          * @enum {string}
          */
-        NotificationKindEnum: "message" | "task_assigned" | "task_commented" | "task_blocked" | "task_done" | "validation_requested" | "validation_signed" | "task_due_soon" | "task_overdue" | "purchase_approval_requested" | "purchase_to_order" | "purchase_updated" | "stock_low" | "budget_exceeded" | "task_submitted" | "task_validated" | "task_revision" | "blocker_declared" | "blocker_updated" | "meeting_scheduled" | "meeting_updated" | "meeting_reminder" | "excuse_requested" | "excuse_decided" | "action_assigned" | "minutes_published" | "document_review_requested" | "document_reviewed" | "loan_requested" | "loan_decided" | "loan_overdue" | "reservation_cancelled" | "certification_granted" | "contribution_proposed" | "contribution_decided" | "ranking_published" | "ranking_to_publish" | "warning_reported" | "warning_issued" | "exclusion_pending" | "objective_set" | "training_planned" | "volunteering_to_validate" | "volunteering_decided" | "volunteering_reminder" | "work_event";
+        NotificationKindEnum: "message" | "task_assigned" | "task_commented" | "task_blocked" | "task_done" | "validation_requested" | "validation_signed" | "task_due_soon" | "task_overdue" | "purchase_approval_requested" | "purchase_to_order" | "purchase_updated" | "stock_low" | "budget_exceeded" | "task_submitted" | "task_validated" | "task_revision" | "blocker_declared" | "blocker_updated" | "meeting_scheduled" | "meeting_updated" | "meeting_reminder" | "excuse_requested" | "excuse_decided" | "action_assigned" | "minutes_published" | "document_review_requested" | "document_reviewed" | "loan_requested" | "loan_decided" | "loan_overdue" | "reservation_cancelled" | "certification_granted" | "contribution_proposed" | "contribution_decided" | "ranking_published" | "ranking_to_publish" | "warning_reported" | "warning_issued" | "exclusion_pending" | "objective_set" | "training_planned" | "volunteering_to_validate" | "volunteering_decided" | "volunteering_reminder" | "work_event" | "bom_submitted" | "bom_approved" | "bom_changes_requested" | "deliverable_reminder" | "deliverable_late";
         /** @description What the notification is about: a task or a subsystem, by its id. */
         NotificationTarget: {
             type: string;
@@ -6707,6 +9479,19 @@ export interface components {
          * @enum {string}
          */
         ObjectiveStatusEnum: "in_progress" | "achieved" | "not_achieved" | "dropped";
+        OperationalReport: {
+            work_orders_by_status: {
+                [key: string]: number;
+            };
+            deliverables_by_status: {
+                [key: string]: number;
+            };
+            departments: components["schemas"]["ReportDepartment"][];
+            work_orders: components["schemas"]["ReportWorkOrderRow"][];
+            overdue: components["schemas"]["Deliverable"][];
+            waiting: number;
+            workload: components["schemas"]["Workload"][];
+        };
         /** @description Requests ordered together from one supplier (decision D-023). */
         OrderBatch: {
             readonly id: number;
@@ -6751,14 +9536,119 @@ export interface components {
             shipping_address_id?: number | null;
             lines: components["schemas"]["OrderBatchLineRequest"][];
         };
+        /** @description Write serializer for POST/PATCH /api/roles/ (avoids OpenAPI RoleRequest collision with task_management). */
+        OrgRoleWriteRequest: {
+            code?: (string) | null;
+            name: string;
+            role_type: components["schemas"]["RoleTypeEnum"];
+            scope: components["schemas"]["RoleScopeEnum"];
+            project_id?: number | null;
+            permission_group_id?: number | null;
+            default_scope_level?: components["schemas"]["RoleScopeLevelEnum"];
+            is_leadership?: boolean;
+            grants_executive_bureau?: boolean;
+            can_be_project_manager?: boolean;
+        };
+        OrgStructureChildSubsystem: {
+            id: number;
+            code: string | null;
+            name: string;
+            status: string;
+            main_members: components["schemas"]["OrgStructurePerson"][];
+            junior_members: components["schemas"]["OrgStructurePerson"][];
+        };
+        OrgStructureDepartment: {
+            id: number;
+            code: string | null;
+            name: string;
+            type: components["schemas"]["TypeEnum"];
+            heads: components["schemas"]["OrgStructurePerson"][];
+            subsystems: components["schemas"]["OrgStructureSubsystem"][];
+            unassigned_main_members: components["schemas"]["OrgStructurePerson"][];
+            unassigned_junior_members: components["schemas"]["OrgStructurePerson"][];
+        };
+        OrgStructurePerson: {
+            id: number;
+            first_name: string;
+            last_name: string;
+            role_code: string;
+            role_name: string;
+        };
+        OrgStructureProgram: {
+            id: number;
+            code: string | null;
+            name: string;
+            category: string;
+            project_kind: string;
+            status: string;
+            health: string;
+            org_unit: components["schemas"]["OrgStructureUnitRef"];
+            project_manager: components["schemas"]["OrgStructurePerson"] | null;
+            team_board: components["schemas"]["OrgStructurePerson"][];
+            parts: components["schemas"]["OrgStructureProject"][];
+        };
+        OrgStructureProject: {
+            id: number;
+            code: string | null;
+            name: string;
+            category: string;
+            project_kind: string;
+            status: string;
+            health: string;
+            org_unit: components["schemas"]["OrgStructureUnitRef"];
+            project_manager: components["schemas"]["OrgStructurePerson"] | null;
+            team_board: components["schemas"]["OrgStructurePerson"][];
+            departments: components["schemas"]["OrgStructureDepartment"][];
+        };
+        OrgStructureSubsystem: {
+            id: number;
+            code: string | null;
+            name: string;
+            status: string;
+            main_members: components["schemas"]["OrgStructurePerson"][];
+            junior_members: components["schemas"]["OrgStructurePerson"][];
+            children: components["schemas"]["OrgStructureChildSubsystem"][];
+        };
+        OrgStructureUnitRef: {
+            id: number;
+            code: string | null;
+            name: string;
+            type: components["schemas"]["TypeEnum"];
+        };
         OrgUnit: {
             readonly id: number;
-            readonly code: string | null;
+            code?: (string) | null;
             name: string;
+            short_name?: string;
+            type: components["schemas"]["TypeEnum"];
+            /** Parent unit */
+            parent?: number | null;
+            readonly parent_name: string | null;
+            description?: string;
+            readonly head_member: components["schemas"]["MemberSummary"] | null;
+            readonly member_count: number;
+            /** Temporary */
+            is_temporary?: boolean;
+            /** Active */
+            is_active?: boolean;
+            /** System seeded */
+            readonly is_system_seeded: boolean;
+        };
+        OrgUnitProjectStructure: {
+            org_unit: components["schemas"]["OrgStructureUnitRef"];
+            department_heads: components["schemas"]["OrgStructurePerson"][];
+            programs: components["schemas"]["OrgStructureProgram"][];
+            standalone_projects: components["schemas"]["OrgStructureProject"][];
+        };
+        OrgUnitRequest: {
+            code?: (string) | null;
+            name: string;
+            short_name?: string;
             type: components["schemas"]["TypeEnum"];
             /** Parent unit */
             parent?: number | null;
             description?: string;
+            head_member_id?: number | null;
             /** Temporary */
             is_temporary?: boolean;
             /** Active */
@@ -6775,6 +9665,29 @@ export interface components {
         OrgUnitSummaryRequest: {
             name: string;
             type: components["schemas"]["TypeEnum"];
+        };
+        OrgUnitTree: {
+            readonly id: number;
+            code?: (string) | null;
+            name: string;
+            short_name?: string;
+            type: components["schemas"]["TypeEnum"];
+            /** Parent unit */
+            parent?: number | null;
+            readonly parent_name: string | null;
+            description?: string;
+            readonly head_member: components["schemas"]["MemberSummary"] | null;
+            readonly member_count: number;
+            /** Temporary */
+            is_temporary?: boolean;
+            /** Active */
+            is_active?: boolean;
+            /** System seeded */
+            readonly is_system_seeded: boolean;
+            /** @description Nested child OrgUnit nodes (same schema recursively). */
+            readonly children: {
+                [key: string]: unknown;
+            }[];
         };
         /**
          * @description * `technical` - Technical
@@ -7070,6 +9983,21 @@ export interface components {
             previous?: string | null;
             results: components["schemas"]["MemberWarning"][];
         };
+        PaginatedMembershipDetailList: {
+            /** @example 123 */
+            count: number;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=4
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=2
+             */
+            previous?: string | null;
+            results: components["schemas"]["MembershipDetail"][];
+        };
         PaginatedNotificationList: {
             /** @example 123 */
             count: number;
@@ -7341,12 +10269,136 @@ export interface components {
             linkedin_url?: (string) | null;
             willing_to_mentor?: boolean;
         };
+        PatchedBomAssemblyWriteRequest: {
+            code?: string;
+            name?: string;
+            sort_order?: number;
+            owner_org_unit_id?: number | null;
+            subsystem_id?: number | null;
+        };
+        PatchedBomCostItemWriteRequest: {
+            item_code?: string;
+            sequence_number?: number;
+            item_type?: components["schemas"]["CostItemTypeEnum"];
+            name?: string;
+            /** @default  */
+            comments: string;
+            /** Format: decimal */
+            quantity?: string;
+            unit?: components["schemas"]["BomUnitEnum"];
+            /** Format: decimal */
+            unit_cost?: string | null;
+            cost_comments?: string;
+            /** Format: decimal */
+            unit_carbon_kg?: string | null;
+            carbon_comments?: string;
+            rate_catalog_item_id?: number | null;
+            catalog_part_id?: number | null;
+            needs_review?: boolean;
+            review_note?: string;
+        };
+        PatchedBomDocumentUpdateRequest: {
+            title?: string;
+            currency?: components["schemas"]["BomCurrencyEnum"];
+            metadata?: unknown;
+            /** Format: binary */
+            cover_image?: string | null;
+            /** Format: binary */
+            competition_logo?: string | null;
+        };
+        PatchedBomLineWriteRequest: {
+            line_code?: string;
+            sequence_number?: number;
+            name?: string;
+            make_or_buy?: components["schemas"]["MakeOrBuyEnum"];
+            comments?: string;
+            /** Format: decimal */
+            quantity?: string;
+            unit?: components["schemas"]["BomUnitEnum"];
+            /** Format: decimal */
+            unit_cost?: string | null;
+            cost_comments?: string;
+            /** Format: decimal */
+            unit_carbon_kg?: string | null;
+            carbon_comments?: string;
+            catalog_part_id?: number | null;
+            owner_org_unit_id?: number | null;
+            subsystem_id?: number | null;
+            needs_review?: boolean;
+            review_note?: string;
+        };
+        PatchedBomRateCatalogItemRequest: {
+            code?: (string) | null;
+            project?: number | null;
+            item_type?: components["schemas"]["CostItemTypeEnum"];
+            name?: string;
+            default_unit?: components["schemas"]["BomUnitEnum"];
+            /** Format: decimal */
+            default_unit_cost?: string | null;
+            currency?: components["schemas"]["BomCurrencyEnum"];
+            /**
+             * Default unit carbon (kg CO2e)
+             * Format: decimal
+             */
+            default_unit_carbon_kg?: string | null;
+            default_cost_comment?: string;
+            default_carbon_comment?: string;
+            /** Active */
+            is_active?: boolean;
+        };
+        PatchedBomSectionWriteRequest: {
+            code?: string;
+            name?: string;
+            color_hex?: string;
+            sort_order?: number;
+        };
+        PatchedBudgetBlockRequest: {
+            name?: string;
+            subtitle?: string;
+            project?: number | null;
+            position?: number;
+            /** Format: decimal */
+            contingency_rate?: string;
+            contingency_category?: string;
+            contingency_label?: string;
+            contingency_description?: string;
+            contingency_priority?: components["schemas"]["BudgetPriorityEnum"];
+            contingency_status?: components["schemas"]["BudgetSponsorshipStatusEnum"];
+            notes?: string;
+        };
         PatchedBudgetChangeRequest: {
             /** Format: decimal */
             allocated_amount?: string;
             notes?: string;
         };
+        PatchedBudgetItemRequest: {
+            block?: string;
+            project?: number | null;
+            sub_block?: components["schemas"]["BudgetSubBlockEnum"] | components["schemas"]["BlankEnum"];
+            position?: number;
+            category?: string;
+            name?: string;
+            description?: string;
+            /** Format: decimal */
+            quantity?: string;
+            /** Format: decimal */
+            unit_price?: string;
+            /** Format: decimal */
+            delivery_fee?: string;
+            supplier?: string;
+            /** Linked supplier */
+            supplier_ref?: number | null;
+            priority?: components["schemas"]["BudgetPriorityEnum"];
+            status?: string;
+            /** Raw status */
+            status_raw?: string;
+            photo_url?: string | null;
+            notes?: string;
+        };
         PatchedDeliverableWriteRequest: {
+            work_order?: number;
+            subsystem?: number | null;
+            lifecycle_step?: number | null;
             title?: string;
             description?: string;
             acceptance_criteria?: string;
@@ -7378,6 +10430,7 @@ export interface components {
         };
         PatchedEquipmentWriteRequest: {
             name?: string;
+            reference?: string;
             category?: components["schemas"]["EquipmentCategoryEnum"];
             location?: string;
             description?: string;
@@ -7451,6 +10504,14 @@ export interface components {
             project_id?: number | null;
             category?: components["schemas"]["KnowledgeCategoryEnum"] | components["schemas"]["BlankEnum"];
         };
+        PatchedLifecycleStepUpdateRequest: {
+            step_order?: number;
+            name?: string;
+            is_validation_step?: boolean;
+            requires_validation?: boolean;
+            applies_to_ic?: boolean;
+            applies_to_ev?: boolean;
+        };
         /**
          * @description Schedule or change a session (the bureau and the admins). The answer is the session as
          *     MeetingDetailSerializer shows it.
@@ -7483,10 +10544,7 @@ export interface components {
             /** @description Who runs it (default: who schedules it). */
             organiser_id?: number;
         };
-        /**
-         * @description A member as the club admins edit them in the web app (decision D-025): who they are, their status, the
-         *     projects they are in. Their memberships are added and ended through their own endpoints.
-         */
+        /** @description A member as the club admins edit them in the web app (decision D-025). */
         PatchedMemberManageRequest: {
             first_name?: string;
             last_name?: string;
@@ -7516,12 +10574,81 @@ export interface components {
             /** @description The subjects of the e-mails to turn off; the warnings and exclusions cannot be. */
             muted_email_topics?: components["schemas"]["EmailTopicEnum"][];
         };
+        PatchedMemberSubsystemUpdateRequest: {
+            member_level?: components["schemas"]["MemberLevelEnum"];
+            /** Format: date */
+            start_date?: string | null;
+            note?: string;
+        };
+        /** @description Write serializer for POST/PATCH /api/memberships/ (delegates to MembershipService; member_id is immutable on update). */
+        PatchedMembershipWriteRequest: {
+            member_id?: number;
+            org_unit_id?: number;
+            role_id?: number;
+            member_level?: (components["schemas"]["MemberLevelEnum"] | components["schemas"]["BlankEnum"] | components["schemas"]["NullEnum"]) | null;
+            /** Home subsystem */
+            subsystem?: number | null;
+            /** Format: date */
+            start_date?: string | null;
+            /** Format: date */
+            end_date?: string | null;
+            is_primary?: boolean | null;
+            /** @default false */
+            replace_primary: boolean;
+            /**
+             * Exception of the Executive Bureau (art. 13)
+             * @description Its reason, for a student of the preparatory classes outside the Media department.
+             */
+            charter_exception?: string;
+        };
         PatchedMilestoneWriteRequest: {
             title?: string;
-            /** @default  */
-            description: string;
+            description?: string;
+        };
+        /** @description Write serializer for POST/PATCH /api/roles/ (avoids OpenAPI RoleRequest collision with task_management). */
+        PatchedOrgRoleWriteRequest: {
+            code?: (string) | null;
+            name?: string;
+            role_type?: components["schemas"]["RoleTypeEnum"];
+            scope?: components["schemas"]["RoleScopeEnum"];
+            project_id?: number | null;
+            permission_group_id?: number | null;
+            default_scope_level?: components["schemas"]["RoleScopeLevelEnum"];
+            is_leadership?: boolean;
+            grants_executive_bureau?: boolean;
+            can_be_project_manager?: boolean;
+        };
+        PatchedOrgUnitRequest: {
+            code?: (string) | null;
+            name?: string;
+            short_name?: string;
+            type?: components["schemas"]["TypeEnum"];
+            /** Parent unit */
+            parent?: number | null;
+            description?: string;
+            head_member_id?: number | null;
+            /** Temporary */
+            is_temporary?: boolean;
+            /** Active */
+            is_active?: boolean;
+        };
+        /** @description PATCH payload for a ProjectMember assignment (member identity is immutable). */
+        PatchedProjectMemberUpdateRequest: {
+            role?: string;
+            role_ref_id?: number | null;
+            scope_type?: components["schemas"]["ScopeTypeEnum"];
+            org_unit_id?: number | null;
+            is_project_manager?: boolean;
+            /** @default false */
+            replace_project_manager: boolean;
+            /** Format: date */
+            start_date?: string | null;
+            /** Format: date */
+            end_date?: string | null;
+            is_active?: boolean;
         };
         PatchedProjectRequest: {
+            code?: (string) | null;
             name?: string;
             /**
              * Reference key
@@ -7529,12 +10656,16 @@ export interface components {
              */
             key?: string;
             category?: components["schemas"]["CategoryEnum"];
+            project_kind?: components["schemas"]["ProjectKindEnum"];
+            parent_project_id?: number | null;
             status?: components["schemas"]["ProjectStatusEnum"];
+            progress?: number;
             description?: string;
             /** Format: date */
             start_date?: string | null;
             /** Format: date */
             end_date?: string | null;
+            season_id?: number | null;
             org_unit_id?: number;
             /** @description The departments taking part (their heads create and lead its tasks). */
             department_ids?: number[];
@@ -7589,6 +10720,7 @@ export interface components {
             subsystem_id?: number | null;
             suggested_supplier_id?: number | null;
         };
+        /** @description Head / Scoring Admin season representation including `scoring_cutoff_at`. */
         PatchedSeasonRequest: {
             code?: (string) | null;
             year?: number;
@@ -7625,12 +10757,19 @@ export interface components {
             notes?: string;
         };
         PatchedStockItemChangeRequest: {
+            unit?: string;
             location?: string;
             /** Minimum threshold */
             min_threshold?: number;
         };
-        PatchedSubsystemStatusRequest: {
+        PatchedSubsystemUpdateRequest: {
+            name?: string;
+            code?: (string) | null;
+            description?: string;
+            parent_subsystem_id?: number | null;
+            org_unit_id?: number;
             status?: components["schemas"]["SubsystemStatusEnum"];
+            reason?: string;
         };
         /** @description Add or change a supplier (Operations). The answer is the supplier as SupplierSerializer shows it. */
         PatchedSupplierWriteRequest: {
@@ -7649,6 +10788,8 @@ export interface components {
             contacted_by_id?: number | null;
             /** Average lead time (days) */
             average_lead_time_days?: number | null;
+            partner_since?: number | null;
+            categories?: string[];
             comments?: string;
         };
         /**
@@ -7687,6 +10828,12 @@ export interface components {
             /** @description The main owner, one of the assignees (default: the current one, else the first). */
             primary_assignee_id?: number | null;
         };
+        PatchedWizardStepUpdateRequest: {
+            version?: number;
+            data?: {
+                [key: string]: unknown;
+            };
+        };
         PatchedWorkBlockerUpdateRequest: {
             origin?: components["schemas"]["WorkBlockerOriginEnum"];
             severity?: components["schemas"]["SeverityEnum"];
@@ -7698,6 +10845,7 @@ export interface components {
         };
         PatchedWorkOrderUpdateRequest: {
             project?: number | null;
+            subsystem?: number | null;
             title?: string;
             description?: string;
             /** Expected result */
@@ -7710,6 +10858,26 @@ export interface components {
             budget_tier?: number | null;
             reason?: string;
         };
+        PermissionGroup: {
+            id: number;
+            name: string;
+            category: components["schemas"]["PermissionGroupCategoryEnum"];
+            description: string;
+            scope_summary: string;
+            grants_django_admin_staff: boolean;
+            permissions_count: number;
+        };
+        PermissionGroupBrief: {
+            id: number;
+            name: string;
+            category: components["schemas"]["PermissionGroupCategoryEnum"];
+        };
+        /**
+         * @description * `operational` - Operational
+         *     * `ranking` - Ranking
+         * @enum {string}
+         */
+        PermissionGroupCategoryEnum: "operational" | "ranking";
         /**
          * @description * `1` - Routine
          *     * `2` - Important
@@ -7772,6 +10940,14 @@ export interface components {
          * @enum {string}
          */
         PriorityEnum: "low" | "medium" | "high";
+        ProgressLogEntry: {
+            id: number;
+            progress: number;
+            note: string;
+            /** Format: date-time */
+            recorded_at: string;
+            recorded_by: string | null;
+        };
         /**
          * @description * `manual` - Given by its people
          *     * `automatic` - From its subtasks
@@ -7787,6 +10963,7 @@ export interface components {
         };
         Project: {
             readonly id: number;
+            code?: (string) | null;
             name: string;
             /**
              * Reference key
@@ -7794,14 +10971,20 @@ export interface components {
              */
             key?: string;
             category: components["schemas"]["CategoryEnum"];
+            project_kind?: components["schemas"]["ProjectKindEnum"];
+            readonly parent_project: components["schemas"]["ProjectRelationSummary"] | null;
+            readonly sub_projects: components["schemas"]["ProjectRelationSummary"][];
             status: components["schemas"]["ProjectStatusEnum"];
+            progress?: number;
             description?: string;
             /** Format: date */
             start_date?: string | null;
             /** Format: date */
             end_date?: string | null;
+            season_id?: number | null;
             readonly org_unit: components["schemas"]["OrgUnitSummary"];
             readonly departments: components["schemas"]["OrgUnitSummary"][];
+            readonly participating_departments: number[];
             readonly project_manager: components["schemas"]["MemberSummary"] | null;
             readonly tasks_total: number;
             readonly tasks_done: number;
@@ -7809,8 +10992,11 @@ export interface components {
             /** @description Open tasks past their due date. */
             readonly tasks_overdue: number;
             readonly subsystems_count: number;
+            readonly member_count: number;
             readonly health: components["schemas"]["ProjectHealthEnum"];
             readonly permissions: components["schemas"]["ProjectPermissions"];
+            readonly can_delete: boolean;
+            readonly can_manage_team: boolean;
         };
         ProjectBrief: {
             readonly id: number;
@@ -7829,10 +11015,19 @@ export interface components {
             unit_ids: number[];
             /** @description May name the project manager (club admins). */
             can_name_manager: boolean;
+            /** @description May launch the resumable multi-step Project Creation Wizard (club system admins). */
+            can_use_wizard: boolean;
         };
-        /** @description A project with its current team (people taking part, with their role in it). */
+        ProjectDeleteBlocked: {
+            detail: string;
+            blocking_relations: {
+                [key: string]: number;
+            };
+        };
+        /** @description A project with its current team (people taking part, with their scoped role in it). */
         ProjectDetail: {
             readonly id: number;
+            code?: (string) | null;
             name: string;
             /**
              * Reference key
@@ -7840,14 +11035,20 @@ export interface components {
              */
             key?: string;
             category: components["schemas"]["CategoryEnum"];
+            project_kind?: components["schemas"]["ProjectKindEnum"];
+            readonly parent_project: components["schemas"]["ProjectRelationSummary"] | null;
+            readonly sub_projects: components["schemas"]["ProjectRelationSummary"][];
             status: components["schemas"]["ProjectStatusEnum"];
+            progress?: number;
             description?: string;
             /** Format: date */
             start_date?: string | null;
             /** Format: date */
             end_date?: string | null;
+            season_id?: number | null;
             readonly org_unit: components["schemas"]["OrgUnitSummary"];
             readonly departments: components["schemas"]["OrgUnitSummary"][];
+            readonly participating_departments: number[];
             readonly project_manager: components["schemas"]["MemberSummary"] | null;
             readonly tasks_total: number;
             readonly tasks_done: number;
@@ -7855,8 +11056,11 @@ export interface components {
             /** @description Open tasks past their due date. */
             readonly tasks_overdue: number;
             readonly subsystems_count: number;
+            readonly member_count: number;
             readonly health: components["schemas"]["ProjectHealthEnum"];
             readonly permissions: components["schemas"]["ProjectPermissions"];
+            readonly can_delete: boolean;
+            readonly can_manage_team: boolean;
             readonly team: components["schemas"]["ProjectTeamMember"][];
             /** @description The departments the viewer may give a task of this project to. */
             readonly task_departments: components["schemas"]["OrgUnitSummary"][];
@@ -7870,6 +11074,44 @@ export interface components {
          * @enum {string}
          */
         ProjectHealthEnum: "planning" | "on_track" | "at_risk" | "on_hold" | "completed";
+        /**
+         * @description * `club` - Club project
+         *     * `technical_program` - Main technical program
+         *     * `technical_part` - Technical program part
+         *     * `technical_standalone` - Complementary technical project
+         * @enum {string}
+         */
+        ProjectKindEnum: "club" | "technical_program" | "technical_part" | "technical_standalone";
+        ProjectMemberWriteRequest: {
+            member_id: number;
+            /** @default  */
+            role: string;
+            role_ref_id?: number | null;
+            /** @default project */
+            scope_type: components["schemas"]["ScopeTypeEnum"];
+            org_unit_id?: number | null;
+            /** @default false */
+            is_project_manager: boolean;
+            /** @default false */
+            replace_project_manager: boolean;
+            /** Format: date */
+            start_date?: string | null;
+            /** Format: date */
+            end_date?: string | null;
+            /** @default true */
+            is_active: boolean;
+        };
+        ProjectOverview: {
+            id: number;
+            name: string;
+            status: string;
+            season?: number | null;
+            /** Format: double */
+            progress: number | null;
+            departments: components["schemas"]["DepartmentProgress"][];
+            work_orders: components["schemas"]["WorkOrder"][];
+            can_manage: boolean;
+        };
         ProjectPermissions: {
             /** @description May change name, description, status and dates. */
             edit: boolean;
@@ -7885,7 +11127,20 @@ export interface components {
             /** Format: double */
             progress: number;
         };
+        /** @description Lightweight non-recursive summary for parent_project and sub_projects. */
+        ProjectRelationSummary: {
+            readonly id: number;
+            readonly code: string | null;
+            /** Reference key */
+            readonly key: string;
+            readonly name: string;
+            readonly category: components["schemas"]["CategoryEnum"];
+            readonly project_kind: components["schemas"]["ProjectKindEnum"];
+            readonly status: components["schemas"]["ProjectStatusEnum"];
+            readonly progress: number;
+        };
         ProjectRequest: {
+            code?: (string) | null;
             name: string;
             /**
              * Reference key
@@ -7893,16 +11148,24 @@ export interface components {
              */
             key?: string;
             category: components["schemas"]["CategoryEnum"];
+            project_kind?: components["schemas"]["ProjectKindEnum"];
+            parent_project_id?: number | null;
             status: components["schemas"]["ProjectStatusEnum"];
+            progress?: number;
             description?: string;
             /** Format: date */
             start_date?: string | null;
             /** Format: date */
             end_date?: string | null;
+            season_id?: number | null;
             org_unit_id: number;
             /** @description The departments taking part (their heads create and lead its tasks). */
             department_ids?: number[];
             project_manager_id?: number | null;
+        };
+        ProjectSetupRequest: {
+            season?: number | null;
+            departments?: number[];
         };
         /**
          * @description * `planned` - Planned
@@ -7912,21 +11175,51 @@ export interface components {
          * @enum {string}
          */
         ProjectStatusEnum: "planned" | "active" | "completed" | "on_hold";
+        ProjectSubsystemsResponse: {
+            project_id: number;
+            project_kind: string;
+            view: string;
+            subsystems: {
+                [key: string]: unknown;
+            }[];
+        };
         /** @description A project inside other objects (the project of a subsystem or of a task). */
         ProjectSummary: {
             readonly id: number;
             name: string;
             category: components["schemas"]["CategoryEnum"];
         };
+        /** @description Scoped ProjectMember representation (PII-safe MemberSummarySerializer). */
         ProjectTeamMember: {
             readonly id: number;
             readonly member: components["schemas"]["MemberSummary"];
             /** Role in the project */
-            role?: string;
+            readonly role: string;
+            readonly role_ref: components["schemas"]["Role"] | null;
+            readonly scope_type: components["schemas"]["ScopeTypeEnum"];
+            readonly org_unit: components["schemas"]["OrgUnitSummary"] | null;
+            /** Project manager */
+            readonly is_project_manager: boolean;
+            readonly assigned_by: components["schemas"]["MemberSummary"] | null;
             /** Format: date */
-            start_date?: string | null;
+            readonly start_date: string | null;
             /** Format: date */
-            end_date?: string | null;
+            readonly end_date: string | null;
+            /** Active */
+            readonly is_active: boolean;
+            /** Format: date-time */
+            readonly created_at: string;
+            /** Format: date-time */
+            readonly updated_at: string;
+        };
+        ProposalGroup: {
+            work_orders: components["schemas"]["WorkOrder"][];
+            deliverables: components["schemas"]["Deliverable"][];
+            dependencies: components["schemas"]["DependencyProposal"][];
+        };
+        ProposalsInbox: {
+            to_decide: components["schemas"]["ProposalGroup"];
+            mine: components["schemas"]["ProposalGroup"];
         };
         /**
          * @description * `requested` - Requested
@@ -8136,6 +11429,42 @@ export interface components {
          * @enum {string}
          */
         QualityDataStatusEnum: "incomplete" | "complete" | "requires_correction" | "submitted";
+        QualityDeliverableOut: {
+            id: number;
+            code: string | null;
+            title: string;
+            status: components["schemas"]["DeliverableStatusEnum"];
+            acceptance_criteria: string;
+        };
+        QualityDeptBrief: {
+            id: number;
+            name: string;
+        };
+        QualityInputRow: {
+            deliverable: components["schemas"]["QualityDeliverableOut"];
+            work_order: components["schemas"]["ScoreWorkOrderBrief"];
+            department: components["schemas"]["QualityDeptBrief"];
+            season: number;
+            members: components["schemas"]["MemberSummary"][];
+            /** Format: date-time */
+            first_complete_submission_at: string | null;
+            rounds: components["schemas"]["QualityRoundOut"][];
+            raw_quality: string | null;
+            data_status: components["schemas"]["QualityDataStatusEnum"];
+            note: string;
+            /** Format: date-time */
+            last_modified_at: string | null;
+            entered_by: components["schemas"]["MemberSummary"] | null;
+        };
+        QualityRoundOut: {
+            number: number;
+            complete: boolean;
+            /** Format: date-time */
+            submitted_at: string | null;
+            decision: (components["schemas"]["ReviewDecisionEnum"] | components["schemas"]["NullEnum"]) | null;
+            severity: (components["schemas"]["RevisionSeverityEnum"] | components["schemas"]["NullEnum"]) | null;
+            attributable: boolean | null;
+        };
         QualityWriteRequest: {
             /** Format: decimal */
             raw_quality?: string | null;
@@ -8144,6 +11473,12 @@ export interface components {
             note: string;
             /** @default  */
             reason: string;
+        };
+        RankingCapabilities: {
+            can_manage_quality_inputs: boolean;
+            is_ranking_admin: boolean;
+            is_ranking_config_admin: boolean;
+            is_ranking_publish_admin: boolean;
         };
         /**
          * @description * `A` - A — Excellent
@@ -8229,7 +11564,7 @@ export interface components {
             /** The missing prerequisite prevented progress */
             directly_prevented?: boolean;
             readonly status: components["schemas"]["ReliefStatusEnum"];
-            readonly claimed_by: components["schemas"]["MemberSummary"];
+            readonly claimed_by: components["schemas"]["MemberSummary"] | null;
             /** Format: date-time */
             readonly claimed_at: string;
             /** Format: date */
@@ -8237,7 +11572,7 @@ export interface components {
             /** Format: date */
             readonly approved_end: string | null;
             readonly approved_days: number;
-            readonly decided_by: components["schemas"]["MemberSummary"];
+            readonly decided_by: components["schemas"]["MemberSummary"] | null;
             /** Format: date-time */
             readonly decided_at: string | null;
             readonly decision_note: string;
@@ -8284,6 +11619,16 @@ export interface components {
             /** Format: date-time */
             resolved_at: string | null;
         };
+        /** @description A unit as shown inside other objects (owner of a project, department of a subsystem). */
+        ReportDepartment: {
+            readonly id: number;
+            readonly code: string | null;
+            name: string;
+            type: components["schemas"]["TypeEnum"];
+            /** Format: double */
+            progress: number | null;
+            work_orders: number;
+        };
         /**
          * @description * `open` - To handle
          *     * `warned` - Warning given
@@ -8302,6 +11647,16 @@ export interface components {
             due_date: string | null;
             people: string[];
             days_late?: number;
+        };
+        ReportWorkOrderRow: {
+            id: number;
+            code: string | null;
+            title: string;
+            status: components["schemas"]["WorkOrderStatusEnum"];
+            department: string;
+            /** Format: double */
+            progress: number | null;
+            budget_tier?: number | null;
         };
         ReportingRights: {
             /** @description Sees the dashboard (the whole team, or their departments). */
@@ -8370,11 +11725,11 @@ export interface components {
          * @enum {string}
          */
         ReviewDecisionEnum: "validated" | "revision_requested";
-        /** @description The review as the team sees it: decision, note, severity, issues and attribution of the round. No mark. */
+        /** @description Head / Scoring Admin review: includes revision attribution fields (still no quality mark). */
         ReviewRead: {
             id: number;
             decision: string;
-            reviewer: components["schemas"]["MemberSummary"];
+            reviewer: components["schemas"]["MemberSummary"] | null;
             /** Format: date-time */
             reviewed_at: string;
             review_note: string;
@@ -8396,13 +11751,21 @@ export interface components {
             attribution_reason: string;
             /**
              * Format: decimal
-             * @description The Head's final quality mark (0–5) of a validated Deliverable; may be entered later.
+             * @description Final quality mark (0–5) of a validated Deliverable (Ranking Admins or own Department Head).
              */
             raw_quality?: string | null;
         };
         ReviseRequest: {
             /** @description What to rework. */
             comment: string;
+        };
+        RevisionRoundOut: {
+            round: number;
+            attributable_index?: number | null;
+            severity: string;
+            attributable: boolean;
+            escalation: string;
+            penalty: string;
         };
         /**
          * @description * `minor` - Minor
@@ -8418,12 +11781,18 @@ export interface components {
         };
         Role: {
             readonly id: number;
+            code?: (string) | null;
             name: string;
             role_type: components["schemas"]["RoleTypeEnum"];
             scope: components["schemas"]["RoleScopeEnum"];
-            /** Leadership role */
+            readonly project_id: number | null;
+            readonly permission_group: components["schemas"]["PermissionGroupBrief"] | null;
+            default_scope_level?: components["schemas"]["RoleScopeLevelEnum"];
             is_leadership?: boolean;
+            grants_executive_bureau?: boolean;
             can_be_project_manager?: boolean;
+            /** System seeded */
+            readonly is_system_seeded: boolean;
         };
         RoleRequest: {
             role: components["schemas"]["AssignmentRoleEnum"];
@@ -8431,9 +11800,19 @@ export interface components {
         /**
          * @description * `club` - Club
          *     * `fs_team` - Formula Student team
+         *     * `technical_project` - Technical project
          * @enum {string}
          */
-        RoleScopeEnum: "club" | "fs_team";
+        RoleScopeEnum: "club" | "fs_team" | "technical_project";
+        /**
+         * @description * `global` - Global
+         *     * `branch` - Branch / Team
+         *     * `project` - Project
+         *     * `department` - Department
+         *     * `subsystem` - Subsystem
+         * @enum {string}
+         */
+        RoleScopeLevelEnum: "global" | "branch" | "project" | "department" | "subsystem";
         /**
          * @description * `admin` - Admin
          *     * `head_of_department` - Head of department
@@ -8460,7 +11839,7 @@ export interface components {
             season: number;
             readonly season_label: string;
             readonly formula_version: string;
-            readonly triggered_by: components["schemas"]["MemberSummary"];
+            readonly triggered_by: components["schemas"]["MemberSummary"] | null;
             /** Format: date-time */
             readonly triggered_at: string;
             /** Format: date-time */
@@ -8469,12 +11848,30 @@ export interface components {
             records_processed?: number;
             warnings_count?: number;
             errors_count?: number;
-            issues?: unknown;
+            readonly issues: components["schemas"]["RunIssue"][];
             notes?: string;
             is_published?: boolean;
             /** Format: date-time */
             published_at?: string | null;
-            readonly published_by: components["schemas"]["MemberSummary"];
+            readonly published_by: components["schemas"]["MemberSummary"] | null;
+        };
+        RunCreateRequest: {
+            season: number;
+            formula_version?: number | null;
+            /** @default  */
+            notes: string;
+        };
+        RunIssue: {
+            deliverable?: number;
+            code?: string;
+            title?: string;
+            level: components["schemas"]["LevelEnum"];
+            message: string;
+        };
+        RunRankings: {
+            run: components["schemas"]["Run"];
+            members: components["schemas"]["MemberRankingRow"][];
+            departments: components["schemas"]["DepartmentRankingRow"][];
         };
         /**
          * @description * `running` - Running
@@ -8483,6 +11880,13 @@ export interface components {
          * @enum {string}
          */
         RunStatusEnum: "running" | "completed" | "failed";
+        /**
+         * @description * `project` - Project
+         *     * `department` - Department
+         *     * `subsystem` - Subsystem
+         * @enum {string}
+         */
+        ScopeTypeEnum: "project" | "department" | "subsystem";
         /** @description A member's month: its parts out of 100 (None: not calculable), its final score and where it ranks. */
         Score: {
             /** @description YYYY-MM */
@@ -8508,6 +11912,12 @@ export interface components {
             rank: number | null;
             details: components["schemas"]["ScoreDetails"];
         };
+        ScoreDeliverableBrief: {
+            id: number;
+            code: string | null;
+            title: string;
+            work_order: components["schemas"]["ScoreWorkOrderBrief"];
+        };
         ScoreDetails: {
             tasks: components["schemas"]["TaskEntry"][];
             /** Format: double */
@@ -8532,9 +11942,7 @@ export interface components {
         ScoreSnapshot: {
             readonly id: number;
             readonly member: components["schemas"]["MemberSummary"];
-            readonly deliverable: {
-                [key: string]: unknown;
-            };
+            readonly deliverable: components["schemas"]["ScoreDeliverableBrief"];
             department?: number | null;
             /** @default  */
             readonly department_name: string;
@@ -8553,7 +11961,7 @@ export interface components {
             time_factor?: string | null;
             /** Format: decimal */
             revision_penalty?: string | null;
-            revision_rounds?: unknown;
+            readonly revision_rounds: components["schemas"]["RevisionRoundOut"][];
             /** Format: decimal */
             delay_ratio?: string | null;
             /** Format: date */
@@ -8569,6 +11977,65 @@ export interface components {
             /** Format: date-time */
             readonly created_at: string;
         };
+        ScoreWorkOrderBrief: {
+            id: number;
+            code: string | null;
+            title: string;
+        };
+        ScoringCapabilitiesOut: {
+            admin: boolean;
+            config: boolean;
+            publish: boolean;
+        };
+        ScoringDashboard: {
+            season: components["schemas"]["ScoringDashboardSeason"];
+            deliverables: number;
+            validated: number;
+            quality_complete: number;
+            departments: number;
+            members: number;
+            issues: components["schemas"]["ValidationIssue"][];
+            latest_run: components["schemas"]["Run"] | null;
+            published_run: components["schemas"]["Run"] | null;
+            current_formula: string | null;
+            recent: components["schemas"]["Audit"][];
+        };
+        ScoringDashboardSeason: {
+            id: number;
+            label: string;
+            /** Format: date-time */
+            scoring_cutoff_at: string | null;
+        };
+        ScoringReasonRequest: {
+            /** @default  */
+            reason: string;
+        };
+        SearchBlocker: {
+            id: number;
+            description: string;
+            status: components["schemas"]["WorkBlockerStatusEnum"];
+            deliverable: number | null;
+            work_order: number | null;
+        };
+        SearchDeliverable: {
+            id: number;
+            code: string | null;
+            title: string;
+            status: components["schemas"]["DeliverableStatusEnum"];
+        };
+        SearchMilestone: {
+            id: number;
+            title: string;
+            deliverable: number;
+            is_completed: boolean;
+        };
+        SearchWorkOrder: {
+            id: number;
+            code: string | null;
+            title: string;
+            status: components["schemas"]["WorkOrderStatusEnum"];
+        };
+        /** @description Head / Scoring Admin season representation including `scoring_cutoff_at`. */
         Season: {
             readonly id: number;
             code?: (string) | null;
@@ -8582,6 +12049,13 @@ export interface components {
              */
             scoring_cutoff_at?: string | null;
         };
+        SeasonOverview: {
+            season: components["schemas"]["Season"];
+            /** Format: double */
+            progress: number | null;
+            projects: components["schemas"]["WorkProjectProgress"][];
+        };
+        /** @description Head / Scoring Admin season representation including `scoring_cutoff_at`. */
         SeasonRequest: {
             code?: (string) | null;
             year: number;
@@ -8733,12 +12207,27 @@ export interface components {
             file: string;
         };
         /**
+         * @description * `manual` - Manual
+         *     * `work_order` - Work order activation
+         *     * `lifecycle_step` - Lifecycle step progression
+         *     * `seed` - System seed
+         *     * `migration` - Migration backfill
+         * @enum {string}
+         */
+        SourceEnum: "manual" | "work_order" | "lifecycle_step" | "seed" | "migration";
+        /**
          * @description * `reading` - Being read
          *     * `ready` - Ready
          *     * `failed` - Failed
          * @enum {string}
          */
         SourceStatusEnum: "reading" | "ready" | "failed";
+        /**
+         * @description * `line` - line
+         *     * `cost_item` - cost_item
+         * @enum {string}
+         */
+        SourceTypeEnum: "line" | "cost_item";
         /** @description A sponsor followed by the club. Its contacts are null for those not allowed to see them. */
         Sponsorship: {
             readonly id: number;
@@ -8823,6 +12312,9 @@ export interface components {
         /** @description One lifecycle step of a subsystem: done or not, by whom, and what the viewer may do. */
         StepState: {
             step: components["schemas"]["LifecycleStep"];
+            step_order: number;
+            is_validation_step: boolean;
+            is_validation_step_override: boolean | null;
             is_complete: boolean;
             /** Format: date-time */
             completed_at: string | null;
@@ -8866,6 +12358,7 @@ export interface components {
         StockItem: {
             readonly id: number;
             readonly part: components["schemas"]["Part"];
+            readonly unit: string;
             /** @default  */
             readonly location: string;
             readonly quantity_available: number;
@@ -8889,6 +12382,7 @@ export interface components {
             part_id?: number;
             /** @description A part not known yet (instead of part_id). */
             new_part?: components["schemas"]["NewPartRequest"];
+            unit?: string;
             location?: string;
             /** Minimum threshold */
             min_threshold?: number;
@@ -8900,6 +12394,7 @@ export interface components {
         StockItemDetail: {
             readonly id: number;
             readonly part: components["schemas"]["Part"];
+            readonly unit: string;
             /** @default  */
             readonly location: string;
             readonly quantity_available: number;
@@ -8920,9 +12415,10 @@ export interface components {
         StockLineSummary: {
             readonly id: number;
             readonly part: string;
+            readonly unit: string;
             readonly location: string;
         };
-        /** @description One movement: an entry, an exit (for a task, handed to a member) or a count. */
+        /** @description One movement: an entry, an exit (for a task/deliverable, handed to a member) or a count. */
         StockMovement: {
             readonly id: number;
             readonly stock_item: components["schemas"]["StockLineSummary"];
@@ -8938,6 +12434,7 @@ export interface components {
             readonly moved_at: string;
             readonly handed_to: components["schemas"]["MemberSummary"] | null;
             readonly task: components["schemas"]["TaskSummary"] | null;
+            readonly deliverable: components["schemas"]["DeliverableSummary"] | null;
             /** @description The purchase request whose order brought the parts in. */
             readonly purchase_request_id: number | null;
             readonly notes: string;
@@ -8959,7 +12456,7 @@ export interface components {
             /** @description The viewer manages the stock. */
             can_manage: boolean;
         };
-        /** @description An exit, recorded by a stock manager: how many, for which task, handed to whom (both optional). */
+        /** @description An exit, recorded by a stock manager: how many, for which task/deliverable, handed to whom (optional). */
         StockTakeRequest: {
             /**
              * Format: date-time
@@ -8969,6 +12466,7 @@ export interface components {
             notes?: string;
             quantity: number;
             task_id?: number | null;
+            deliverable_id?: number | null;
             handed_to_id?: number | null;
         };
         /**
@@ -8982,12 +12480,13 @@ export interface components {
          * @enum {string}
          */
         StudyLevelEnum: "prep_1" | "prep_2" | "year_3" | "year_4" | "year_5" | "postgraduate" | "other";
+        /** @description Head / Scoring Admin submission using `ReviewReadSerializer`. */
         Submission: {
             readonly id: number;
             submission_number: number;
             is_complete?: boolean;
             readonly is_first_complete: boolean;
-            readonly submitted_by: components["schemas"]["MemberSummary"];
+            readonly submitted_by: components["schemas"]["MemberSummary"] | null;
             /** Format: date-time */
             readonly submitted_at: string;
             submission_note?: string;
@@ -9002,20 +12501,145 @@ export interface components {
             evidence_label?: string;
             evidence_type?: components["schemas"]["LinkTypeEnum"];
         };
+        /** @description Unified list serializer: preserves 100% of Project A fields + adds Phase 3 rollups. */
         Subsystem: {
             readonly id: number;
+            readonly code: string | null;
             readonly name: string;
+            readonly description: string;
             readonly status: components["schemas"]["SubsystemStatusEnum"];
             readonly project: components["schemas"]["ProjectSummary"];
             readonly org_unit: components["schemas"]["OrgUnitSummary"];
             readonly parent_id: number | null;
+            readonly parent_subsystem_id: number | null;
+            readonly parent_subsystem_name: string | null;
             readonly members: components["schemas"]["SubsystemAssignment"][];
             readonly steps: components["schemas"]["StepState"][];
             readonly permissions: components["schemas"]["SubsystemPermissions"];
+            readonly completed_steps: number;
+            readonly total_steps: number;
+            /** Format: double */
+            readonly progress_pct: number;
+            readonly active_members_count: number;
+            readonly children_count: number;
+            /** Format: date-time */
+            readonly created_at: string;
+            /** Format: date-time */
+            readonly updated_at: string;
         };
         SubsystemAssignment: {
             readonly member: components["schemas"]["MemberSummary"];
             member_level: components["schemas"]["MemberLevelEnum"];
+        };
+        SubsystemBrief: {
+            id: number;
+            code: string | null;
+            name: string;
+            status: string;
+        };
+        SubsystemChildSummary: {
+            id: number;
+            code: string | null;
+            name: string;
+            status: components["schemas"]["SubsystemStatusEnum"];
+            completed_steps: number;
+            total_steps: number;
+            /** Format: double */
+            progress_pct: number;
+            active_members_count: number;
+        };
+        SubsystemCloneBlueprintRequest: {
+            source_project_id: number;
+            target_project_id: number;
+            source_subsystem_ids?: number[] | null;
+            org_unit_mapping?: {
+                [key: string]: number;
+            };
+            /** @default false */
+            include_members: boolean;
+            code_prefix?: (string) | null;
+            lifecycle_steps?: unknown;
+        };
+        SubsystemCloneBlueprintResponse: {
+            cloned_count: number;
+            subsystems: components["schemas"]["Subsystem"][];
+        };
+        SubsystemCounts: {
+            children_count: number;
+            documents_count: number;
+            parts_count: number;
+            purchase_requests_count: number;
+            tasks_count: number;
+            telemetry_sessions_count: number;
+        };
+        SubsystemCreateRequest: {
+            name: string;
+            project_id: number;
+            org_unit_id: number;
+            code?: (string) | null;
+            /** @default  */
+            description: string;
+            parent_subsystem_id?: number | null;
+            /** @default planned */
+            status: components["schemas"]["SubsystemStatusEnum"];
+            lifecycle_steps?: unknown;
+        };
+        SubsystemCustomLifecycleStepCreateRequest: {
+            name: string;
+            step_order?: number | null;
+            /** @default false */
+            is_validation_step: boolean;
+            temp_id?: string;
+        };
+        SubsystemCustomStepCreated: {
+            step: components["schemas"]["LifecycleStep"];
+            progress: components["schemas"]["SubsystemStepProgressItem"];
+        };
+        /** @description Full single-subsystem detail including children, step_progress, active_members, and counts. */
+        SubsystemDetail: {
+            readonly id: number;
+            readonly code: string | null;
+            readonly name: string;
+            readonly description: string;
+            readonly status: components["schemas"]["SubsystemStatusEnum"];
+            readonly project: components["schemas"]["ProjectSummary"];
+            readonly org_unit: components["schemas"]["OrgUnitSummary"];
+            readonly parent_id: number | null;
+            readonly parent_subsystem_id: number | null;
+            readonly parent_subsystem_name: string | null;
+            readonly members: components["schemas"]["SubsystemAssignment"][];
+            readonly steps: components["schemas"]["StepState"][];
+            readonly permissions: components["schemas"]["SubsystemPermissions"];
+            readonly completed_steps: number;
+            readonly total_steps: number;
+            /** Format: double */
+            readonly progress_pct: number;
+            readonly active_members_count: number;
+            readonly children_count: number;
+            /** Format: date-time */
+            readonly created_at: string;
+            /** Format: date-time */
+            readonly updated_at: string;
+            readonly children: components["schemas"]["SubsystemChildSummary"][];
+            readonly step_progress: components["schemas"]["SubsystemStepProgressItem"][];
+            readonly active_members: components["schemas"]["MemberSubsystem"][];
+            readonly counts: components["schemas"]["SubsystemCounts"];
+            readonly can_manage: boolean;
+            readonly can_configure_lifecycle: boolean;
+        };
+        SubsystemLifecycleStepInputRequest: {
+            lifecycle_step_id?: number | null;
+            temp_id?: string;
+            name?: string;
+            step_order?: number;
+            is_validation_step?: boolean;
+            is_validation_step_override?: boolean | null;
+        };
+        SubsystemLifecycleStepsSetRequest: {
+            /** @default false */
+            use_default: boolean;
+            steps?: components["schemas"]["SubsystemLifecycleStepInputRequest"][];
+            custom_steps?: components["schemas"]["SubsystemCustomLifecycleStepCreateRequest"][];
         };
         SubsystemPermissions: {
             /** @description May change the status. */
@@ -9025,6 +12649,15 @@ export interface components {
             /** @description Sets the points and dates of its tasks (a leader). */
             estimate_tasks: boolean;
         };
+        SubsystemStatusChangeRequest: {
+            status: components["schemas"]["SubsystemStatusEnum"];
+            /** @default  */
+            reason: string;
+        };
+        SubsystemStatusChangeResponse: {
+            subsystem: components["schemas"]["SubsystemDetail"];
+            history_entry: components["schemas"]["SubsystemStatusHistory"] | null;
+        };
         /**
          * @description * `planned` - Planned
          *     * `active` - Active
@@ -9033,9 +12666,98 @@ export interface components {
          * @enum {string}
          */
         SubsystemStatusEnum: "planned" | "active" | "blocked" | "complete";
+        SubsystemStatusHistory: {
+            readonly id: number;
+            readonly subsystem_id: number;
+            /** Previous status */
+            readonly from_status: components["schemas"]["SubsystemStatusEnum"];
+            /** New status */
+            readonly to_status: components["schemas"]["SubsystemStatusEnum"];
+            readonly source: components["schemas"]["SourceEnum"];
+            readonly changed_by_id: number | null;
+            readonly changed_by_name: string | null;
+            readonly reason: string;
+            /** Format: date-time */
+            readonly changed_at: string;
+        };
+        /** @description Flat schema for a subsystem's configured lifecycle step + progress state. */
+        SubsystemStepProgressItem: {
+            id: number | null;
+            subsystem_id: number;
+            lifecycle_step_id: number;
+            step_order: number;
+            step_name: string;
+            raw_step_name: string;
+            is_custom: boolean;
+            default_is_validation_step: boolean;
+            is_validation_step_override: boolean | null;
+            is_validation_step: boolean;
+            is_complete: boolean;
+            /** Format: date-time */
+            completed_at: string | null;
+            validated_by_id: number | null;
+            validated_by_name: string | null;
+            notes: string;
+            /** Format: date-time */
+            updated_at: string | null;
+        };
+        /** @description If `is_complete` is omitted, the view toggles the current completion state. */
+        SubsystemStepToggleRequest: {
+            is_complete?: boolean;
+            notes?: string | null;
+        };
+        /** @description Flat schema for a subsystem's configured lifecycle step + progress state. */
+        SubsystemStepToggleResponse: {
+            id: number | null;
+            subsystem_id: number;
+            lifecycle_step_id: number;
+            step_order: number;
+            step_name: string;
+            raw_step_name: string;
+            is_custom: boolean;
+            default_is_validation_step: boolean;
+            is_validation_step_override: boolean | null;
+            is_validation_step: boolean;
+            is_complete: boolean;
+            /** Format: date-time */
+            completed_at: string | null;
+            validated_by_id: number | null;
+            validated_by_name: string | null;
+            notes: string;
+            /** Format: date-time */
+            updated_at: string | null;
+            subsystem_status: components["schemas"]["SubsystemStatusEnum"];
+        };
+        SubsystemStepsConfigResponse: {
+            subsystem_id: number;
+            project_id: number;
+            can_configure: boolean;
+            step_progress: components["schemas"]["SubsystemStepProgressItem"][];
+            available_steps: components["schemas"]["LifecycleStep"][];
+        };
         SubsystemSummary: {
             readonly id: number;
             name: string;
+        };
+        SubsystemTreeNode: {
+            id: number;
+            code: string | null;
+            name: string;
+            description: string;
+            project_id: number;
+            project_name: string;
+            org_unit_id: number;
+            org_unit_name: string;
+            parent_subsystem_id: number | null;
+            status: components["schemas"]["SubsystemStatusEnum"];
+            completed_steps: number;
+            total_steps: number;
+            /** Format: double */
+            progress_pct: number;
+            active_members_count: number;
+            children: {
+                [key: string]: unknown;
+            }[];
         };
         Subtask: {
             readonly id: number;
@@ -9067,6 +12789,8 @@ export interface components {
             readonly contacted_by: components["schemas"]["MemberSummary"] | null;
             /** Average lead time (days) */
             readonly average_lead_time_days: number | null;
+            readonly partner_since: number | null;
+            readonly categories: unknown;
             readonly comments: string;
             /** @description The viewer may change this supplier (Operations). */
             readonly can_edit: boolean;
@@ -9114,8 +12838,16 @@ export interface components {
             contacted_by_id?: number | null;
             /** Average lead time (days) */
             average_lead_time_days?: number | null;
+            partner_since?: number | null;
+            categories?: string[];
             comments?: string;
         };
+        /**
+         * @description * `planned` - Planned
+         *     * `active` - Active
+         * @enum {string}
+         */
+        TargetStatusEnum: "planned" | "active";
         /** @description A task as listed (kanban card, "my tasks"), with what the viewer may do with it. */
         Task: {
             readonly id: number;
@@ -9379,6 +13111,33 @@ export interface components {
             /** @description The main owner, one of the assignees (default: the current one, else the first). */
             primary_assignee_id?: number | null;
         };
+        TimeInput: {
+            readonly id: number;
+            deliverable: number;
+            readonly deliverable_code: string | null;
+            readonly deliverable_title: string;
+            readonly work_order_id: number;
+            readonly department_id: number;
+            readonly department_name: string;
+            /** First complete submission */
+            snapshot?: number | null;
+            /** Format: date */
+            start_date?: string | null;
+            /** Format: date */
+            original_deadline?: string | null;
+            /** Format: date */
+            effective_deadline?: string | null;
+            /** Format: date-time */
+            first_submission_at?: string | null;
+            total_relief_days?: number;
+            /** Format: decimal */
+            delay_ratio?: string | null;
+            /** Format: decimal */
+            time_factor?: string | null;
+            readonly formula_version: string | null;
+            /** Format: date-time */
+            readonly calculated_at: string;
+        };
         Training: {
             readonly id: number;
             readonly member: components["schemas"]["MemberSummary"];
@@ -9458,9 +13217,11 @@ export interface components {
          *     * `club_pole` - Club pole
          *     * `fs_team` - Formula Student team
          *     * `fs_department` - Formula Student department
+         *     * `technical_team` - Technical project team
+         *     * `technical_department` - Technical project department
          * @enum {string}
          */
-        TypeEnum: "root" | "governing_body" | "club_department" | "club_pole" | "fs_team" | "fs_department";
+        TypeEnum: "root" | "governing_body" | "club_department" | "club_pole" | "fs_team" | "fs_department" | "technical_team" | "technical_department";
         UnitRef: {
             id: number;
             name: string;
@@ -9470,6 +13231,25 @@ export interface components {
             /** @description 0 unusable to 5 ready to use (Ranking System §3.1). */
             quality_mark: number;
         };
+        ValidationIssue: {
+            kind: components["schemas"]["ValidationIssueKindEnum"];
+            deliverable?: number;
+            work_order?: number;
+            season?: number;
+            code?: string | null;
+            title?: string;
+            department?: string;
+            total?: string;
+        };
+        /**
+         * @description * `quality_missing` - quality_missing
+         *     * `quality_correction` - quality_correction
+         *     * `quality_unconfirmed` - quality_unconfirmed
+         *     * `weights` - weights
+         *     * `no_cutoff` - no_cutoff
+         * @enum {string}
+         */
+        ValidationIssueKindEnum: "quality_missing" | "quality_correction" | "quality_unconfirmed" | "weights" | "no_cutoff";
         VersionCreateRequest: {
             /**
              * Format: uri
@@ -9593,6 +13373,148 @@ export interface components {
             };
             reason?: string;
         };
+        WizardBlueprintProject: {
+            id: number;
+            code: string | null;
+            name: string;
+            category: string;
+            project_kind: string;
+            org_unit_id: number;
+            org_unit_name: string;
+            subsystems_tree: {
+                [key: string]: unknown;
+            }[];
+        };
+        WizardBootstrapResponse: {
+            seasons: components["schemas"]["WizardSeason"][];
+            org_units: {
+                [key: string]: unknown;
+            }[];
+            defaults: components["schemas"]["WizardDefaults"];
+            technical_programs: components["schemas"]["WizardTechnicalProgram"][];
+            blueprint_projects: components["schemas"]["WizardBlueprintProject"][];
+            lifecycle_steps: components["schemas"]["LifecycleStep"][];
+            roles: components["schemas"]["Role"][];
+            permission_groups: components["schemas"]["PermissionGroup"][];
+            workflow_steps: {
+                [key: string]: string[];
+            };
+        };
+        WizardCheckEmailsRequest: {
+            emails?: string[];
+        };
+        WizardCheckEmailsResponse: {
+            existing: components["schemas"]["WizardEmailMatch"][];
+            available: string[];
+            invalid: string[];
+        };
+        WizardCommitInputRequest: {
+            /** @default active */
+            target_status: components["schemas"]["TargetStatusEnum"];
+            /** @default true */
+            send_invitation_emails: boolean;
+        };
+        WizardCommitResponse: {
+            idempotent_replay: boolean;
+            project: components["schemas"]["Project"];
+            summary: {
+                [key: string]: unknown;
+            };
+        };
+        WizardConflictResponse: {
+            detail: string;
+            current_version: number | null;
+        };
+        WizardDefaults: {
+            root_org_unit_id: number | null;
+            project_department_id: number | null;
+            default_technical_parent_id: number | null;
+            fs_team_id: number | null;
+        };
+        WizardDraft: {
+            /** Format: uuid */
+            readonly id: string;
+            readonly created_by_id: number;
+            /** Format: email */
+            readonly created_by_email: string;
+            readonly created_by_name: string;
+            readonly workflow_type: components["schemas"]["WorkflowTypeEnum"];
+            readonly status: components["schemas"]["WizardDraftStatusEnum"];
+            readonly current_step: string;
+            readonly allowed_steps: string[];
+            readonly version: number;
+            readonly payload: unknown;
+            readonly committed_project_id: number | null;
+            readonly committed_project_name: string | null;
+            readonly commit_summary: unknown;
+            /** Format: date-time */
+            readonly committed_at: string | null;
+            /** Format: date-time */
+            readonly created_at: string;
+            /** Format: date-time */
+            readonly updated_at: string;
+        };
+        WizardDraftCreateRequest: {
+            /** @default club */
+            workflow_type: components["schemas"]["WorkflowTypeEnum"];
+            payload?: {
+                [key: string]: unknown;
+            };
+        };
+        /**
+         * @description * `in_progress` - In progress
+         *     * `committed` - Committed
+         *     * `discarded` - Discarded
+         * @enum {string}
+         */
+        WizardDraftStatusEnum: "in_progress" | "committed" | "discarded";
+        WizardEmailMatch: {
+            email: string;
+            member_id: number;
+            first_name: string;
+            last_name: string;
+            is_active: boolean;
+        };
+        WizardSeason: {
+            id: number;
+            code: string | null;
+            year: number;
+            label: string;
+            is_active: boolean;
+        };
+        WizardStepIssue: {
+            step_key: string;
+            item_ref: string | null;
+            field: string;
+            message: string;
+        };
+        WizardStepUpdateResponse: {
+            draft: components["schemas"]["WizardDraft"];
+            step_errors: components["schemas"]["WizardStepIssue"][];
+            step_warnings: components["schemas"]["WizardStepIssue"][];
+        };
+        WizardTechnicalProgram: {
+            id: number;
+            code: string | null;
+            name: string;
+            category: string;
+            org_unit_id: number;
+            org_unit__code: string | null;
+            org_unit__name: string;
+            season_id: number | null;
+            status: string;
+        };
+        WizardValidationResponse: {
+            is_valid: boolean;
+            errors: components["schemas"]["WizardStepIssue"][];
+            errors_by_step: {
+                [key: string]: components["schemas"]["WizardStepIssue"][];
+            };
+            warnings: components["schemas"]["WizardStepIssue"][];
+            creation_summary: {
+                [key: string]: unknown;
+            };
+        };
         /**
          * @description * `created` - Created
          *     * `updated` - Updated
@@ -9637,20 +13559,22 @@ export interface components {
             impact?: components["schemas"]["BlockerImpactEnum"];
             description: string;
             required_action?: string;
-            readonly responsible_unit: components["schemas"]["OrgUnitSummary"];
-            readonly resolver: components["schemas"]["MemberSummary"];
+            readonly responsible_unit: components["schemas"]["OrgUnitSummary"] | null;
+            readonly resolver: components["schemas"]["MemberSummary"] | null;
             status?: components["schemas"]["WorkBlockerStatusEnum"];
             /** Resolution */
             resolution_note?: string;
-            readonly reported_by: components["schemas"]["MemberSummary"];
+            readonly reported_by: components["schemas"]["MemberSummary"] | null;
             /** Format: date-time */
             readonly reported_at: string;
-            readonly resolved_by: components["schemas"]["MemberSummary"];
+            readonly resolved_by: components["schemas"]["MemberSummary"] | null;
             /** Format: date-time */
             resolved_at?: string | null;
             /** Format: date-time */
             readonly updated_at: string;
             readonly validation: components["schemas"]["BlockerValidationOut"] | null;
+            readonly resolution: components["schemas"]["BlockerResolutionOut"] | null;
+            readonly involvements: components["schemas"]["BlockerInvolvement"][];
             readonly rights: components["schemas"]["BlockerRights"];
         };
         /**
@@ -9685,6 +13609,10 @@ export interface components {
             /** @default  */
             required_action: string;
         };
+        WorkDashboard: {
+            member: components["schemas"]["MemberDashboard"];
+            head: components["schemas"]["HeadDashboard"] | null;
+        };
         /**
          * @description * `season` - Season
          *     * `project` - Project
@@ -9700,31 +13628,40 @@ export interface components {
          * @enum {string}
          */
         WorkEntityTypeEnum: "season" | "project" | "work_order" | "deliverable" | "milestone" | "submission" | "review" | "dependency_link" | "blocker" | "assignment" | "relief_interval";
+        WorkMe: {
+            is_head: boolean;
+            headed_department_ids: number[] | null;
+            is_club_admin: boolean;
+            scoring?: components["schemas"]["ScoringCapabilitiesOut"];
+            current_season: components["schemas"]["Season"] | null;
+        };
         WorkNoteRequest: {
             note?: string;
         };
+        /** @description Head / Scoring Admin Work Order list serializer including optional `budget_tier`. */
         WorkOrder: {
             readonly id: number;
             code?: string | null;
             title: string;
             readonly season: number;
             readonly department: components["schemas"]["OrgUnitSummary"];
-            readonly project: components["schemas"]["ProjectBrief"];
+            readonly project: components["schemas"]["ProjectBrief"] | null;
+            readonly subsystem: components["schemas"]["WorkSubsystemBrief"] | null;
             status?: components["schemas"]["WorkOrderStatusEnum"];
             priority?: components["schemas"]["PriorityEnum"] | components["schemas"]["BlankEnum"];
-            readonly coordinator: components["schemas"]["MemberSummary"];
-            readonly proposed_by: components["schemas"]["MemberSummary"];
+            readonly coordinator: components["schemas"]["MemberSummary"] | null;
+            readonly proposed_by: components["schemas"]["MemberSummary"] | null;
             proposal_status?: (components["schemas"]["WorkProposalStatusEnum"] | components["schemas"]["BlankEnum"] | components["schemas"]["NullEnum"]) | null;
-            /** Format: float */
-            readonly progress: number;
+            /** Format: double */
+            readonly progress: number | null;
             readonly deliverable_count: number;
             /** Format: date */
-            readonly next_deadline: string;
+            readonly next_deadline: string | null;
             readonly execution_state: components["schemas"]["ExecutionStateEnum"];
-            /** Point budget */
-            budget_tier?: number | null;
             /** Format: date-time */
             readonly created_at: string;
+            /** Point budget */
+            budget_tier?: number | null;
         };
         WorkOrderBrief: {
             readonly id: number;
@@ -9732,29 +13669,29 @@ export interface components {
             title: string;
             status?: components["schemas"]["WorkOrderStatusEnum"];
             readonly department: components["schemas"]["OrgUnitSummary"];
-            readonly project: components["schemas"]["ProjectBrief"];
+            readonly project: components["schemas"]["ProjectBrief"] | null;
             season: number;
         };
+        /** @description Head / Scoring Admin Work Order detail serializer including budget, credit plan, problems, and rubric. */
         WorkOrderDetail: {
             readonly id: number;
             code?: string | null;
             title: string;
             readonly season: number;
             readonly department: components["schemas"]["OrgUnitSummary"];
-            readonly project: components["schemas"]["ProjectBrief"];
+            readonly project: components["schemas"]["ProjectBrief"] | null;
+            readonly subsystem: components["schemas"]["WorkSubsystemBrief"] | null;
             status?: components["schemas"]["WorkOrderStatusEnum"];
             priority?: components["schemas"]["PriorityEnum"] | components["schemas"]["BlankEnum"];
-            readonly coordinator: components["schemas"]["MemberSummary"];
-            readonly proposed_by: components["schemas"]["MemberSummary"];
+            readonly coordinator: components["schemas"]["MemberSummary"] | null;
+            readonly proposed_by: components["schemas"]["MemberSummary"] | null;
             proposal_status?: (components["schemas"]["WorkProposalStatusEnum"] | components["schemas"]["BlankEnum"] | components["schemas"]["NullEnum"]) | null;
-            /** Format: float */
-            readonly progress: number;
+            /** Format: double */
+            readonly progress: number | null;
             readonly deliverable_count: number;
             /** Format: date */
-            readonly next_deadline: string;
+            readonly next_deadline: string | null;
             readonly execution_state: components["schemas"]["ExecutionStateEnum"];
-            /** Point budget */
-            budget_tier?: number | null;
             /** Format: date-time */
             readonly created_at: string;
             description?: string;
@@ -9765,21 +13702,23 @@ export interface components {
             estimated_effort_units?: string | null;
             readonly members: components["schemas"]["MemberSummary"][];
             readonly rights: components["schemas"]["WorkOrderRights"];
-            readonly credit_plan: components["schemas"]["CreditLine"][] | null;
-            readonly plan_problems: string[];
-            readonly rubric: components["schemas"]["RubricOut"] | null;
             /** Format: date-time */
             proposal_submitted_at?: string | null;
             /** Format: date-time */
             proposal_decided_at?: string | null;
-            readonly proposal_decided_by: components["schemas"]["MemberSummary"];
+            readonly proposal_decided_by: components["schemas"]["MemberSummary"] | null;
             /** Decision note */
             proposal_note?: string;
             /** Proposal as submitted */
             proposal_original?: unknown;
-            readonly created_by: components["schemas"]["MemberSummary"];
+            readonly created_by: components["schemas"]["MemberSummary"] | null;
             /** Format: date-time */
             readonly updated_at: string;
+            /** Point budget */
+            budget_tier?: number | null;
+            readonly credit_plan: components["schemas"]["CreditLine"][] | null;
+            readonly plan_problems: string[];
+            readonly rubric: components["schemas"]["RubricOut"] | null;
         };
         WorkOrderRights: {
             edit: boolean;
@@ -9789,6 +13728,7 @@ export interface components {
             /** @description Set the budget, the weights, create Deliverables. */
             plan: boolean;
             activate: boolean;
+            complete: boolean;
             cancel: boolean;
             propose_deliverable: boolean;
         };
@@ -9802,10 +13742,20 @@ export interface components {
          * @enum {string}
          */
         WorkOrderStatusEnum: "draft" | "planning" | "active" | "in_progress" | "completed" | "cancelled";
+        WorkOrderStatusHistory: {
+            readonly id: number;
+            from_status?: components["schemas"]["WorkOrderStatusEnum"] | components["schemas"]["BlankEnum"];
+            to_status: components["schemas"]["WorkOrderStatusEnum"];
+            readonly changed_by: components["schemas"]["MemberSummary"] | null;
+            reason?: string;
+            /** Format: date-time */
+            readonly changed_at: string;
+        };
         WorkOrderWriteRequest: {
             season: number;
             department: number;
             project?: number | null;
+            subsystem?: number | null;
             title: string;
             description?: string;
             /** Expected result */
@@ -9825,16 +13775,32 @@ export interface components {
             /** @default  */
             note: string;
         };
+        WorkProjectProgress: {
+            id: number;
+            name: string;
+            status: string;
+            season?: number | null;
+            /** Format: double */
+            progress: number | null;
+            departments: components["schemas"]["DepartmentProgress"][];
+        };
         /**
          * @description * `draft` - Draft
          *     * `pending_review` - Pending review
          *     * `approved` - Approved
          *     * `rejected` - Rejected
+         *     * `cancelled` - Cancelled
          * @enum {string}
          */
-        WorkProposalStatusEnum: "draft" | "pending_review" | "approved" | "rejected";
+        WorkProposalStatusEnum: "draft" | "pending_review" | "approved" | "rejected" | "cancelled";
         WorkReasonRequest: {
             reason?: string;
+        };
+        WorkSearchResults: {
+            work_orders: components["schemas"]["SearchWorkOrder"][];
+            deliverables: components["schemas"]["SearchDeliverable"][];
+            milestones: components["schemas"]["SearchMilestone"][];
+            blockers: components["schemas"]["SearchBlocker"][];
         };
         WorkSubmitRequest: {
             /** @default  */
@@ -9845,6 +13811,23 @@ export interface components {
              * @default true
              */
             declares_complete: boolean;
+        };
+        WorkSubsystemBrief: {
+            readonly id: number;
+            code?: (string) | null;
+            name: string;
+            status?: components["schemas"]["SubsystemStatusEnum"];
+        };
+        /**
+         * @description * `club` - Club project
+         *     * `technical` - Technical project
+         * @enum {string}
+         */
+        WorkflowTypeEnum: "club" | "technical";
+        Workload: {
+            member_id: number;
+            name: string;
+            open_deliverables: number;
         };
     };
     responses: never;
@@ -10065,6 +14048,15 @@ export interface operations {
                     "application/json": components["schemas"]["Detail"];
                 };
             };
+            /** @description CSRF check failed. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Detail"];
+                };
+            };
         };
     };
     auth_me_retrieve: {
@@ -10259,6 +14251,839 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Detail"];
+                };
+            };
+            /** @description CSRF check failed. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Detail"];
+                };
+            };
+        };
+    };
+    bom_list: {
+        parameters: {
+            query?: {
+                /** @description Filter by project ID. */
+                project?: number;
+                /** @description Filter by project code. */
+                project_code?: string;
+                /** @description Filter by revision (e.g. r1 or 1). */
+                revision?: string;
+                /** @description Filter by BOM workflow status. */
+                status?: "approved" | "archived" | "draft" | "in_review" | "superseded";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BomDocumentList"][];
+                };
+            };
+        };
+    };
+    bom_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BomDocumentCreateRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["BomDocumentCreateRequest"];
+                "multipart/form-data": components["schemas"]["BomDocumentCreateRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BomDocumentDetail"];
+                };
+            };
+        };
+    };
+    bom_retrieve: {
+        parameters: {
+            query?: {
+                /** @description Annotate lines/items with live warehouse stock. */
+                include_stock?: boolean;
+            };
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BomDocumentDetail"];
+                };
+            };
+        };
+    };
+    bom_destroy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    bom_partial_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedBomDocumentUpdateRequest"];
+                "multipart/form-data": components["schemas"]["PatchedBomDocumentUpdateRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedBomDocumentUpdateRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BomDocumentDetail"];
+                };
+            };
+        };
+    };
+    bom_approve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["BomWorkflowActionRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["BomWorkflowActionRequest"];
+                "multipart/form-data": components["schemas"]["BomWorkflowActionRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BomDocumentDetail"];
+                };
+            };
+        };
+    };
+    bom_competition_logo_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/*": string;
+                };
+            };
+        };
+    };
+    bom_completeness_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BomCompletenessResponse"];
+                };
+            };
+        };
+    };
+    bom_cover_image_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/*": string;
+                };
+            };
+        };
+    };
+    bom_create_revision: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["BomWorkflowActionRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["BomWorkflowActionRequest"];
+                "multipart/form-data": components["schemas"]["BomWorkflowActionRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BomDocumentDetail"];
+                };
+            };
+        };
+    };
+    bom_export_csv: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+        };
+    };
+    bom_export_pdf: {
+        parameters: {
+            query?: {
+                /** @description Cover page text backdrop mode. */
+                cover_backdrop?: "readable_card" | "transparent";
+            };
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
+                };
+            };
+        };
+    };
+    bom_generate_purchase_requests: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BomGeneratePurchaseRequestsRequestRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["BomGeneratePurchaseRequestsRequestRequest"];
+                "multipart/form-data": components["schemas"]["BomGeneratePurchaseRequestsRequestRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BomGeneratePurchaseRequestsResponse"];
+                };
+            };
+        };
+    };
+    bom_procurement_preview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BomProcurementPreviewResponse"];
+                };
+            };
+        };
+    };
+    bom_request_changes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["BomWorkflowActionRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["BomWorkflowActionRequest"];
+                "multipart/form-data": components["schemas"]["BomWorkflowActionRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BomDocumentDetail"];
+                };
+            };
+        };
+    };
+    bom_sections_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["BomSectionWriteRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["BomSectionWriteRequest"];
+                "multipart/form-data": components["schemas"]["BomSectionWriteRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BomSection"];
+                };
+            };
+        };
+    };
+    bom_submit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["BomWorkflowActionRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["BomWorkflowActionRequest"];
+                "multipart/form-data": components["schemas"]["BomWorkflowActionRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BomDocumentDetail"];
+                };
+            };
+        };
+    };
+    bom_lines_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                assembly_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["BomLineWriteRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["BomLineWriteRequest"];
+                "multipart/form-data": components["schemas"]["BomLineWriteRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BomLine"];
+                };
+            };
+        };
+    };
+    bom_assemblies_destroy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    bom_assemblies_partial_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedBomAssemblyWriteRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedBomAssemblyWriteRequest"];
+                "multipart/form-data": components["schemas"]["PatchedBomAssemblyWriteRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BomAssembly"];
+                };
+            };
+        };
+    };
+    bom_cost_items_destroy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    bom_cost_items_partial_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedBomCostItemWriteRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedBomCostItemWriteRequest"];
+                "multipart/form-data": components["schemas"]["PatchedBomCostItemWriteRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BomCostItem"];
+                };
+            };
+        };
+    };
+    bom_cost_items_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                line_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["BomCostItemWriteRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["BomCostItemWriteRequest"];
+                "multipart/form-data": components["schemas"]["BomCostItemWriteRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BomCostItem"];
+                };
+            };
+        };
+    };
+    bom_lines_destroy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    bom_lines_partial_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedBomLineWriteRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedBomLineWriteRequest"];
+                "multipart/form-data": components["schemas"]["PatchedBomLineWriteRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BomLine"];
+                };
+            };
+        };
+    };
+    bom_rate_catalog_list: {
+        parameters: {
+            query?: {
+                /** @description Include global rates alongside project rates. */
+                include_global?: boolean;
+                /** @description Filter by P/M/F/T item type. */
+                item_type?: "F" | "M" | "P" | "T";
+                /** @description Filter by project ID. */
+                project?: number;
+                /** @description Search by name or code. */
+                search?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BomRateCatalogItem"][];
+                };
+            };
+        };
+    };
+    bom_rate_catalog_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BomRateCatalogItemRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["BomRateCatalogItemRequest"];
+                "multipart/form-data": components["schemas"]["BomRateCatalogItemRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BomRateCatalogItem"];
+                };
+            };
+        };
+    };
+    bom_rate_catalog_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BomRateCatalogItem"];
+                };
+            };
+        };
+    };
+    bom_rate_catalog_destroy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    bom_rate_catalog_partial_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedBomRateCatalogItemRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedBomRateCatalogItemRequest"];
+                "multipart/form-data": components["schemas"]["PatchedBomRateCatalogItemRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BomRateCatalogItem"];
+                };
+            };
+        };
+    };
+    bom_sections_destroy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    bom_sections_partial_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedBomSectionWriteRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedBomSectionWriteRequest"];
+                "multipart/form-data": components["schemas"]["PatchedBomSectionWriteRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BomSection"];
+                };
+            };
+        };
+    };
+    bom_assemblies_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                section_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["BomAssemblyWriteRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["BomAssemblyWriteRequest"];
+                "multipart/form-data": components["schemas"]["BomAssemblyWriteRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BomAssembly"];
+                };
+            };
+        };
+    };
+    bom_templates_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BomTemplate"][];
                 };
             };
         };
@@ -11760,6 +16585,323 @@ export interface operations {
             };
         };
     };
+    finance_plan_blocks_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BudgetPlanBlockListResponse"];
+                };
+            };
+        };
+    };
+    finance_plan_blocks_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BudgetPlanBlockDetailResponse"];
+                };
+            };
+        };
+    };
+    finance_plan_blocks_partial_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedBudgetBlockRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedBudgetBlockRequest"];
+                "multipart/form-data": components["schemas"]["PatchedBudgetBlockRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BudgetPlanBlockDetailResponse"];
+                };
+            };
+        };
+    };
+    finance_plan_items_list: {
+        parameters: {
+            query?: {
+                /** @description Filter by block code (e.g. fs_ic_ev, mate_rov). */
+                block?: string;
+                /** @description Substring match on category. */
+                category?: string;
+                /** @description Filter items with or without a photo. */
+                has_photo?: boolean;
+                /** @description Include parent program items when filtering a child project. */
+                include_shared?: boolean;
+                /** @description Page number. */
+                page?: number;
+                /** @description Items per page (max 500). */
+                page_size?: number;
+                /** @description Filter by priority (P1 / P2). */
+                priority?: "P1" | "P2";
+                /** @description Filter by project ID or code. */
+                project?: string;
+                /** @description Search in name, category, description, supplier, or raw status. */
+                search?: string;
+                /** @description Filter by sponsorship status. */
+                status?: "estimate" | "secured" | "secured_file" | "to_build" | "to_confirm" | "to_fund" | "unsecured";
+                /** @description Filter by ROV sub-block. */
+                sub_block?: "excellence" | "flotteur" | "rov";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BudgetPlanItemListResponse"];
+                };
+            };
+        };
+    };
+    finance_plan_items_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BudgetItemRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["BudgetItemRequest"];
+                "multipart/form-data": components["schemas"]["BudgetItemRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BudgetPlanItemWithSummary"];
+                };
+            };
+        };
+    };
+    finance_plan_items_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BudgetPlanItemWithSummary"];
+                };
+            };
+        };
+    };
+    finance_plan_items_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BudgetItemRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["BudgetItemRequest"];
+                "multipart/form-data": components["schemas"]["BudgetItemRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BudgetPlanItemWithSummary"];
+                };
+            };
+        };
+    };
+    finance_plan_items_destroy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BudgetPlanItemDeleteResponse"];
+                };
+            };
+        };
+    };
+    finance_plan_items_partial_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedBudgetItemRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedBudgetItemRequest"];
+                "multipart/form-data": components["schemas"]["PatchedBudgetItemRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BudgetPlanItemWithSummary"];
+                };
+            };
+        };
+    };
+    finance_plan_items_photo_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/*": string;
+                };
+            };
+        };
+    };
+    finance_plan_items_photo_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["BudgetPlanPhotoUploadRequestRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["BudgetPlanPhotoUploadRequestRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BudgetPlanPhotoResponse"];
+                };
+            };
+        };
+    };
+    finance_plan_items_photo_destroy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BudgetPlanPhotoResponse"];
+                };
+            };
+        };
+    };
+    finance_plan_summary_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BudgetPlanSummary"];
+                };
+            };
+        };
+    };
     finance_sponsorships_list: {
         parameters: {
             query?: {
@@ -12162,6 +17304,8 @@ export interface operations {
     inventory_movements_list: {
         parameters: {
             query?: {
+                /** @description Only the parts taken for this deliverable. */
+                deliverable?: number;
                 /** @description Only the movements of this stock line. */
                 item?: number;
                 /** @description Only the movements the viewer recorded or received. */
@@ -12829,8 +17973,26 @@ export interface operations {
     members_list: {
         parameters: {
             query?: {
+                /** @description Filter by department name substring. */
+                department?: string;
+                /** @description Filter by active membership level (main/junior). */
+                level?: string;
+                /** @description Order by last_name, first_name, join_date, race_number (prefix '-' for desc). */
+                ordering?: string;
+                /** @description Filter by OrgUnit ID or code (includes descendants; root unit means all units). */
+                org_unit?: string;
                 /** @description A page number within the paginated result set. */
                 page?: number;
+                /** @description Filter by active membership role type (member/head_of_department/admin). */
+                role_type?: string;
+                /** @description Search by first name, last name, email, or race number. */
+                search?: string;
+                /** @description Filter by MemberStatus (active/alumni/on_leave). */
+                status?: string;
+                /** @description Optional child OrgUnit ID or code inside org_unit (includes descendants). */
+                sub_unit?: string;
+                /** @description Filter by active subsystem ID or code. */
+                subsystem?: string;
             };
             header?: never;
             path?: never;
@@ -13056,9 +18218,138 @@ export interface operations {
             };
         };
     };
+    memberships_list: {
+        parameters: {
+            query?: {
+                /** @description When true alongside org_unit, return only direct memberships in that unit. */
+                direct_only?: boolean;
+                /** @description Filter active (end_date is null) vs ended. */
+                is_active?: boolean;
+                /** @description Filter by primary flag. */
+                is_primary?: boolean;
+                /** @description Filter by Member ID or code. */
+                member?: string;
+                /** @description Filter by OrgUnit ID or code (includes descendant units unless direct_only=true). */
+                org_unit?: string;
+                /** @description A page number within the paginated result set. */
+                page?: number;
+                /** @description Filter by Role ID or code. */
+                role?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedMembershipDetailList"];
+                };
+            };
+        };
+    };
+    memberships_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MembershipWriteRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["MembershipWriteRequest"];
+                "multipart/form-data": components["schemas"]["MembershipWriteRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MembershipDetail"];
+                };
+            };
+        };
+    };
+    memberships_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MembershipDetail"];
+                };
+            };
+        };
+    };
+    memberships_destroy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    memberships_partial_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedMembershipWriteRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedMembershipWriteRequest"];
+                "multipart/form-data": components["schemas"]["PatchedMembershipWriteRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MembershipDetail"];
+                };
+            };
+        };
+    };
     notifications_list: {
         parameters: {
             query?: {
+                /** @description Filter by related record type (comma-separated supported, e.g. 'bom' or 'work_order,deliverable'). */
+                entity_type?: string;
                 /** @description A page number within the paginated result set. */
                 page?: number;
                 /** @description Only the unread ones. */
@@ -13241,8 +18532,18 @@ export interface operations {
     org_units_list: {
         parameters: {
             query?: {
+                /** @description Filter by active status. */
+                is_active?: boolean;
                 /** @description A page number within the paginated result set. */
                 page?: number;
+                /** @description Parent OrgUnit ID, code, or 'null'. */
+                parent?: string;
+                /** @description Search by name, short_name, or code. */
+                search?: string;
+                /** @description When true, return nested tree instead of paginated flat list. */
+                tree?: boolean;
+                /** @description Filter by OrgUnitType value. */
+                type?: string;
             };
             header?: never;
             path?: never;
@@ -13260,15 +18561,213 @@ export interface operations {
             };
         };
     };
+    org_units_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OrgUnitRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["OrgUnitRequest"];
+                "multipart/form-data": components["schemas"]["OrgUnitRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrgUnit"];
+                };
+            };
+        };
+    };
+    org_units_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrgUnit"];
+                };
+            };
+        };
+    };
+    org_units_partial_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedOrgUnitRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedOrgUnitRequest"];
+                "multipart/form-data": components["schemas"]["PatchedOrgUnitRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrgUnit"];
+                };
+            };
+        };
+    };
+    org_units_members_list: {
+        parameters: {
+            query?: {
+                /** @description Filter by member_level (main/junior). */
+                level?: string;
+                /** @description Filter by active role type (member/head_of_department/admin). */
+                role_type?: string;
+                /** @description Filter by MemberStatus (defaults to active). */
+                status?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MemberDetail"][];
+                };
+            };
+        };
+    };
+    org_units_structure_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrgUnitProjectStructure"];
+                };
+            };
+        };
+    };
+    org_units_directory_filters_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DirectoryOrgFilters"];
+                };
+            };
+        };
+    };
+    org_units_tree_list: {
+        parameters: {
+            query?: {
+                /** @description Filter by active status. */
+                is_active?: boolean;
+                /** @description Parent OrgUnit ID, code, or 'null'. */
+                parent?: string;
+                /** @description Search by name, short_name, or code. */
+                search?: string;
+                /** @description Filter by OrgUnitType value. */
+                type?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrgUnitTree"][];
+                };
+            };
+        };
+    };
+    permission_groups_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PermissionGroup"][];
+                };
+            };
+        };
+    };
     projects_list: {
         parameters: {
             query?: {
                 /** @description Only this category. */
-                category?: "club_project" | "complementary_competition" | "ev" | "ic";
+                category?: "club_project" | "complementary_competition" | "ev" | "formula_student" | "ic";
                 /** @description Only the projects I work on, manage or lead. */
                 mine?: boolean;
+                /** @description Sort order (defaults to active-first then name). */
+                ordering?: "-name" | "-progress" | "-start_date" | "name" | "progress" | "start_date" | "status";
                 /** @description A page number within the paginated result set. */
                 page?: number;
+                /** @description Filter by parent project ID, code, or 'none'/'null' for top-level projects. */
+                parent_project?: string;
+                /** @description Only this project kind. */
+                project_kind?: "club" | "technical_part" | "technical_program" | "technical_standalone";
+                /** @description Search in project name, code, key, or description. */
+                search?: string;
+                /** @description Only projects belonging to this season ID. */
+                season?: number;
                 /** @description Only this status. */
                 status?: "active" | "completed" | "on_hold" | "planned";
             };
@@ -13335,6 +18834,35 @@ export interface operations {
             };
         };
     };
+    projects_destroy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this project. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectDeleteBlocked"];
+                };
+            };
+        };
+    };
     projects_partial_update: {
         parameters: {
             query?: never;
@@ -13363,6 +18891,158 @@ export interface operations {
             };
         };
     };
+    projects_members_list: {
+        parameters: {
+            query?: {
+                /** @description Filter by active/historical assignments. */
+                is_active?: boolean;
+                /** @description Filter by Project Manager flag. */
+                is_project_manager?: boolean;
+                /** @description Filter by assignment scope. */
+                scope_type?: "department" | "project" | "subsystem";
+            };
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectTeamMember"][];
+                };
+            };
+        };
+    };
+    projects_members_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProjectMemberWriteRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["ProjectMemberWriteRequest"];
+                "multipart/form-data": components["schemas"]["ProjectMemberWriteRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectTeamMember"];
+                };
+            };
+        };
+    };
+    projects_members_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+                pm_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectTeamMember"];
+                };
+            };
+        };
+    };
+    projects_members_destroy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+                pm_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    projects_members_partial_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+                pm_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedProjectMemberUpdateRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedProjectMemberUpdateRequest"];
+                "multipart/form-data": components["schemas"]["PatchedProjectMemberUpdateRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectTeamMember"];
+                };
+            };
+        };
+    };
+    projects_subsystems_retrieve: {
+        parameters: {
+            query?: {
+                /** @description Filter by technical department ID. */
+                org_unit?: number;
+                /** @description Return flat list or nested hierarchy tree. */
+                view?: "flat" | "tree";
+            };
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectSubsystemsResponse"];
+                };
+            };
+        };
+    };
     projects_creating_retrieve: {
         parameters: {
             query?: never;
@@ -13378,6 +19058,251 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProjectCreating"];
+                };
+            };
+        };
+    };
+    projects_wizard_bootstrap_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WizardBootstrapResponse"];
+                };
+            };
+        };
+    };
+    projects_wizard_drafts_list: {
+        parameters: {
+            query?: {
+                /** @description Filter by in_progress, committed, discarded, or all (default excludes discarded). */
+                status?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WizardDraft"][];
+                };
+            };
+        };
+    };
+    projects_wizard_drafts_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["WizardDraftCreateRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["WizardDraftCreateRequest"];
+                "multipart/form-data": components["schemas"]["WizardDraftCreateRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WizardDraft"];
+                };
+            };
+        };
+    };
+    projects_wizard_drafts_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                draft_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WizardDraft"];
+                };
+            };
+        };
+    };
+    projects_wizard_drafts_destroy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                draft_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    projects_wizard_drafts_check_emails_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                draft_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["WizardCheckEmailsRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["WizardCheckEmailsRequest"];
+                "multipart/form-data": components["schemas"]["WizardCheckEmailsRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WizardCheckEmailsResponse"];
+                };
+            };
+        };
+    };
+    projects_wizard_drafts_commit_create: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Optional idempotency key for safe retries (returns 200 on replay, 409 on mismatch). */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                draft_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["WizardCommitInputRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["WizardCommitInputRequest"];
+                "multipart/form-data": components["schemas"]["WizardCommitInputRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WizardCommitResponse"];
+                };
+            };
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WizardCommitResponse"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WizardValidationResponse"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WizardConflictResponse"];
+                };
+            };
+        };
+    };
+    projects_wizard_drafts_steps_partial_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                draft_id: string;
+                step_key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedWizardStepUpdateRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedWizardStepUpdateRequest"];
+                "multipart/form-data": components["schemas"]["PatchedWizardStepUpdateRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WizardStepUpdateResponse"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WizardConflictResponse"];
+                };
+            };
+        };
+    };
+    projects_wizard_drafts_validate_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                draft_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WizardValidationResponse"];
                 };
             };
         };
@@ -14205,9 +20130,140 @@ export interface operations {
             };
         };
     };
-    scoring_audit_list: {
+    roles_list: {
+        parameters: {
+            query?: {
+                /** @description Filter by PM eligibility. */
+                can_be_project_manager?: boolean;
+                /** @description Filter by predefined permission group ID or name. */
+                permission_group?: string;
+                /** @description Filter by Project ID, code, or 'null' for catalog roles. */
+                project?: string;
+                /** @description Filter by MemberRoleType. */
+                role_type?: string;
+                /** @description Filter by RoleScope (club/fs_team/technical_project). */
+                scope?: string;
+                /** @description Search by role name or code. */
+                search?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Role"][];
+                };
+            };
+        };
+    };
+    roles_create: {
         parameters: {
             query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OrgRoleWriteRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["OrgRoleWriteRequest"];
+                "multipart/form-data": components["schemas"]["OrgRoleWriteRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Role"];
+                };
+            };
+        };
+    };
+    roles_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Role"];
+                };
+            };
+        };
+    };
+    roles_destroy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    roles_partial_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedOrgRoleWriteRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedOrgRoleWriteRequest"];
+                "multipart/form-data": components["schemas"]["PatchedOrgRoleWriteRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Role"];
+                };
+            };
+        };
+    };
+    scoring_audit_list: {
+        parameters: {
+            query?: {
+                action?: string;
+                actor?: number;
+                entity_id?: number;
+                entity_type?: string;
+                search?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -14226,7 +20282,10 @@ export interface operations {
     };
     scoring_dashboard: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Optional season id. */
+                season?: number;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -14238,16 +20297,17 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["ScoringDashboard"];
                 };
             };
         };
     };
-    scoring_dashboard_validation_retrieve: {
+    scoring_dashboard_validation_list: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Optional season id. */
+                season?: number;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -14259,9 +20319,31 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["ValidationIssue"][];
+                };
+            };
+        };
+    };
+    scoring_dashboards_department_retrieve: {
+        parameters: {
+            query?: {
+                /** @description Optional season id. */
+                season?: number;
+            };
+            header?: never;
+            path: {
+                department_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DepartmentScoringDashboard"];
                 };
             };
         };
@@ -14322,15 +20404,9 @@ export interface operations {
         };
         requestBody?: {
             content: {
-                "application/json": {
-                    [key: string]: unknown;
-                };
-                "application/x-www-form-urlencoded": {
-                    [key: string]: unknown;
-                };
-                "multipart/form-data": {
-                    [key: string]: unknown;
-                };
+                "application/json": components["schemas"]["ScoringReasonRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["ScoringReasonRequest"];
+                "multipart/form-data": components["schemas"]["ScoringReasonRequest"];
             };
         };
         responses: {
@@ -14344,9 +20420,16 @@ export interface operations {
             };
         };
     };
-    scoring_quality_inputs_retrieve: {
+    scoring_inputs_time_list: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Filter by deliverable id. */
+                deliverable?: number;
+                /** @description Filter by department id. */
+                department?: number;
+                /** @description Filter by season id. */
+                season?: number;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -14358,9 +20441,55 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["TimeInput"][];
+                };
+            };
+        };
+    };
+    scoring_inputs_time_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Deliverable ID. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TimeInput"];
+                };
+            };
+        };
+    };
+    scoring_quality_inputs_list: {
+        parameters: {
+            query?: {
+                /** @description Comma-separated quality data statuses. */
+                data_status?: string;
+                /** @description Filter by department id. */
+                department?: number;
+                /** @description Filter by season id. */
+                season?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QualityInputRow"][];
                 };
             };
         };
@@ -14388,9 +20517,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["QualityInputRow"];
                 };
             };
         };
@@ -14419,7 +20546,10 @@ export interface operations {
     };
     scoring_runs_list: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Filter by season id. */
+                season?: number;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -14443,17 +20573,11 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody?: {
+        requestBody: {
             content: {
-                "application/json": {
-                    [key: string]: unknown;
-                };
-                "application/x-www-form-urlencoded": {
-                    [key: string]: unknown;
-                };
-                "multipart/form-data": {
-                    [key: string]: unknown;
-                };
+                "application/json": components["schemas"]["RunCreateRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["RunCreateRequest"];
+                "multipart/form-data": components["schemas"]["RunCreateRequest"];
             };
         };
         responses: {
@@ -14501,15 +20625,9 @@ export interface operations {
         };
         requestBody?: {
             content: {
-                "application/json": {
-                    [key: string]: unknown;
-                };
-                "application/x-www-form-urlencoded": {
-                    [key: string]: unknown;
-                };
-                "multipart/form-data": {
-                    [key: string]: unknown;
-                };
+                "application/json": components["schemas"]["ScoringReasonRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["ScoringReasonRequest"];
+                "multipart/form-data": components["schemas"]["ScoringReasonRequest"];
             };
         };
         responses: {
@@ -14525,7 +20643,10 @@ export interface operations {
     };
     scoring_runs_rankings_retrieve: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Filter leaderboard by department id. */
+                department?: number;
+            };
             header?: never;
             path: {
                 /** @description A unique integer value identifying this calculation run. */
@@ -14540,16 +20661,20 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["RunRankings"];
                 };
             };
         };
     };
     scoring_scores_list: {
         parameters: {
-            query?: never;
+            query?: {
+                calculation_run?: number;
+                current?: string;
+                deliverable?: number;
+                department?: number;
+                member?: number;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -14590,10 +20715,13 @@ export interface operations {
     };
     scoring_scores_member_retrieve: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Optional calculation run id. */
+                run?: number;
+            };
             header?: never;
             path: {
-                member_id: string;
+                member_id: number;
             };
             cookie?: never;
         };
@@ -14604,9 +20732,26 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["MemberScores"];
+                };
+            };
+        };
+    };
+    scoring_scoring_config_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FormulaVersion"];
                 };
             };
         };
@@ -14614,12 +20759,26 @@ export interface operations {
     subsystems_list: {
         parameters: {
             query?: {
-                /** @description Only the subsystems of this technical department. */
+                /** @description Member ID or 'me' for active assignments. */
+                assigned_to?: string;
+                /** @description Filter by technical department ID. */
                 org_unit?: number;
+                /** @description Filter by technical department code. */
+                org_unit_code?: string;
                 /** @description A page number within the paginated result set. */
                 page?: number;
-                /** @description Only the subsystems of this project. */
+                /** @description Filter by parent subsystem ID or 'null'. */
+                parent_subsystem?: string;
+                /** @description Filter by project ID. */
                 project?: number;
+                /** @description Filter by project code. */
+                project_code?: string;
+                /** @description Only top-level subsystems (no parent). */
+                root_only?: boolean;
+                /** @description Search in subsystem name, code, or description. */
+                search?: string;
+                /** @description Filter by subsystem status. */
+                status?: "active" | "blocked" | "complete" | "planned";
             };
             header?: never;
             path?: never;
@@ -14633,6 +20792,31 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PaginatedSubsystemList"];
+                };
+            };
+        };
+    };
+    subsystems_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubsystemCreateRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["SubsystemCreateRequest"];
+                "multipart/form-data": components["schemas"]["SubsystemCreateRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubsystemDetail"];
                 };
             };
         };
@@ -14654,8 +20838,29 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Subsystem"];
+                    "application/json": components["schemas"]["SubsystemDetail"];
                 };
+            };
+        };
+    };
+    subsystems_destroy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this subsystem. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -14671,9 +20876,9 @@ export interface operations {
         };
         requestBody?: {
             content: {
-                "application/json": components["schemas"]["PatchedSubsystemStatusRequest"];
-                "application/x-www-form-urlencoded": components["schemas"]["PatchedSubsystemStatusRequest"];
-                "multipart/form-data": components["schemas"]["PatchedSubsystemStatusRequest"];
+                "application/json": components["schemas"]["PatchedSubsystemUpdateRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedSubsystemUpdateRequest"];
+                "multipart/form-data": components["schemas"]["PatchedSubsystemUpdateRequest"];
             };
         };
         responses: {
@@ -14682,7 +20887,154 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Subsystem"];
+                    "application/json": components["schemas"]["SubsystemDetail"];
+                };
+            };
+        };
+    };
+    subsystems_members_list: {
+        parameters: {
+            query?: {
+                /** @description Include ended historical assignments. */
+                include_inactive?: boolean;
+            };
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MemberSubsystem"][];
+                };
+            };
+        };
+    };
+    subsystems_members_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MemberSubsystemAssignRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["MemberSubsystemAssignRequest"];
+                "multipart/form-data": components["schemas"]["MemberSubsystemAssignRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MemberSubsystem"];
+                };
+            };
+        };
+    };
+    subsystems_status_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubsystemStatusChangeRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["SubsystemStatusChangeRequest"];
+                "multipart/form-data": components["schemas"]["SubsystemStatusChangeRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubsystemStatusChangeResponse"];
+                };
+            };
+        };
+    };
+    subsystems_status_history_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubsystemStatusHistory"][];
+                };
+            };
+        };
+    };
+    subsystems_steps_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubsystemStepsConfigResponse"];
+                };
+            };
+        };
+    };
+    subsystems_steps_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["SubsystemLifecycleStepsSetRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["SubsystemLifecycleStepsSetRequest"];
+                "multipart/form-data": components["schemas"]["SubsystemLifecycleStepsSetRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubsystemStepsConfigResponse"];
                 };
             };
         };
@@ -14712,6 +21064,372 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Subsystem"];
+                };
+            };
+        };
+    };
+    subsystems_steps_toggle_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+                step_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["SubsystemStepToggleRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["SubsystemStepToggleRequest"];
+                "multipart/form-data": components["schemas"]["SubsystemStepToggleRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubsystemStepToggleResponse"];
+                };
+            };
+        };
+    };
+    subsystems_steps_custom_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubsystemCustomLifecycleStepCreateRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["SubsystemCustomLifecycleStepCreateRequest"];
+                "multipart/form-data": components["schemas"]["SubsystemCustomLifecycleStepCreateRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubsystemCustomStepCreated"];
+                };
+            };
+        };
+    };
+    subsystems_assignments_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MemberSubsystem"];
+                };
+            };
+        };
+    };
+    subsystems_assignments_destroy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    subsystems_assignments_partial_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedMemberSubsystemUpdateRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedMemberSubsystemUpdateRequest"];
+                "multipart/form-data": components["schemas"]["PatchedMemberSubsystemUpdateRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MemberSubsystem"];
+                };
+            };
+        };
+    };
+    subsystems_assignments_transition_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MemberSubsystemTransitionRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["MemberSubsystemTransitionRequest"];
+                "multipart/form-data": components["schemas"]["MemberSubsystemTransitionRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MemberSubsystemTransitionResponse"];
+                };
+            };
+        };
+    };
+    subsystems_clone_blueprint_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubsystemCloneBlueprintRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["SubsystemCloneBlueprintRequest"];
+                "multipart/form-data": components["schemas"]["SubsystemCloneBlueprintRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubsystemCloneBlueprintResponse"];
+                };
+            };
+        };
+    };
+    subsystems_lifecycle_steps_list: {
+        parameters: {
+            query?: {
+                /** @description Include custom lifecycle steps owned by this project. */
+                project?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LifecycleStep"][];
+                };
+            };
+        };
+    };
+    subsystems_lifecycle_steps_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LifecycleStepCreateRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["LifecycleStepCreateRequest"];
+                "multipart/form-data": components["schemas"]["LifecycleStepCreateRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LifecycleStep"];
+                };
+            };
+        };
+    };
+    subsystems_lifecycle_steps_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LifecycleStep"];
+                };
+            };
+        };
+    };
+    subsystems_lifecycle_steps_destroy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    subsystems_lifecycle_steps_partial_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedLifecycleStepUpdateRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedLifecycleStepUpdateRequest"];
+                "multipart/form-data": components["schemas"]["PatchedLifecycleStepUpdateRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LifecycleStep"];
+                };
+            };
+        };
+    };
+    subsystems_members_history_retrieve: {
+        parameters: {
+            query?: {
+                /** @description Exclude assignments whose subsystem is complete. */
+                exclude_complete?: boolean;
+                /** @description Filter to active (true) or ended (false) assignments. */
+                is_active?: boolean;
+                /** @description Filter by technical department ID. */
+                org_unit?: number;
+                /** @description Filter by project ID. */
+                project?: number;
+            };
+            header?: never;
+            path: {
+                member_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MemberSubsystemHistoryResponse"];
+                };
+            };
+        };
+    };
+    subsystems_my_subsystems_list: {
+        parameters: {
+            query?: {
+                /** @description Include subsystems whose status is 'complete' (default false). */
+                include_complete?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Subsystem"][];
+                };
+            };
+        };
+    };
+    subsystems_tree_list: {
+        parameters: {
+            query?: {
+                /** @description Filter by technical department ID. */
+                org_unit?: number;
+                /** @description Filter by project ID. */
+                project?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubsystemTreeNode"][];
                 };
             };
         };
@@ -15457,6 +22175,32 @@ export interface operations {
             };
         };
     };
+    work_activity_list: {
+        parameters: {
+            query?: {
+                action?: string;
+                deliverable?: number;
+                entity_type?: string;
+                /** @description A page number within the paginated result set. */
+                page?: number;
+                work_order?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedActivityList"];
+                };
+            };
+        };
+    };
     work_assignments_role_create: {
         parameters: {
             query?: never;
@@ -15641,6 +22385,56 @@ export interface operations {
             };
         };
     };
+    work_blockers_involvement_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this blocker. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BlockerInvolvementWriteRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["BlockerInvolvementWriteRequest"];
+                "multipart/form-data": components["schemas"]["BlockerInvolvementWriteRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkBlocker"];
+                };
+            };
+        };
+    };
+    work_blockers_involvement_destroy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this blocker. */
+                id: number;
+                member_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     work_blockers_resolve_create: {
         parameters: {
             query?: never;
@@ -15699,7 +22493,9 @@ export interface operations {
     };
     work_dashboard_retrieve: {
         parameters: {
-            query?: never;
+            query?: {
+                department?: number;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -15711,9 +22507,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["WorkDashboard"];
                 };
             };
         };
@@ -15734,6 +22528,7 @@ export interface operations {
                 search?: string;
                 season?: number;
                 status?: string;
+                subsystem?: number;
                 work_order?: number;
             };
             header?: never;
@@ -15754,7 +22549,10 @@ export interface operations {
     };
     work_deliverables_create: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Set to '1' to force creating a proposal. */
+                proposal?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -15862,11 +22660,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody: {
+        requestBody?: {
             content: {
-                "application/json": components["schemas"]["DeliverableWriteRequest"];
-                "application/x-www-form-urlencoded": components["schemas"]["DeliverableWriteRequest"];
-                "multipart/form-data": components["schemas"]["DeliverableWriteRequest"];
+                "application/json": components["schemas"]["PatchedDeliverableWriteRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedDeliverableWriteRequest"];
+                "multipart/form-data": components["schemas"]["PatchedDeliverableWriteRequest"];
             };
         };
         responses: {
@@ -15904,6 +22702,28 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DeliverableDetail"];
+                };
+            };
+        };
+    };
+    work_deliverables_assignments_history_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this deliverable. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssignmentHistory"][];
                 };
             };
         };
@@ -16014,7 +22834,7 @@ export interface operations {
             };
         };
     };
-    work_deliverables_progress_log_retrieve: {
+    work_deliverables_progress_log_list: {
         parameters: {
             query?: never;
             header?: never;
@@ -16031,9 +22851,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["ProgressLogEntry"][];
                 };
             };
         };
@@ -16122,6 +22940,28 @@ export interface operations {
             };
         };
     };
+    work_deliverables_resume_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this deliverable. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeliverableDetail"];
+                };
+            };
+        };
+    };
     work_deliverables_start_create: {
         parameters: {
             query?: never;
@@ -16163,6 +23003,14 @@ export interface operations {
         };
         responses: {
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeliverableDetail"];
+                };
+            };
+            201: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -16228,7 +23076,7 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody: {
+        requestBody?: {
             content: {
                 "application/json": components["schemas"]["DependencyCreateRequest"];
                 "application/x-www-form-urlencoded": components["schemas"]["DependencyCreateRequest"];
@@ -16324,6 +23172,28 @@ export interface operations {
             };
         };
     };
+    work_dependencies_manual_release_audit_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this dependency. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManualReleaseAudit"][];
+                };
+            };
+        };
+    };
     work_dependency_proposals_list: {
         parameters: {
             query?: {
@@ -16354,7 +23224,7 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody: {
+        requestBody?: {
             content: {
                 "application/json": components["schemas"]["DependencyCreateRequest"];
                 "application/x-www-form-urlencoded": components["schemas"]["DependencyCreateRequest"];
@@ -16442,9 +23312,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["WorkMe"];
                 };
             };
         };
@@ -16600,7 +23468,9 @@ export interface operations {
     };
     work_projects_list: {
         parameters: {
-            query?: never;
+            query?: {
+                season?: number;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -16612,9 +23482,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["WorkProjectProgress"][];
                 };
             };
         };
@@ -16636,9 +23504,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["ProjectOverview"];
                 };
             };
         };
@@ -16655,15 +23521,9 @@ export interface operations {
         };
         requestBody?: {
             content: {
-                "application/json": {
-                    [key: string]: unknown;
-                };
-                "application/x-www-form-urlencoded": {
-                    [key: string]: unknown;
-                };
-                "multipart/form-data": {
-                    [key: string]: unknown;
-                };
+                "application/json": components["schemas"]["ProjectSetupRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["ProjectSetupRequest"];
+                "multipart/form-data": components["schemas"]["ProjectSetupRequest"];
             };
         };
         responses: {
@@ -16672,9 +23532,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["ProjectOverview"];
                 };
             };
         };
@@ -16693,9 +23551,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["ProposalsInbox"];
                 };
             };
         };
@@ -16730,7 +23586,11 @@ export interface operations {
     };
     work_reports_retrieve: {
         parameters: {
-            query?: never;
+            query?: {
+                department?: number;
+                project?: number;
+                season?: number;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -16742,16 +23602,17 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["OperationalReport"];
                 };
             };
         };
     };
     work_search_retrieve: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Search query (minimum 2 characters). */
+                q?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -16763,9 +23624,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["WorkSearchResults"];
                 };
             };
         };
@@ -16909,9 +23768,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["SeasonOverview"];
                 };
             };
         };
@@ -16955,6 +23812,7 @@ export interface operations {
                 search?: string;
                 season?: number;
                 status?: string;
+                subsystem?: number;
             };
             header?: never;
             path?: never;
@@ -16974,7 +23832,10 @@ export interface operations {
     };
     work_work_orders_create: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Set to '1' to force creating a proposal. */
+                proposal?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -17150,6 +24011,34 @@ export interface operations {
             };
         };
     };
+    work_work_orders_complete_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this work order. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["WorkReasonRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["WorkReasonRequest"];
+                "multipart/form-data": components["schemas"]["WorkReasonRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkOrderDetail"];
+                };
+            };
+        };
+    };
     work_work_orders_dependencies_list: {
         parameters: {
             query?: never;
@@ -17168,6 +24057,28 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DependencyLink"][];
+                };
+            };
+        };
+    };
+    work_work_orders_history_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this work order. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkOrderStatusHistory"][];
                 };
             };
         };

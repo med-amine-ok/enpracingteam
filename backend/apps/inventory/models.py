@@ -14,6 +14,7 @@ class StockItem(models.Model):
         "purchasing.Part", on_delete=models.PROTECT, related_name="stock_items", verbose_name=_("part")
     )
     quantity_available = models.IntegerField(_("quantity available"), default=0)
+    unit = models.CharField(_("unit"), max_length=50, blank=True, default="pcs")
     location = models.CharField(_("location"), max_length=255, blank=True)
     min_threshold = models.IntegerField(_("minimum threshold"), default=0)
     updated_at = models.DateTimeField(_("updated at"), auto_now=True)
@@ -58,6 +59,15 @@ class StockMovement(models.Model):
         "tasks.Task", null=True, blank=True,
         on_delete=models.SET_NULL, related_name="stock_movements", verbose_name=_("related task"),
     )
+    deliverable = models.ForeignKey(
+        "task_management.Deliverable",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="stock_movements",
+        db_index=False,
+        verbose_name=_("deliverable"),
+    )
     moved_by = models.ForeignKey(
         "members.Member", on_delete=models.PROTECT, related_name="stock_movements", verbose_name=_("moved by")
     )
@@ -75,7 +85,10 @@ class StockMovement(models.Model):
     class Meta:
         verbose_name = _("stock movement")
         verbose_name_plural = _("stock movements")
-        indexes = [models.Index(fields=["moved_at"], name="idx_stock_movement_moved_at")]
+        indexes = [
+            models.Index(fields=["moved_at"], name="idx_stock_movement_moved_at"),
+            models.Index(fields=["deliverable"], name="idx_stock_movement_deliverable"),
+        ]
         constraints = [
             models.CheckConstraint(
                 condition=(

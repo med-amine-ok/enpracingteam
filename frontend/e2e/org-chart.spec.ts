@@ -32,7 +32,7 @@ test("shows the units as a tree, with the members of each one", async ({ page })
   await expect(electronics.getByText(DEMO.lina.name)).toBeVisible();
   await expect(electronics.getByText(DEMO.rayan.name)).toBeVisible();
 
-  await expect(unitCard(page, "Business Projects Department").getByText("Aucun membre")).toBeVisible();
+  await expect(unitCard(page, "Business & Innovation Department").getByText("Aucun membre")).toBeVisible();
 });
 
 test("opens a department's page from its card: its livery, its people and its projects", async ({ page }) => {

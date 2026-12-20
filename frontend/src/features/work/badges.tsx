@@ -8,6 +8,7 @@ import type {
   BlockerStatus,
   ProjectCategory,
   ProjectHealth,
+  ProjectKind,
   ProjectStatus,
   SubsystemStatus,
   TaskHealth,
@@ -139,6 +140,21 @@ export function PriorityBadge({ priority }: { priority: TaskPriority | "" | null
     return null;
   }
   return <Badge tone={PRIORITY_TONES[priority]}>{t(`priority.${priority}`)}</Badge>;
+}
+
+const PROJECT_KIND_TONES: Record<ProjectKind, BadgeTone> = {
+  club: "neutral",
+  technical_program: "strong",
+  technical_part: "info",
+  technical_standalone: "warning",
+};
+
+export function ProjectKindBadge({ kind }: { kind: ProjectKind | undefined }) {
+  const t = useTranslations("Work");
+  if (!kind) {
+    return null;
+  }
+  return <Badge tone={PROJECT_KIND_TONES[kind]}>{t(`projectKind.${kind}`)}</Badge>;
 }
 
 export function CategoryBadge({ category }: { category: ProjectCategory }) {

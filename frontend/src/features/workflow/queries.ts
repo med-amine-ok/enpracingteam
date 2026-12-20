@@ -3,11 +3,14 @@
 import { useQuery, type QueryClient } from "@tanstack/react-query";
 import { useMe } from "@/features/auth/use-me";
 import {
+  fetchAssignmentHistory,
   fetchBlockers,
   fetchDeliverable,
   fetchDeliverableActivity,
   fetchDeliverables,
   fetchDependencies,
+  fetchGlobalWorkActivity,
+  fetchManualReleaseAudit,
   fetchOperationalReport,
   fetchProjectOverview,
   fetchProposals,
@@ -17,8 +20,10 @@ import {
   fetchWorkMe,
   fetchWorkOrder,
   fetchWorkOrderActivity,
+  fetchWorkOrderHistory,
   fetchWorkOrders,
   fetchWorkProjects,
+  type ActivityFilters,
   type DeliverableFilters,
   type WorkOrderFilters,
 } from "./api";
@@ -35,14 +40,18 @@ export const workflowKeys = {
   workOrders: (filters: Omit<WorkOrderFilters, "page"> = {}) => ["workflow", "work-orders", filters] as const,
   workOrder: (id: number) => ["workflow", "work-order", id] as const,
   workOrderActivity: (id: number) => ["workflow", "work-order-activity", id] as const,
+  workOrderHistory: (id: number) => ["workflow", "work-order-history", id] as const,
   deliverables: (filters: Omit<DeliverableFilters, "page"> = {}) => ["workflow", "deliverables", filters] as const,
   deliverable: (id: number) => ["workflow", "deliverable", id] as const,
   deliverableActivity: (id: number) => ["workflow", "deliverable-activity", id] as const,
+  assignmentHistory: (id: number) => ["workflow", "assignment-history", id] as const,
   dependencies: (filters: Record<string, unknown> = {}) => ["workflow", "dependencies", filters] as const,
+  manualReleaseAudit: (id: number) => ["workflow", "manual-release-audit", id] as const,
   blockers: (filters: Record<string, unknown> = {}) => ["workflow", "blockers", filters] as const,
   proposals: ["workflow", "proposals"] as const,
   dashboard: (department?: number) => ["workflow", "dashboard", department ?? 0] as const,
   report: (filters: Record<string, unknown> = {}) => ["workflow", "report", filters] as const,
+  activity: (filters: Omit<ActivityFilters, "page"> = {}) => ["workflow", "activity", filters] as const,
 };
 
 /** After any change: everything of the work module is read again. */
@@ -96,6 +105,14 @@ export function useWorkOrderActivity(id: number) {
   });
 }
 
+export function useWorkOrderHistory(id: number, enabled = true) {
+  return useQuery({
+    queryKey: workflowKeys.workOrderHistory(id),
+    queryFn: () => fetchWorkOrderHistory(id),
+    enabled: enabled && id > 0,
+  });
+}
+
 export function useDeliverables(filters: Omit<DeliverableFilters, "page"> = {}, enabled = true) {
   return useQuery({
     queryKey: workflowKeys.deliverables(filters),
@@ -116,8 +133,24 @@ export function useDeliverableActivity(id: number) {
   });
 }
 
+export function useAssignmentHistory(id: number, enabled = true) {
+  return useQuery({
+    queryKey: workflowKeys.assignmentHistory(id),
+    queryFn: () => fetchAssignmentHistory(id),
+    enabled: enabled && id > 0,
+  });
+}
+
 export function useDependencies(filters: Parameters<typeof fetchDependencies>[0] = {}) {
   return useQuery({ queryKey: workflowKeys.dependencies(filters), queryFn: () => fetchDependencies(filters) });
+}
+
+export function useManualReleaseAudit(id: number, enabled = true) {
+  return useQuery({
+    queryKey: workflowKeys.manualReleaseAudit(id),
+    queryFn: () => fetchManualReleaseAudit(id),
+    enabled: enabled && id > 0,
+  });
 }
 
 export function useBlockers(filters: Parameters<typeof fetchBlockers>[0] = {}) {
@@ -134,4 +167,12 @@ export function useWorkDashboard(department?: number) {
 
 export function useOperationalReport(filters: { season?: number; department?: number; project?: number } = {}) {
   return useQuery({ queryKey: workflowKeys.report(filters), queryFn: () => fetchOperationalReport(filters) });
+}
+
+export function useGlobalWorkActivity(filters: Omit<ActivityFilters, "page"> = {}, enabled = true) {
+  return useQuery({
+    queryKey: workflowKeys.activity(filters),
+    queryFn: () => fetchGlobalWorkActivity(filters),
+    enabled,
+  });
 }

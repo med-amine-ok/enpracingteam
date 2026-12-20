@@ -1,14 +1,19 @@
 "use client";
 
-import { ChevronRight, FolderKanban } from "lucide-react";
+import { ChevronRight, FolderKanban, Pencil } from "lucide-react";
 import Image from "next/image";
 import { useTranslations } from "next-intl";
 import { useParams } from "next/navigation";
+import { useState } from "react";
 import { Alert } from "@/components/ui/alert";
 import { Avatar } from "@/components/ui/avatar";
 import { BackLink } from "@/components/ui/back-link";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Card, LinesPlaceholder } from "@/components/ui/card";
 import { LoadError } from "@/components/ui/load-error";
+import { useMe } from "@/features/auth/use-me";
+import type { Member, OrgUnit } from "@/features/members/api";
 import { useMembers, useOrgUnits, useUnitLivery } from "@/features/members/use-members";
 import { progressOf } from "@/features/projects/project-roadmap";
 import type { Project } from "@/features/work/api";
@@ -18,7 +23,9 @@ import { useProjects } from "@/features/work/queries";
 import { Link } from "@/i18n/navigation";
 import { clubToday } from "@/lib/dates";
 import { errorText } from "@/lib/error-text";
-import { buildOrgChart, type UnitNode, type UnitPerson } from "./tree";
+import { OrgUnitForm } from "./org-unit-form";
+import { ProjectDepartmentView } from "./project-department-view";
+import { buildOrgChart, type UnitNode } from "./tree";
 
 function find(nodes: UnitNode[], id: number): UnitNode | null {
   for (const node of nodes) {
@@ -33,21 +40,6 @@ function find(nodes: UnitNode[], id: number): UnitNode | null {
   return null;
 }
 
-/** The people of a unit and of every unit below it, each once (their membership in the highest unit). */
-function everyone(node: UnitNode): UnitPerson[] {
-  const seen = new Map<number, UnitPerson>();
-  const visit = (current: UnitNode) => {
-    for (const person of current.people) {
-      if (!seen.has(person.member.id)) {
-        seen.set(person.member.id, person);
-      }
-    }
-    current.children.forEach(visit);
-  };
-  visit(node);
-  return [...seen.values()];
-}
-
 function unitIds(node: UnitNode): number[] {
   return [node.unit.id, ...node.children.flatMap(unitIds)];
 }
@@ -58,6 +50,7 @@ export function UnitPage() {
   const t = useTranslations("OrgChart");
   const tErrors = useTranslations("Errors");
   const { id } = useParams<{ id: string }>();
+  const me = useMe();
   const units = useOrgUnits();
   const members = useMembers();
   const projects = useProjects();
@@ -89,10 +82,23 @@ export function UnitPage() {
       </div>
     );
   }
+  const caps = me.data?.capabilities;
+  const isClubAdmin = Boolean(caps?.is_club_admin);
+  const techTeamIds = caps?.technical_team_admin_org_ids ?? [];
+  const canEdit =
+    isClubAdmin ||
+    ((node.unit.type === "technical_department" || node.unit.type === "fs_department") &&
+      node.unit.parent != null &&
+      techTeamIds.includes(node.unit.parent));
   const ids = new Set(unitIds(node));
   return (
     <UnitContent
       node={node}
+      allUnits={units.data}
+      allMembers={members.data}
+      canEdit={canEdit}
+      isClubAdmin={isClubAdmin}
+      technicalTeamIds={techTeamIds}
       projects={projects.data?.filter((project) => ids.has(project.org_unit.id))}
       projectsError={projects.error}
     />
@@ -101,17 +107,32 @@ export function UnitPage() {
 
 function UnitContent({
   node,
+  allUnits,
+  allMembers,
+  canEdit,
+  isClubAdmin,
+  technicalTeamIds,
   projects,
   projectsError,
 }: {
   node: UnitNode;
+  allUnits: OrgUnit[];
+  allMembers: Member[];
+  canEdit: boolean;
+  isClubAdmin: boolean;
+  technicalTeamIds: number[];
   projects: Project[] | undefined;
   projectsError: Error | null;
 }) {
   const t = useTranslations("OrgChart");
   const unitLivery = useUnitLivery();
+  const [editing, setEditing] = useState(false);
   const colours = unitLivery(node.unit.code);
-  const people = everyone(node);
+  const isProjectDept = node.unit.code === "dept-projet";
+  const isTechnicalTeam = node.unit.type === "fs_team" || node.unit.type === "technical_team";
+  const isProjectHierarchyUnit = isProjectDept || isTechnicalTeam;
+  // Every distinct individual in this unit and all descendant units without exception.
+  const people = node.allPeople;
   const heads = node.people.filter((person) => person.membership.role.is_leadership);
   const rest = people.filter((person) => !heads.some((head) => head.member.id === person.member.id));
   const groups = [
@@ -121,8 +142,26 @@ function UnitContent({
   ] as const;
 
   return (
-    <div className="mx-auto max-w-5xl space-y-6">
-      <BackLink href="/org-chart">{t("title")}</BackLink>
+    <div className={isProjectHierarchyUnit ? "mx-auto max-w-6xl space-y-6" : "mx-auto max-w-5xl space-y-6"}>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <BackLink href="/org-chart">{t("title")}</BackLink>
+        {canEdit && !editing ? (
+          <Button variant="secondary" size="sm" onClick={() => setEditing(true)}>
+            <Pencil className="size-3.5" aria-hidden="true" />
+            {t("admin.editUnit")}
+          </Button>
+        ) : null}
+      </div>
+      {editing && canEdit ? (
+        <OrgUnitForm
+          unit={node.unit}
+          units={allUnits}
+          members={allMembers}
+          isClubAdmin={isClubAdmin}
+          technicalTeamIds={technicalTeamIds}
+          onDone={() => setEditing(false)}
+        />
+      ) : null}
       <section
         className="relative overflow-hidden rounded-lg p-6 shadow-card sm:p-8"
         style={{
@@ -143,9 +182,12 @@ function UnitContent({
           <p className="text-2xs font-bold tracking-[0.2em] uppercase opacity-80">
             {t("unitEyebrow", { type: t(`types.${node.unit.type}`), team: colours.team })}
           </p>
-          <h1 className="font-display text-4xl leading-tight font-extrabold tracking-wide uppercase">
-            <bdi>{node.unit.name}</bdi>
-          </h1>
+          <div className="flex flex-wrap items-center gap-3">
+            <h1 className="font-display text-4xl leading-tight font-extrabold tracking-wide uppercase">
+              <bdi>{node.unit.name}</bdi>
+            </h1>
+            {node.unit.short_name ? <Badge tone="strong">{node.unit.short_name}</Badge> : null}
+          </div>
           {node.unit.description ? (
             <p dir="auto" className="text-sm whitespace-pre-line opacity-90">
               {node.unit.description}
@@ -158,115 +200,144 @@ function UnitContent({
         </div>
       </section>
 
-      {heads.length > 0 ? (
-        <Card title={t("headsTitle")}>
-          <ul className="grid gap-3 sm:grid-cols-2">
-            {heads.map(({ member, membership }) => (
-              <li key={member.id} className="flex items-center gap-3 rounded-lg border border-line p-3">
-                <Avatar firstName={member.first_name} lastName={member.last_name} seed={member.id} />
-                <span className="min-w-0">
-                  <span className="block truncate font-semibold text-navy">
-                    {member.first_name} {member.last_name}
-                  </span>
-                  <bdi className="block truncate text-xs text-muted">{membership.role.name}</bdi>
-                </span>
-              </li>
-            ))}
-          </ul>
-        </Card>
-      ) : null}
+      {isProjectHierarchyUnit ? <ProjectDepartmentView unitId={node.unit.id} /> : null}
 
-      <Card title={t("membersTitle", { count: rest.length, shown: String(rest.length) })}>
-        {rest.length === 0 ? (
-          <p className="text-sm text-muted">{t("noMembers")}</p>
-        ) : (
-          <div className="space-y-5">
-            {groups
-              .filter((group) => group.people.length > 0)
-              .map((group) => (
-                <section key={group.key} aria-label={t(`level.${group.key}`)} className="space-y-2">
-                  <h3 className="eyebrow" style={{ color: colours.text }}>
-                    {t(`level.${group.key}`)} · {group.people.length}
-                  </h3>
-                  <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                    {group.people.map(({ member, membership }) => (
-                      <li key={member.id} className="flex items-center gap-3 rounded-lg border border-line p-3">
-                        <Avatar firstName={member.first_name} lastName={member.last_name} seed={member.id} size="sm" />
-                        <span className="min-w-0">
-                          <span className="block truncate text-sm font-semibold text-navy">
-                            {member.first_name} {member.last_name}
-                          </span>
-                          <span className="block truncate text-xs text-muted">
-                            <bdi>{membership.role.name}</bdi>
-                            {membership.org_unit.id !== node.unit.id ? (
-                              <>
-                                {" · "}
-                                <bdi>{membership.org_unit.name}</bdi>
-                              </>
-                            ) : null}
-                          </span>
+      {!isProjectDept ? (
+        <>
+          {heads.length > 0 ? (
+            <Card title={t("headsTitle")}>
+              <ul className="grid gap-3 sm:grid-cols-2">
+                {heads.map(({ member, membership }) => (
+                  <li key={member.id}>
+                    <Link
+                      href={`/members/${member.id}`}
+                      className="flex items-center gap-3 rounded-lg border border-line p-3 transition-colors hover:border-navy/40"
+                    >
+                      <Avatar firstName={member.first_name} lastName={member.last_name} seed={member.id} />
+                      <span className="min-w-0">
+                        <span className="block truncate font-semibold text-navy">
+                          {member.first_name} {member.last_name}
                         </span>
-                      </li>
-                    ))}
-                  </ul>
-                </section>
-              ))}
-          </div>
-        )}
-      </Card>
-
-      <Card title={t("projectsTitle")}>
-        {projectsError ? (
-          <LoadError error={projectsError} />
-        ) : !projects ? (
-          <LinesPlaceholder lines={2} />
-        ) : projects.length === 0 ? (
-          <p className="text-sm text-muted">{t("noProjects")}</p>
-        ) : (
-          <ul className="grid gap-3 sm:grid-cols-2">
-            {projects.map((project) => (
-              <li key={project.id}>
-                <Link
-                  href={`/projects/${project.id}`}
-                  className="block space-y-2 rounded-lg border border-line p-4 transition-colors hover:border-navy/30"
-                >
-                  <span className="flex items-center justify-between gap-2">
-                    <span className="flex min-w-0 items-center gap-2">
-                      <FolderKanban className="size-4 shrink-0 text-muted" aria-hidden="true" />
-                      <span dir="auto" className="truncate font-display font-bold tracking-wide text-navy uppercase">
-                        {project.name}
+                        <bdi className="block truncate text-xs text-muted">{membership.role.name}</bdi>
                       </span>
-                    </span>
-                    <ProjectHealthBadge health={project.health} />
-                  </span>
-                  <ProgressBar
-                    done={progressOf(project)}
-                    total={100}
-                    label={t("projectProgress", { name: project.name })}
-                  />
-                </Link>
-              </li>
-            ))}
-          </ul>
-        )}
-      </Card>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </Card>
+          ) : null}
 
-      {node.children.length > 0 ? (
-        <Card title={t("subUnitsTitle")}>
-          <ul className="divide-y divide-line">
-            {node.children.map((child) => (
-              <li key={child.unit.id}>
-                <Link href={`/org-chart/${child.unit.id}`} className="flex items-center gap-3 py-2.5 hover:text-racing">
-                  <bdi className="min-w-0 flex-1 truncate font-medium text-ink">{child.unit.name}</bdi>
-                  <span className="text-xs text-muted">
-                    {t("total", { count: child.total, shown: String(child.total) })}
-                  </span>
-                  <ChevronRight className="size-4 text-muted rtl:rotate-180" aria-hidden="true" />
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </Card>
+          <Card title={t("membersTitle", { count: rest.length, shown: String(rest.length) })}>
+            {rest.length === 0 ? (
+              <p className="text-sm text-muted">{t("noMembers")}</p>
+            ) : (
+              <div className="space-y-5">
+                {groups
+                  .filter((group) => group.people.length > 0)
+                  .map((group) => (
+                    <section key={group.key} aria-label={t(`level.${group.key}`)} className="space-y-2">
+                      <h3 className="eyebrow" style={{ color: colours.text }}>
+                        {t(`level.${group.key}`)} · {group.people.length}
+                      </h3>
+                      <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                        {group.people.map(({ member, membership }) => (
+                          <li key={member.id}>
+                            <Link
+                              href={`/members/${member.id}`}
+                              className="flex items-center gap-3 rounded-lg border border-line p-3 transition-colors hover:border-navy/40"
+                            >
+                              <Avatar
+                                firstName={member.first_name}
+                                lastName={member.last_name}
+                                seed={member.id}
+                                size="sm"
+                              />
+                              <span className="min-w-0">
+                                <span className="block truncate text-sm font-semibold text-navy">
+                                  {member.first_name} {member.last_name}
+                                </span>
+                                <span className="block truncate text-xs text-muted">
+                                  <bdi>{membership.role.name}</bdi>
+                                  {membership.org_unit.id !== node.unit.id ? (
+                                    <>
+                                      {" · "}
+                                      <bdi>{membership.org_unit.name}</bdi>
+                                    </>
+                                  ) : null}
+                                </span>
+                              </span>
+                            </Link>
+                          </li>
+                        ))}
+                      </ul>
+                    </section>
+                  ))}
+              </div>
+            )}
+          </Card>
+
+          {!isTechnicalTeam ? (
+            <Card title={t("projectsTitle")}>
+              {projectsError ? (
+                <LoadError error={projectsError} />
+              ) : !projects ? (
+                <LinesPlaceholder lines={2} />
+              ) : projects.length === 0 ? (
+                <p className="text-sm text-muted">{t("noProjects")}</p>
+              ) : (
+                <ul className="grid gap-3 sm:grid-cols-2">
+                  {projects.map((project) => (
+                    <li key={project.id}>
+                      <Link
+                        href={`/projects/${project.id}`}
+                        className="block space-y-2 rounded-lg border border-line p-4 transition-colors hover:border-navy/30"
+                      >
+                        <span className="flex items-center justify-between gap-2">
+                          <span className="flex min-w-0 items-center gap-2">
+                            <FolderKanban className="size-4 shrink-0 text-muted" aria-hidden="true" />
+                            <span
+                              dir="auto"
+                              className="truncate font-display font-bold tracking-wide text-navy uppercase"
+                            >
+                              {project.name}
+                            </span>
+                          </span>
+                          <ProjectHealthBadge health={project.health} />
+                        </span>
+                        <ProgressBar
+                          done={progressOf(project)}
+                          total={100}
+                          label={t("projectProgress", { name: project.name })}
+                        />
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Card>
+          ) : null}
+
+          {node.children.length > 0 ? (
+            <Card title={t("subUnitsTitle")}>
+              <ul className="divide-y divide-line">
+                {node.children.map((child) => (
+                  <li key={child.unit.id}>
+                    <Link
+                      href={`/org-chart/${child.unit.id}`}
+                      className="flex items-center gap-3 py-2.5 hover:text-racing"
+                    >
+                      <bdi className="min-w-0 flex-1 truncate font-medium text-ink">{child.unit.name}</bdi>
+                      <span className="text-xs text-muted">
+                        {t("total", { count: child.total, shown: String(child.total) })}
+                      </span>
+                      <ChevronRight className="size-4 text-muted rtl:rotate-180" aria-hidden="true" />
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </Card>
+          ) : null}
+        </>
       ) : null}
     </div>
   );

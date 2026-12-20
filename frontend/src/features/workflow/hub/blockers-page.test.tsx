@@ -40,7 +40,7 @@ describe("BlockersPage", () => {
   it("reads ?mine=1 and shows the blocker with its affected work", async () => {
     renderWithProviders(<BlockersPage />);
     expect(await screen.findByText("Le fournisseur n’a pas livré les cellules.")).toBeInTheDocument();
-    expect(fetchBlockers).toHaveBeenCalledWith({ mine: 1 });
+    expect(fetchBlockers).toHaveBeenCalledWith({ mine: "1" });
     expect(screen.getByLabelText("Seulement ceux qui me concernent")).toBeChecked();
     expect(screen.getByText("D-1 · Modéliser le boîtier").closest("a")).toHaveAttribute(
       "href",

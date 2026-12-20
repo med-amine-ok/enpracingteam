@@ -85,9 +85,16 @@ export type NotificationData = {
   event?: string;
   title?: string;
   code?: string;
+  work_order?: string;
   work_order_id?: number;
   deliverable_id?: number;
   blocker_id?: number;
+  days_left?: number;
+  days_overdue?: number;
+  dedupe_key?: string;
+  // Engineering BOM workflow (apps/communication/notify.py bom_*).
+  bom?: string;
+  revision?: string;
 };
 
 /** An API call with the session renewed if needed, a network failure becoming ApiError(0). */
@@ -95,11 +102,16 @@ function call<T extends { response: Response }>(request: () => Promise<T>) {
   return send(() => withSessionRefresh(request));
 }
 
-/** My 50 newest notifications (or only the unread ones). */
-export async function fetchNotifications(unread = false) {
-  const page = dataOf(
-    await call(() => api.GET("/api/notifications/", { params: { query: unread ? { unread: true } : {} } })),
-  );
+/** My 50 newest notifications (optionally unread-only and/or filtered by related entity type). */
+export async function fetchNotifications(unread = false, entityType?: string) {
+  const query: { unread?: boolean; entity_type?: string } = {};
+  if (unread) {
+    query.unread = true;
+  }
+  if (entityType) {
+    query.entity_type = entityType;
+  }
+  const page = dataOf(await call(() => api.GET("/api/notifications/", { params: { query } })));
   return page.results;
 }
 

@@ -111,6 +111,11 @@ function EquipmentHeader({ equipment, onEdit }: { equipment: EquipmentDetail; on
           <span className="flex flex-wrap items-center gap-1.5">
             <EquipmentStatusBadge status={equipment.status} />
             <Badge tone="neutral">{t(`category.${equipment.category}`)}</Badge>
+            {equipment.reference ? (
+              <Badge tone="neutral">
+                <bdi dir="ltr">{equipment.reference}</bdi>
+              </Badge>
+            ) : null}
             {equipment.requires_certification ? (
               <Badge tone={equipment.certified ? "success" : "warning"}>
                 <ShieldCheck className="size-3.5" aria-hidden="true" />

@@ -34,6 +34,27 @@ def loaded(queryset):
 
 
 def project_progress(project):
+    """Equal-weighted average of participating Departments (§6.3). For a `technical_program` container
+    holding child `sub_projects` (e.g. fs-2027 -> ic-2027, ev-2027), rolls up equal-weighted progress across
+    its child projects and aggregates their department breakdowns."""
+    from apps.projects.models import Project, ProjectKind
+
+    if getattr(project, "project_kind", None) == ProjectKind.TECHNICAL_PROGRAM:
+        children = list(Project.objects.filter(parent_project=project).order_by("id"))
+        if children:
+            child_values = []
+            dept_values = defaultdict(list)
+            for child in children:
+                c_val, c_depts = project_progress(child)
+                child_values.append(c_val)
+                for dept_id, dept_val in c_depts.items():
+                    if dept_val is not None:
+                        dept_values[dept_id].append(dept_val)
+                    else:
+                        dept_values.setdefault(dept_id, [])
+            by_department = {pk: plain_average(vals) for pk, vals in dept_values.items()}
+            return plain_average(child_values), by_department
+
     work_orders = defaultdict(list)
     for work_order in loaded(official_work_orders().filter(project=project)):
         work_orders[work_order.department_id].append(work_order)
@@ -43,5 +64,10 @@ def project_progress(project):
 
 
 def season_progress(season):
-    by_project = {project.pk: project_progress(project)[0] for project in season.projects.all()}
+    """Equal-weighted average of executable projects in the season (§6.4), excluding `technical_program`
+    containers so child technical parts (ic-2027, ev-2027) are never double-counted or diluted."""
+    from apps.projects.models import ProjectKind
+
+    executable = season.projects.exclude(project_kind=ProjectKind.TECHNICAL_PROGRAM)
+    by_project = {project.pk: project_progress(project)[0] for project in executable}
     return plain_average(by_project.values()), by_project

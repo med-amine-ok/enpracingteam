@@ -13,7 +13,7 @@ from apps.communication import notify
 from apps.discipline.models import season_of
 from apps.members.models import Member, MemberStatus, Membership
 
-from .models import Objective, Training, TrainingStatus, VolunteeringActivity, VolunteeringStatus
+from .models import Objective, ObjectiveStatus, Training, TrainingStatus, VolunteeringActivity, VolunteeringStatus
 
 # What the member changes in their own goal; the head changes everything.
 MEMBER_GOAL_FIELDS = {"progress", "member_note"}
@@ -40,7 +40,7 @@ def set_goal(member, data, actor):
 
 
 def change_goal(goal, data, actor, as_head):
-    if not as_head and set(data) - MEMBER_GOAL_FIELDS:
+    if not as_head and (goal.status != ObjectiveStatus.IN_PROGRESS or set(data) - MEMBER_GOAL_FIELDS):
         return False
     for name, value in data.items():
         setattr(goal, name, value)

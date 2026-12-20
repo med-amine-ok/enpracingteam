@@ -39,7 +39,7 @@ type SortKey = "rank" | "total";
 /** A calculation run: its issues, the members' and departments' rankings, a CSV export (guide §14.3–14.4). */
 export function RunDetailPage() {
   return (
-    <ScoringGate>
+    <ScoringGate require="publish">
       <RunDetail />
     </ScoringGate>
   );

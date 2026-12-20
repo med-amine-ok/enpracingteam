@@ -73,6 +73,7 @@ function item(id: number, name: string, overrides: Partial<Equipment> = {}): Equ
   return {
     id,
     name,
+    reference: "",
     category: "machine",
     status: "available",
     location: "Atelier",
@@ -224,8 +225,8 @@ describe("EquipmentView", () => {
     await waitFor(() =>
       expect(reserve).toHaveBeenCalledWith(
         5,
-        new Date("2026-10-23T10:00").toISOString(),
-        new Date("2026-10-23T12:00").toISOString(),
+        "2026-10-23T09:00:00.000Z", // 10:00 Africa/Algiers (UTC+1, no DST)
+        "2026-10-23T11:00:00.000Z", // 12:00 Africa/Algiers (UTC+1, no DST)
         "Entretoises",
       ),
     );

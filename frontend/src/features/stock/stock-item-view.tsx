@@ -98,7 +98,10 @@ function Summary({ item }: { item: StockItemDetail }) {
         </div>
         {/* Under the name on a phone (aligned with it), on its right on a wider screen. */}
         <div className="sm:text-end">
-          <p className="text-4xl font-semibold text-ink tabular-nums">{String(item.quantity_available)}</p>
+          <p className="text-4xl font-semibold text-ink tabular-nums">
+            {String(item.quantity_available)}
+            {item.unit ? <span className="ms-1.5 text-base font-normal text-muted">{item.unit}</span> : null}
+          </p>
           <p className="text-sm text-muted">{t("threshold", { threshold: String(item.min_threshold) })}</p>
         </div>
       </div>
@@ -184,8 +187,14 @@ function ActionPanel({ item, panel, onClose }: { item: StockItemDetail; panel: P
       return (
         <EditForm
           {...props}
-          onSubmit={(location, threshold) =>
-            act.mutate(() => changeStockLine(item.id, { location, min_threshold: threshold }))
+          onSubmit={(location, threshold, unit) =>
+            act.mutate(() =>
+              changeStockLine(item.id, {
+                location,
+                min_threshold: threshold,
+                ...(unit !== item.unit ? { unit } : {}),
+              }),
+            )
           }
         />
       );
@@ -463,23 +472,24 @@ function EditForm({
   error,
   onClose,
   onSubmit,
-}: FormProps & { onSubmit: (location: string, threshold: number) => void }) {
+}: FormProps & { onSubmit: (location: string, threshold: number, unit: string) => void }) {
   const t = useTranslations("Stock");
   const [location, setLocation] = useState(item.location);
   const [threshold, setThreshold] = useState(String(item.min_threshold));
+  const [unit, setUnit] = useState(item.unit ?? "pcs");
   const count = Number(threshold);
   const valid = threshold !== "" && Number.isInteger(count) && count >= 0;
 
   function submit(event: FormEvent) {
     event.preventDefault();
     if (valid) {
-      onSubmit(location.trim(), count);
+      onSubmit(location.trim(), count, unit.trim() || "pcs");
     }
   }
 
   return (
     <PanelFrame title={t("panels.editTitle")} onSubmit={submit}>
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid gap-4 sm:grid-cols-3">
         <TextField
           label={t("panels.location")}
           value={location}
@@ -494,6 +504,12 @@ function EditForm({
           inputMode="numeric"
           value={threshold}
           onChange={(event) => setThreshold(event.target.value)}
+        />
+        <TextField
+          label={t("panels.unit")}
+          maxLength={50}
+          value={unit}
+          onChange={(event) => setUnit(event.target.value)}
         />
       </div>
       {error}

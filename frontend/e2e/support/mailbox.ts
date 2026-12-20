@@ -74,12 +74,42 @@ function findMessage<T>(address: string, since: number, accept: (body: string) =
 }
 
 /**
- * The text of the e-mail, as a mail client shows it. Django picks the most compact encoding: plain
- * 8-bit text for French or English, base64 for Arabic (mostly non-Latin letters), and
- * quoted-printable when lines are long.
+ * The text of the e-mail, as a mail client shows it. Handles both single-part messages and
+ * multipart/alternative (EmailMultiAlternatives), preferring the decoded text/plain part when
+ * present. Django picks the most compact encoding per part: 8-bit, base64 (e.g. accented/Arabic
+ * UTF-8), or quoted-printable.
  */
-function decodeBody(headers: string, body: string) {
-  const encoding = headers.match(/^content-transfer-encoding:\s*(\S+)/im)?.[1].toLowerCase();
+function decodeBody(headers: string, body: string): string {
+  const unfolded = headers.replace(/\r?\n[ \t]+/g, " ");
+  const multipart = unfolded.match(/^content-type:\s*multipart\/[^;]+;.*?\bboundary=("?)([^"\s;]+)\1/im);
+  if (multipart) {
+    const boundary = multipart[2].replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const rawParts = body
+      .split(new RegExp(`--${boundary}(?:--)?(?:\\r?\\n|$)`))
+      .slice(1)
+      .map((part) => part.replace(/^\r?\n/, "").replace(/\r?\n$/, ""))
+      .filter((part) => part.trim().length > 0);
+    const decoded: { isPlain: boolean; text: string }[] = [];
+    for (const part of rawParts) {
+      const sep = part.match(/\r?\n\r?\n/);
+      if (!sep || sep.index === undefined) {
+        continue;
+      }
+      const partHeaders = part.slice(0, sep.index);
+      const partBody = part.slice(sep.index + sep[0].length);
+      const partUnfolded = partHeaders.replace(/\r?\n[ \t]+/g, " ");
+      const isPlain = /^content-type:\s*text\/plain\b/im.test(partUnfolded);
+      decoded.push({ isPlain, text: decodeBody(partHeaders, partBody) });
+    }
+    const plain = decoded.filter((entry) => entry.isPlain).map((entry) => entry.text);
+    if (plain.length > 0) {
+      return plain.join("\n\n");
+    }
+    if (decoded.length > 0) {
+      return decoded.map((entry) => entry.text).join("\n\n");
+    }
+  }
+  const encoding = unfolded.match(/^content-transfer-encoding:\s*(\S+)/im)?.[1].toLowerCase();
   if (encoding === "base64") {
     return Buffer.from(body.replace(/\s+/g, ""), "base64").toString("utf8");
   }

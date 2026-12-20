@@ -8,7 +8,7 @@ import { Card, LinesPlaceholder } from "@/components/ui/card";
 import { LoadError } from "@/components/ui/load-error";
 import { Link } from "@/i18n/navigation";
 import { fetchWorkOrderDependencies, type DependencyLink, type WorkOrderDetail } from "../api";
-import { useWorkOrderActivity, workflowKeys } from "../queries";
+import { useWorkOrderActivity, useWorkOrderHistory, workflowKeys } from "../queries";
 import { memberName, useDay } from "./shared";
 
 /** The dependencies of its Deliverables (spec §10.9: no Work Order dependency of its own). */
@@ -73,44 +73,81 @@ function DependencyRow({ link }: { link: DependencyLink }) {
   );
 }
 
-/** Who did what and when, the Deliverables' events included (newest first, as the API sends them). */
+/** Who did what and when, with Work Order status history and Deliverables' events (newest first). */
 export function WorkOrderActivity({ order }: { order: WorkOrderDetail }) {
   const t = useTranslations("WorkOrders");
   const tFlow = useTranslations("Workflow");
   const day = useDay();
   const activity = useWorkOrderActivity(order.id);
+  const history = useWorkOrderHistory(order.id);
   return (
-    <Card title={t("tab.activity")}>
-      {activity.error ? (
-        <LoadError error={activity.error} />
-      ) : !activity.data ? (
-        <LinesPlaceholder lines={4} />
-      ) : activity.data.length === 0 ? (
-        <p className="text-sm text-muted">{tFlow("noneYet")}</p>
-      ) : (
-        <ol className="space-y-3 border-s border-line ps-4">
-          {activity.data.map((event) => (
-            <li key={event.id} className="relative space-y-0.5 text-sm">
-              <span className="absolute -start-[1.3rem] top-1.5 size-2 rounded-full bg-racing" aria-hidden="true" />
-              <p className="text-ink">
-                {t("activityLine", {
-                  actor: memberName(event.actor) || tFlow("system"),
-                  action: tFlow(`action.${event.action}`),
-                  entity: tFlow(`entity.${event.entity_type}`),
-                })}
-              </p>
-              <time dateTime={event.occurred_at} className="block text-xs text-muted tabular-nums">
-                {day(event.occurred_at, true)}
-              </time>
-              {event.reason ? (
-                <p dir="auto" className="text-xs whitespace-pre-line text-muted">
-                  {event.reason}
+    <div className="space-y-6">
+      <Card title={t("statusHistory")}>
+        {history.error ? (
+          <LoadError error={history.error} />
+        ) : !history.data ? (
+          <LinesPlaceholder lines={2} />
+        ) : history.data.length === 0 ? (
+          <p className="text-sm text-muted">{t("noStatusHistory")}</p>
+        ) : (
+          <ol className="space-y-2.5 border-s border-line ps-4">
+            {history.data.map((entry) => (
+              <li key={entry.id} className="relative space-y-0.5 text-sm">
+                <span className="absolute -start-[1.3rem] top-1.5 size-2 rounded-full bg-navy" aria-hidden="true" />
+                <p className="font-medium text-ink">
+                  {t("statusTransition", {
+                    from: entry.from_status ? tFlow(`workOrderStatus.${entry.from_status}`) : "—",
+                    to: tFlow(`workOrderStatus.${entry.to_status}`),
+                  })}
                 </p>
-              ) : null}
-            </li>
-          ))}
-        </ol>
-      )}
-    </Card>
+                <p className="text-xs text-muted">
+                  <bdi>{memberName(entry.changed_by) || tFlow("system")}</bdi> ·{" "}
+                  <time dateTime={entry.changed_at} className="tabular-nums">
+                    {day(entry.changed_at, true)}
+                  </time>
+                </p>
+                {entry.reason ? (
+                  <p dir="auto" className="text-xs whitespace-pre-line text-muted">
+                    {entry.reason}
+                  </p>
+                ) : null}
+              </li>
+            ))}
+          </ol>
+        )}
+      </Card>
+      <Card title={t("tab.activity")}>
+        {activity.error ? (
+          <LoadError error={activity.error} />
+        ) : !activity.data ? (
+          <LinesPlaceholder lines={4} />
+        ) : activity.data.length === 0 ? (
+          <p className="text-sm text-muted">{tFlow("noneYet")}</p>
+        ) : (
+          <ol className="space-y-3 border-s border-line ps-4">
+            {activity.data.map((event) => (
+              <li key={event.id} className="relative space-y-0.5 text-sm">
+                <span className="absolute -start-[1.3rem] top-1.5 size-2 rounded-full bg-racing" aria-hidden="true" />
+                <p className="text-ink">
+                  {t("activityLine", {
+                    actor: memberName(event.actor) || tFlow("system"),
+                    action: tFlow(`action.${event.action}`),
+                    entity: tFlow(`entity.${event.entity_type}`),
+                  })}
+                </p>
+                <time dateTime={event.occurred_at} className="block text-xs text-muted tabular-nums">
+                  {day(event.occurred_at, true)}
+                </time>
+                {event.reason ? (
+                  <p dir="auto" className="text-xs whitespace-pre-line text-muted">
+                    {event.reason}
+                  </p>
+                ) : null}
+              </li>
+            ))}
+          </ol>
+        )}
+      </Card>
+    </div>
   );
 }

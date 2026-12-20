@@ -85,9 +85,11 @@ class WorkOrderTests(Api, APITestCase):
         self.assertIn("90", str(self.call(self.t.lead, "post", url + "activate/", None, 400).json()))
         self.call(self.t.lead, "post", url + "weights/", {"weights": {second["id"]: "40"}}, 200)
         self.assertEqual(self.call(self.t.lead, "post", url + "activate/", None, 200).json()["status"], "active")
-        # Frozen now: no silent change (§7.2).
+        # Policy D-4: Hard post-activation lock — Heads cannot mutate budget_tier or weights; superuser override requires reason.
         self.call(self.t.lead, "patch", url, {"budget_tier": 5}, 400)
-        self.call(self.t.lead, "patch", url, {"budget_tier": 5, "reason": "scope change approved"}, 200)
+        self.call(self.t.lead, "patch", url, {"budget_tier": 5, "reason": "scope change approved"}, 400)
+        self.call(self.t.admin, "patch", url, {"budget_tier": 5}, 400)
+        self.call(self.t.admin, "patch", url, {"budget_tier": 5, "reason": "emergency superuser override"}, 200)
         self.call(self.t.lead, "post", url + "weights/", {"weights": {first["id"]: "50", second["id"]: "50"}}, 400)
 
     def test_only_the_head_of_the_department_plans(self):
@@ -149,8 +151,9 @@ class DeliverableTests(Api, APITestCase):
         self.assertTrue(second["is_complete"] and second["is_first_complete"])
         self.assertEqual(list(FirstCompleteSubmissionSnapshot.objects.get().members.values_list("member", flat=True)),
                          [t.engineer.pk])
-        # Only the club admins give the quality mark (decision of 25/11/2026); the Head validates without it.
-        self.call(t.lead, "post", f"submissions/{second['id']}/review/", {"decision": "validated", "raw_quality": "4.5"}, 403)
+        # Policy D-3: bare Club Admins (Admins group only, not Head/Ranking Admin) cannot enter quality marks.
+        self.call(t.club_admin, "post", f"submissions/{second['id']}/review/",
+                  {"decision": "validated", "raw_quality": "4.5"}, 403)
         self.call(t.lead, "post", f"submissions/{second['id']}/review/", {"decision": "validated"}, 201)
         self.assertEqual(Deliverable.objects.get(pk=self.item["id"]).status, "validated")
         self.assertEqual(WorkOrder.objects.get(pk=self.wo["id"]).status, "completed")

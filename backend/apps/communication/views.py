@@ -11,7 +11,14 @@ from .serializers import CountSerializer, NotificationSerializer
 @extend_schema_view(
     list=extend_schema(
         summary="My notifications, newest first",
-        parameters=[OpenApiParameter("unread", bool, description="Only the unread ones.")],
+        parameters=[
+            OpenApiParameter("unread", bool, description="Only the unread ones."),
+            OpenApiParameter(
+                "entity_type",
+                str,
+                description="Filter by related record type (comma-separated supported, e.g. 'bom' or 'work_order,deliverable').",
+            ),
+        ],
     ),
 )
 class NotificationViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
@@ -22,8 +29,16 @@ class NotificationViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
 
     def get_queryset(self):
         notifications = Notification.objects.filter(member=self.request.user).select_related("actor")
-        if self.action == "list" and self.request.query_params.get("unread") in ("1", "true"):
-            notifications = notifications.filter(is_read=False)
+        if self.action == "list":
+            if self.request.query_params.get("unread") in ("1", "true"):
+                notifications = notifications.filter(is_read=False)
+            raw_entity_type = (self.request.query_params.get("entity_type") or "").strip()
+            if raw_entity_type:
+                entity_types = [part.strip() for part in raw_entity_type.split(",") if part.strip()]
+                if len(entity_types) == 1:
+                    notifications = notifications.filter(related_entity_type=entity_types[0])
+                elif entity_types:
+                    notifications = notifications.filter(related_entity_type__in=entity_types)
         return notifications
 
     def unread(self):

@@ -252,7 +252,7 @@ class OTPViewsAPITests(APITestCase):
         self.assertIn("Invalid or expired", response.data["detail"])
 
     def test_refresh_token_api_flow(self):
-        """POST /api/auth/refresh/ uses refresh cookie and sets a new access cookie."""
+        """POST /api/auth/refresh/ uses refresh cookie + X-CSRF-Token and sets a new access cookie."""
         # 1. Login to get cookies
         otp, code = LoginOTP.issue(self.member)
         login_resp = self.client.post("/api/auth/otp/verify/", {
@@ -260,11 +260,13 @@ class OTPViewsAPITests(APITestCase):
             "code": code,
         })
         refresh_token = login_resp.cookies[settings.AUTH_COOKIE_REFRESH].value
+        csrf_token = login_resp.cookies[settings.AUTH_COOKIE_CSRF].value
 
-        # 2. Call refresh endpoint with refresh cookie
+        # 2. Call refresh endpoint with refresh + CSRF cookie and matching X-CSRF-Token header
         self.client.cookies.clear()
         self.client.cookies[settings.AUTH_COOKIE_REFRESH] = refresh_token
-        refresh_resp = self.client.post("/api/auth/refresh/")
+        self.client.cookies[settings.AUTH_COOKIE_CSRF] = csrf_token
+        refresh_resp = self.client.post("/api/auth/refresh/", HTTP_X_CSRF_TOKEN=csrf_token)
 
         self.assertEqual(refresh_resp.status_code, status.HTTP_200_OK)
         self.assertIn(settings.AUTH_COOKIE_ACCESS, refresh_resp.cookies)
@@ -279,30 +281,34 @@ class OTPViewsAPITests(APITestCase):
                 )
                 _otp, code = LoginOTP.issue(member)
                 login = self.client.post("/api/auth/otp/verify/", {"email": member.email, "code": code})
+                csrf_token = login.cookies[settings.AUTH_COOKIE_CSRF].value
                 self.client.cookies.clear()
                 self.client.cookies[settings.AUTH_COOKIE_REFRESH] = login.cookies[settings.AUTH_COOKIE_REFRESH].value
+                self.client.cookies[settings.AUTH_COOKIE_CSRF] = csrf_token
                 if case == "deleted":
                     member.delete()
                 else:
                     Member.objects.filter(pk=member.pk).update(is_active=False)
 
-                response = self.client.post("/api/auth/refresh/")
+                response = self.client.post("/api/auth/refresh/", HTTP_X_CSRF_TOKEN=csrf_token)
                 self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
                 self.assertEqual(response.cookies[settings.AUTH_COOKIE_REFRESH].value, "")  # cleared
 
     def test_logout_api_clears_cookies(self):
-        """POST /api/auth/logout/ deletes all authentication cookies."""
+        """POST /api/auth/logout/ deletes all authentication cookies when X-CSRF-Token matches."""
         otp, code = LoginOTP.issue(self.member)
         login_resp = self.client.post("/api/auth/otp/verify/", {
             "email": self.member.email,
             "code": code,
         })
         refresh_token = login_resp.cookies[settings.AUTH_COOKIE_REFRESH].value
+        csrf_token = login_resp.cookies[settings.AUTH_COOKIE_CSRF].value
 
         self.client.cookies.clear()
         self.client.cookies[settings.AUTH_COOKIE_REFRESH] = refresh_token
+        self.client.cookies[settings.AUTH_COOKIE_CSRF] = csrf_token
 
-        logout_resp = self.client.post("/api/auth/logout/")
+        logout_resp = self.client.post("/api/auth/logout/", HTTP_X_CSRF_TOKEN=csrf_token)
         self.assertEqual(logout_resp.status_code, status.HTTP_200_OK)
         # Check access cookie deleted (max-age 0 or empty)
         self.assertEqual(logout_resp.cookies[settings.AUTH_COOKIE_ACCESS].value, "")
@@ -415,6 +421,7 @@ class ExecutiveBureauSyncTests(TestCase):
             role_type=MemberRoleType.HEAD_OF_DEPARTMENT,
             scope=RoleScope.FS_TEAM,
             is_leadership=True,
+            grants_executive_bureau=True,
         )
         self.dept = OrgUnit.objects.create(
             name="Aerodynamics Department",
@@ -748,13 +755,13 @@ def _make_privacy_fixture():
     admin = Member.objects.create_user(email="club.admin@g.enp.edu.dz", first_name="Club", last_name="Admin",
                                        password=None, phone="0600000004")
 
-    heads_group = Group.objects.create(name="Department Heads")
+    heads_group, _ = Group.objects.get_or_create(name="Department Heads")
     heads_group.permissions.set(Permission.objects.filter(
         content_type__app_label="members", codename__in=["view_member", "change_member"]))
     head.groups.add(heads_group)
     head.is_staff = True
     head.save()
-    Group.objects.create(name="Admins").user_set.add(admin)
+    Group.objects.get_or_create(name="Admins")[0].user_set.add(admin)
     return {"head": head, "ops_member": ops_member, "media_member": media_member, "admin": admin}
 
 

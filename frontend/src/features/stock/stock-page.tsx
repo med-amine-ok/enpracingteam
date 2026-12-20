@@ -133,7 +133,12 @@ function StockRow({ item }: { item: StockItem }) {
       <div className="flex items-center gap-3 sm:w-52 sm:justify-end">
         <StockLevelBadge quantity={item.quantity_available} low={item.is_low} />
         <p className="text-end">
-          <span className="block text-xl font-semibold text-ink tabular-nums">{String(item.quantity_available)}</span>
+          <span className="block text-xl font-semibold text-ink tabular-nums">
+            {String(item.quantity_available)}
+            {item.unit && item.unit !== "pcs" ? (
+              <span className="ms-1 text-xs font-normal text-muted">{item.unit}</span>
+            ) : null}
+          </span>
           <span className="block text-xs text-muted">{t("threshold", { threshold: String(item.min_threshold) })}</span>
         </p>
       </div>

@@ -62,7 +62,7 @@ test("Omar, the Team Manager, makes Yacine a project manager, then creates the M
   const form = omar.getByRole("form", { name: "Nouveau projet" });
   await form.getByLabel("Nom du projet").fill("MATE ROV E2E");
   await form.getByLabel("Catégorie").selectOption({ label: "Compétition complémentaire" });
-  await expect(form.getByLabel("Unité responsable").locator("option:checked")).toHaveText("MATE ROV");
+  await expect(form.getByLabel("Unité responsable").locator("option:checked")).toHaveText("MATE ROV Team");
   await form.getByLabel("Chef de projet").selectOption({ label: "Yacine Demo" });
   await form.getByRole("button", { name: "Créer le projet" }).click();
   await expect(omar.getByRole("heading", { level: 1, name: "MATE ROV E2E" })).toBeVisible();

@@ -1,35 +1,58 @@
 "use client";
 
 import { Link } from "@/i18n/navigation";
-import { ChevronDown, Users } from "lucide-react";
+import { ChevronDown, Plus, Users } from "lucide-react";
 import { useTranslations } from "next-intl";
 import Image from "next/image";
 import { useId, useMemo, useState } from "react";
 import { Alert } from "@/components/ui/alert";
 import { Avatar } from "@/components/ui/avatar";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page-header";
+import { useMe } from "@/features/auth/use-me";
 import { useMembers, useOrgUnits, useUnitLivery } from "@/features/members/use-members";
 import { clubToday } from "@/lib/dates";
 import { errorText } from "@/lib/error-text";
 import { cn } from "@/lib/utils";
+import { OrgUnitForm } from "./org-unit-form";
 import { buildOrgChart, type UnitNode, type UnitPerson } from "./tree";
 
 /** The organisation of the team: every unit, its leaders and its members. */
 export function OrgChart() {
   const t = useTranslations("OrgChart");
   const tErrors = useTranslations("Errors");
+  const me = useMe();
   const members = useMembers();
   const units = useOrgUnits();
+  const [creating, setCreating] = useState(false);
   const tree = useMemo(
     () => (members.data && units.data ? buildOrgChart(units.data, members.data, clubToday(new Date())) : null),
     [members.data, units.data],
   );
   const error = members.error ?? units.error;
+  const caps = me.data?.capabilities;
+  const canManageUnits = Boolean(caps?.can_manage_org_units);
 
   return (
     <div className="mx-auto max-w-6xl space-y-6">
-      <PageHeader eyebrow={t("eyebrow")} title={t("title")} description={t("intro")} />
+      <PageHeader eyebrow={t("eyebrow")} title={t("title")} description={t("intro")}>
+        {canManageUnits && units.data && members.data && !creating ? (
+          <Button onClick={() => setCreating(true)}>
+            <Plus className="size-4" aria-hidden="true" />
+            {t("admin.newUnit")}
+          </Button>
+        ) : null}
+      </PageHeader>
+      {creating && canManageUnits && units.data && members.data ? (
+        <OrgUnitForm
+          units={units.data}
+          members={members.data}
+          isClubAdmin={Boolean(caps?.is_club_admin)}
+          technicalTeamIds={caps?.technical_team_admin_org_ids ?? []}
+          onDone={() => setCreating(false)}
+        />
+      ) : null}
       {error ? (
         <div className="space-y-3">
           <Alert tone="error">{errorText(error, tErrors)}</Alert>
@@ -162,8 +185,9 @@ function UnitBranch({ node }: { node: UnitNode }) {
   const [open, setOpen] = useState(false);
   const listId = useId();
   const leaders = node.people.filter((person) => person.membership.role.is_leadership);
-  // The leaders are already shown: the list only adds the others.
-  const others = node.people.filter((person) => !person.membership.role.is_leadership);
+  const leaderIds = new Set(leaders.map((person) => person.member.id));
+  // Every individual in this unit and all its children not already shown in the direct leaders strip.
+  const others = node.allPeople.filter((person) => !leaderIds.has(person.member.id));
   const isRoot = node.unit.type === "root";
   const colours = unitLivery(node.unit.code);
 
@@ -187,14 +211,19 @@ function UnitBranch({ node }: { node: UnitNode }) {
               {t(`types.${node.unit.type}`)}
             </p>
             {/* Unit names are data, shown as saved in the ERP. */}
-            <h2
-              className={cn(
-                "font-display text-lg font-bold tracking-wide uppercase",
-                isRoot ? "text-white" : "text-navy",
-              )}
-            >
-              {node.unit.name}
-            </h2>
+            <div className="flex flex-wrap items-center gap-2">
+              <h2
+                className={cn(
+                  "font-display text-lg font-bold tracking-wide uppercase",
+                  isRoot ? "text-white" : "text-navy",
+                )}
+              >
+                <Link href={`/org-chart/${node.unit.id}`} className="hover:underline">
+                  {node.unit.name}
+                </Link>
+              </h2>
+              {node.unit.short_name ? <Badge tone={isRoot ? "strong" : "neutral"}>{node.unit.short_name}</Badge> : null}
+            </div>
           </div>
           <span
             className={cn(
@@ -222,7 +251,10 @@ function UnitBranch({ node }: { node: UnitNode }) {
               aria-expanded={open}
               aria-controls={listId}
               onClick={() => setOpen((value) => !value)}
-              className="inline-flex items-center gap-1.5 text-sm font-medium text-navy hover:underline"
+              className={cn(
+                "inline-flex items-center gap-1.5 text-sm font-medium hover:underline",
+                isRoot ? "text-white/90" : "text-navy",
+              )}
             >
               <ChevronDown className={cn("size-4 transition-transform", open && "rotate-180")} aria-hidden="true" />
               {open
@@ -230,21 +262,37 @@ function UnitBranch({ node }: { node: UnitNode }) {
                 : t(leaders.length > 0 ? "showOthers" : "showMembers", { shown: String(others.length) })}
             </button>
             {open ? (
-              <ul id={listId} className="mt-3 grid gap-2 sm:grid-cols-2">
+              <ul id={listId} className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
                 {others.map((person) => (
-                  <li key={person.membership.id} className="flex items-center gap-3 rounded-lg bg-canvas px-3 py-2">
-                    <Avatar
-                      firstName={person.member.first_name}
-                      lastName={person.member.last_name}
-                      seed={person.member.id}
-                      size="sm"
-                    />
-                    <span className="min-w-0 text-sm leading-tight">
-                      <span className="block truncate font-medium text-ink">
-                        {person.member.first_name} {person.member.last_name}
+                  <li key={person.member.id}>
+                    <Link
+                      href={`/members/${person.member.id}`}
+                      className={cn(
+                        "flex items-center gap-3 rounded-lg px-3 py-2 transition-colors",
+                        isRoot ? "bg-white/10 hover:bg-white/15" : "bg-canvas hover:bg-navy/5",
+                      )}
+                    >
+                      <Avatar
+                        firstName={person.member.first_name}
+                        lastName={person.member.last_name}
+                        seed={person.member.id}
+                        size="sm"
+                      />
+                      <span className="min-w-0 text-sm leading-tight">
+                        <span className={cn("block truncate font-medium", isRoot ? "text-white" : "text-ink")}>
+                          {person.member.first_name} {person.member.last_name}
+                        </span>
+                        <span className={cn("block truncate text-xs", isRoot ? "text-white/70" : "text-muted")}>
+                          <bdi>{person.membership.role.name}</bdi>
+                          {person.membership.org_unit.id !== node.unit.id ? (
+                            <>
+                              {" · "}
+                              <bdi>{person.membership.org_unit.name}</bdi>
+                            </>
+                          ) : null}
+                        </span>
                       </span>
-                      <span className="block truncate text-xs text-muted">{person.membership.role.name}</span>
-                    </span>
+                    </Link>
                   </li>
                 ))}
               </ul>

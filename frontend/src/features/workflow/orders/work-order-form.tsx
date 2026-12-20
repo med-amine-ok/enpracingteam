@@ -10,6 +10,7 @@ import { Card, LinesPlaceholder } from "@/components/ui/card";
 import { SelectField } from "@/components/ui/select-field";
 import { TextField } from "@/components/ui/text-field";
 import { useMembers } from "@/features/members/use-members";
+import { useSubsystemsList } from "@/features/subsystems/queries";
 import { useRouter } from "@/i18n/navigation";
 import { errorText } from "@/lib/error-text";
 import {
@@ -26,6 +27,7 @@ import { TextArea, isLocked, memberName, useDepartments } from "./shared";
 
 type Details = {
   project: string;
+  subsystem: string;
   title: string;
   description: string;
   objectives: string;
@@ -38,6 +40,7 @@ type Details = {
 function detailsOf(order?: WorkOrderDetail): Details {
   return {
     project: order?.project?.id ? String(order.project.id) : "",
+    subsystem: order?.subsystem?.id ? String(order.subsystem.id) : "",
     title: order?.title ?? "",
     description: order?.description ?? "",
     objectives: order?.objectives ?? "",
@@ -51,6 +54,7 @@ function detailsOf(order?: WorkOrderDetail): Details {
 function bodyOf(details: Details) {
   return {
     project: details.project ? Number(details.project) : null,
+    subsystem: details.subsystem ? Number(details.subsystem) : null,
     title: details.title.trim(),
     description: details.description,
     objectives: details.objectives,
@@ -66,30 +70,57 @@ function DetailFields({
   details,
   onChange,
   season,
+  departmentId,
+  isTechnicalDepartment,
 }: {
   details: Details;
   onChange: (details: Details) => void;
   season: number | null;
+  departmentId?: number | null;
+  isTechnicalDepartment?: boolean;
 }) {
   const t = useTranslations("WorkOrders");
   const tFlow = useTranslations("Workflow");
   const projects = useWorkProjects(season ?? undefined);
+  const subsystems = useSubsystemsList(
+    {
+      ...(departmentId ? { org_unit: departmentId } : {}),
+      ...(details.project ? { project: Number(details.project) } : {}),
+    },
+    Boolean(isTechnicalDepartment && departmentId),
+  );
   const members = useMembers();
   const set = (patch: Partial<Details>) => onChange({ ...details, ...patch });
   return (
     <>
-      <SelectField
-        label={t("projectOptional")}
-        value={details.project}
-        onChange={(e) => set({ project: e.target.value })}
-      >
-        <option value="">{t("noProject")}</option>
-        {(projects.data ?? []).map((project) => (
-          <option key={project.id} value={project.id}>
-            {project.name}
-          </option>
-        ))}
-      </SelectField>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <SelectField
+          label={t("projectOptional")}
+          value={details.project}
+          onChange={(e) => set({ project: e.target.value, subsystem: "" })}
+        >
+          <option value="">{t("noProject")}</option>
+          {(projects.data ?? []).map((project) => (
+            <option key={project.id} value={project.id}>
+              {project.name}
+            </option>
+          ))}
+        </SelectField>
+        {isTechnicalDepartment ? (
+          <SelectField
+            label={t("subsystemOptional")}
+            value={details.subsystem}
+            onChange={(e) => set({ subsystem: e.target.value })}
+          >
+            <option value="">{t("noSubsystem")}</option>
+            {(subsystems.data ?? []).map((sub) => (
+              <option key={sub.id} value={sub.id}>
+                {sub.name}
+              </option>
+            ))}
+          </SelectField>
+        ) : null}
+      </div>
       <TextField
         label={t("titleColumn")}
         required
@@ -170,6 +201,8 @@ export function NewWorkOrder() {
   const [department, setDepartment] = useState("");
   const [details, setDetails] = useState<Details>(detailsOf());
   const season = seasonChoice ?? (me.data?.current_season ? String(me.data.current_season.id) : "");
+  const selectedDept = departments.find((unit) => String(unit.id) === department);
+  const isTechDept = selectedDept?.type === "fs_department" || selectedDept?.type === "technical_department";
   const heads =
     !!department && (!!me.data?.is_club_admin || !!me.data?.headed_department_ids?.includes(Number(department)));
 
@@ -228,7 +261,13 @@ export function NewWorkOrder() {
           {department ? (
             <Alert tone={heads ? "success" : "info"}>{heads ? t("createsOfficial") : t("createsProposal")}</Alert>
           ) : null}
-          <DetailFields details={details} onChange={setDetails} season={season ? Number(season) : null} />
+          <DetailFields
+            details={details}
+            onChange={setDetails}
+            season={season ? Number(season) : null}
+            departmentId={department ? Number(department) : null}
+            isTechnicalDepartment={isTechDept}
+          />
           <div className="flex flex-wrap justify-end gap-2">
             <Button variant="ghost" onClick={() => router.back()} disabled={save.isPending}>
               {t("cancel")}
@@ -285,7 +324,15 @@ export function EditWorkOrder({ order, onDone }: { order: WorkOrderDetail; onDon
         }}
       >
         {save.isError ? <Alert tone="error">{errorText(save.error, tErrors)}</Alert> : null}
-        <DetailFields details={details} onChange={setDetails} season={order.season} />
+        <DetailFields
+          details={details}
+          onChange={setDetails}
+          season={order.season}
+          departmentId={order.department.id}
+          isTechnicalDepartment={
+            order.department.type === "fs_department" || order.department.type === "technical_department"
+          }
+        />
         {locked ? <TextArea label={t("reason")} rows={2} value={reason} onChange={setReason} /> : null}
         <div className="flex justify-end gap-2">
           <Button variant="ghost" onClick={onDone} disabled={save.isPending}>

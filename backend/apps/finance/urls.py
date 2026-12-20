@@ -1,6 +1,14 @@
 from django.urls import path
 from rest_framework.routers import SimpleRouter
 
+from .api.plan_views import (
+    BudgetPlanBlockDetailView,
+    BudgetPlanBlockListView,
+    BudgetPlanItemDetailView,
+    BudgetPlanItemListCreateView,
+    BudgetPlanItemPhotoView,
+    BudgetPlanSummaryView,
+)
 from .views import BudgetViewSet, ExpenseViewSet, FinanceSummaryView, SponsorshipViewSet
 
 router = SimpleRouter()
@@ -8,4 +16,30 @@ router.register("finance/budgets", BudgetViewSet, basename="budget")
 router.register("finance/expenses", ExpenseViewSet, basename="expense")
 router.register("finance/sponsorships", SponsorshipViewSet, basename="sponsorship")
 
-urlpatterns = [path("finance/summary/", FinanceSummaryView.as_view(), name="finance-summary"), *router.urls]
+urlpatterns = [
+    path("finance/summary/", FinanceSummaryView.as_view(), name="finance-summary"),
+    # Procurement Budget Planner (2027 detailed workbook — zero collision with accounting routes)
+    path("finance/plan/summary/", BudgetPlanSummaryView.as_view(), name="finance-plan-summary"),
+    path("finance/plan/blocks/", BudgetPlanBlockListView.as_view(), name="finance-plan-blocks"),
+    path(
+        "finance/plan/blocks/<slug:code>/",
+        BudgetPlanBlockDetailView.as_view(),
+        name="finance-plan-block-detail",
+    ),
+    path(
+        "finance/plan/items/",
+        BudgetPlanItemListCreateView.as_view(),
+        name="finance-plan-items",
+    ),
+    path(
+        "finance/plan/items/<int:pk>/",
+        BudgetPlanItemDetailView.as_view(),
+        name="finance-plan-item-detail",
+    ),
+    path(
+        "finance/plan/items/<int:pk>/photo/",
+        BudgetPlanItemPhotoView.as_view(),
+        name="finance-plan-item-photo",
+    ),
+    *router.urls,
+]
