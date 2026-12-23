@@ -29,7 +29,7 @@ from apps.members.models import (
     Role,
     RoleScope,
 )
-from apps.projects.models import Project, ProjectCategory, ProjectKind, ProjectStatus
+from apps.projects.models import Project, ProjectHierarchyRole, ProjectStatus, ProjectType
 
 SAMPLE_PDF_PATH = Path(settings.BASE_DIR).parent / "documentation" / "BillOfMaterials-r1.pdf"
 
@@ -54,8 +54,8 @@ class BomPdfImportTests(TestCase):
         cls.ic_project = Project.objects.create(
             code="ic-2027",
             name="IC 2027 Vehicle",
-            category=ProjectCategory.IC,
-            project_kind=ProjectKind.TECHNICAL_PART,
+            project_type=ProjectType.TECHNICAL,
+            hierarchy_role=ProjectHierarchyRole.PROGRAM,
             org_unit=cls.fs_team,
             status=ProjectStatus.ACTIVE,
             project_manager=cls.fs_admin,

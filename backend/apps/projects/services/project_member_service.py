@@ -8,7 +8,7 @@ from django.utils.translation import gettext as _
 from rest_framework.exceptions import PermissionDenied, ValidationError
 
 from apps.communication.models import Notification, NotificationKind
-from apps.members.models import Member, Membership, OrgUnit, Role
+from apps.members.models import Member, MemberRoleType, Membership, OrgUnit, Role
 from apps.members.services import GroupSyncService
 from apps.projects.models import Project, ProjectMember, ProjectMemberScope
 from apps.projects.permissions import can_designate_project_manager
@@ -136,8 +136,24 @@ class ProjectMemberService:
 
     @staticmethod
     def _validate_scope_and_org_unit(
-        project: Project, scope_type: str, org_unit: OrgUnit | None
-    ) -> None:
+        project: Project,
+        scope_type: str,
+        org_unit: OrgUnit | None,
+        subsystem=None,
+    ) -> tuple[str, OrgUnit | None]:
+        if subsystem is not None:
+            if subsystem.project_id != project.id:
+                raise ValidationError(
+                    {"subsystem_id": _("Scoped subsystem must belong to this project.")}
+                )
+            if org_unit is None:
+                org_unit = subsystem.org_unit
+            elif org_unit.id != subsystem.org_unit_id:
+                raise ValidationError(
+                    {"subsystem_id": _("Scoped subsystem must belong to the selected org_unit.")}
+                )
+            scope_type = ProjectMemberScope.SUBSYSTEM
+
         if org_unit is not None:
             if not org_unit.is_active:
                 raise ValidationError({"org_unit_id": _("Selected org_unit is inactive.")})
@@ -155,6 +171,12 @@ class ProjectMemberService:
             raise ValidationError(
                 {"org_unit_id": _("org_unit_id is required when scope_type='department'.")}
             )
+        elif scope_type == ProjectMemberScope.SUBSYSTEM and subsystem is None:
+            raise ValidationError(
+                {"subsystem_id": _("subsystem_id is required when scope_type='subsystem'.")}
+            )
+
+        return scope_type, org_unit
 
     @classmethod
     def add_member(
@@ -173,6 +195,7 @@ class ProjectMemberService:
         role_text: str = (payload.get("role") or "").strip()
         scope_type: str = payload.get("scope_type") or ProjectMemberScope.PROJECT
         org_unit: OrgUnit | None = payload.get("org_unit")
+        subsystem = payload.get("subsystem")
         is_pm: bool = bool(payload.get("is_project_manager", False))
         is_active: bool = bool(payload.get("is_active", True))
         start_date = payload.get("start_date") or timezone.localdate()
@@ -188,18 +211,32 @@ class ProjectMemberService:
 
         if role_ref is not None:
             role_text = role_ref.name
+            if role_ref.project_id is not None and role_ref.project_id not in {
+                project.id,
+                project.parent_project_id,
+            }:
+                errors["role_ref_id"] = _(
+                    "Role '%(role)s' belongs to another project and cannot be assigned here."
+                ) % {"role": role_ref.name}
             if is_pm and not role_ref.can_be_project_manager:
                 errors["role_ref_id"] = _(
                     "Role '%(role)s' is not eligible to be designated as Project Manager "
                     "(requires can_be_project_manager=True)."
                 ) % {"role": role_ref.name}
+            if (subsystem is not None or scope_type == ProjectMemberScope.SUBSYSTEM) and role_ref.role_type != MemberRoleType.MEMBER:
+                errors["subsystem_id"] = _(
+                    "Only roles with role_type='member' can be assigned to a subsystem; "
+                    "heads of department and admins cover the whole department."
+                )
         elif not role_text:
             role_text = "Project Manager" if is_pm else "Project Member"
 
         if errors:
             raise ValidationError(errors)
 
-        cls._validate_scope_and_org_unit(project, scope_type, org_unit)
+        scope_type, org_unit = cls._validate_scope_and_org_unit(
+            project, scope_type, org_unit, subsystem=subsystem
+        )
 
         if is_pm and is_active and actor is not None and not can_designate_project_manager(actor, project):
             raise PermissionDenied(
@@ -232,7 +269,7 @@ class ProjectMemberService:
                 project=project, member=member, is_active=True
             )
             if role_ref is not None:
-                dup_qs = dup_qs.filter(role_ref=role_ref, org_unit=org_unit)
+                dup_qs = dup_qs.filter(role_ref=role_ref, org_unit=org_unit, subsystem=subsystem)
             else:
                 dup_qs = dup_qs.filter(role_ref__isnull=True, role=role_text)
             if dup_qs.exists():
@@ -261,6 +298,7 @@ class ProjectMemberService:
                     role=role_text,
                     scope_type=scope_type,
                     org_unit=org_unit,
+                    subsystem=subsystem,
                     is_project_manager=is_pm,
                     assigned_by=actor if getattr(actor, "is_authenticated", False) else None,
                     start_date=start_date,
@@ -325,6 +363,7 @@ class ProjectMemberService:
 
         new_scope = payload.get("scope_type", pm_row.scope_type)
         new_org_unit = payload.get("org_unit", pm_row.org_unit)
+        new_subsystem = payload.get("subsystem", pm_row.subsystem)
         new_start = payload.get("start_date", pm_row.start_date)
         new_end = payload.get("end_date", pm_row.end_date)
         new_is_active = payload.get("is_active", pm_row.is_active)
@@ -340,14 +379,34 @@ class ProjectMemberService:
         errors: dict[str, str] = {}
         if new_start and new_end and new_end < new_start:
             errors["end_date"] = _("The end date cannot be before the start date.")
+        if new_role_ref is not None and new_role_ref.project_id is not None and new_role_ref.project_id not in {
+            project.id,
+            project.parent_project_id,
+        }:
+            errors["role_ref_id"] = _(
+                "Role '%(role)s' belongs to another project and cannot be assigned here."
+            ) % {"role": new_role_ref.name}
         if new_is_pm and new_role_ref is not None and not new_role_ref.can_be_project_manager:
             errors["role_ref_id"] = _(
                 "Role '%(role)s' is not eligible to be designated as Project Manager."
             ) % {"role": new_role_ref.name}
+        if (
+            (new_subsystem is not None or new_scope == ProjectMemberScope.SUBSYSTEM)
+            and new_role_ref is not None
+            and new_role_ref.role_type != MemberRoleType.MEMBER
+        ):
+            errors["subsystem_id"] = _(
+                "Only roles with role_type='member' can be assigned to a subsystem; "
+                "heads of department and admins cover the whole department."
+            )
         if errors:
             raise ValidationError(errors)
 
-        cls._validate_scope_and_org_unit(project, new_scope, new_org_unit)
+        new_scope, new_org_unit = cls._validate_scope_and_org_unit(
+            project, new_scope, new_org_unit, subsystem=new_subsystem
+        )
+        payload["scope_type"] = new_scope
+        payload["org_unit"] = new_org_unit
 
         pm_flag_changing = (new_is_pm != pm_row.is_project_manager) or (
             pm_row.is_project_manager and not new_is_active

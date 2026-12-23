@@ -1,13 +1,14 @@
 "use client";
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { CalendarRange, Copy, GitBranch, Layers, Plus, Trash2, UserRound, Users } from "lucide-react";
+import { CalendarRange, Copy, GitBranch, Layers, Link2, Plus, Trash2, UserRound, Users } from "lucide-react";
 import { useFormatter, useLocale, useTranslations } from "next-intl";
 import { useParams, useSearchParams } from "next/navigation";
 import { useState, type KeyboardEvent } from "react";
 import { Alert } from "@/components/ui/alert";
 import { Avatar } from "@/components/ui/avatar";
 import { BackLink } from "@/components/ui/back-link";
+import { Badge } from "@/components/ui/badge";
 import { Card, LinesPlaceholder } from "@/components/ui/card";
 import { tabBarClassName, tabClassName } from "@/components/ui/page-tabs";
 import { SelectField } from "@/components/ui/select-field";
@@ -25,10 +26,10 @@ import {
   type SubsystemStatus,
 } from "@/features/work/api";
 import {
-  CategoryBadge,
+  HierarchyRoleBadge,
   ProjectHealthBadge,
-  ProjectKindBadge,
   ProjectStatusBadge,
+  ProjectTypeBadge,
   SubsystemStatusBadge,
 } from "@/features/work/badges";
 import { LifecycleSteps, ProgressBar } from "@/features/work/lifecycle-steps";
@@ -186,8 +187,8 @@ function ProjectHeader({ project }: { project: ProjectDetail }) {
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0 space-y-2">
           <div className="flex flex-wrap gap-2">
-            <CategoryBadge category={project.category} />
-            <ProjectKindBadge kind={project.project_kind} />
+            <ProjectTypeBadge type={project.project_type} />
+            <HierarchyRoleBadge role={project.hierarchy_role} />
             <ProjectStatusBadge status={project.status} />
             {project.status === "active" ? <ProjectHealthBadge health={project.health} /> : null}
             {project.key ? (
@@ -208,6 +209,17 @@ function ProjectHeader({ project }: { project: ProjectDetail }) {
               </Link>
             </p>
           ) : null}
+          {project.related_technical_project ? (
+            <p className="text-xs text-muted">
+              <Link
+                href={`/projects/${project.related_technical_project.id}`}
+                className="inline-flex items-center gap-1 font-medium text-navy hover:underline"
+              >
+                <Link2 className="size-3.5" aria-hidden="true" />
+                {t("relatedTechnicalProject", { name: project.related_technical_project.name })}
+              </Link>
+            </p>
+          ) : null}
           <h1 dir="auto" className="text-2xl font-semibold tracking-tight text-ink sm:text-3xl rtl:text-right">
             {project.name}
           </h1>
@@ -224,11 +236,16 @@ function ProjectHeader({ project }: { project: ProjectDetail }) {
                   })
                 : t("noManager")}
             </span>
-            {project.departments.length > 0 ? (
+            {(project.effective_departments?.length ? project.effective_departments : project.departments).length >
+            0 ? (
               <span className="inline-flex items-center gap-1.5">
                 <Users className="size-4" aria-hidden="true" />
                 <span className="sr-only">{t("departmentsLabel")}: </span>
-                <bdi>{project.departments.map((unit) => unit.name).join(" · ")}</bdi>
+                <bdi>
+                  {(project.effective_departments?.length ? project.effective_departments : project.departments)
+                    .map((unit) => unit.name)
+                    .join(" · ")}
+                </bdi>
               </span>
             ) : null}
             {project.start_date || project.end_date ? (
@@ -320,6 +337,27 @@ function ProjectHeader({ project }: { project: ProjectDetail }) {
                 >
                   <span>{child.name}</span>
                   <ProjectStatusBadge status={child.status} />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+      {project.related_club_projects && project.related_club_projects.length > 0 ? (
+        <div className="space-y-2 border-t border-line/70 pt-3">
+          <h2 className="text-xs font-semibold tracking-widest text-muted uppercase">
+            {t("relatedClubProjectsTitle")}
+          </h2>
+          <ul className="flex flex-wrap gap-2">
+            {project.related_club_projects.map((clubProj) => (
+              <li key={clubProj.id}>
+                <Link
+                  href={`/projects/${clubProj.id}`}
+                  className="inline-flex items-center gap-2 rounded-lg border border-line bg-canvas px-3 py-1.5 text-sm font-medium text-ink transition-colors hover:border-navy hover:text-navy"
+                >
+                  <Link2 className="size-3.5 text-muted" aria-hidden="true" />
+                  <span>{clubProj.name}</span>
+                  <ProjectStatusBadge status={clubProj.status} />
                 </Link>
               </li>
             ))}
@@ -440,8 +478,7 @@ function ProjectSubsystems({ project }: { project: ProjectDetail }) {
   if (!subsystems.data) {
     return <LinesPlaceholder lines={4} />;
   }
-  const canCloneInto =
-    project.category !== "club_project" && project.project_kind !== "technical_program" && project.permissions.edit;
+  const canCloneInto = project.project_type === "technical" && project.permissions.edit;
   const names = new Map(subsystems.data.map((subsystem) => [subsystem.id, subsystem.name]));
   return (
     <div className="space-y-4">
@@ -465,6 +502,7 @@ function ProjectSubsystems({ project }: { project: ProjectDetail }) {
           key={subsystem.id}
           subsystem={subsystem}
           parentName={subsystem.parent_id ? names.get(subsystem.parent_id) : undefined}
+          currentProjectId={project.id}
         />
       ))}
       <CloneBlueprintModal open={cloneOpen} defaultTargetProjectId={project.id} onClose={() => setCloneOpen(false)} />
@@ -472,7 +510,15 @@ function ProjectSubsystems({ project }: { project: ProjectDetail }) {
   );
 }
 
-function SubsystemCard({ subsystem, parentName }: { subsystem: Subsystem; parentName?: string }) {
+function SubsystemCard({
+  subsystem,
+  parentName,
+  currentProjectId,
+}: {
+  subsystem: Subsystem;
+  parentName?: string;
+  currentProjectId: number;
+}) {
   const t = useTranslations("Projects");
   const tWork = useTranslations("Work");
   const tErrors = useTranslations("Errors");
@@ -500,11 +546,18 @@ function SubsystemCard({ subsystem, parentName }: { subsystem: Subsystem; parent
               <bdi>{parentName}</bdi> ›
             </p>
           ) : null}
-          <h2 id={`subsystem-${subsystem.id}`} dir="auto" className="text-base font-semibold text-ink rtl:text-right">
-            <Link href={`/subsystems/${subsystem.id}`} className="hover:text-navy hover:underline">
-              {subsystem.name}
-            </Link>
-          </h2>
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 id={`subsystem-${subsystem.id}`} dir="auto" className="text-base font-semibold text-ink rtl:text-right">
+              <Link href={`/subsystems/${subsystem.id}`} className="hover:text-navy hover:underline">
+                {subsystem.name}
+              </Link>
+            </h2>
+            {subsystem.project && subsystem.project.id !== currentProjectId ? (
+              <Link href={`/projects/${subsystem.project.id}`}>
+                <Badge tone="warning">{t("fromPartBadge", { part: subsystem.project.name })}</Badge>
+              </Link>
+            ) : null}
+          </div>
           <p dir="auto" className="text-sm text-muted">
             {subsystem.org_unit.name}
           </p>

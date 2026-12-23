@@ -53,11 +53,13 @@ class LifecycleService:
 
     @staticmethod
     def available_steps_for_project(project: Project) -> list[LifecycleStep]:
-        """Return global default template steps plus any custom steps owned by `project`."""
+        """Return global default template steps plus custom steps owned by `project`
+        (and, for a child Part, reusable custom steps owned by its parent Program)."""
+        q = Q(project__isnull=True) | Q(project_id=project.id)
+        if project.parent_project_id is not None:
+            q |= Q(project_id=project.parent_project_id)
         return list(
-            LifecycleStep.objects.filter(Q(project__isnull=True) | Q(project_id=project.id)).order_by(
-                "project_id", "step_order", "id"
-            )
+            LifecycleStep.objects.filter(q).order_by("project_id", "step_order", "id")
         )
 
     @staticmethod
@@ -88,7 +90,10 @@ class LifecycleService:
     @staticmethod
     def step_applies_to_subsystem(step: LifecycleStep, subsystem: Subsystem) -> bool:
         """Return True iff `step` is part of `subsystem`'s configured lifecycle."""
-        if step.project_id is not None and step.project_id != subsystem.project_id:
+        allowed_project_ids = {subsystem.project_id}
+        if subsystem.project.parent_project_id is not None:
+            allowed_project_ids.add(subsystem.project.parent_project_id)
+        if step.project_id is not None and step.project_id not in allowed_project_ids:
             return False
         return SubsystemStepProgress.objects.filter(
             subsystem_id=subsystem.id,
@@ -99,12 +104,16 @@ class LifecycleService:
     def step_applies_to_project(step: LifecycleStep, project: Project) -> bool:
         """
         Project-level applicability helper for Deliverables that have `subsystem=None`:
-          - Custom steps belonging to another project are strictly rejected.
+          - Custom steps belonging to another unrelated project are strictly rejected
+            (a child Part may reuse custom steps owned by its parent Program).
           - If `project` has configured subsystem lifecycles, `step` must appear on at least
             one subsystem of `project`.
-          - If `project` has no subsystems yet, any global default or project-owned custom step applies.
+          - If `project` has no subsystems yet, any global default or allowed custom step applies.
         """
-        if step.project_id is not None and step.project_id != project.id:
+        allowed_project_ids = {project.id}
+        if project.parent_project_id is not None:
+            allowed_project_ids.add(project.parent_project_id)
+        if step.project_id is not None and step.project_id not in allowed_project_ids:
             return False
         if SubsystemStepProgress.objects.filter(subsystem__project_id=project.id).exists():
             return SubsystemStepProgress.objects.filter(
@@ -337,9 +346,13 @@ class LifecycleService:
                 {"steps": [f"LifecycleStep ID(s) not found: {', '.join(map(str, missing))}."]}
             )
 
+        allowed_project_ids = {subsystem.project_id}
+        if subsystem.project.parent_project_id is not None:
+            allowed_project_ids.add(subsystem.project.parent_project_id)
+
         for sid in seen_ids:
             step = step_objs[sid]
-            if step.project_id is not None and step.project_id != subsystem.project_id:
+            if step.project_id is not None and step.project_id not in allowed_project_ids:
                 raise ValidationError(
                     {
                         "steps": [

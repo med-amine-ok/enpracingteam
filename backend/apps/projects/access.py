@@ -143,6 +143,14 @@ class WorkAccess:
                             | Q(org_unit_id__in=self.above_led_unit_ids)
                         ).values_list("pk", flat=True)
                     )
+                # Program containment: members working on a Part also belong to its parent Program.
+                if self._project_ids:
+                    self._project_ids |= set(
+                        Project.objects.filter(
+                            pk__in=self._project_ids,
+                            parent_project_id__isnull=False,
+                        ).values_list("parent_project_id", flat=True)
+                    )
         return self._project_ids
 
     def leads(self, unit_id):
@@ -165,7 +173,15 @@ class WorkAccess:
         return set(units.values_list("pk", flat=True))
 
     def manages(self, project):
-        return self.is_viewer(project.project_manager_id)
+        if self.is_viewer(project.project_manager_id):
+            return True
+        # Parent Program PM has oversight over its child Parts (aligned with BOM permissions),
+        # while a Part PM never gains authority over the parent Program or sibling Parts.
+        if project.parent_project_id is not None:
+            parent = project.parent_project
+            if parent is not None and self.is_viewer(parent.project_manager_id):
+                return True
+        return False
 
     def can_edit_project(self, project):
         return self.is_admin or self.manages(project) or self.leads(project.org_unit_id)
@@ -304,12 +320,17 @@ class WorkAccess:
 
     def department_choices(self, project):
         """The departments a task of this project may be given to: the project's unit, those below it and the
-        departments taking part. Who leads the whole project chooses any; a head, those they lead."""
+        departments taking part (rolling up child Parts for Programs). Who leads the whole project chooses any;
+        a head, those they lead."""
         ids = (
             set(project.org_unit.descendant_ids())
             | {unit.pk for unit in project.departments.all()}
             | {pd.org_unit_id for pd in project.department_participations.all()}
         )
+        if project.is_program:
+            for child in project.sub_projects.all():
+                ids |= {unit.pk for unit in child.departments.all()}
+                ids |= {pd.org_unit_id for pd in child.department_participations.all()}
         if not (self.is_admin or self.manages(project) or self.leads(project.org_unit_id)):
             ids &= self.own_led_unit_ids
         return ids

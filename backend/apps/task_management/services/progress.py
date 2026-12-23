@@ -34,12 +34,13 @@ def loaded(queryset):
 
 
 def project_progress(project):
-    """Equal-weighted average of participating Departments (§6.3). For a `technical_program` container
-    holding child `sub_projects` (e.g. fs-2027 -> ic-2027, ev-2027), rolls up equal-weighted progress across
-    its child projects and aggregates their department breakdowns."""
-    from apps.projects.models import Project, ProjectKind
+    """Equal-weighted average of participating Departments (§6.3). For a Program holding
+    child Parts (e.g. fs-2027 -> ic-2027, ev-2027), rolls up equal-weighted progress across
+    its child Parts (and any direct WorkOrders on the Program itself) and aggregates their
+    department breakdowns. Programs without Parts (e.g. rov-2027) execute directly."""
+    from apps.projects.models import Project, ProjectHierarchyRole
 
-    if getattr(project, "project_kind", None) == ProjectKind.TECHNICAL_PROGRAM:
+    if getattr(project, "hierarchy_role", None) == ProjectHierarchyRole.PROGRAM:
         children = list(Project.objects.filter(parent_project=project).order_by("id"))
         if children:
             child_values = []
@@ -52,6 +53,27 @@ def project_progress(project):
                         dept_values[dept_id].append(dept_val)
                     else:
                         dept_values.setdefault(dept_id, [])
+
+            direct_wos = list(loaded(official_work_orders().filter(project=project)))
+            direct_depts = set(
+                ProjectDepartment.objects.filter(project=project).values_list("org_unit_id", flat=True)
+            )
+            if direct_wos or direct_depts:
+                by_direct_dept = defaultdict(list)
+                for wo in direct_wos:
+                    by_direct_dept[wo.department_id].append(wo)
+                direct_dept_vals = []
+                for dept_id in direct_depts | set(by_direct_dept.keys()):
+                    d_val = department_progress(by_direct_dept.get(dept_id, []))
+                    direct_dept_vals.append(d_val)
+                    if d_val is not None:
+                        dept_values[dept_id].append(d_val)
+                    else:
+                        dept_values.setdefault(dept_id, [])
+                direct_val = plain_average(direct_dept_vals)
+                if direct_val is not None:
+                    child_values.append(direct_val)
+
             by_department = {pk: plain_average(vals) for pk, vals in dept_values.items()}
             return plain_average(child_values), by_department
 
@@ -63,11 +85,20 @@ def project_progress(project):
     return plain_average(by_department.values()), by_department
 
 
-def season_progress(season):
-    """Equal-weighted average of executable projects in the season (§6.4), excluding `technical_program`
-    containers so child technical parts (ic-2027, ev-2027) are never double-counted or diluted."""
-    from apps.projects.models import ProjectKind
+def executable_season_projects(season):
+    """Executable projects in `season`: excludes ONLY Programs that have child Parts
+    (so fs-2027 is never double-counted alongside ic-2027 & ev-2027, while self-contained
+    Programs with 0 Parts such as rov-2027 ARE included)."""
+    from apps.projects.models import ProjectHierarchyRole
 
-    executable = season.projects.exclude(project_kind=ProjectKind.TECHNICAL_PROGRAM)
+    return season.projects.exclude(
+        hierarchy_role=ProjectHierarchyRole.PROGRAM,
+        sub_projects__isnull=False,
+    ).distinct()
+
+
+def season_progress(season):
+    """Equal-weighted average of executable projects in the season (§6.4)."""
+    executable = executable_season_projects(season)
     by_project = {project.pk: project_progress(project)[0] for project in executable}
     return plain_average(by_project.values()), by_project

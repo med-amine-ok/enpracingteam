@@ -1,21 +1,30 @@
 """
 ProjectWizardService — dual-path Project Creation Wizard engine.
 
-Supports:
-  - Workflow A (Club Project, 5 data steps + review):
-      basics -> org_structure -> roles -> roster -> assignments -> validate/commit
-  - Workflow B (Technical Project, 7 data steps + review):
+Supports two strictly isolated workflows (project_type locked to workflow_type):
+  - Workflow A (Club Project, 4 data steps + review):
+      basics -> org_structure -> roles -> members_assignments -> validate/commit
+      • Locked to project_type='club', hierarchy_role=None, optional related_technical_project.
+  - Workflow B (Technical Project, 6 data steps + review):
       basics -> org_structure -> child_departments -> subsystems
-      -> roles -> roster -> assignments -> validate/commit
+      -> roles -> members_assignments -> validate/commit
+      • Locked to project_type='technical', explicit Program or Part hierarchy
+        (with mandatory parent Program for Part, auto-locking Step 2 to the parent Program's team,
+        and full support for executable Programs owning departments & subsystems directly).
+      • Supports BOTH 'Use existing org unit' and 'Create new org unit' end-to-end with
+        automatic downstream stale-state pruning.
 
 Guarantees:
   - Resumable JSONB staging (`ProjectWizardDraft`) with optimistic locking (`version`, 409 on conflict).
   - Strict cross-step read-only dry-run validation (`/validate/`) returning machine-readable
-    `{step_key, item_ref, field, message}` pointers, warnings, and exact creation_summary.
-  - Deterministic temp-ID resolution (`tmp-org-*`, `tmp-lc-*`, `tmp-sub-*`, `tmp-role-*`, `tmp-mem-*`).
+    `{step_key, item_ref, field, message}` pointers, warnings, creation_summary, and full `preview_tree`.
+  - Mandatory structural verifications (PM, every department >= 1 Head & >= 1 Member, every subsystem
+    belongs to 1 department & >= 1 Member) + early Charter Art. 13/14 checks.
+  - Deterministic temp-ID resolution (`tmp-org-*`, `tmp-lc-*`, `tmp-sub-*`, `tmp-clone-sub-*`,
+    `tmp-role-*`, `tmp-mem-*`).
   - Single `@transaction.atomic` commit (`/commit/`) with `SELECT ... FOR UPDATE` on the draft,
-    idempotent double-commit (`200 OK`), and `transaction.on_commit()` welcome emails
-    so any rollback leaves 0 orphan rows and sends 0 phantom emails.
+    Subsystems created BEFORE Roles so subsystem-scoped roles resolve cleanly, idempotent
+    double-commit (`200 OK`), and `transaction.on_commit()` welcome emails.
 """
 from __future__ import annotations
 
@@ -28,6 +37,7 @@ from django.contrib.auth.models import Group
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.core.validators import validate_email
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 from django.utils.text import slugify
 from django.utils.translation import gettext as _
@@ -37,11 +47,13 @@ from apps.communication.models import Notification, NotificationKind
 from apps.members.access import is_club_system_admin
 from apps.members.models import (
     CLUB_UNIT_TYPES,
+    PREPARATORY_LEVELS,
     TECHNICAL_DEPT_TYPES,
     TECHNICAL_TEAM_TYPES,
     Member,
     MemberLevel,
     MemberRoleType,
+    MemberStatus,
     Membership,
     OrgUnit,
     OrgUnitType,
@@ -49,6 +61,7 @@ from apps.members.models import (
     RoleScope,
     RoleScopeLevel,
 )
+from apps.members.rules import BUSINESS_UNIT, MEDIA_UNIT, PROJECT_UNIT, unit_codes_up
 from apps.members.services import (
     GroupSyncService,
     MemberService,
@@ -64,11 +77,11 @@ from apps.members.services.group_sync_service import (
 from apps.members.services.org_unit_service import ALLOWED_PARENT_TYPES
 from apps.projects.models import (
     Project,
-    ProjectCategory,
-    ProjectKind,
+    ProjectHierarchyRole,
     ProjectMember,
     ProjectMemberScope,
     ProjectStatus,
+    ProjectType,
     ProjectWizardDraft,
     WizardDraftStatus,
     WizardWorkflowType,
@@ -81,9 +94,9 @@ from apps.subsystems.models import (
     MemberSubsystem,
     Subsystem,
     SubsystemStatus,
-    SubsystemStepProgress,
 )
-from apps.task_management.models import Season
+from apps.subsystems.services import LifecycleService, MemberSubsystemService, SubsystemService
+from apps.task_management.models import ProjectDepartment, Season
 
 MAX_SUBSYSTEM_DEPTH = 3
 
@@ -91,8 +104,7 @@ CLUB_WORKFLOW_STEPS: tuple[str, ...] = (
     "basics",
     "org_structure",
     "roles",
-    "roster",
-    "assignments",
+    "members_assignments",
 )
 TECHNICAL_WORKFLOW_STEPS: tuple[str, ...] = (
     "basics",
@@ -100,12 +112,11 @@ TECHNICAL_WORKFLOW_STEPS: tuple[str, ...] = (
     "child_departments",
     "subsystems",
     "roles",
-    "roster",
-    "assignments",
+    "members_assignments",
 )
-TECHNICAL_ONLY_STEPS: frozenset[str] = frozenset(
-    {"child_departments", "subsystems"}
-)
+# Legacy step keys still accepted for backward compatibility with older drafts/clients.
+LEGACY_ASSIGNMENT_STEP_KEYS: frozenset[str] = frozenset({"roster", "assignments"})
+
 WORKFLOW_STEPS_BY_TYPE: dict[str, tuple[str, ...]] = {
     WizardWorkflowType.CLUB: CLUB_WORKFLOW_STEPS,
     WizardWorkflowType.TECHNICAL: TECHNICAL_WORKFLOW_STEPS,
@@ -113,9 +124,13 @@ WORKFLOW_STEPS_BY_TYPE: dict[str, tuple[str, ...]] = {
 WIZARD_ALLOWED_TARGET_STATUSES: frozenset[str] = frozenset(
     {ProjectStatus.PLANNED, ProjectStatus.ACTIVE}
 )
-WIZARD_TECHNICAL_CATEGORIES: frozenset[str] = frozenset(
-    {ProjectCategory.IC, ProjectCategory.EV, ProjectCategory.COMPLEMENTARY}
-)
+
+GROUP_TO_DEFAULT_ROLE_TYPE: dict[str, str] = {
+    "Admins": MemberRoleType.ADMIN,
+    "Department Heads": MemberRoleType.HEAD_OF_DEPARTMENT,
+    "Project Managers": MemberRoleType.HEAD_OF_DEPARTMENT,
+    "Members": MemberRoleType.MEMBER,
+}
 
 
 class WizardConflictError(Exception):
@@ -163,51 +178,324 @@ def _as_int(val: Any) -> int | None:
     return None
 
 
-def _has_project_scoped_lifecycle_steps() -> bool:
-    return any(f.name == "project" for f in LifecycleStep._meta.fields)
+def _norm_ref(val: Any) -> int | str | None:
+    if val is None or val == "":
+        return None
+    ival = _as_int(val)
+    if ival is not None:
+        return ival
+    if isinstance(val, str):
+        cleaned = val.strip()
+        return cleaned or None
+    return None
 
 
 def _global_lifecycle_steps() -> list[LifecycleStep]:
-    qs = LifecycleStep.objects.all()
-    if _has_project_scoped_lifecycle_steps():
-        qs = qs.filter(project__isnull=True)
-    return list(qs.order_by("step_order", "id"))
+    return LifecycleService.default_template_steps()
+
+
+def _normalize_basics_classification(
+    basics: dict,
+    *,
+    workflow_type: str,
+) -> tuple[str, str | None]:
+    """
+    Resolve `(project_type, hierarchy_role)` from wizard `basics`.
+    `project_type` preserves any explicit invalid value so validation can reject attempts
+    to switch a locked draft workflow; defaults to `workflow_type` when omitted.
+    For Club drafts, `hierarchy_role` defaults to `None` (preserving explicit non-empty invalid
+    values so validation rejects them). For Technical drafts, defaults to `'part'` if
+    `parent_project_id` is set, otherwise `'program'`.
+    """
+    raw_type = (basics.get("project_type") or "").strip()
+    legacy_cat = (basics.get("category") or "").strip()
+    legacy_kind = (basics.get("project_kind") or "").strip()
+
+    if raw_type:
+        project_type = raw_type
+    elif legacy_cat == "club_project" or legacy_kind == "club":
+        project_type = ProjectType.CLUB
+    elif legacy_cat in ("formula_student", "ic", "ev", "complementary_competition") or legacy_kind in (
+        "technical_program",
+        "technical_part",
+        "technical_standalone",
+    ):
+        project_type = ProjectType.TECHNICAL
+    else:
+        project_type = (
+            ProjectType.TECHNICAL
+            if workflow_type == WizardWorkflowType.TECHNICAL
+            else ProjectType.CLUB
+        )
+
+    raw_role_val = basics.get("hierarchy_role")
+    raw_role = raw_role_val.strip() if isinstance(raw_role_val, str) else (
+        str(raw_role_val).strip() if raw_role_val is not None else ""
+    )
+    has_parent = _as_int(basics.get("parent_project_id")) is not None
+    if workflow_type == WizardWorkflowType.CLUB:
+        hierarchy_role: str | None = raw_role if raw_role else None
+    elif raw_role:
+        hierarchy_role = raw_role
+    elif legacy_kind == "technical_program" or legacy_cat == "formula_student":
+        hierarchy_role = ProjectHierarchyRole.PROGRAM
+    elif has_parent:
+        hierarchy_role = ProjectHierarchyRole.PART
+    else:
+        hierarchy_role = ProjectHierarchyRole.PROGRAM
+
+    return project_type, hierarchy_role
+
+
+def _extract_members_and_assignments(payload: dict) -> dict[str, Any]:
+    """
+    Read unified `members_assignments` step data, falling back seamlessly to legacy
+    `roster` + `assignments` steps so older drafts and API clients stay 100% compatible.
+    """
+    unified = payload.get("members_assignments")
+    if isinstance(unified, dict) and unified:
+        return {
+            "step_key": "members_assignments",
+            "existing_member_ids": list(unified.get("existing_member_ids") or []),
+            "import_from_org_unit_ids": list(unified.get("import_from_org_unit_ids") or []),
+            "new_members": list(unified.get("new_members") or []),
+            "project_manager_ref": unified.get("project_manager_ref"),
+            "project_manager_role_ref": unified.get("project_manager_role_ref"),
+            "org_memberships": list(unified.get("org_memberships") or []),
+            "project_members": list(unified.get("project_members") or []),
+            "subsystem_assignments": list(unified.get("subsystem_assignments") or []),
+        }
+
+    roster = payload.get("roster") or {}
+    assign = payload.get("assignments") or {}
+    has_legacy = bool(roster or assign)
+    return {
+        "step_key": "assignments" if has_legacy else "members_assignments",
+        "roster_step_key": "roster" if has_legacy else "members_assignments",
+        "existing_member_ids": list(roster.get("existing_member_ids") or []),
+        "import_from_org_unit_ids": list(roster.get("import_from_org_unit_ids") or []),
+        "new_members": list(roster.get("new_members") or []),
+        "project_manager_ref": assign.get("project_manager_ref"),
+        "project_manager_role_ref": assign.get("project_manager_role_ref"),
+        "org_memberships": list(assign.get("org_memberships") or []),
+        "project_members": list(assign.get("project_members") or []),
+        "subsystem_assignments": list(assign.get("subsystem_assignments") or []),
+    }
+
+
+def _prune_downstream_payload(payload: dict, workflow_type: str) -> dict:
+    """
+    Remove stale downstream references whenever `org_structure`, `child_departments`,
+    or `subsystems` change (e.g. switching `mode="existing"` -> `mode="new"` or changing
+    the owning technical team). Guarantees invisible stale IDs never linger in a draft.
+    """
+    is_tech = workflow_type == WizardWorkflowType.TECHNICAL
+    org_step = payload.get("org_structure")
+    if not isinstance(org_step, dict):
+        return payload
+
+    mode = (org_step.get("mode") or "").strip().lower()
+    owning_existing_org: OrgUnit | None = None
+    owning_ref: int | str | None = None
+
+    if mode == "new":
+        org_step["existing_org_unit_id"] = None
+        new_spec = org_step.get("new_org_unit")
+        if isinstance(new_spec, dict):
+            if isinstance(new_spec.get("name"), str):
+                new_spec["name"] = new_spec["name"].strip()
+            if isinstance(new_spec.get("short_name"), str):
+                new_spec["short_name"] = new_spec["short_name"].strip()
+            owning_ref = (new_spec.get("temp_id") or "").strip() or None
+    elif mode == "existing":
+        ex_id = _as_int(org_step.get("existing_org_unit_id"))
+        if ex_id is not None:
+            owning_existing_org = OrgUnit.objects.filter(pk=ex_id, is_active=True).first()
+            owning_ref = owning_existing_org.id if owning_existing_org else ex_id
+
+    valid_org_refs: set[int | str] = set()
+    valid_dept_refs: set[int | str] = set()
+    if owning_ref is not None:
+        valid_org_refs.add(owning_ref)
+
+    if not is_tech:
+        if owning_ref is not None:
+            valid_dept_refs.add(owning_ref)
+        for pole in org_step.get("new_child_poles") or []:
+            if isinstance(pole, dict) and pole.get("temp_id"):
+                tid = str(pole["temp_id"]).strip()
+                valid_org_refs.add(tid)
+                valid_dept_refs.add(tid)
+        for extra_ref in org_step.get("participating_org_unit_ids") or []:
+            nref = _norm_ref(extra_ref)
+            if nref is not None:
+                valid_org_refs.add(nref)
+                valid_dept_refs.add(nref)
+    else:
+        child_depts = payload.get("child_departments")
+        if isinstance(child_depts, dict):
+            if mode == "new":
+                child_depts["existing_org_unit_ids"] = []
+            elif mode == "existing":
+                allowed_desc = (
+                    set(owning_existing_org.descendant_ids())
+                    if owning_existing_org is not None
+                    else set()
+                )
+                child_depts["existing_org_unit_ids"] = [
+                    did
+                    for raw_did in (child_depts.get("existing_org_unit_ids") or [])
+                    if (did := _as_int(raw_did)) is not None and did in allowed_desc
+                ]
+            for did in child_depts.get("existing_org_unit_ids") or []:
+                valid_org_refs.add(did)
+                valid_dept_refs.add(did)
+            for dspec in child_depts.get("new_departments") or []:
+                if isinstance(dspec, dict) and dspec.get("temp_id"):
+                    tid = str(dspec["temp_id"]).strip()
+                    valid_org_refs.add(tid)
+                    valid_dept_refs.add(tid)
+
+    # Prune subsystems referencing removed departments (Technical workflow)
+    valid_sub_refs: set[str] = set()
+    if is_tech and isinstance(payload.get("subsystems"), dict):
+        subs_step = payload["subsystems"]
+        raw_sel = subs_step.get("selected_existing_subsystems") or []
+        if raw_sel:
+            src_ids = [
+                sid
+                for item in raw_sel
+                if isinstance(item, dict) and (sid := _as_int(item.get("source_subsystem_id"))) is not None
+            ]
+            src_org_by_id = dict(
+                Subsystem.objects.filter(id__in=src_ids).values_list("id", "org_unit_id")
+            )
+            kept_sel = []
+            for item in raw_sel:
+                if not isinstance(item, dict):
+                    continue
+                sid = _as_int(item.get("source_subsystem_id"))
+                ou_ref = _norm_ref(item.get("org_unit_ref"))
+                if ou_ref is None and sid is not None:
+                    ou_ref = src_org_by_id.get(sid)
+                if ou_ref in valid_dept_refs:
+                    cref = (item.get("clone_ref") or (f"tmp-clone-sub-{sid}" if sid else "")).strip()
+                    if cref:
+                        valid_sub_refs.add(cref)
+                    kept_sel.append(item)
+            subs_step["selected_existing_subsystems"] = kept_sel
+
+        raw_new_subs = subs_step.get("new_subsystems") or []
+        if raw_new_subs:
+            kept_new = [
+                s
+                for s in raw_new_subs
+                if isinstance(s, dict) and _norm_ref(s.get("org_unit_ref")) in valid_dept_refs
+            ]
+            kept_tids = {
+                str(s["temp_id"]).strip()
+                for s in kept_new
+                if s.get("temp_id")
+            }
+            valid_sub_refs.update(kept_tids)
+            for s in kept_new:
+                pref = s.get("parent_subsystem_ref")
+                if pref and str(pref).strip() not in valid_sub_refs:
+                    s["parent_subsystem_ref"] = None
+            subs_step["new_subsystems"] = kept_new
+
+        # Keep legacy clones' matched clone_refs valid too if still mapped to valid_dept_refs
+        raw_clones = subs_step.get("clones") or []
+        if raw_clones:
+            kept_clones = []
+            for cspec in raw_clones:
+                if not isinstance(cspec, dict):
+                    continue
+                src_pid = _as_int(cspec.get("source_project_id"))
+                if src_pid is None:
+                    continue
+                raw_map = cspec.get("org_unit_mapping") or {}
+                norm_map = {
+                    ki: _norm_ref(v)
+                    for k, v in raw_map.items()
+                    if (ki := _as_int(k)) is not None
+                }
+                qs = Subsystem.objects.filter(project_id=src_pid)
+                if cspec.get("source_subsystem_ids") is not None:
+                    cids = [i for i in (_as_int(x) for x in cspec["source_subsystem_ids"]) if i is not None]
+                    qs = qs.filter(id__in=cids)
+                matched = list(qs.values_list("id", "org_unit_id"))
+                if matched and all(norm_map.get(oid, oid) in valid_dept_refs for _, oid in matched):
+                    kept_clones.append(cspec)
+                    for sid, _ in matched:
+                        valid_sub_refs.add(f"tmp-clone-sub-{sid}")
+            subs_step["clones"] = kept_clones
+
+    # Prune roles referencing removed departments/subsystems
+    if isinstance(payload.get("roles"), dict):
+        roles_step = payload["roles"]
+        if isinstance(roles_step.get("selected_roles"), list):
+            kept_sel_roles = []
+            for item in roles_step["selected_roles"]:
+                if not isinstance(item, dict):
+                    continue
+                ou_ref = _norm_ref(item.get("org_unit_ref"))
+                sub_ref = (item.get("subsystem_ref") or "").strip() or None
+                if ou_ref is not None and ou_ref not in valid_org_refs:
+                    continue
+                if sub_ref is not None and sub_ref not in valid_sub_refs:
+                    continue
+                kept_sel_roles.append(item)
+            roles_step["selected_roles"] = kept_sel_roles
+
+        if isinstance(roles_step.get("new_roles"), list):
+            for rspec in roles_step["new_roles"]:
+                if not isinstance(rspec, dict):
+                    continue
+                ou_ref = _norm_ref(rspec.get("org_unit_ref"))
+                sub_ref = (rspec.get("subsystem_ref") or "").strip() or None
+                if ou_ref is not None and ou_ref not in valid_org_refs:
+                    rspec["org_unit_ref"] = None
+                    rspec["subsystem_ref"] = None
+                elif sub_ref is not None and sub_ref not in valid_sub_refs:
+                    rspec["subsystem_ref"] = None
+
+    # Prune assignments referencing removed org units / subsystems
+    for key in ("members_assignments", "assignments"):
+        block = payload.get(key)
+        if not isinstance(block, dict):
+            continue
+        if isinstance(block.get("org_memberships"), list):
+            block["org_memberships"] = [
+                oms
+                for oms in block["org_memberships"]
+                if isinstance(oms, dict) and _norm_ref(oms.get("org_unit_ref")) in valid_org_refs
+            ]
+        if isinstance(block.get("project_members"), list):
+            kept_pms = []
+            for pms in block["project_members"]:
+                if not isinstance(pms, dict):
+                    continue
+                ou_ref = _norm_ref(pms.get("org_unit_ref"))
+                sub_ref = (pms.get("subsystem_ref") or "").strip() or None
+                if ou_ref is not None and ou_ref not in valid_org_refs:
+                    continue
+                if sub_ref is not None and sub_ref not in valid_sub_refs:
+                    continue
+                kept_pms.append(pms)
+            block["project_members"] = kept_pms
+        if isinstance(block.get("subsystem_assignments"), list):
+            block["subsystem_assignments"] = [
+                sa
+                for sa in block["subsystem_assignments"]
+                if isinstance(sa, dict) and (sa.get("subsystem_ref") or "").strip() in valid_sub_refs
+            ]
+
+    return payload
 
 
 def _build_subsystem_tree(project_id: int) -> list[dict]:
-    """Build nested subsystem tree (delegates to Phase 3 SubsystemService when available)."""
-    try:
-        from apps.subsystems.services import SubsystemService
-
-        return SubsystemService.build_tree(project_id=project_id)
-    except ImportError:
-        pass
-
-    subs = list(
-        Subsystem.objects.filter(project_id=project_id)
-        .select_related("org_unit")
-        .order_by("org_unit_id", "id")
-    )
-    nodes: dict[int, dict] = {}
-    for s in subs:
-        nodes[s.id] = {
-            "id": s.id,
-            "code": s.code,
-            "name": s.name,
-            "org_unit_id": s.org_unit_id,
-            "org_unit_name": s.org_unit.name,
-            "parent_subsystem_id": s.parent_subsystem_id,
-            "status": s.status,
-            "children": [],
-        }
-    roots: list[dict] = []
-    for s in subs:
-        node = nodes[s.id]
-        if s.parent_subsystem_id and s.parent_subsystem_id in nodes:
-            nodes[s.parent_subsystem_id]["children"].append(node)
-        else:
-            roots.append(node)
-    return roots
+    return SubsystemService.build_tree(project_id=project_id)
 
 
 def _clone_subsystems_into_project(
@@ -220,130 +508,23 @@ def _clone_subsystems_into_project(
     include_members: bool,
     code_prefix: str | None,
     lifecycle_steps: Any,
-) -> tuple[list[Subsystem], dict[str, list[int]]]:
-    """Clone subsystems into `target_project` (uses Phase 3 SubsystemService when present)."""
-    try:
-        from apps.subsystems.services import LifecycleService, SubsystemService
-
-        cloned = SubsystemService.clone_from_project(
-            actor=actor,
-            source_project_id=source_project_id,
-            target_project_id=target_project.id,
-            source_subsystem_ids=source_subsystem_ids,
-            org_unit_mapping=org_unit_mapping,
-            include_members=include_members,
-            code_prefix=code_prefix,
-            lifecycle_steps=lifecycle_steps,
-            bypass_dept_permission=True,
-        )
-        step_map: dict[str, list[int]] = {}
-        for csub in cloned:
-            rows = LifecycleService.applicable_steps_for_subsystem(csub)
-            step_map[str(csub.id)] = [r.lifecycle_step_id for r in rows]
-        return cloned, step_map
-    except ImportError:
-        pass
-
-    qs = Subsystem.objects.filter(project_id=source_project_id).order_by("id")
-    if source_subsystem_ids is not None:
-        clean_ids = [i for i in (_as_int(x) for x in source_subsystem_ids) if i is not None]
-        qs = qs.filter(id__in=clean_ids)
-    sources = list(qs)
-    if not sources:
-        return [], {}
-
-    # Order parents before children among matched sources.
-    source_by_id = {s.id: s for s in sources}
-    ordered_sources: list[Subsystem] = []
-    placed: set[int] = set()
-
-    def _visit(sub: Subsystem) -> None:
-        if sub.id in placed:
-            return
-        if sub.parent_subsystem_id in source_by_id and sub.parent_subsystem_id not in placed:
-            _visit(source_by_id[sub.parent_subsystem_id])
-        placed.add(sub.id)
-        ordered_sources.append(sub)
-
-    for s in sources:
-        _visit(s)
-
-    global_steps = _global_lifecycle_steps()
-    selected_global_ids = _extract_selected_global_step_ids(lifecycle_steps, global_steps)
-    today = timezone.localdate()
-
-    clone_map: dict[int, Subsystem] = {}
-    cloned_list: list[Subsystem] = []
+) -> tuple[list[Subsystem], dict[int, Subsystem], dict[str, list[int]]]:
+    cloned, cloned_by_src = SubsystemService.clone_from_project_with_map(
+        actor=actor,
+        source_project_id=source_project_id,
+        target_project_id=target_project.id,
+        source_subsystem_ids=source_subsystem_ids,
+        org_unit_mapping=org_unit_mapping,
+        include_members=include_members,
+        code_prefix=code_prefix,
+        lifecycle_steps=lifecycle_steps,
+        bypass_dept_permission=True,
+    )
     step_map: dict[str, list[int]] = {}
-
-    for src in ordered_sources:
-        target_ou_id = org_unit_mapping.get(src.org_unit_id, src.org_unit_id)
-        new_code = None
-        if code_prefix and src.code:
-            candidate = slugify(f"{code_prefix}-{src.code}")[:100]
-            if candidate and not Subsystem.objects.filter(code=candidate).exists():
-                new_code = candidate
-        csub = Subsystem.objects.create(
-            code=new_code,
-            name=src.name,
-            project=target_project,
-            org_unit_id=target_ou_id,
-            parent_subsystem=clone_map.get(src.parent_subsystem_id),
-            status=SubsystemStatus.PLANNED,
-        )
-        clone_map[src.id] = csub
-        cloned_list.append(csub)
-
-        created_step_ids: list[int] = []
-        for step_id in selected_global_ids:
-            SubsystemStepProgress.objects.get_or_create(
-                subsystem=csub,
-                lifecycle_step_id=step_id,
-                defaults={"is_complete": False},
-            )
-            created_step_ids.append(step_id)
-        step_map[str(csub.id)] = created_step_ids
-
-        if include_members:
-            for ms in MemberSubsystem.objects.filter(subsystem=src, end_date__isnull=True):
-                if Membership.objects.filter(
-                    member_id=ms.member_id, org_unit_id=target_ou_id, end_date__isnull=True
-                ).exists():
-                    MemberSubsystem.objects.get_or_create(
-                        subsystem=csub,
-                        member_id=ms.member_id,
-                        start_date=today,
-                        defaults={"member_level": ms.member_level, "note": ms.note},
-                    )
-
-    return cloned_list, step_map
-
-
-def _extract_selected_global_step_ids(
-    lc_spec: Any, global_steps: list[LifecycleStep]
-) -> list[int]:
-    if lc_spec is None:
-        return [s.id for s in global_steps]
-    raw_sel = None
-    if isinstance(lc_spec, list):
-        raw_sel = lc_spec
-    elif isinstance(lc_spec, dict):
-        mode = (lc_spec.get("mode") or "").strip().lower()
-        raw_sel = lc_spec.get("selected_steps")
-        if raw_sel is None:
-            raw_sel = lc_spec.get("steps")
-        if mode == "default" or (not mode and raw_sel is None):
-            return [s.id for s in global_steps]
-    if not raw_sel:
-        return [s.id for s in global_steps]
-    ids: list[int] = []
-    valid_ids = {s.id for s in global_steps}
-    for entry in raw_sel:
-        if isinstance(entry, dict):
-            sid = _as_int(entry.get("lifecycle_step_id"))
-            if sid is not None and sid in valid_ids and sid not in ids:
-                ids.append(sid)
-    return ids or [s.id for s in global_steps]
+    for csub in cloned:
+        rows = LifecycleService.applicable_steps_for_subsystem(csub)
+        step_map[str(csub.id)] = [r.lifecycle_step_id for r in rows]
+    return cloned, cloned_by_src, step_map
 
 
 def _create_subsystem_for_wizard(
@@ -355,51 +536,20 @@ def _create_subsystem_for_wizard(
     sspec: dict,
     effective_lc_spec: Any,
 ) -> tuple[Subsystem, list[int]]:
-    """Create a staged subsystem + lifecycle steps (delegates to Phase 3 SubsystemService when present)."""
-    try:
-        from apps.subsystems.services import LifecycleService, SubsystemService
-
-        sub_data: dict[str, Any] = {
-            "name": sspec["name"].strip(),
-            "description": (sspec.get("description") or "").strip(),
-            "project_id": project.id,
-            "org_unit_id": target_dept.id,
-            "parent_subsystem_id": parent_sub.id if parent_sub else None,
-            "status": sspec.get("status") or SubsystemStatus.PLANNED,
-            "lifecycle_steps": effective_lc_spec,
-        }
-        if sspec.get("code"):
-            sub_data["code"] = sspec["code"].strip()
-        created_sub = SubsystemService.create(
-            actor, sub_data, bypass_dept_permission=True
-        )
-        rows = LifecycleService.applicable_steps_for_subsystem(created_sub)
-        return created_sub, [r.lifecycle_step_id for r in rows]
-    except ImportError:
-        pass
-
-    kwargs: dict[str, Any] = {
+    sub_data: dict[str, Any] = {
         "name": sspec["name"].strip(),
-        "project": project,
-        "org_unit": target_dept,
-        "parent_subsystem": parent_sub,
+        "description": (sspec.get("description") or "").strip(),
+        "project_id": project.id,
+        "org_unit_id": target_dept.id,
+        "parent_subsystem_id": parent_sub.id if parent_sub else None,
         "status": sspec.get("status") or SubsystemStatus.PLANNED,
+        "lifecycle_steps": effective_lc_spec,
     }
     if sspec.get("code"):
-        kwargs["code"] = sspec["code"].strip()
-    if any(f.name == "description" for f in Subsystem._meta.fields):
-        kwargs["description"] = (sspec.get("description") or "").strip()
-
-    created_sub = Subsystem.objects.create(**kwargs)
-    global_steps = _global_lifecycle_steps()
-    step_ids = _extract_selected_global_step_ids(effective_lc_spec, global_steps)
-    for sid in step_ids:
-        SubsystemStepProgress.objects.get_or_create(
-            subsystem=created_sub,
-            lifecycle_step_id=sid,
-            defaults={"is_complete": False},
-        )
-    return created_sub, step_ids
+        sub_data["code"] = sspec["code"].strip()
+    created_sub = SubsystemService.create(actor, sub_data, bypass_dept_permission=True)
+    rows = LifecycleService.applicable_steps_for_subsystem(created_sub)
+    return created_sub, [r.lifecycle_step_id for r in rows]
 
 
 def _assign_subsystem_member_for_wizard(
@@ -410,40 +560,18 @@ def _assign_subsystem_member_for_wizard(
     member_level: str,
     note: str,
 ) -> MemberSubsystem:
-    """Assign a member to a subsystem (delegates to Phase 3 MemberSubsystemService when present)."""
-    try:
-        from apps.subsystems.services import MemberSubsystemService
-
-        return MemberSubsystemService.assign(
-            actor=actor,
-            subsystem_id=subsystem.id,
-            member_id=member.id,
-            member_level=member_level,
-            note=note,
-            bypass_dept_permission=True,
-        )
-    except ImportError:
-        pass
-
-    existing = MemberSubsystem.objects.filter(
-        subsystem=subsystem, member=member, end_date__isnull=True
-    ).first()
-    if existing is not None:
-        return existing
-    return MemberSubsystem.objects.create(
-        subsystem=subsystem,
-        member=member,
+    return MemberSubsystemService.assign(
+        actor=actor,
+        subsystem_id=subsystem.id,
+        member_id=member.id,
         member_level=member_level,
-        start_date=timezone.localdate(),
         note=note,
+        bypass_dept_permission=True,
     )
 
 
 def _topological_sort_subsystems(items: list[dict]) -> tuple[list[dict], list[str]]:
-    """
-    Order staged `new_subsystems` parents-before-children.
-    Returns `(ordered_items, cyclic_temp_ids)`.
-    """
+    """Order staged `new_subsystems` parents-before-children. Returns `(ordered, cyclic_ids)`."""
     by_tid: dict[str, dict] = {}
     for item in items:
         tid = item.get("temp_id")
@@ -478,6 +606,119 @@ def _topological_sort_subsystems(items: list[dict]) -> tuple[list[dict], list[st
         _visit(item, set())
 
     return ordered, cyclic
+
+
+def _preview_lifecycle_steps_for_spec(
+    raw_spec: Any,
+    global_steps: list[LifecycleStep],
+) -> list[dict]:
+    """Produce ordered read-only lifecycle step labels for the Review Tree preview."""
+    by_id = {s.id: s for s in global_steps}
+    if raw_spec is None:
+        return [
+            {
+                "step_order": idx,
+                "name": s.display_name,
+                "is_validation_step": bool(s.is_validation_step or s.requires_validation),
+                "is_custom": False,
+            }
+            for idx, s in enumerate(global_steps, start=1)
+        ]
+
+    if isinstance(raw_spec, list):
+        spec = {"mode": "custom", "selected_steps": raw_spec}
+    elif isinstance(raw_spec, dict):
+        spec = raw_spec
+    else:
+        return []
+
+    custom_defs = spec.get("custom_steps") or []
+    custom_by_tid: dict[str, dict] = {}
+    for cspec in custom_defs:
+        if isinstance(cspec, dict) and cspec.get("temp_id"):
+            custom_by_tid[str(cspec["temp_id"]).strip()] = cspec
+
+    raw_sel = spec.get("selected_steps")
+    if raw_sel is None:
+        raw_sel = spec.get("steps")
+    mode = (spec.get("mode") or "").strip().lower()
+    use_default = spec.get("use_default")
+    if use_default is None:
+        if mode == "default":
+            use_default = True
+        elif mode == "custom":
+            use_default = False
+        else:
+            use_default = raw_sel is None and not custom_defs
+
+    out: list[dict] = []
+    if use_default and not raw_sel:
+        for idx, s in enumerate(global_steps, start=1):
+            out.append(
+                {
+                    "step_order": idx,
+                    "name": s.display_name,
+                    "is_validation_step": bool(s.is_validation_step or s.requires_validation),
+                    "is_custom": False,
+                }
+            )
+        for cspec in custom_defs:
+            if isinstance(cspec, dict) and (cspec.get("name") or "").strip():
+                out.append(
+                    {
+                        "step_order": len(out) + 1,
+                        "name": cspec["name"].strip(),
+                        "is_validation_step": bool(cspec.get("is_validation_step", False)),
+                        "is_custom": True,
+                    }
+                )
+        return out
+
+    if raw_sel:
+        entries = []
+        for idx, entry in enumerate(raw_sel, start=1):
+            if not isinstance(entry, dict):
+                continue
+            order = entry.get("step_order", idx)
+            if isinstance(order, bool) or not isinstance(order, int):
+                order = idx
+            sid = _as_int(entry.get("lifecycle_step_id"))
+            tid = (entry.get("temp_id") or "").strip() or None
+            inline_name = (entry.get("name") or "").strip() or None
+            override = entry.get("is_validation_step_override")
+            if sid is not None and sid in by_id:
+                s = by_id[sid]
+                is_val = bool(override) if override is not None else bool(s.is_validation_step or s.requires_validation)
+                entries.append((order, s.display_name, is_val, False))
+            elif tid is not None and tid in custom_by_tid:
+                c = custom_by_tid[tid]
+                is_val = bool(override) if override is not None else bool(c.get("is_validation_step", False))
+                entries.append((order, (c.get("name") or tid).strip(), is_val, True))
+            elif inline_name:
+                is_val = bool(override) if override is not None else bool(entry.get("is_validation_step", False))
+                entries.append((order, inline_name, is_val, True))
+        entries.sort(key=lambda t: t[0])
+        return [
+            {
+                "step_order": idx,
+                "name": name,
+                "is_validation_step": is_val,
+                "is_custom": is_custom,
+            }
+            for idx, (_ord, name, is_val, is_custom) in enumerate(entries, start=1)
+        ]
+
+    for idx, cspec in enumerate(custom_defs, start=1):
+        if isinstance(cspec, dict) and (cspec.get("name") or "").strip():
+            out.append(
+                {
+                    "step_order": idx,
+                    "name": cspec["name"].strip(),
+                    "is_validation_step": bool(cspec.get("is_validation_step", False)),
+                    "is_custom": True,
+                }
+            )
+    return out
 
 
 class ProjectWizardService:
@@ -515,15 +756,19 @@ class ProjectWizardService:
         root_unit = next((u for u in active_units if u.type == OrgUnitType.ROOT), None)
         fs_team = next((u for u in active_units if u.code == "fs-team"), None)
 
-        technical_programs = list(
-            Project.objects.filter(project_kind=ProjectKind.TECHNICAL_PROGRAM)
+        programs = list(
+            Project.objects.filter(
+                project_type=ProjectType.TECHNICAL,
+                hierarchy_role=ProjectHierarchyRole.PROGRAM,
+            )
             .select_related("org_unit", "season")
             .order_by("-id")
             .values(
                 "id",
                 "code",
                 "name",
-                "category",
+                "project_type",
+                "hierarchy_role",
                 "org_unit_id",
                 "org_unit__code",
                 "org_unit__name",
@@ -531,33 +776,210 @@ class ProjectWizardService:
                 "status",
             )
         )
-
-        # Executable technical projects eligible as subsystem blueprint sources
-        bp_projects = list(
-            Project.objects.filter(
-                category__in=WIZARD_TECHNICAL_CATEGORIES,
-                project_kind__in=[ProjectKind.TECHNICAL_PART, ProjectKind.TECHNICAL_STANDALONE],
-            )
-            .select_related("org_unit")
-            .order_by("-id")
+        # All Technical projects (Programs -> Parts grouped under each Program)
+        # for Club projects' optional "Related to" selector and parent-Program containment lookup.
+        all_tech_rows = list(
+            Project.objects.filter(project_type=ProjectType.TECHNICAL)
+            .select_related("org_unit", "parent_project")
+            .prefetch_related("departments")
+            .order_by("name", "id")
         )
+        parts_by_program: dict[int, list[Project]] = defaultdict(list)
+        tech_program_objs: list[Project] = []
+        program_by_child_id: dict[int, int] = {}
+        for proj in all_tech_rows:
+            if proj.hierarchy_role == ProjectHierarchyRole.PROGRAM:
+                tech_program_objs.append(proj)
+            elif proj.hierarchy_role == ProjectHierarchyRole.PART and proj.parent_project_id:
+                parts_by_program[proj.parent_project_id].append(proj)
+                program_by_child_id[proj.id] = proj.parent_project_id
+
+        # Batch-compute contained department_ids, role_ids, and member_ids per Technical Program
+        # (union of the Program's own assignments + its child Parts' assignments) in O(1) queries.
+        program_ids = [p["id"] for p in programs]
+        prog_scope_project_ids = list(set(program_ids) | set(program_by_child_id.keys()))
+        prog_dept_sets: dict[int, set[int]] = defaultdict(set)
+        prog_role_sets: dict[int, set[int]] = defaultdict(set)
+        prog_member_sets: dict[int, set[int]] = defaultdict(set)
+
+        for p_obj in all_tech_rows:
+            root_pid = p_obj.id if p_obj.hierarchy_role == ProjectHierarchyRole.PROGRAM else p_obj.parent_project_id
+            if root_pid is None:
+                continue
+            for dept in p_obj.departments.all():
+                prog_dept_sets[root_pid].add(dept.id)
+            if p_obj.project_manager_id is not None:
+                prog_member_sets[root_pid].add(p_obj.project_manager_id)
+
+        if prog_scope_project_ids:
+            for pid, ou_id in ProjectDepartment.objects.filter(
+                project_id__in=prog_scope_project_ids
+            ).values_list("project_id", "org_unit_id"):
+                root_pid = program_by_child_id.get(pid, pid)
+                prog_dept_sets[root_pid].add(ou_id)
+            for pid, rid in Role.objects.filter(
+                project_id__in=prog_scope_project_ids
+            ).values_list("project_id", "id"):
+                root_pid = program_by_child_id.get(pid, pid)
+                prog_role_sets[root_pid].add(rid)
+            for pid, mid, rid in ProjectMember.objects.filter(
+                project_id__in=prog_scope_project_ids,
+                is_active=True,
+                end_date__isnull=True,
+            ).values_list("project_id", "member_id", "role_ref_id"):
+                root_pid = program_by_child_id.get(pid, pid)
+                prog_member_sets[root_pid].add(mid)
+                if rid is not None:
+                    prog_role_sets[root_pid].add(rid)
+
+        for p_dict in programs:
+            pid = p_dict["id"]
+            p_dict["department_ids"] = sorted(prog_dept_sets.get(pid, set()))
+            p_dict["role_ids"] = sorted(prog_role_sets.get(pid, set()))
+            p_dict["member_ids"] = sorted(prog_member_sets.get(pid, set()))
+
+        # Strictly Technical Programs only for Technical Part parent selection.
+        technical_programs = list(programs)
+
+        ordered_tech_projects: list[Project] = []
+        for prog in tech_program_objs:
+            ordered_tech_projects.append(prog)
+            ordered_tech_projects.extend(parts_by_program.get(prog.id, []))
+
+        technical_projects = [
+            {
+                "id": p.id,
+                "code": p.code,
+                "name": p.name,
+                "project_type": p.project_type,
+                "hierarchy_role": p.hierarchy_role,
+                "parent_project_id": p.parent_project_id,
+                "parent_project_name": p.parent_project.name if p.parent_project_id and p.parent_project else None,
+                "org_unit_id": p.org_unit_id,
+                "org_unit_name": p.org_unit.name,
+                "status": p.status,
+            }
+            for p in ordered_tech_projects
+        ]
+
+        # All Technical projects (Programs and Parts) eligible as subsystem blueprint sources
         blueprint_projects = [
             {
                 "id": bp.id,
                 "code": bp.code,
                 "name": bp.name,
-                "category": bp.category,
-                "project_kind": bp.project_kind,
+                "project_type": bp.project_type,
+                "hierarchy_role": bp.hierarchy_role,
                 "org_unit_id": bp.org_unit_id,
                 "org_unit_name": bp.org_unit.name,
                 "subsystems_tree": _build_subsystem_tree(bp.id),
             }
-            for bp in bp_projects
+            for bp in ordered_tech_projects
         ]
 
+        # All existing subsystems with inherited lifecycle steps & active member assignments (3 SQL queries total)
+        all_subs = list(
+            Subsystem.objects.select_related("project", "org_unit")
+            .order_by("org_unit_id", "project_id", "parent_subsystem_id", "id")
+        )
+        sub_ids = [s.id for s in all_subs]
+        steps_by_sub = LifecycleService.applicable_steps_by_subsystems(sub_ids)
+        members_by_sub: dict[int, list[dict]] = defaultdict(list)
+        if sub_ids:
+            for ms_sub_id, ms_mem_id, ms_lvl in MemberSubsystem.objects.filter(
+                subsystem_id__in=sub_ids,
+                end_date__isnull=True,
+                member__is_active=True,
+            ).values_list("subsystem_id", "member_id", "member_level"):
+                members_by_sub[ms_sub_id].append(
+                    {"member_id": ms_mem_id, "member_level": ms_lvl}
+                )
+
+        existing_subsystems = [
+            {
+                "id": s.id,
+                "code": s.code,
+                "name": s.name,
+                "description": s.description,
+                "project_id": s.project_id,
+                "project_name": s.project.name,
+                "org_unit_id": s.org_unit_id,
+                "org_unit_name": s.org_unit.name,
+                "parent_subsystem_id": s.parent_subsystem_id,
+                "status": s.status,
+                "lifecycle_steps": [
+                    {
+                        "id": row.lifecycle_step_id,
+                        "step_order": row.step_order,
+                        "name": row.lifecycle_step.display_name,
+                        "is_validation_step": row.effective_is_validation_step,
+                        "is_custom": row.lifecycle_step.is_custom,
+                    }
+                    for row in steps_by_sub.get(s.id, [])
+                ],
+                "active_members": members_by_sub.get(s.id, []),
+            }
+            for s in all_subs
+        ]
+
+        # Dynamically discover roles linked to each existing org unit (via active Memberships,
+        # active scoped ProjectMembers, and Role.org_unit_id). Zero hardcoding!
+        dept_roles_sets: dict[int, set[int]] = defaultdict(set)
+        linked_role_ids: set[int] = set()
+        for ou_id, r_id in Membership.objects.filter(end_date__isnull=True).values_list(
+            "org_unit_id", "role_id"
+        ):
+            dept_roles_sets[ou_id].add(r_id)
+            linked_role_ids.add(r_id)
+        for ou_id, r_id in ProjectMember.objects.filter(
+            is_active=True, end_date__isnull=True, org_unit__isnull=False, role_ref__isnull=False
+        ).values_list("org_unit_id", "role_ref_id"):
+            dept_roles_sets[ou_id].add(r_id)
+            linked_role_ids.add(r_id)
+        for ou_id, r_id in Role.objects.filter(org_unit__isnull=False).values_list(
+            "org_unit_id", "id"
+        ):
+            dept_roles_sets[ou_id].add(r_id)
+            linked_role_ids.add(r_id)
+
+        department_roles = {str(ou_id): sorted(rids) for ou_id, rids in dept_roles_sets.items()}
+
+        # Active non-alumni member roster per existing org unit (authoritative 1-click load source, zero hardcoding)
+        dept_members_map: dict[int, list[dict]] = defaultdict(list)
+        for ms in (
+            Membership.objects.filter(end_date__isnull=True, member__is_active=True)
+            .exclude(member__status=MemberStatus.ALUMNI)
+            .select_related("member", "role")
+            .order_by(
+                "-role__can_be_project_manager",
+                "-role__is_leadership",
+                "member__first_name",
+                "member__last_name",
+                "id",
+            )
+        ):
+            dept_members_map[ms.org_unit_id].append(
+                {
+                    "member_id": ms.member_id,
+                    "first_name": ms.member.first_name,
+                    "last_name": ms.member.last_name,
+                    "email": ms.member.email,
+                    "role_id": ms.role_id,
+                    "role_name": ms.role.name,
+                    "role_type": ms.role.role_type,
+                    "member_level": ms.member_level or None,
+                }
+            )
+        department_members = {str(ou_id): entries for ou_id, entries in dept_members_map.items()}
+
         global_steps = _global_lifecycle_steps()
+        catalog_role_ids = set(
+            Role.objects.filter(
+                Q(project__isnull=True) | Q(project__hierarchy_role=ProjectHierarchyRole.PROGRAM)
+            ).values_list("id", flat=True)
+        )
         catalog_roles = list(
-            Role.objects.filter(project__isnull=True)
+            Role.objects.filter(id__in=catalog_role_ids | linked_role_ids)
             .select_related("permission_group")
             .order_by("scope", "name")
         )
@@ -571,8 +993,13 @@ class ProjectWizardService:
                 "default_technical_parent_id": dept_projet.id if dept_projet else None,
                 "fs_team_id": fs_team.id if fs_team else None,
             },
+            "programs": programs,
             "technical_programs": technical_programs,
+            "technical_projects": technical_projects,
             "blueprint_projects": blueprint_projects,
+            "existing_subsystems": existing_subsystems,
+            "department_roles": department_roles,
+            "department_members": department_members,
             "lifecycle_steps": LifecycleStepSerializer(global_steps, many=True).data,
             "roles": RoleSerializer(catalog_roles, many=True).data,
             "permission_groups": RoleService.list_permission_groups(),
@@ -652,43 +1079,110 @@ class ProjectWizardService:
                     current_version=draft.version,
                 )
 
-            payload = dict(draft.payload or {})
-            target_workflow = draft.workflow_type
-
-            # Handle club <-> technical branch switch cleanly on basics step
-            if step_key == "basics":
-                cat = (data.get("category") or "").strip()
-                if cat == ProjectCategory.CLUB:
-                    target_workflow = WizardWorkflowType.CLUB
-                elif cat in WIZARD_TECHNICAL_CATEGORIES:
-                    target_workflow = WizardWorkflowType.TECHNICAL
-
-                if target_workflow != draft.workflow_type:
-                    for stale_key in (*TECHNICAL_ONLY_STEPS, "org_structure", "assignments"):
-                        payload.pop(stale_key, None)
-                    draft.workflow_type = target_workflow
-
-            allowed_steps = WORKFLOW_STEPS_BY_TYPE.get(draft.workflow_type, CLUB_WORKFLOW_STEPS)
-            if step_key not in allowed_steps:
+            allowed_steps = set(WORKFLOW_STEPS_BY_TYPE.get(draft.workflow_type, CLUB_WORKFLOW_STEPS))
+            allowed_with_legacy = allowed_steps | LEGACY_ASSIGNMENT_STEP_KEYS
+            if step_key not in allowed_with_legacy:
                 raise DRFValidationError(
                     {
                         "step_key": (
                             f"Step '{step_key}' is not valid for workflow '{draft.workflow_type}'. "
-                            f"Allowed steps: {', '.join(allowed_steps)}."
+                            f"Allowed steps: {', '.join(WORKFLOW_STEPS_BY_TYPE.get(draft.workflow_type, CLUB_WORKFLOW_STEPS))}."
                         )
                     }
                 )
 
-            payload[step_key] = data
+            payload = dict(draft.payload or {})
+            cleaned_data = dict(data)
+
+            # Workflow type is strictly locked: never switch club <-> technical.
+            if step_key == "basics":
+                norm_type, norm_role = _normalize_basics_classification(
+                    cleaned_data, workflow_type=draft.workflow_type
+                )
+                if not cleaned_data.get("project_type"):
+                    cleaned_data["project_type"] = norm_type
+                if draft.workflow_type == WizardWorkflowType.CLUB:
+                    if cleaned_data.get("hierarchy_role") in (None, ""):
+                        cleaned_data["hierarchy_role"] = None
+                    cleaned_data["parent_project_id"] = None
+                else:
+                    if not cleaned_data.get("hierarchy_role"):
+                        cleaned_data["hierarchy_role"] = norm_role
+                    cleaned_data["related_technical_project_id"] = None
+
+                payload["basics"] = cleaned_data
+
+                # For Technical Part: automatically lock Step 2 org_structure to parent Program's team
+                # and prune downstream selections if the owning team changed!
+                if (
+                    draft.workflow_type == WizardWorkflowType.TECHNICAL
+                    and norm_role == ProjectHierarchyRole.PART
+                ):
+                    parent_id = _as_int(cleaned_data.get("parent_project_id"))
+                    parent_prog = (
+                        Project.objects.filter(
+                            pk=parent_id,
+                            project_type=ProjectType.TECHNICAL,
+                            hierarchy_role=ProjectHierarchyRole.PROGRAM,
+                        ).first()
+                        if parent_id is not None
+                        else None
+                    )
+                    if parent_prog is not None:
+                        prev_org = payload.get("org_structure") or {}
+                        prev_mode = (prev_org.get("mode") or "").strip().lower()
+                        prev_oid = _as_int(prev_org.get("existing_org_unit_id"))
+                        payload["org_structure"] = {
+                            "mode": "existing",
+                            "existing_org_unit_id": parent_prog.org_unit_id,
+                            "new_org_unit": None,
+                            "participating_org_unit_ids": [],
+                        }
+                        if prev_mode != "existing" or prev_oid != parent_prog.org_unit_id:
+                            payload = _prune_downstream_payload(payload, draft.workflow_type)
+
+            elif step_key == "org_structure":
+                mode = (cleaned_data.get("mode") or "").strip().lower()
+                if mode == "new":
+                    cleaned_data["existing_org_unit_id"] = None
+                    if isinstance(cleaned_data.get("new_org_unit"), dict):
+                        ns = dict(cleaned_data["new_org_unit"])
+                        if isinstance(ns.get("name"), str):
+                            ns["name"] = ns["name"].strip()
+                        if isinstance(ns.get("short_name"), str):
+                            ns["short_name"] = ns["short_name"].strip()
+                        cleaned_data["new_org_unit"] = ns
+                elif mode == "existing":
+                    cleaned_data["new_org_unit"] = None
+                payload["org_structure"] = cleaned_data
+                payload = _prune_downstream_payload(payload, draft.workflow_type)
+
+            elif step_key in ("child_departments", "subsystems"):
+                payload[step_key] = cleaned_data
+                payload = _prune_downstream_payload(payload, draft.workflow_type)
+
+            elif step_key == "members_assignments":
+                payload["members_assignments"] = cleaned_data
+                payload.pop("roster", None)
+                payload.pop("assignments", None)
+
+            else:
+                payload[step_key] = cleaned_data
+
             draft.payload = payload
-            draft.current_step = step_key
+            draft.current_step = step_key if step_key in allowed_steps else "members_assignments"
             draft.version += 1
-            draft.save(
-                update_fields=["workflow_type", "payload", "current_step", "version", "updated_at"]
-            )
+            draft.save(update_fields=["payload", "current_step", "version", "updated_at"])
 
         validation = cls.validate_draft(actor, draft)
         step_errors = validation["errors_by_step"].get(step_key, [])
+        if step_key == "members_assignments":
+            # Also include any errors attributed to legacy keys if any
+            step_errors = (
+                validation["errors_by_step"].get("members_assignments", [])
+                + validation["errors_by_step"].get("roster", [])
+                + validation["errors_by_step"].get("assignments", [])
+            )
         step_warnings = [w for w in validation["warnings"] if w["step_key"] == step_key]
         return draft, step_errors, step_warnings
 
@@ -697,21 +1191,21 @@ class ProjectWizardService:
         cls, draft: ProjectWizardDraft, emails: list[str] | None = None
     ) -> dict:
         if emails is None:
-            roster = (draft.payload or {}).get("roster") or {}
-            staged = roster.get("new_members") or []
+            ma = _extract_members_and_assignments(draft.payload or {})
+            staged = ma["new_members"]
             emails = [m.get("email", "") for m in staged if isinstance(m, dict)]
         return MemberService.check_emails(emails)
 
     # ------------------------------------------------------------------
-    # 3. Comprehensive Read-Only Dry-Run Validation
+    # 3. Comprehensive Read-Only Dry-Run Validation & Tree Preview
     # ------------------------------------------------------------------
 
     @classmethod
     def validate_draft(cls, actor: Member, draft: ProjectWizardDraft) -> dict:
         """
         Read-only cross-step validation over `draft.payload`.
-        Produces `{is_valid, errors, errors_by_step, warnings, creation_summary}` without
-        mutating any database table.
+        Produces `{is_valid, errors, errors_by_step, warnings, creation_summary, preview_tree}`
+        without mutating any database table.
         """
         errors: list[dict] = []
         warnings: list[dict] = []
@@ -765,63 +1259,117 @@ class ProjectWizardService:
             elif Project.objects.filter(key=raw_key).exists():
                 add_err("basics", "key", f"Reference key '{raw_key}' is already in use.")
 
-        category = (basics.get("category") or "").strip()
+        project_type, hierarchy_role = _normalize_basics_classification(
+            basics, workflow_type=workflow
+        )
         if is_tech:
-            if category not in WIZARD_TECHNICAL_CATEGORIES:
+            if project_type != ProjectType.TECHNICAL:
                 add_err(
                     "basics",
-                    "category",
-                    "Technical workflow requires category in {'ic', 'ev', 'complementary_competition'}.",
+                    "project_type",
+                    "Technical project drafts are locked to project_type='technical' and cannot be switched to 'club'.",
+                )
+            if hierarchy_role not in ProjectHierarchyRole.values:
+                add_err(
+                    "basics",
+                    "hierarchy_role",
+                    f"Invalid hierarchy_role '{hierarchy_role}'. Expected 'program' or 'part'.",
                 )
         else:
-            if category != ProjectCategory.CLUB:
-                add_err("basics", "category", "Club workflow requires category='club_project'.")
+            if project_type != ProjectType.CLUB:
+                add_err(
+                    "basics",
+                    "project_type",
+                    "Club project drafts are locked to project_type='club' and cannot be switched to 'technical'.",
+                )
+            if hierarchy_role is not None:
+                add_err(
+                    "basics",
+                    "hierarchy_role",
+                    "Club projects cannot have a hierarchy_role (must be null); "
+                    "use 'Related to' to associate it with a technical project.",
+                )
 
+        # Related technical project (Club projects only)
+        related_tech_project: Project | None = None
+        raw_rel_id = basics.get("related_technical_project_id")
+        rel_id = _as_int(raw_rel_id)
+        if raw_rel_id is not None and raw_rel_id != "":
+            if is_tech:
+                add_err(
+                    "basics",
+                    "related_technical_project_id",
+                    "Only Club projects can link a related_technical_project.",
+                )
+            elif rel_id is None:
+                add_err(
+                    "basics",
+                    "related_technical_project_id",
+                    "related_technical_project_id must be an integer.",
+                )
+            else:
+                related_tech_project = (
+                    Project.objects.select_related("org_unit").filter(pk=rel_id).first()
+                )
+                if related_tech_project is None:
+                    add_err(
+                        "basics",
+                        "related_technical_project_id",
+                        "Selected related technical project does not exist.",
+                    )
+                elif related_tech_project.project_type != ProjectType.TECHNICAL:
+                    add_err(
+                        "basics",
+                        "related_technical_project_id",
+                        "Related project must be a Technical project (Program or Part).",
+                    )
+
+        # Parent Program (Technical Part only)
         parent_project: Project | None = None
         parent_project_id = _as_int(basics.get("parent_project_id"))
-        if basics.get("parent_project_id") is not None and parent_project_id is None:
+        if basics.get("parent_project_id") is not None and basics.get("parent_project_id") != "" and parent_project_id is None:
             add_err("basics", "parent_project_id", "parent_project_id must be an integer.")
         elif parent_project_id is not None:
             parent_project = (
                 Project.objects.select_related("org_unit").filter(pk=parent_project_id).first()
             )
-            if parent_project is None:
-                add_err("basics", "parent_project_id", "Selected parent_project does not exist.")
-            elif parent_project.project_kind != ProjectKind.TECHNICAL_PROGRAM:
+            if not is_tech:
                 add_err(
                     "basics",
                     "parent_project_id",
-                    "parent_project must be a main technical program (project_kind='technical_program').",
+                    "Club project wizard does not support parent_project_id; use related_technical_project_id instead.",
                 )
-            elif not is_tech:
-                add_err("basics", "parent_project_id", "Club projects cannot have a parent_project.")
-
-        inferred_kind = (
-            Project.infer_project_kind(category, parent_project=parent_project)
-            if category in ProjectCategory.values
-            else (ProjectKind.TECHNICAL_STANDALONE if is_tech else ProjectKind.CLUB)
-        )
-        explicit_kind = basics.get("project_kind")
-        if explicit_kind and explicit_kind != inferred_kind:
-            if not (
-                category == ProjectCategory.COMPLEMENTARY
-                and explicit_kind in (ProjectKind.TECHNICAL_STANDALONE, ProjectKind.TECHNICAL_PART)
-            ):
+            elif parent_project is None:
+                add_err("basics", "parent_project_id", "Selected parent Program does not exist.")
+            elif parent_project.hierarchy_role != ProjectHierarchyRole.PROGRAM:
                 add_err(
                     "basics",
-                    "project_kind",
-                    f"project_kind '{explicit_kind}' is incompatible with category '{category}'.",
+                    "parent_project_id",
+                    "Parent project must be a Technical Program (hierarchy_role='program'), not a Part project.",
                 )
-        project_kind = explicit_kind or inferred_kind
-        if parent_project is not None and project_kind != ProjectKind.TECHNICAL_PART:
-            add_err(
-                "basics",
-                "project_kind",
-                "A project with a parent_project must use project_kind='technical_part'.",
-            )
+            elif parent_project.project_type != ProjectType.TECHNICAL:
+                add_err(
+                    "basics",
+                    "parent_project_id",
+                    "Selected parent Program must be a Technical Program.",
+                )
+
+        if is_tech:
+            if hierarchy_role == ProjectHierarchyRole.PART and parent_project_id is None:
+                add_err(
+                    "basics",
+                    "parent_project_id",
+                    "A parent Technical Program is required when hierarchy is set to Part.",
+                )
+            elif hierarchy_role != ProjectHierarchyRole.PART and parent_project_id is not None:
+                add_err(
+                    "basics",
+                    "hierarchy_role",
+                    "A project with a parent Program must use hierarchy_role='part'.",
+                )
 
         season_id = _as_int(basics.get("season_id"))
-        if basics.get("season_id") is not None:
+        if basics.get("season_id") is not None and basics.get("season_id") != "":
             if season_id is None or not Season.objects.filter(pk=season_id).exists():
                 add_err("basics", "season_id", "Selected season does not exist.")
 
@@ -840,7 +1388,7 @@ class ProjectWizardService:
         org_step = payload.get("org_structure") or {}
         mode = (org_step.get("mode") or "").strip().lower()
         if not mode:
-            if is_tech and parent_project is not None:
+            if parent_project is not None:
                 mode = "existing"
             elif org_step.get("new_org_unit"):
                 mode = "new"
@@ -851,12 +1399,32 @@ class ProjectWizardService:
         owning_new_org_spec: dict | None = None
         owning_org_ref: int | str | None = None
         owning_org_name: str = ""
+        owning_org_type: str = ""
+        owning_org_parent_name: str | None = None
 
         staged_orgs_by_tid: dict[str, dict] = {}
+        org_meta_by_ref: dict[int | str, dict] = {}
         staged_org_name_keys: set[tuple[Any, str]] = set()
         staged_org_codes: set[str] = set()
-        participating_dept_refs: set[int | str] = set()
+        participating_dept_refs: list[int | str] = []
+        participating_dept_set: set[int | str] = set()
         tech_subtree_refs: set[int | str] = set()
+
+        def _register_participating_dept(ref: int | str) -> None:
+            if ref not in participating_dept_set:
+                participating_dept_set.add(ref)
+                participating_dept_refs.append(ref)
+
+        def _register_existing_org_meta(u: OrgUnit) -> None:
+            org_meta_by_ref[u.id] = {
+                "ref": u.id,
+                "name": u.name,
+                "type": u.type,
+                "is_new": False,
+                "parent_ref": u.parent_id,
+                "parent_name": u.parent.name if u.parent_id and u.parent else None,
+                "ancestor_codes": unit_codes_up(u),
+            }
 
         def _validate_new_org_spec(
             step_key: str,
@@ -864,6 +1432,7 @@ class ProjectWizardService:
             *,
             expected_types: frozenset[str],
             parent_ref: int | str | None,
+            parent_obj: OrgUnit | None,
             parent_type_known: str | None,
             default_type: str,
         ) -> str | None:
@@ -939,6 +1508,17 @@ class ProjectWizardService:
                 else:
                     staged_org_codes.add(oslug)
 
+            anc_codes: set[str] = set()
+            p_name: str | None = None
+            if parent_obj is not None:
+                anc_codes = set(unit_codes_up(parent_obj))
+                p_name = parent_obj.name
+            elif isinstance(parent_ref, str) and parent_ref in org_meta_by_ref:
+                anc_codes = set(org_meta_by_ref[parent_ref]["ancestor_codes"])
+                p_name = org_meta_by_ref[parent_ref]["name"]
+            if ocode and slugify(ocode):
+                anc_codes.add(slugify(ocode))
+
             staged_orgs_by_tid[tid] = {
                 **spec,
                 "temp_id": tid,
@@ -946,16 +1526,27 @@ class ProjectWizardService:
                 "type": otype,
                 "resolved_parent_ref": parent_ref,
             }
+            org_meta_by_ref[tid] = {
+                "ref": tid,
+                "name": oname or tid,
+                "type": otype,
+                "is_new": True,
+                "parent_ref": parent_ref,
+                "parent_name": p_name,
+                "ancestor_codes": anc_codes,
+            }
             return tid
 
         if mode == "existing":
             ex_id = _as_int(org_step.get("existing_org_unit_id"))
-            if ex_id is None and is_tech and parent_project is not None:
+            if ex_id is None and parent_project is not None:
                 ex_id = parent_project.org_unit_id
             if ex_id is None:
                 add_err("org_structure", "existing_org_unit_id", "Select an existing owning org unit.")
             else:
-                owning_existing_org = OrgUnit.objects.filter(pk=ex_id).first()
+                owning_existing_org = (
+                    OrgUnit.objects.select_related("parent").filter(pk=ex_id).first()
+                )
                 if owning_existing_org is None:
                     add_err("org_structure", "existing_org_unit_id", "Selected org unit does not exist.")
                 elif not owning_existing_org.is_active:
@@ -963,6 +1554,11 @@ class ProjectWizardService:
                 else:
                     owning_org_ref = owning_existing_org.id
                     owning_org_name = owning_existing_org.name
+                    owning_org_type = owning_existing_org.type
+                    owning_org_parent_name = (
+                        owning_existing_org.parent.name if owning_existing_org.parent_id else None
+                    )
+                    _register_existing_org_meta(owning_existing_org)
                     if not is_tech:
                         if owning_existing_org.type not in CLUB_UNIT_TYPES:
                             add_err(
@@ -971,7 +1567,7 @@ class ProjectWizardService:
                                 f"Club projects must belong to a club_department or club_pole (got '{owning_existing_org.type}').",
                             )
                         else:
-                            participating_dept_refs.add(owning_existing_org.id)
+                            _register_participating_dept(owning_existing_org.id)
                     else:
                         if owning_existing_org.type not in TECHNICAL_TEAM_TYPES:
                             add_err(
@@ -995,31 +1591,40 @@ class ProjectWizardService:
                             add_err(
                                 "org_structure",
                                 "existing_org_unit_id",
-                                "A technical program part must share its parent program's owning team org unit.",
+                                "A Part project must share its parent Program's owning team org unit.",
                             )
-                        elif project_kind == ProjectKind.TECHNICAL_STANDALONE:
-                            if Project.objects.filter(
+                        elif (
+                            hierarchy_role == ProjectHierarchyRole.PROGRAM
+                            and owning_existing_org.type == OrgUnitType.TECHNICAL_TEAM
+                        ):
+                            conflict_qs = Project.objects.filter(
                                 org_unit=owning_existing_org,
+                                hierarchy_role=ProjectHierarchyRole.PROGRAM,
                                 status__in=[
                                     ProjectStatus.PLANNED,
                                     ProjectStatus.ACTIVE,
                                     ProjectStatus.ON_HOLD,
                                 ],
-                            ).exists():
+                            )
+                            if season_id is not None:
+                                conflict_qs = conflict_qs.filter(season_id=season_id)
+                            else:
+                                conflict_qs = conflict_qs.filter(season__isnull=True)
+                            if conflict_qs.exists():
                                 add_err(
                                     "org_structure",
                                     "existing_org_unit_id",
-                                    "Selected technical_team is already owned by another active/planned project. "
-                                    "Create a dedicated new technical_team instead.",
+                                    "Selected technical_team already owns an active Program for the selected season. "
+                                    "Create a child Part under that Program, or target a different season or new technical_team.",
                                 )
                         tech_subtree_refs.add(owning_existing_org.id)
 
         elif mode == "new":
-            if is_tech and parent_project is not None:
+            if parent_project is not None:
                 add_err(
                     "org_structure",
                     "mode",
-                    "Technical program parts (with parent_project_id) must reuse their parent program's team org unit.",
+                    "Part projects (with parent_project_id) must reuse their parent Program's owning org unit.",
                 )
             new_spec = org_step.get("new_org_unit")
             if not isinstance(new_spec, dict):
@@ -1027,31 +1632,34 @@ class ProjectWizardService:
             else:
                 proj_dept = OrgUnitService.get_project_department()
                 if not is_tech:
+                    # Club mode='new': allow ANY active club_department or club_pole as parent
+                    # (matching OrgUnitService.ALLOWED_PARENT_TYPES, defaulting to dept-projet).
                     parent_id = _as_int(new_spec.get("parent_id")) or (
                         proj_dept.id if proj_dept else None
                     )
-                    parent_obj = OrgUnit.objects.filter(pk=parent_id, is_active=True).first() if parent_id else None
+                    parent_obj = (
+                        OrgUnit.objects.select_related("parent").filter(pk=parent_id, is_active=True).first()
+                        if parent_id
+                        else None
+                    )
                     if parent_obj is None:
                         add_err(
                             "org_structure",
                             "parent_id",
-                            "Valid active Project Department ('dept-projet') parent org unit is required.",
+                            "A valid active parent Club Department or Club Pole is required.",
                         )
-                    elif proj_dept is not None and (
-                        parent_obj.id != proj_dept.id
-                        and proj_dept.id not in parent_obj.ancestor_ids()
-                    ):
+                    elif parent_obj.type not in ALLOWED_PARENT_TYPES[OrgUnitType.CLUB_POLE]:
                         add_err(
                             "org_structure",
                             "parent_id",
-                            f"Every newly created project org unit must be under '{proj_dept.name}' "
-                            f"(code='{proj_dept.code}').",
+                            f"A new club pole must be placed under an active club_department or club_pole (got '{parent_obj.type}').",
                         )
                     tid = _validate_new_org_spec(
                         "org_structure",
                         new_spec,
                         expected_types=frozenset({OrgUnitType.CLUB_POLE}),
                         parent_ref=parent_obj.id if parent_obj else None,
+                        parent_obj=parent_obj,
                         parent_type_known=parent_obj.type if parent_obj else None,
                         default_type=OrgUnitType.CLUB_POLE,
                     )
@@ -1059,12 +1667,18 @@ class ProjectWizardService:
                         owning_new_org_spec = staged_orgs_by_tid[tid]
                         owning_org_ref = tid
                         owning_org_name = owning_new_org_spec["name"]
-                        participating_dept_refs.add(tid)
+                        owning_org_type = owning_new_org_spec["type"]
+                        owning_org_parent_name = parent_obj.name if parent_obj else None
+                        _register_participating_dept(tid)
                 else:
                     parent_id = _as_int(new_spec.get("parent_id")) or (
                         proj_dept.id if proj_dept else None
                     )
-                    parent_obj = OrgUnit.objects.filter(pk=parent_id, is_active=True).first() if parent_id else None
+                    parent_obj = (
+                        OrgUnit.objects.select_related("parent").filter(pk=parent_id, is_active=True).first()
+                        if parent_id
+                        else None
+                    )
                     if parent_obj is None:
                         add_err(
                             "org_structure",
@@ -1083,6 +1697,7 @@ class ProjectWizardService:
                         new_spec,
                         expected_types=frozenset({OrgUnitType.TECHNICAL_TEAM}),
                         parent_ref=parent_obj.id if parent_obj else None,
+                        parent_obj=parent_obj,
                         parent_type_known=parent_obj.type if parent_obj else None,
                         default_type=OrgUnitType.TECHNICAL_TEAM,
                     )
@@ -1090,6 +1705,8 @@ class ProjectWizardService:
                         owning_new_org_spec = staged_orgs_by_tid[tid]
                         owning_org_ref = tid
                         owning_org_name = owning_new_org_spec["name"]
+                        owning_org_type = owning_new_org_spec["type"]
+                        owning_org_parent_name = parent_obj.name if parent_obj else None
                         tech_subtree_refs.add(tid)
         else:
             add_err("org_structure", "mode", "org_structure.mode must be 'existing' or 'new'.")
@@ -1099,10 +1716,11 @@ class ProjectWizardService:
                 if not isinstance(pole, dict):
                     add_err("org_structure", "new_child_poles", "Each child pole must be an object.")
                     continue
-                p_ref = pole.get("parent_ref") or owning_org_ref
+                p_ref = _norm_ref(pole.get("parent_ref")) or owning_org_ref
+                p_obj = None
                 p_type = None
                 if isinstance(p_ref, int):
-                    p_obj = OrgUnit.objects.filter(pk=p_ref, is_active=True).first()
+                    p_obj = OrgUnit.objects.select_related("parent").filter(pk=p_ref, is_active=True).first()
                     p_type = p_obj.type if p_obj else None
                 elif isinstance(p_ref, str) and p_ref in staged_orgs_by_tid:
                     p_type = staged_orgs_by_tid[p_ref]["type"]
@@ -1111,16 +1729,17 @@ class ProjectWizardService:
                     pole,
                     expected_types=frozenset({OrgUnitType.CLUB_POLE}),
                     parent_ref=p_ref,
+                    parent_obj=p_obj,
                     parent_type_known=p_type,
                     default_type=OrgUnitType.CLUB_POLE,
                 )
                 if tid:
-                    participating_dept_refs.add(tid)
+                    _register_participating_dept(tid)
 
             for extra_ref in org_step.get("participating_org_unit_ids") or []:
                 ex_id = _as_int(extra_ref)
                 if ex_id is not None:
-                    u = OrgUnit.objects.filter(pk=ex_id, is_active=True).first()
+                    u = OrgUnit.objects.select_related("parent").filter(pk=ex_id, is_active=True).first()
                     if u is None:
                         add_err(
                             "org_structure",
@@ -1136,9 +1755,10 @@ class ProjectWizardService:
                             item_ref=str(ex_id),
                         )
                     else:
-                        participating_dept_refs.add(u.id)
+                        _register_existing_org_meta(u)
+                        _register_participating_dept(u.id)
                 elif isinstance(extra_ref, str) and extra_ref in staged_orgs_by_tid:
-                    participating_dept_refs.add(extra_ref)
+                    _register_participating_dept(extra_ref)
                 else:
                     add_err(
                         "org_structure",
@@ -1165,7 +1785,7 @@ class ProjectWizardService:
                         item_ref=str(raw_did),
                     )
                     continue
-                dept = OrgUnit.objects.filter(pk=did, is_active=True).first()
+                dept = OrgUnit.objects.select_related("parent").filter(pk=did, is_active=True).first()
                 if dept is None:
                     add_err(
                         "child_departments",
@@ -1188,7 +1808,8 @@ class ProjectWizardService:
                         item_ref=str(did),
                     )
                 else:
-                    participating_dept_refs.add(dept.id)
+                    _register_existing_org_meta(dept)
+                    _register_participating_dept(dept.id)
                     tech_subtree_refs.add(dept.id)
 
             owning_team_type = (
@@ -1216,31 +1837,57 @@ class ProjectWizardService:
                     dspec,
                     expected_types=allowed_child_types,
                     parent_ref=owning_org_ref,
+                    parent_obj=owning_existing_org,
                     parent_type_known=owning_team_type,
                     default_type=default_child_type,
                 )
                 if tid:
-                    participating_dept_refs.add(tid)
+                    _register_participating_dept(tid)
                     tech_subtree_refs.add(tid)
 
             if not participating_dept_refs:
-                add_warn(
-                    "child_departments",
-                    "departments",
-                    "No technical child departments are selected or staged yet.",
+                subs_preview = payload.get("subsystems") or {}
+                has_staged_subs_preview = bool(
+                    (subs_preview.get("selected_existing_subsystems") or [])
+                    or (subs_preview.get("clones") or [])
+                    or (subs_preview.get("new_subsystems") or [])
                 )
+                if hierarchy_role == ProjectHierarchyRole.PART or has_staged_subs_preview:
+                    add_err(
+                        "child_departments",
+                        "departments",
+                        "At least one technical department must be selected or created.",
+                    )
+                else:
+                    add_warn(
+                        "child_departments",
+                        "departments",
+                        "No technical child departments are selected or staged yet.",
+                    )
+
+        # All org unit refs valid for roles/memberships (participating depts + owning team)
+        valid_org_refs: set[int | str] = set(participating_dept_set)
+        if owning_org_ref is not None:
+            valid_org_refs.add(owning_org_ref)
 
         # --------------------------------------------------------------
         # Step 4: subsystems & per-subsystem lifecycle steps (Workflow B only)
         # --------------------------------------------------------------
         staged_subs_by_tid: dict[str, dict] = {}
+        cloned_subs_by_ref: dict[str, dict] = {}
+        all_subsystems_by_ref: dict[str, dict] = {}
         planned_clone_count = 0
         staged_custom_lc_names: set[str] = set()
         total_subsystem_lifecycle_steps = 0
 
         if is_tech:
             subs_step = payload.get("subsystems") or {}
-            global_templates = {s.id: s for s in _global_lifecycle_steps()}
+            global_step_objs = _global_lifecycle_steps()
+            allowed_step_templates = {s.id: s for s in global_step_objs}
+            if parent_project is not None:
+                for pstep in LifecycleStep.objects.filter(project_id=parent_project.id):
+                    allowed_step_templates[pstep.id] = pstep
+            global_templates = allowed_step_templates
 
             def _validate_lc_spec(raw_spec: Any, *, ref_label: str) -> int:
                 if raw_spec is None:
@@ -1428,24 +2075,116 @@ class ProjectWizardService:
                 default_lc_spec, ref_label="default_lifecycle_steps"
             )
 
-            # Validate blueprint clones
+            # Technical Programs AND Parts may both own subsystems directly.
+            # 4a. Selected existing subsystems (individual blueprint selection per department)
+            seen_src_sub_ids: set[int] = set()
+            selected_existing_raw = subs_step.get("selected_existing_subsystems") or []
+            if selected_existing_raw:
+                req_src_ids = [
+                    sid
+                    for item in selected_existing_raw
+                    if isinstance(item, dict) and (sid := _as_int(item.get("source_subsystem_id"))) is not None
+                ]
+                src_sub_objs = {
+                    s.id: s
+                    for s in Subsystem.objects.filter(id__in=req_src_ids).select_related("project", "org_unit")
+                }
+                src_steps_map = LifecycleService.applicable_steps_by_subsystems(list(src_sub_objs.keys()))
+
+                for idx, item in enumerate(selected_existing_raw):
+                    iref = f"sel-sub-{idx + 1}"
+                    if not isinstance(item, dict):
+                        add_err("subsystems", "selected_existing_subsystems", "Each selected subsystem must be an object.", item_ref=iref)
+                        continue
+                    sid = _as_int(item.get("source_subsystem_id"))
+                    if sid is None or sid not in src_sub_objs:
+                        add_err(
+                            "subsystems",
+                            "selected_existing_subsystems",
+                            f"Selected existing subsystem id={item.get('source_subsystem_id')} does not exist.",
+                            item_ref=iref,
+                        )
+                        continue
+                    if sid in seen_src_sub_ids:
+                        add_err(
+                            "subsystems",
+                            "selected_existing_subsystems",
+                            f"Subsystem '{src_sub_objs[sid].name}' is selected more than once.",
+                            item_ref=f"tmp-clone-sub-{sid}",
+                        )
+                        continue
+                    seen_src_sub_ids.add(sid)
+                    src_sub = src_sub_objs[sid]
+                    cref = (item.get("clone_ref") or f"tmp-clone-sub-{sid}").strip()
+                    target_ou = _norm_ref(item.get("org_unit_ref"))
+                    if target_ou is None:
+                        target_ou = src_sub.org_unit_id
+                    if target_ou not in participating_dept_set:
+                        add_err(
+                            "subsystems",
+                            "selected_existing_subsystems",
+                            f"Selected subsystem '{src_sub.name}' maps to department '{target_ou}', "
+                            "which is not in this project's participating technical departments.",
+                            item_ref=cref,
+                        )
+                        continue
+
+                    inherited_steps = [
+                        {
+                            "step_order": r.step_order,
+                            "name": r.lifecycle_step.display_name,
+                            "is_validation_step": r.effective_is_validation_step,
+                            "is_custom": r.lifecycle_step.is_custom,
+                        }
+                        for r in src_steps_map.get(sid, [])
+                    ] or _preview_lifecycle_steps_for_spec(None, global_step_objs)
+
+                    entry_meta = {
+                        "ref": cref,
+                        "source": "existing_clone",
+                        "source_subsystem_id": sid,
+                        "source_project_id": src_sub.project_id,
+                        "source_project_name": src_sub.project.name,
+                        "source_parent_id": src_sub.parent_subsystem_id,
+                        "name": src_sub.name,
+                        "resolved_org_ref": target_ou,
+                        "parent_ref": None,  # linked right after all clones are indexed
+                        "lifecycle_steps_preview": inherited_steps,
+                    }
+                    cloned_subs_by_ref[cref] = entry_meta
+                    all_subsystems_by_ref[cref] = entry_meta
+                    planned_clone_count += 1
+                    total_subsystem_lifecycle_steps += len(inherited_steps)
+
+                # Resolve parent-child relationships among selected existing clones sharing target dept
+                clone_ref_by_src_id = {
+                    meta["source_subsystem_id"]: ref for ref, meta in cloned_subs_by_ref.items()
+                }
+                for _cref, meta in cloned_subs_by_ref.items():
+                    spid = meta["source_parent_id"]
+                    if spid is not None and spid in clone_ref_by_src_id:
+                        pref = clone_ref_by_src_id[spid]
+                        if cloned_subs_by_ref[pref]["resolved_org_ref"] == meta["resolved_org_ref"]:
+                            meta["parent_ref"] = pref
+
+            # 4b. Legacy blueprint clones (`clones: [{source_project_id, ...}]`)
             for cidx, clone_spec in enumerate(subs_step.get("clones") or []):
-                cref = f"clone-{cidx + 1}"
+                cref_err = f"clone-{cidx + 1}"
                 if not isinstance(clone_spec, dict):
-                    add_err("subsystems", "clones", "Each clone entry must be an object.", item_ref=cref)
+                    add_err("subsystems", "clones", "Each clone entry must be an object.", item_ref=cref_err)
                     continue
                 if clone_spec.get("lifecycle_steps") is not None:
-                    _validate_lc_spec(clone_spec.get("lifecycle_steps"), ref_label=cref)
+                    _validate_lc_spec(clone_spec.get("lifecycle_steps"), ref_label=cref_err)
                 src_pid = _as_int(clone_spec.get("source_project_id"))
                 if src_pid is None or not Project.objects.filter(pk=src_pid).exists():
                     add_err(
                         "subsystems",
                         "source_project_id",
                         "Blueprint source_project_id does not exist.",
-                        item_ref=cref,
+                        item_ref=cref_err,
                     )
                     continue
-                src_qs = Subsystem.objects.filter(project_id=src_pid).select_related("org_unit")
+                src_qs = Subsystem.objects.filter(project_id=src_pid).select_related("project", "org_unit")
                 src_ids = clone_spec.get("source_subsystem_ids")
                 if src_ids is not None:
                     clean_ids = [i for i in (_as_int(x) for x in src_ids) if i is not None]
@@ -1456,7 +2195,7 @@ class ProjectWizardService:
                         "subsystems",
                         "source_subsystem_ids",
                         "No matching source subsystems found to clone.",
-                        item_ref=cref,
+                        item_ref=cref_err,
                     )
                     continue
                 raw_mapping = clone_spec.get("org_unit_mapping") or {}
@@ -1465,23 +2204,73 @@ class ProjectWizardService:
                     ki = _as_int(k)
                     if ki is None:
                         continue
-                    vi = _as_int(v)
-                    norm_mapping[ki] = vi if vi is not None else v
+                    nval = _norm_ref(v)
+                    if nval is not None:
+                        norm_mapping[ki] = nval
 
+                mapping_valid = True
                 for src_sub in matched_src:
                     mapped_target = norm_mapping.get(src_sub.org_unit_id, src_sub.org_unit_id)
-                    if mapped_target not in participating_dept_refs:
+                    if mapped_target not in participating_dept_set:
                         add_err(
                             "subsystems",
                             "org_unit_mapping",
                             f"Cloned subsystem '{src_sub.name}' maps to department '{mapped_target}', "
                             "which is not in this project's participating technical departments.",
-                            item_ref=cref,
+                            item_ref=cref_err,
                         )
+                        mapping_valid = False
                         break
-                planned_clone_count += len(matched_src)
+                if not mapping_valid:
+                    continue
 
-            # Validate staged new subsystems
+                src_steps_map = LifecycleService.applicable_steps_by_subsystems([s.id for s in matched_src])
+                local_src_refs: dict[int, str] = {}
+                for src_sub in matched_src:
+                    if src_sub.id in seen_src_sub_ids:
+                        continue
+                    seen_src_sub_ids.add(src_sub.id)
+                    mapped_target = norm_mapping.get(src_sub.org_unit_id, src_sub.org_unit_id)
+                    sub_ref = f"tmp-clone-sub-{src_sub.id}"
+                    local_src_refs[src_sub.id] = sub_ref
+                    lc_preview = (
+                        _preview_lifecycle_steps_for_spec(clone_spec.get("lifecycle_steps"), global_step_objs)
+                        if clone_spec.get("lifecycle_steps") is not None
+                        else [
+                            {
+                                "step_order": r.step_order,
+                                "name": r.lifecycle_step.display_name,
+                                "is_validation_step": r.effective_is_validation_step,
+                                "is_custom": r.lifecycle_step.is_custom,
+                            }
+                            for r in src_steps_map.get(src_sub.id, [])
+                        ]
+                        or _preview_lifecycle_steps_for_spec(None, global_step_objs)
+                    )
+                    entry_meta = {
+                        "ref": sub_ref,
+                        "source": "existing_clone",
+                        "source_subsystem_id": src_sub.id,
+                        "source_project_id": src_sub.project_id,
+                        "source_project_name": src_sub.project.name,
+                        "source_parent_id": src_sub.parent_subsystem_id,
+                        "name": src_sub.name,
+                        "resolved_org_ref": mapped_target,
+                        "parent_ref": None,
+                        "lifecycle_steps_preview": lc_preview,
+                    }
+                    cloned_subs_by_ref[sub_ref] = entry_meta
+                    all_subsystems_by_ref[sub_ref] = entry_meta
+                    planned_clone_count += 1
+                    total_subsystem_lifecycle_steps += len(lc_preview)
+
+                for src_sub in matched_src:
+                    sref = local_src_refs.get(src_sub.id)
+                    pref = local_src_refs.get(src_sub.parent_subsystem_id) if src_sub.parent_subsystem_id else None
+                    if sref and pref and cloned_subs_by_ref[pref]["resolved_org_ref"] == cloned_subs_by_ref[sref]["resolved_org_ref"]:
+                        cloned_subs_by_ref[sref]["parent_ref"] = pref
+
+            # 4c. Newly created subsystems (must configure lifecycle steps — default or custom)
             staged_sub_codes: set[str] = set()
             for sspec in subs_step.get("new_subsystems") or []:
                 if not isinstance(sspec, dict):
@@ -1516,8 +2305,8 @@ class ProjectWizardService:
                         staged_sub_codes.add(scode)
 
                 raw_ou = sspec.get("org_unit_ref")
-                ou_ref: int | str | None = _as_int(raw_ou) if _as_int(raw_ou) is not None else raw_ou
-                if ou_ref not in participating_dept_refs:
+                ou_ref = _norm_ref(raw_ou)
+                if ou_ref not in participating_dept_set:
                     add_err(
                         "subsystems",
                         "org_unit_ref",
@@ -1534,6 +2323,7 @@ class ProjectWizardService:
                         item_ref=tid,
                     )
 
+                eff_lc = sspec.get("lifecycle_steps") if sspec.get("lifecycle_steps") is not None else default_lc_spec
                 if sspec.get("lifecycle_steps") is not None:
                     total_subsystem_lifecycle_steps += _validate_lc_spec(
                         sspec.get("lifecycle_steps"), ref_label=tid
@@ -1541,28 +2331,41 @@ class ProjectWizardService:
                 else:
                     total_subsystem_lifecycle_steps += default_lc_count
 
-                staged_subs_by_tid[tid] = {**sspec, "temp_id": tid, "name": sname, "resolved_org_ref": ou_ref}
+                lc_preview = _preview_lifecycle_steps_for_spec(eff_lc, global_step_objs)
+                entry_meta = {
+                    **sspec,
+                    "ref": tid,
+                    "temp_id": tid,
+                    "source": "new",
+                    "source_project_name": None,
+                    "name": sname,
+                    "resolved_org_ref": ou_ref,
+                    "parent_ref": (sspec.get("parent_subsystem_ref") or "").strip() or None,
+                    "lifecycle_steps_preview": lc_preview,
+                }
+                staged_subs_by_tid[tid] = entry_meta
+                all_subsystems_by_ref[tid] = entry_meta
 
             _, cyclic_tids = _topological_sort_subsystems(list(staged_subs_by_tid.values()))
             for ctid in set(cyclic_tids):
                 add_err("subsystems", "parent_subsystem_ref", "Circular subsystem hierarchy detected.", item_ref=ctid)
 
             for tid, sspec in staged_subs_by_tid.items():
-                pref = sspec.get("parent_subsystem_ref")
+                pref = sspec.get("parent_ref")
                 if not pref:
                     continue
                 if pref == tid:
                     add_err("subsystems", "parent_subsystem_ref", "A subsystem cannot be its own parent.", item_ref=tid)
                     continue
-                if pref not in staged_subs_by_tid:
+                if pref not in all_subsystems_by_ref:
                     add_err(
                         "subsystems",
                         "parent_subsystem_ref",
-                        f"Parent subsystem '{pref}' does not exist in staged new_subsystems.",
+                        f"Parent subsystem '{pref}' was not found in selected or new subsystems.",
                         item_ref=tid,
                     )
                     continue
-                if staged_subs_by_tid[pref]["resolved_org_ref"] != sspec["resolved_org_ref"]:
+                if all_subsystems_by_ref[pref]["resolved_org_ref"] != sspec["resolved_org_ref"]:
                     add_err(
                         "subsystems",
                         "parent_subsystem_ref",
@@ -1571,12 +2374,12 @@ class ProjectWizardService:
                     )
                     continue
                 depth = 0
-                cur = pref
+                cur: str | None = pref
                 seen = {tid}
-                while cur and cur in staged_subs_by_tid and cur not in seen:
+                while cur and cur in all_subsystems_by_ref and cur not in seen:
                     seen.add(cur)
                     depth += 1
-                    cur = staged_subs_by_tid[cur].get("parent_subsystem_ref")
+                    cur = all_subsystems_by_ref[cur].get("parent_ref")
                 if depth >= MAX_SUBSYSTEM_DEPTH:
                     add_err(
                         "subsystems",
@@ -1585,19 +2388,106 @@ class ProjectWizardService:
                         item_ref=tid,
                     )
 
+        depts_with_subsystems: set[int | str] = {
+            meta["resolved_org_ref"]
+            for meta in all_subsystems_by_ref.values()
+            if meta.get("resolved_org_ref") is not None
+        }
+
         # --------------------------------------------------------------
-        # Step 5: roles (Predefined 7 Permission Groups Only)
+        # Step 5: roles (Predefined Operational Permission Groups + Dept/Subsystem Scoping)
         # --------------------------------------------------------------
         roles_step = payload.get("roles") or {}
+        selected_roles_meta: list[dict] = []
+
+        allowed_role_project_ids = {None}
+        if parent_project is not None:
+            allowed_role_project_ids.add(parent_project.id)
+
+        # Backward-compatible flat selected_role_ids
         for raw_rid in roles_step.get("selected_role_ids") or []:
             rid = _as_int(raw_rid)
-            if rid is None or not Role.objects.filter(pk=rid).exists():
+            r_obj = Role.objects.filter(pk=rid).first() if rid is not None else None
+            if r_obj is None:
                 add_err(
                     "roles",
                     "selected_role_ids",
                     f"Selected role id={raw_rid} does not exist.",
                     item_ref=str(raw_rid),
                 )
+            elif r_obj.project_id not in allowed_role_project_ids:
+                add_err(
+                    "roles",
+                    "selected_role_ids",
+                    f"Role '{r_obj.name}' belongs to another project and cannot be reused here.",
+                    item_ref=str(raw_rid),
+                )
+            else:
+                selected_roles_meta.append(
+                    {
+                        "ref": r_obj.id,
+                        "name": r_obj.name,
+                        "role_type": r_obj.role_type,
+                        "org_unit_ref": r_obj.org_unit_id,
+                        "subsystem_ref": None,
+                        "is_new": False,
+                    }
+                )
+
+        # Structured selected_roles (linked to chosen dept/subsystem)
+        for idx, item in enumerate(roles_step.get("selected_roles") or []):
+            iref = f"sel-role-{idx + 1}"
+            if not isinstance(item, dict):
+                add_err("roles", "selected_roles", "Each selected role must be an object.", item_ref=iref)
+                continue
+            rid = _as_int(item.get("role_id"))
+            r_obj = Role.objects.filter(pk=rid).first() if rid is not None else None
+            if r_obj is None:
+                add_err("roles", "selected_roles", f"Selected role id={item.get('role_id')} does not exist.", item_ref=iref)
+                continue
+            if r_obj.project_id not in allowed_role_project_ids:
+                add_err(
+                    "roles",
+                    "selected_roles",
+                    f"Role '{r_obj.name}' belongs to another project and cannot be reused here.",
+                    item_ref=iref,
+                )
+                continue
+            ou_ref = _norm_ref(item.get("org_unit_ref"))
+            sub_ref = (item.get("subsystem_ref") or "").strip() or None
+            if sub_ref is not None:
+                if r_obj.role_type != MemberRoleType.MEMBER:
+                    add_err(
+                        "roles",
+                        "subsystem_ref",
+                        "Only roles with role_type='member' can be assigned to a subsystem; heads of department and admins cover the whole department.",
+                        item_ref=iref,
+                    )
+                elif sub_ref not in all_subsystems_by_ref:
+                    add_err("roles", "subsystem_ref", f"Subsystem '{sub_ref}' is not in this project.", item_ref=iref)
+                else:
+                    sub_ou = all_subsystems_by_ref[sub_ref]["resolved_org_ref"]
+                    if ou_ref is None:
+                        ou_ref = sub_ou
+                    elif ou_ref != sub_ou:
+                        add_err(
+                            "roles",
+                            "subsystem_ref",
+                            "Selected role's subsystem does not belong to its target department.",
+                            item_ref=iref,
+                        )
+            if ou_ref is not None and ou_ref not in valid_org_refs:
+                add_err("roles", "org_unit_ref", f"Target department '{ou_ref}' is not in this project.", item_ref=iref)
+            selected_roles_meta.append(
+                {
+                    "ref": r_obj.id,
+                    "name": r_obj.name,
+                    "role_type": r_obj.role_type,
+                    "org_unit_ref": ou_ref,
+                    "subsystem_ref": sub_ref,
+                    "is_new": False,
+                }
+            )
 
         predefined_groups_by_id = {
             g.id: g for g in Group.objects.filter(name__in=PREDEFINED_PERMISSION_GROUPS)
@@ -1641,19 +2531,6 @@ class ProjectWizardService:
             if rscope not in RoleScope.values:
                 add_err("roles", "scope", f"Invalid role scope '{rscope}'.", item_ref=tid)
 
-            rtype = (rspec.get("role_type") or MemberRoleType.MEMBER).strip()
-            if rtype not in MemberRoleType.values:
-                add_err("roles", "role_type", f"Invalid role_type '{rtype}'.", item_ref=tid)
-
-            scope_lvl = (rspec.get("default_scope_level") or RoleScopeLevel.DEPARTMENT).strip()
-            if scope_lvl not in RoleScopeLevel.values:
-                add_err(
-                    "roles",
-                    "default_scope_level",
-                    f"Invalid default_scope_level '{scope_lvl}'.",
-                    item_ref=tid,
-                )
-
             pg_obj: Group | None = None
             raw_pg_id = rspec.get("permission_group_id")
             raw_pg_name = (rspec.get("permission_group_name") or "").strip()
@@ -1678,9 +2555,86 @@ class ProjectWizardService:
                     )
                 else:
                     pg_obj = predefined_groups_by_name[raw_pg_name]
+
+            # Auto-derive role_type from permission_group when omitted so Department Heads roles
+            # properly satisfy head_of_department verification & OrgUnit.head_member sync!
+            raw_rtype = (rspec.get("role_type") or "").strip()
+            if raw_rtype:
+                rtype = raw_rtype
+            elif pg_obj is not None:
+                rtype = GROUP_TO_DEFAULT_ROLE_TYPE.get(pg_obj.name, MemberRoleType.MEMBER)
             else:
+                rtype = MemberRoleType.MEMBER
+
+            if rtype not in MemberRoleType.values:
+                add_err("roles", "role_type", f"Invalid role_type '{rtype}'.", item_ref=tid)
+
+            if pg_obj is None:
                 default_gname = ROLE_TYPE_TO_GROUP.get(rtype, "Members")
                 pg_obj = predefined_groups_by_name.get(default_gname)
+
+            # Validate optional department / subsystem target binding on the new role
+            role_ou_ref = _norm_ref(rspec.get("org_unit_ref"))
+            role_sub_ref = (rspec.get("subsystem_ref") or "").strip() or None
+            if role_sub_ref is not None:
+                if not is_tech:
+                    add_err(
+                        "roles",
+                        "subsystem_ref",
+                        "Club project roles cannot be assigned to a technical subsystem.",
+                        item_ref=tid,
+                    )
+                elif rtype != MemberRoleType.MEMBER:
+                    add_err(
+                        "roles",
+                        "subsystem_ref",
+                        "Only roles with role_type='member' can be assigned to a subsystem; heads of department and admins cover the whole department.",
+                        item_ref=tid,
+                    )
+                elif role_sub_ref not in all_subsystems_by_ref:
+                    add_err(
+                        "roles",
+                        "subsystem_ref",
+                        f"Subsystem '{role_sub_ref}' was not found in this project's subsystems.",
+                        item_ref=tid,
+                    )
+                else:
+                    sub_ou = all_subsystems_by_ref[role_sub_ref]["resolved_org_ref"]
+                    if role_ou_ref is None:
+                        role_ou_ref = sub_ou
+                    elif role_ou_ref != sub_ou:
+                        add_err(
+                            "roles",
+                            "subsystem_ref",
+                            "Role's target subsystem does not belong to its target department.",
+                            item_ref=tid,
+                        )
+            if role_ou_ref is not None and role_ou_ref not in valid_org_refs:
+                add_err(
+                    "roles",
+                    "org_unit_ref",
+                    f"Target department '{role_ou_ref}' must belong to this project's org structure.",
+                    item_ref=tid,
+                )
+            elif role_sub_ref is not None and role_ou_ref is not None and role_ou_ref not in depts_with_subsystems:
+                add_err(
+                    "roles",
+                    "subsystem_ref",
+                    "Cannot assign a role to a subsystem in a department that has no subsystems.",
+                    item_ref=tid,
+                )
+
+            scope_lvl = (
+                rspec.get("default_scope_level")
+                or (RoleScopeLevel.SUBSYSTEM if role_sub_ref else RoleScopeLevel.DEPARTMENT)
+            ).strip()
+            if scope_lvl not in RoleScopeLevel.values:
+                add_err(
+                    "roles",
+                    "default_scope_level",
+                    f"Invalid default_scope_level '{scope_lvl}'.",
+                    item_ref=tid,
+                )
 
             if (
                 rscope == RoleScope.CLUB
@@ -1695,22 +2649,12 @@ class ProjectWizardService:
                 )
 
             if pg_obj and pg_obj.name in RANKING_GROUPS:
-                if rspec.get("grants_executive_bureau"):
-                    add_err(
-                        "roles",
-                        "grants_executive_bureau",
-                        "Ranking roles cannot grant Executive Bureau membership.",
-                        item_ref=tid,
-                    )
-                if rspec.get("is_leadership"):
-                    add_err("roles", "is_leadership", "Ranking roles must have is_leadership=False.", item_ref=tid)
-                if rtype != MemberRoleType.MEMBER:
-                    add_err(
-                        "roles",
-                        "role_type",
-                        "Ranking roles must use role_type='member' to preserve operational isolation.",
-                        item_ref=tid,
-                    )
+                add_err(
+                    "roles",
+                    "permission_group_id",
+                    "Ranking permission groups cannot be created inside the Project Creation Wizard.",
+                    item_ref=tid,
+                )
 
             is_proj_specific = bool(rspec.get("is_project_specific", True))
             if not is_proj_specific and rname and Role.objects.filter(
@@ -1738,6 +2682,11 @@ class ProjectWizardService:
                 if "can_be_project_manager" in rspec
                 else bool(pg_obj and pg_obj.name == "Project Managers")
             )
+            is_leadership = (
+                bool(rspec["is_leadership"])
+                if "is_leadership" in rspec
+                else (rtype in (MemberRoleType.ADMIN, MemberRoleType.HEAD_OF_DEPARTMENT))
+            )
             staged_roles_by_tid[tid] = {
                 **rspec,
                 "temp_id": tid,
@@ -1746,38 +2695,46 @@ class ProjectWizardService:
                 "role_type": rtype,
                 "default_scope_level": scope_lvl,
                 "resolved_group": pg_obj,
+                "resolved_org_ref": role_ou_ref,
+                "resolved_sub_ref": role_sub_ref,
                 "can_be_project_manager": can_be_pm,
+                "is_leadership": is_leadership,
                 "is_project_specific": is_proj_specific,
             }
 
         # --------------------------------------------------------------
-        # Step 6: roster (Existing + Imported + New OTP Invites)
+        # Step 6: Unified Members & Assignments (supports legacy roster + assignments)
         # --------------------------------------------------------------
-        roster_step = payload.get("roster") or {}
+        ma = _extract_members_and_assignments(payload)
+        assign_step_key = ma["step_key"]
+        roster_step_key = ma.get("roster_step_key", assign_step_key)
+
         roster_existing_ids: set[int] = set()
-        parsed_ex_mids = []
-        for raw_mid in roster_step.get("existing_member_ids") or []:
+        parsed_ex_mids: list[int] = []
+        for raw_mid in ma["existing_member_ids"]:
             mid = _as_int(raw_mid)
             if mid is None:
-                add_err("roster", "existing_member_ids", f"Invalid member ID '{raw_mid}'.", item_ref=str(raw_mid))
+                add_err(roster_step_key, "existing_member_ids", f"Invalid member ID '{raw_mid}'.", item_ref=str(raw_mid))
             else:
                 parsed_ex_mids.append(mid)
 
-        existing_members_map = {m.id: m for m in Member.objects.filter(id__in=parsed_ex_mids)}
+        existing_members_map: dict[int, Member] = {
+            m.id: m for m in Member.objects.filter(id__in=parsed_ex_mids)
+        }
         for mid in parsed_ex_mids:
             m = existing_members_map.get(mid)
             if m is None:
-                add_err("roster", "existing_member_ids", f"Member id={mid} does not exist.", item_ref=str(mid))
+                add_err(roster_step_key, "existing_member_ids", f"Member id={mid} does not exist.", item_ref=str(mid))
             elif not m.is_active:
-                add_err("roster", "existing_member_ids", f"Member '{m}' is inactive.", item_ref=str(mid))
+                add_err(roster_step_key, "existing_member_ids", f"Member '{m}' is inactive.", item_ref=str(mid))
             else:
                 roster_existing_ids.add(mid)
 
-        for raw_ou_id in roster_step.get("import_from_org_unit_ids") or []:
+        for raw_ou_id in ma["import_from_org_unit_ids"]:
             oid = _as_int(raw_ou_id)
             if oid is None or not OrgUnit.objects.filter(pk=oid, is_active=True).exists():
                 add_err(
-                    "roster",
+                    roster_step_key,
                     "import_from_org_unit_ids",
                     f"Import org unit id={raw_ou_id} does not exist or is inactive.",
                     item_ref=str(raw_ou_id),
@@ -1792,21 +2749,21 @@ class ProjectWizardService:
         staged_emails: dict[str, str] = {}
         candidate_emails: list[str] = []
 
-        for mspec in roster_step.get("new_members") or []:
+        for mspec in ma["new_members"]:
             if not isinstance(mspec, dict):
-                add_err("roster", "new_members", "Each new member must be an object.")
+                add_err(roster_step_key, "new_members", "Each new member must be an object.")
                 continue
             tid = (mspec.get("temp_id") or "").strip()
             if not _is_temp_id(tid, "tmp-mem-"):
                 add_err(
-                    "roster",
+                    roster_step_key,
                     "temp_id",
                     "New member invite requires temp_id starting with 'tmp-mem-'.",
                     item_ref=tid or None,
                 )
                 continue
             if tid in staged_members_by_tid:
-                add_err("roster", "temp_id", f"Duplicate temp_id '{tid}'.", item_ref=tid)
+                add_err(roster_step_key, "temp_id", f"Duplicate temp_id '{tid}'.", item_ref=tid)
                 continue
 
             email = (mspec.get("email") or "").strip().lower()
@@ -1814,16 +2771,16 @@ class ProjectWizardService:
             lname = (mspec.get("last_name") or "").strip()
 
             if not email:
-                add_err("roster", "email", "Email address is required.", item_ref=tid)
+                add_err(roster_step_key, "email", "Email address is required.", item_ref=tid)
             else:
                 try:
                     validate_email(email)
                 except DjangoValidationError:
-                    add_err("roster", "email", f"Invalid email address '{email}'.", item_ref=tid)
+                    add_err(roster_step_key, "email", f"Invalid email address '{email}'.", item_ref=tid)
                 else:
                     if email in staged_emails:
                         add_err(
-                            "roster",
+                            roster_step_key,
                             "email",
                             f"Duplicate email '{email}' in staged new members.",
                             item_ref=tid,
@@ -1833,9 +2790,9 @@ class ProjectWizardService:
                         candidate_emails.append(email)
 
             if not fname:
-                add_err("roster", "first_name", "first_name is required.", item_ref=tid)
+                add_err(roster_step_key, "first_name", "first_name is required.", item_ref=tid)
             if not lname:
-                add_err("roster", "last_name", "last_name is required.", item_ref=tid)
+                add_err(roster_step_key, "last_name", "last_name is required.", item_ref=tid)
 
             staged_members_by_tid[tid] = {
                 **mspec,
@@ -1850,29 +2807,27 @@ class ProjectWizardService:
             for hit in email_check["existing"]:
                 tid = staged_emails.get(hit["email"])
                 add_err(
-                    "roster",
+                    roster_step_key,
                     "email",
                     f"Email '{hit['email']}' already belongs to existing member "
                     f"'{hit['first_name']} {hit['last_name']}' (id={hit['member_id']}). "
-                    "Switch to existing_member_ids instead.",
+                    "Select the existing member instead.",
                     item_ref=tid,
                 )
 
-        # --------------------------------------------------------------
-        # Step 7: assignments & Mandatory Project Manager
-        # --------------------------------------------------------------
-        assign_step = payload.get("assignments") or {}
-        org_memberships_spec = assign_step.get("org_memberships") or []
-        proj_members_spec = assign_step.get("project_members") or []
-        sub_assigns_spec = assign_step.get("subsystem_assignments") or []
+        org_memberships_spec = ma["org_memberships"]
+        proj_members_spec = ma["project_members"]
+        sub_assigns_spec = ma["subsystem_assignments"]
 
         def _resolve_member_ref(raw_ref: Any) -> tuple[int | str | None, str | None]:
             mid = _as_int(raw_ref)
             if mid is not None:
-                if mid in roster_existing_ids:
+                if mid in existing_members_map and existing_members_map[mid].is_active:
+                    roster_existing_ids.add(mid)
                     return mid, None
                 m = Member.objects.filter(pk=mid, is_active=True).first()
                 if m is not None:
+                    existing_members_map[mid] = m
                     roster_existing_ids.add(mid)
                     return mid, None
                 return None, f"Member id={mid} does not exist or is inactive."
@@ -1880,10 +2835,27 @@ class ProjectWizardService:
                 return raw_ref, None
             return None, f"Unknown member reference '{raw_ref}'."
 
+        def _member_label(mref: int | str) -> str:
+            if isinstance(mref, int):
+                m = existing_members_map.get(mref) or Member.objects.filter(pk=mref).first()
+                if m:
+                    return f"{m.first_name} {m.last_name}".strip() or m.email
+                return f"#{mref}"
+            mspec = staged_members_by_tid.get(mref)
+            if mspec:
+                return f"{mspec['first_name']} {mspec['last_name']}".strip() or mspec["email"]
+            return str(mref)
+
+        role_cache: dict[int, Role] = {}
+
         def _resolve_role_ref(raw_ref: Any) -> tuple[Role | dict | None, str | None]:
             rid = _as_int(raw_ref)
             if rid is not None:
-                r = Role.objects.select_related("permission_group").filter(pk=rid).first()
+                r = role_cache.get(rid)
+                if r is None:
+                    r = Role.objects.select_related("permission_group").filter(pk=rid).first()
+                    if r is not None:
+                        role_cache[rid] = r
                 if r is None:
                     return None, f"Role id={rid} does not exist."
                 return r, None
@@ -1891,114 +2863,271 @@ class ProjectWizardService:
                 return staged_roles_by_tid[raw_ref], None
             return None, f"Unknown role reference '{raw_ref}'."
 
+        def _role_meta(robj: Role | dict) -> tuple[str, str]:
+            if isinstance(robj, Role):
+                return robj.name, robj.role_type
+            return str(robj.get("name") or ""), str(robj.get("role_type") or MemberRoleType.MEMBER)
+
+        def _role_can_be_pm(robj: Role | dict) -> bool:
+            if isinstance(robj, Role):
+                return bool(robj.can_be_project_manager)
+            return bool(robj.get("can_be_project_manager"))
+
         def _resolve_org_ref(raw_ref: Any) -> tuple[int | str | None, str | None]:
             oid = _as_int(raw_ref)
             if oid is not None:
-                u = OrgUnit.objects.filter(pk=oid, is_active=True).first()
+                if oid in org_meta_by_ref:
+                    return oid, None
+                u = OrgUnit.objects.select_related("parent").filter(pk=oid, is_active=True).first()
                 if u is None:
                     return None, f"Org unit id={oid} does not exist or is inactive."
+                _register_existing_org_meta(u)
                 return u.id, None
             if isinstance(raw_ref, str) and raw_ref in staged_orgs_by_tid:
                 return raw_ref, None
             return None, f"Unknown org unit reference '{raw_ref}'."
 
+        # Pre-resolve all referenced existing members so we can batch-load their active memberships
+        for block_list in (org_memberships_spec, proj_members_spec, sub_assigns_spec):
+            for entry in block_list:
+                if isinstance(entry, dict):
+                    mid = _as_int(entry.get("member_ref"))
+                    if mid is not None and mid not in existing_members_map:
+                        m = Member.objects.filter(pk=mid, is_active=True).first()
+                        if m is not None:
+                            existing_members_map[mid] = m
+                            roster_existing_ids.add(mid)
+
         existing_primaries: set[int] = set()
         existing_member_orgs: dict[int, set[int]] = defaultdict(set)
+        existing_member_unit_codes: dict[int, set[str]] = defaultdict(set)
+        planned_member_dept_role_types: dict[tuple[int | str, int | str], set[str]] = defaultdict(set)
         if roster_existing_ids:
-            for mid, oid, is_prim in Membership.objects.filter(
+            for ms in Membership.objects.filter(
                 member_id__in=roster_existing_ids, end_date__isnull=True
-            ).values_list("member_id", "org_unit_id", "is_primary"):
-                existing_member_orgs[mid].add(oid)
-                if is_prim:
-                    existing_primaries.add(mid)
+            ).select_related("org_unit__parent", "role"):
+                existing_member_orgs[ms.member_id].add(ms.org_unit_id)
+                existing_member_unit_codes[ms.member_id] |= unit_codes_up(ms.org_unit)
+                planned_member_dept_role_types[(ms.member_id, ms.org_unit_id)].add(ms.role.role_type)
+                if ms.is_primary:
+                    existing_primaries.add(ms.member_id)
 
         planned_member_orgs: dict[int | str, set[int | str]] = defaultdict(set)
+        planned_member_unit_codes: dict[int | str, set[str]] = defaultdict(set)
         for mid, oids in existing_member_orgs.items():
             planned_member_orgs[mid].update(oids)
+            planned_member_unit_codes[mid].update(existing_member_unit_codes[mid])
 
+        # Track per-department heads & members and per-subsystem members for verification & tree preview
+        dept_heads_preview: dict[int | str, list[dict]] = defaultdict(list)
+        dept_members_preview: dict[int | str, list[dict]] = defaultdict(list)
+        dept_head_keys: dict[int | str, set[tuple[Any, Any]]] = defaultdict(set)
+        dept_member_keys: dict[int | str, set[tuple[Any, Any]]] = defaultdict(set)
+        dept_pm_role_keys: set[tuple[Any, Any, str]] = set()
+        sub_members_preview: dict[str, list[dict]] = defaultdict(list)
+        sub_member_refs: dict[str, set[int | str]] = defaultdict(set)
+
+        def _record_dept_role(
+            oref: int | str,
+            mref: int | str,
+            rname: str,
+            rtype: str,
+            mlevel: str | None = None,
+            *,
+            can_be_pm: bool = False,
+        ) -> None:
+            entry = {
+                "member_ref": mref,
+                "name": _member_label(mref),
+                "role_name": rname,
+                "role_type": rtype,
+                "member_level": mlevel,
+                "is_new_member": isinstance(mref, str),
+            }
+            if rtype in (MemberRoleType.HEAD_OF_DEPARTMENT, MemberRoleType.ADMIN):
+                k = (mref, rname)
+                if k not in dept_head_keys[oref]:
+                    dept_head_keys[oref].add(k)
+                    dept_heads_preview[oref].append(entry)
+                if can_be_pm:
+                    dept_pm_role_keys.add((oref, mref, rname))
+            elif rtype == MemberRoleType.MEMBER:
+                k = (mref, rname)
+                if k not in dept_member_keys[oref]:
+                    dept_member_keys[oref].add(k)
+                    dept_members_preview[oref].append(entry)
+
+        # 6a. Validate org_memberships + Early Charter Art. 13/14 checks
+        charter_art14_reported: set[int | str] = set()
         for idx, oms in enumerate(org_memberships_spec):
             iref = f"org-ms-{idx + 1}"
             if not isinstance(oms, dict):
-                add_err("assignments", "org_memberships", "Each org membership must be an object.", item_ref=iref)
+                add_err(assign_step_key, "org_memberships", "Each org membership must be an object.", item_ref=iref)
                 continue
             mref, merr = _resolve_member_ref(oms.get("member_ref"))
             if merr:
-                add_err("assignments", "member_ref", merr, item_ref=iref)
+                add_err(assign_step_key, "member_ref", merr, item_ref=iref)
             oref, oerr = _resolve_org_ref(oms.get("org_unit_ref"))
             if oerr:
-                add_err("assignments", "org_unit_ref", oerr, item_ref=iref)
+                add_err(assign_step_key, "org_unit_ref", oerr, item_ref=iref)
             elif is_tech and oref not in tech_subtree_refs:
                 add_err(
-                    "assignments",
+                    assign_step_key,
                     "org_unit_ref",
                     f"Technical project org membership unit '{oref}' must be inside this project's team subtree.",
                     item_ref=iref,
                 )
             robj, rerr = _resolve_role_ref(oms.get("role_ref"))
             if rerr:
-                add_err("assignments", "role_ref", rerr, item_ref=iref)
+                add_err(assign_step_key, "role_ref", rerr, item_ref=iref)
             elif isinstance(robj, Role) and robj.scope == RoleScope.CLUB and robj.role_type == MemberRoleType.ADMIN and not actor_is_club_admin:
                 add_err(
-                    "assignments",
+                    assign_step_key,
                     "role_ref",
                     "Only a superuser or Club Board Admin may assign a global Club Admin role.",
                     item_ref=iref,
                 )
 
             mlevel = oms.get("member_level")
-            if mlevel is not None and mlevel not in MemberLevel.values:
-                add_err("assignments", "member_level", f"Invalid member_level '{mlevel}'.", item_ref=iref)
+            if mlevel is not None and mlevel != "" and mlevel not in MemberLevel.values:
+                add_err(assign_step_key, "member_level", f"Invalid member_level '{mlevel}'.", item_ref=iref)
 
             if mref is not None and oref is not None:
                 planned_member_orgs[mref].add(oref)
+                unit_codes = set(org_meta_by_ref.get(oref, {}).get("ancestor_codes", set()))
+                # Charter Art. 13 check (preparatory class students outside Media without exception)
+                study_lvl = (
+                    existing_members_map[mref].study_level
+                    if isinstance(mref, int) and mref in existing_members_map
+                    else (staged_members_by_tid.get(mref, {}).get("study_level") or "")
+                )
+                charter_exc = (oms.get("charter_exception") or "").strip()
+                if study_lvl in PREPARATORY_LEVELS and MEDIA_UNIT not in unit_codes and not charter_exc:
+                    add_err(
+                        assign_step_key,
+                        "org_memberships",
+                        f"Charter Art. 13: '{_member_label(mref)}' is a preparatory-class student and may only join "
+                        "Media & Scientific Journalism unless an Executive Bureau charter_exception is provided.",
+                        item_ref=iref,
+                    )
+
+                # Charter Art. 14 check (Project Department vs Business & Innovation Department)
+                combined_codes = planned_member_unit_codes[mref] | unit_codes
+                if PROJECT_UNIT in combined_codes and BUSINESS_UNIT in combined_codes and mref not in charter_art14_reported:
+                    charter_art14_reported.add(mref)
+                    add_err(
+                        assign_step_key,
+                        "org_memberships",
+                        f"Charter Art. 14: '{_member_label(mref)}' cannot belong simultaneously to the "
+                        "Project Department (including technical teams) and Business & Innovation Department.",
+                        item_ref=iref,
+                    )
+                planned_member_unit_codes[mref] |= unit_codes
+
                 if isinstance(mref, int) and mref in existing_primaries and oms.get("is_primary") is True:
                     add_warn(
-                        "assignments",
+                        assign_step_key,
                         "is_primary",
-                        f"Member id={mref} already holds an active primary membership; "
+                        f"Member '{_member_label(mref)}' already holds an active primary membership; "
                         "wizard will preserve their existing primary membership (is_primary=False).",
                         item_ref=iref,
                     )
 
+                if robj is not None:
+                    rname, rtype = _role_meta(robj)
+                    planned_member_dept_role_types[(mref, oref)].add(rtype)
+                    _record_dept_role(
+                        oref,
+                        mref,
+                        rname,
+                        rtype,
+                        (mlevel or None) if rtype == MemberRoleType.MEMBER else None,
+                        can_be_pm=_role_can_be_pm(robj),
+                    )
+
+        # 6b. Validate project_members (now supporting subsystem_ref!)
         explicit_pm_rows: list[dict] = []
         for idx, pms in enumerate(proj_members_spec):
             iref = f"proj-mem-{idx + 1}"
             if not isinstance(pms, dict):
-                add_err("assignments", "project_members", "Each project member must be an object.", item_ref=iref)
+                add_err(assign_step_key, "project_members", "Each project member must be an object.", item_ref=iref)
                 continue
             mref, merr = _resolve_member_ref(pms.get("member_ref"))
             if merr:
-                add_err("assignments", "member_ref", merr, item_ref=iref)
+                add_err(assign_step_key, "member_ref", merr, item_ref=iref)
 
             robj = None
             if pms.get("role_ref") is not None:
                 robj, rerr = _resolve_role_ref(pms.get("role_ref"))
                 if rerr:
-                    add_err("assignments", "role_ref", rerr, item_ref=iref)
+                    add_err(assign_step_key, "role_ref", rerr, item_ref=iref)
 
             stype = (pms.get("scope_type") or ProjectMemberScope.PROJECT).strip()
             if stype not in ProjectMemberScope.values:
-                add_err("assignments", "scope_type", f"Invalid scope_type '{stype}'.", item_ref=iref)
+                add_err(assign_step_key, "scope_type", f"Invalid scope_type '{stype}'.", item_ref=iref)
 
             raw_ou = pms.get("org_unit_ref")
-            if raw_ou is not None:
+            sub_ref = (pms.get("subsystem_ref") or "").strip() or None
+            resolved_pm_ou: int | str | None = None
+
+            if sub_ref is not None:
+                if not is_tech:
+                    add_err(assign_step_key, "subsystem_ref", "Club projects cannot scope project members to subsystems.", item_ref=iref)
+                elif sub_ref not in all_subsystems_by_ref:
+                    add_err(assign_step_key, "subsystem_ref", f"Subsystem '{sub_ref}' not found in this project.", item_ref=iref)
+                else:
+                    sub_ou = all_subsystems_by_ref[sub_ref]["resolved_org_ref"]
+                    resolved_pm_ou = sub_ou
+                    if raw_ou is not None and _norm_ref(raw_ou) != sub_ou:
+                        add_err(assign_step_key, "subsystem_ref", "Scoped subsystem does not belong to the selected department.", item_ref=iref)
+            elif raw_ou is not None:
                 oref, oerr = _resolve_org_ref(raw_ou)
                 if oerr:
-                    add_err("assignments", "org_unit_ref", oerr, item_ref=iref)
+                    add_err(assign_step_key, "org_unit_ref", oerr, item_ref=iref)
                 elif is_tech and oref not in tech_subtree_refs:
                     add_err(
-                        "assignments",
+                        assign_step_key,
                         "org_unit_ref",
                         f"Scoped org_unit '{raw_ou}' must belong to this project's technical team subtree.",
                         item_ref=iref,
                     )
+                else:
+                    resolved_pm_ou = oref
             elif stype == ProjectMemberScope.DEPARTMENT:
                 add_err(
-                    "assignments",
+                    assign_step_key,
                     "org_unit_ref",
                     "org_unit_ref is required when scope_type='department'.",
                     item_ref=iref,
                 )
+            elif stype == ProjectMemberScope.SUBSYSTEM:
+                add_err(
+                    assign_step_key,
+                    "subsystem_ref",
+                    "subsystem_ref is required when scope_type='subsystem'.",
+                    item_ref=iref,
+                )
+
+            if mref is not None and robj is not None and resolved_pm_ou is not None:
+                rname, rtype = _role_meta(robj)
+                planned_member_dept_role_types[(mref, resolved_pm_ou)].add(rtype)
+                if sub_ref is not None and rtype != MemberRoleType.MEMBER:
+                    add_err(
+                        assign_step_key,
+                        "subsystem_ref",
+                        f"Only members (role_type='member') can be assigned to a subsystem; "
+                        f"'{rname}' ({rtype}) covers the whole department.",
+                        item_ref=iref,
+                    )
+                _record_dept_role(
+                    resolved_pm_ou,
+                    mref,
+                    rname,
+                    rtype,
+                    can_be_pm=_role_can_be_pm(robj),
+                )
+                if sub_ref is not None and rtype == MemberRoleType.MEMBER and sub_ref in all_subsystems_by_ref:
+                    sub_member_refs[sub_ref].add(mref)
 
             if pms.get("is_project_manager"):
                 explicit_pm_rows.append(pms)
@@ -2011,7 +3140,7 @@ class ProjectWizardService:
                     if not can_pm:
                         rlabel = robj.name if isinstance(robj, Role) else robj.get("name")
                         add_err(
-                            "assignments",
+                            assign_step_key,
                             "role_ref",
                             f"Role '{rlabel}' is not eligible to be designated as Project Manager "
                             "(requires can_be_project_manager=True).",
@@ -2020,72 +3149,81 @@ class ProjectWizardService:
 
         if len(explicit_pm_rows) > 1:
             add_err(
-                "assignments",
+                assign_step_key,
                 "project_members",
                 "At most one project member can be marked is_project_manager=True.",
             )
 
-        raw_pm_ref = assign_step.get("project_manager_ref")
+        # 6c. Mandatory Project Manager validation
+        raw_pm_ref = ma["project_manager_ref"]
         if raw_pm_ref is None and len(explicit_pm_rows) == 1:
             raw_pm_ref = explicit_pm_rows[0].get("member_ref")
 
         pm_ref_resolved: int | str | None = None
         pm_label: str = ""
-        if raw_pm_ref is None:
+        if raw_pm_ref is None or raw_pm_ref == "":
             add_err(
-                "assignments",
+                assign_step_key,
                 "project_manager_ref",
                 "A designated Project Manager (project_manager_ref) is mandatory to launch a project.",
             )
         else:
             pm_ref_resolved, pm_err = _resolve_member_ref(raw_pm_ref)
             if pm_err:
-                add_err("assignments", "project_manager_ref", pm_err)
-            elif isinstance(pm_ref_resolved, int):
-                pm_m = Member.objects.filter(pk=pm_ref_resolved).first()
-                pm_label = (
-                    f"{pm_m.first_name} {pm_m.last_name}".strip() or pm_m.email
-                    if pm_m
-                    else str(pm_ref_resolved)
-                )
-            elif isinstance(pm_ref_resolved, str):
-                mspec = staged_members_by_tid[pm_ref_resolved]
-                pm_label = f"{mspec['first_name']} {mspec['last_name']} ({mspec['email']})"
+                add_err(assign_step_key, "project_manager_ref", pm_err)
+            elif pm_ref_resolved is not None:
+                pm_label = _member_label(pm_ref_resolved)
+                # Early Charter Art. 14 check if give_manager_role() would place PM in dept-projet
+                if isinstance(pm_ref_resolved, int) and is_tech:
+                    has_pm_role = Membership.objects.filter(
+                        member_id=pm_ref_resolved,
+                        end_date__isnull=True,
+                        role__can_be_project_manager=True,
+                    ).exists()
+                    if not has_pm_role and BUSINESS_UNIT in planned_member_unit_codes.get(pm_ref_resolved, set()):
+                        add_err(
+                            assign_step_key,
+                            "project_manager_ref",
+                            f"Charter Art. 14: '{pm_label}' belongs to Business & Innovation Department and "
+                            "cannot simultaneously receive a Project Department manager role.",
+                        )
 
             if len(explicit_pm_rows) == 1:
                 row_mref, _ = _resolve_member_ref(explicit_pm_rows[0].get("member_ref"))
                 if pm_ref_resolved is not None and row_mref is not None and row_mref != pm_ref_resolved:
                     add_err(
-                        "assignments",
+                        assign_step_key,
                         "project_manager_ref",
                         "project_manager_ref conflicts with the member marked is_project_manager=True in project_members.",
                     )
 
-        if assign_step.get("project_manager_role_ref") is not None:
-            pm_robj, pm_rerr = _resolve_role_ref(assign_step.get("project_manager_role_ref"))
+        pm_role_name_preview: str | None = None
+        if ma["project_manager_role_ref"] is not None:
+            pm_robj, pm_rerr = _resolve_role_ref(ma["project_manager_role_ref"])
             if pm_rerr:
-                add_err("assignments", "project_manager_role_ref", pm_rerr)
+                add_err(assign_step_key, "project_manager_role_ref", pm_rerr)
             elif pm_robj is not None:
                 can_pm = (
                     pm_robj.can_be_project_manager
                     if isinstance(pm_robj, Role)
                     else bool(pm_robj.get("can_be_project_manager"))
                 )
+                pm_role_name_preview = pm_robj.name if isinstance(pm_robj, Role) else pm_robj.get("name")
                 if not can_pm:
-                    rlabel = pm_robj.name if isinstance(pm_robj, Role) else pm_robj.get("name")
                     add_err(
-                        "assignments",
+                        assign_step_key,
                         "project_manager_role_ref",
-                        f"Role '{rlabel}' is not eligible for Project Manager (requires can_be_project_manager=True).",
+                        f"Role '{pm_role_name_preview}' is not eligible for Project Manager (requires can_be_project_manager=True).",
                     )
 
+        # 6d. Subsystem assignments (supports BOTH chosen existing clones AND new subsystems!)
         if is_tech:
             seen_sub_pairs: set[tuple[Any, Any]] = set()
             for idx, sa in enumerate(sub_assigns_spec):
                 iref = f"sub-assign-{idx + 1}"
                 if not isinstance(sa, dict):
                     add_err(
-                        "assignments",
+                        assign_step_key,
                         "subsystem_assignments",
                         "Each subsystem assignment must be an object.",
                         item_ref=iref,
@@ -2093,47 +3231,278 @@ class ProjectWizardService:
                     continue
                 mref, merr = _resolve_member_ref(sa.get("member_ref"))
                 if merr:
-                    add_err("assignments", "member_ref", merr, item_ref=iref)
+                    add_err(assign_step_key, "member_ref", merr, item_ref=iref)
                 sref = (sa.get("subsystem_ref") or "").strip()
-                if sref not in staged_subs_by_tid:
+                if sref not in all_subsystems_by_ref:
                     add_err(
-                        "assignments",
+                        assign_step_key,
                         "subsystem_ref",
-                        f"Subsystem reference '{sref}' was not found in staged new_subsystems.",
+                        f"Subsystem reference '{sref}' was not found in selected or new subsystems.",
                         item_ref=iref,
                     )
                 lvl = (sa.get("member_level") or SubsystemMemberLevel.MAIN).strip()
                 if lvl not in SubsystemMemberLevel.values:
                     add_err(
-                        "assignments",
+                        assign_step_key,
                         "member_level",
                         f"Invalid subsystem member_level '{lvl}'. Expected 'main' or 'junior'.",
                         item_ref=iref,
                     )
-                if mref is not None and sref in staged_subs_by_tid:
+                if mref is not None and sref in all_subsystems_by_ref:
                     if (mref, sref) in seen_sub_pairs:
                         add_err(
-                            "assignments",
+                            assign_step_key,
                             "subsystem_ref",
                             "Duplicate subsystem assignment for the same member and subsystem.",
                             item_ref=iref,
                         )
                     seen_sub_pairs.add((mref, sref))
-                    sub_ou_ref = staged_subs_by_tid[sref]["resolved_org_ref"]
+                    sub_ou_ref = all_subsystems_by_ref[sref]["resolved_org_ref"]
+                    dept_label = org_meta_by_ref.get(sub_ou_ref, {}).get("name", str(sub_ou_ref))
                     if sub_ou_ref not in planned_member_orgs.get(mref, set()):
                         add_err(
-                            "assignments",
+                            assign_step_key,
                             "subsystem_ref",
-                            f"Member '{mref}' must hold or be assigned an active Membership in the subsystem's "
-                            f"department ('{sub_ou_ref}') to be assigned to '{staged_subs_by_tid[sref]['name']}'.",
+                            f"Member '{_member_label(mref)}' must hold or be assigned an active Membership in "
+                            f"department '{dept_label}' to work on '{all_subsystems_by_ref[sref]['name']}'.",
                             item_ref=iref,
                         )
+                    elif MemberRoleType.MEMBER not in planned_member_dept_role_types.get((mref, sub_ou_ref), set()):
+                        add_err(
+                            assign_step_key,
+                            "subsystem_ref",
+                            f"Only members (role_type='member') can be assigned to subsystem "
+                            f"'{all_subsystems_by_ref[sref]['name']}'; '{_member_label(mref)}' leads/oversees "
+                            f"the whole department '{dept_label}'.",
+                            item_ref=iref,
+                        )
+                    else:
+                        sub_member_refs[sref].add(mref)
+                        sub_members_preview[sref].append(
+                            {
+                                "member_ref": mref,
+                                "name": _member_label(mref),
+                                "member_level": lvl,
+                                "is_new_member": isinstance(mref, str),
+                            }
+                        )
+                        # A member actively assigned to a subsystem in dept D counts as a member in dept D
+                        if sub_ou_ref is not None and not any(
+                            e["member_ref"] == mref for e in dept_members_preview[sub_ou_ref]
+                        ):
+                            _record_dept_role(sub_ou_ref, mref, "Subsystem Member", MemberRoleType.MEMBER, lvl)
         elif sub_assigns_spec:
             add_err(
-                "assignments",
+                assign_step_key,
                 "subsystem_assignments",
                 "Club projects cannot have technical subsystem assignments.",
             )
+
+        # --------------------------------------------------------------
+        # 6e. Mandatory End-of-Wizard Structural Completeness Verifications
+        # --------------------------------------------------------------
+        dept_verification: dict[int | str, dict[str, bool]] = {}
+        for d_ref in participating_dept_refs:
+            d_name = org_meta_by_ref.get(d_ref, {}).get("name", str(d_ref))
+            heads_list = dept_heads_preview.get(d_ref, [])
+            members_list = dept_members_preview.get(d_ref, [])
+            distinct_admin_refs = {
+                e["member_ref"] for e in heads_list if e.get("role_type") == MemberRoleType.ADMIN
+            }
+            has_head = len(heads_list) > 0
+            # Multi-member leadership/board departments (all roles are ADMIN, e.g. Team Board)
+            # satisfy the member requirement once at least 2 distinct members are assigned.
+            has_member = len(members_list) > 0 or len(distinct_admin_refs) >= 2
+            dept_verification[d_ref] = {"has_head": has_head, "has_member": has_member}
+            if not has_head:
+                add_err(
+                    assign_step_key,
+                    "department_head",
+                    f"Department '{d_name}' must have at least one Head of Department assigned.",
+                    item_ref=str(d_ref),
+                )
+            if not has_member:
+                add_err(
+                    assign_step_key,
+                    "department_member",
+                    f"Department '{d_name}' must have at least one Member assigned.",
+                    item_ref=str(d_ref),
+                )
+
+        # Build child map for subsystems (container vs leaf awareness — Decision Point #2)
+        sub_children_map: dict[str, list[str]] = defaultdict(list)
+        for sref, meta in all_subsystems_by_ref.items():
+            pref = meta.get("parent_ref")
+            if pref and pref in all_subsystems_by_ref:
+                sub_children_map[pref].append(sref)
+
+        def _effective_sub_members(sref: str, seen: set[str] | None = None) -> set[int | str]:
+            visited = set(seen or set())
+            if sref in visited:
+                return set()
+            visited.add(sref)
+            eff = set(sub_member_refs.get(sref, set()))
+            for child_ref in sub_children_map.get(sref, []):
+                eff |= _effective_sub_members(child_ref, visited)
+            return eff
+
+        sub_verification: dict[str, dict[str, Any]] = {}
+        for sref, meta in all_subsystems_by_ref.items():
+            d_ref = meta.get("resolved_org_ref")
+            d_name = org_meta_by_ref.get(d_ref, {}).get("name", str(d_ref))
+            direct_cnt = len(sub_member_refs.get(sref, set()))
+            is_container = len(sub_children_map.get(sref, [])) > 0
+            eff_cnt = len(_effective_sub_members(sref)) if is_container else direct_cnt
+            has_mem = eff_cnt > 0
+            sub_verification[sref] = {
+                "direct_member_count": direct_cnt,
+                "effective_member_count": eff_cnt,
+                "has_member": has_mem,
+            }
+            if not has_mem:
+                add_err(
+                    assign_step_key,
+                    "subsystem_members",
+                    f"Subsystem '{meta['name']}' ({d_name}) must have at least one member assigned.",
+                    item_ref=sref,
+                )
+
+        # --------------------------------------------------------------
+        # 7. Build Read-Only Project & Org-Chart Tree Schema (`preview_tree`)
+        # --------------------------------------------------------------
+        roles_by_dept: dict[int | str, list[dict]] = defaultdict(list)
+        roles_by_sub: dict[str, list[dict]] = defaultdict(list)
+        for rmeta in selected_roles_meta:
+            if rmeta.get("subsystem_ref"):
+                roles_by_sub[rmeta["subsystem_ref"]].append(rmeta)
+            elif rmeta.get("org_unit_ref") is not None:
+                roles_by_dept[rmeta["org_unit_ref"]].append(rmeta)
+        for tid, rspec in staged_roles_by_tid.items():
+            rmeta = {
+                "ref": tid,
+                "name": rspec["name"],
+                "role_type": rspec["role_type"],
+                "org_unit_ref": rspec["resolved_org_ref"],
+                "subsystem_ref": rspec["resolved_sub_ref"],
+                "is_new": True,
+            }
+            if rspec["resolved_sub_ref"]:
+                roles_by_sub[rspec["resolved_sub_ref"]].append(rmeta)
+            elif rspec["resolved_org_ref"] is not None:
+                roles_by_dept[rspec["resolved_org_ref"]].append(rmeta)
+
+        def _build_preview_sub_node(sref: str, seen: set[str] | None = None) -> dict:
+            visited = set(seen or set())
+            visited.add(sref)
+            meta = all_subsystems_by_ref[sref]
+            ver = sub_verification.get(sref, {"direct_member_count": 0, "effective_member_count": 0, "has_member": False})
+            children = [
+                _build_preview_sub_node(cid, visited)
+                for cid in sub_children_map.get(sref, [])
+                if cid not in visited
+            ]
+            return {
+                "ref": sref,
+                "name": meta["name"],
+                "source": meta["source"],
+                "source_project_name": meta.get("source_project_name"),
+                "lifecycle_steps": meta.get("lifecycle_steps_preview", []),
+                "roles": roles_by_sub.get(sref, []),
+                "members": sub_members_preview.get(sref, []),
+                "direct_member_count": ver["direct_member_count"],
+                "effective_member_count": ver["effective_member_count"],
+                "has_member": ver["has_member"],
+                "children": children,
+            }
+
+        preview_departments: list[dict] = []
+        for d_ref in participating_dept_refs:
+            ometa = org_meta_by_ref.get(d_ref, {"ref": d_ref, "name": str(d_ref), "type": "", "is_new": False})
+            ver = dept_verification.get(d_ref, {"has_head": False, "has_member": False})
+            root_sub_refs = [
+                sref
+                for sref, meta in all_subsystems_by_ref.items()
+                if meta.get("resolved_org_ref") == d_ref
+                and (not meta.get("parent_ref") or meta.get("parent_ref") not in all_subsystems_by_ref)
+            ]
+            raw_heads = dept_heads_preview.get(d_ref, [])
+            raw_members = dept_members_preview.get(d_ref, [])
+            distinct_admins = {
+                e["member_ref"] for e in raw_heads if e.get("role_type") == MemberRoleType.ADMIN
+            }
+            tree_heads = raw_heads
+            tree_members = raw_members
+            if not raw_members and len(distinct_admins) >= 2:
+                pm_leads = [
+                    e for e in raw_heads if (d_ref, e["member_ref"], e["role_name"]) in dept_pm_role_keys
+                ]
+                chosen_leads = pm_leads if pm_leads else raw_heads[:1]
+                lead_member_refs = {e["member_ref"] for e in chosen_leads}
+                other_members = [e for e in raw_heads if e["member_ref"] not in lead_member_refs]
+                if other_members:
+                    tree_heads = chosen_leads
+                    tree_members = other_members
+
+            preview_departments.append(
+                {
+                    "ref": d_ref,
+                    "name": ometa["name"],
+                    "type": ometa["type"],
+                    "is_new": ometa["is_new"],
+                    "heads": tree_heads,
+                    "members": tree_members,
+                    "roles": roles_by_dept.get(d_ref, []),
+                    "has_head": ver["has_head"],
+                    "has_member": ver["has_member"],
+                    "subsystems": [_build_preview_sub_node(sref) for sref in root_sub_refs],
+                }
+            )
+
+        preview_tree = {
+            "project": {
+                "name": proj_name,
+                "code": slugify(raw_code) if raw_code else None,
+                "key": raw_key,
+                "project_type": project_type,
+                "hierarchy_role": hierarchy_role,
+                "parent_program": (
+                    {"id": parent_project.id, "name": parent_project.name}
+                    if parent_project is not None
+                    else None
+                ),
+                "related_technical_project": (
+                    {
+                        "id": related_tech_project.id,
+                        "name": related_tech_project.name,
+                        "hierarchy_role": related_tech_project.hierarchy_role,
+                    }
+                    if related_tech_project is not None
+                    else None
+                ),
+                "project_manager": (
+                    {
+                        "ref": pm_ref_resolved,
+                        "name": pm_label,
+                        "role_name": pm_role_name_preview,
+                        "is_new": isinstance(pm_ref_resolved, str),
+                    }
+                    if pm_ref_resolved is not None
+                    else None
+                ),
+            },
+            "owning_org_unit": (
+                {
+                    "ref": owning_org_ref,
+                    "name": owning_org_name,
+                    "type": owning_org_type,
+                    "is_new": isinstance(owning_org_ref, str),
+                    "parent_name": owning_org_parent_name,
+                }
+                if owning_org_ref is not None
+                else None
+            ),
+            "departments": preview_departments,
+        }
 
         errors_by_step: dict[str, list[dict]] = defaultdict(list)
         for err in errors:
@@ -2145,9 +3514,10 @@ class ProjectWizardService:
                 "name": proj_name,
                 "code": slugify(raw_code) if raw_code else None,
                 "key": raw_key,
-                "category": category,
-                "project_kind": project_kind,
+                "project_type": project_type,
+                "hierarchy_role": hierarchy_role,
                 "parent_project_id": parent_project.id if parent_project else None,
+                "related_technical_project_id": related_tech_project.id if related_tech_project else None,
                 "owning_org_unit": owning_org_name,
             },
             "new_org_units_count": len(staged_orgs_by_tid),
@@ -2173,10 +3543,11 @@ class ProjectWizardService:
             "errors_by_step": dict(errors_by_step),
             "warnings": warnings,
             "creation_summary": creation_summary,
+            "preview_tree": preview_tree,
         }
 
     # ------------------------------------------------------------------
-    # 4. Single Atomic Commit Engine
+    # 4. Single Atomic Commit Engine (C1 -> C8: Subsystems BEFORE Roles!)
     # ------------------------------------------------------------------
 
     @classmethod
@@ -2239,8 +3610,7 @@ class ProjectWizardService:
             child_depts_step = payload.get("child_departments") or {}
             subs_step = payload.get("subsystems") or {}
             roles_step = payload.get("roles") or {}
-            roster_step = payload.get("roster") or {}
-            assign_step = payload.get("assignments") or {}
+            ma = _extract_members_and_assignments(payload)
 
             org_map: dict[str, OrgUnit] = {}
             role_map: dict[str, Role] = {}
@@ -2275,9 +3645,14 @@ class ProjectWizardService:
                 if _as_int(basics.get("parent_project_id")) is not None
                 else None
             )
+            related_tech_project = (
+                Project.objects.get(pk=_as_int(basics["related_technical_project_id"]))
+                if (not is_tech and _as_int(basics.get("related_technical_project_id")) is not None)
+                else None
+            )
             mode = (org_step.get("mode") or "").strip().lower()
             if not mode:
-                mode = "existing" if (is_tech and parent_project is not None) else (
+                mode = "existing" if parent_project is not None else (
                     "new" if org_step.get("new_org_unit") else "existing"
                 )
 
@@ -2367,7 +3742,7 @@ class ProjectWizardService:
             # ----------------------------------------------------------
             invited_member_ids: list[int] = []
             proj_name = basics["name"].strip()
-            for mspec in roster_step.get("new_members") or []:
+            for mspec in ma["new_members"]:
                 mdata: dict[str, Any] = {
                     "email": mspec["email"].strip().lower(),
                     "first_name": mspec["first_name"].strip(),
@@ -2389,19 +3764,18 @@ class ProjectWizardService:
                 affected_member_ids.add(created_member.id)
 
             # ----------------------------------------------------------
-            # C3: Create Project (with mandatory PM + Charter-checked role grant)
+            # C3: Create Project (with mandatory PM + related_technical_project for Club)
             # ----------------------------------------------------------
-            proj_members_spec = assign_step.get("project_members") or []
+            proj_members_spec = ma["project_members"]
             explicit_pm_rows = [p for p in proj_members_spec if p.get("is_project_manager")]
-            raw_pm_ref = assign_step.get("project_manager_ref")
+            raw_pm_ref = ma["project_manager_ref"]
             if raw_pm_ref is None and len(explicit_pm_rows) == 1:
                 raw_pm_ref = explicit_pm_rows[0]["member_ref"]
             pm_member = resolve_member(raw_pm_ref)
             affected_member_ids.add(pm_member.id)
 
-            category = basics["category"].strip()
-            project_kind = basics.get("project_kind") or Project.infer_project_kind(
-                category, parent_project=parent_project
+            project_type, hierarchy_role = _normalize_basics_classification(
+                basics, workflow_type=draft.workflow_type
             )
             start_dt, _ = _parse_iso_date(basics.get("start_date"))
             end_dt, _ = _parse_iso_date(basics.get("end_date"))
@@ -2411,9 +3785,10 @@ class ProjectWizardService:
             proj_data: dict[str, Any] = {
                 "name": proj_name,
                 "key": raw_key,
-                "category": category,
-                "project_kind": project_kind,
+                "project_type": project_type,
+                "hierarchy_role": hierarchy_role,
                 "parent_project": parent_project,
+                "related_technical_project": related_tech_project,
                 "org_unit": owning_org,
                 "description": (basics.get("description") or "").strip(),
                 "start_date": start_dt,
@@ -2436,79 +3811,8 @@ class ProjectWizardService:
             )
 
             # ----------------------------------------------------------
-            # C5: Create Staged Roles (strictly bound to 7 predefined permission groups)
-            # ----------------------------------------------------------
-            created_role_ids: list[int] = []
-            for rspec in roles_step.get("new_roles") or []:
-                pg_obj = None
-                if rspec.get("permission_group_id") is not None:
-                    pg_obj = Group.objects.get(pk=_as_int(rspec["permission_group_id"]))
-                elif rspec.get("permission_group_name"):
-                    pg_obj = Group.objects.get(name=rspec["permission_group_name"].strip())
-
-                is_proj_specific = bool(rspec.get("is_project_specific", True))
-                rdata: dict[str, Any] = {
-                    "name": rspec["name"].strip(),
-                    "scope": (
-                        rspec.get("scope")
-                        or (RoleScope.TECHNICAL_PROJECT if is_tech else RoleScope.CLUB)
-                    ).strip(),
-                    "role_type": (rspec.get("role_type") or MemberRoleType.MEMBER).strip(),
-                    "default_scope_level": (
-                        rspec.get("default_scope_level") or RoleScopeLevel.DEPARTMENT
-                    ).strip(),
-                    "permission_group": pg_obj,
-                    "is_leadership": bool(rspec.get("is_leadership", False)),
-                    "grants_executive_bureau": bool(rspec.get("grants_executive_bureau", False)),
-                    "project": project if is_proj_specific else None,
-                }
-                if "can_be_project_manager" in rspec:
-                    rdata["can_be_project_manager"] = bool(rspec["can_be_project_manager"])
-                if rspec.get("code"):
-                    rdata["code"] = rspec["code"]
-                created_role = RoleService.create(actor, rdata)
-                role_map[rspec["temp_id"]] = created_role
-                created_role_ids.append(created_role.id)
-
-            # ----------------------------------------------------------
-            # C6: Create Org Memberships (preserving existing primary + Charter rules!)
-            # ----------------------------------------------------------
-            created_membership_ids: list[int] = []
-            for oms in assign_step.get("org_memberships") or []:
-                m_obj = resolve_member(oms["member_ref"])
-                u_obj = resolve_org(oms["org_unit_ref"])
-                r_obj = resolve_role(oms["role_ref"])
-                affected_member_ids.add(m_obj.id)
-
-                if Membership.objects.filter(
-                    member=m_obj, org_unit=u_obj, role=r_obj, end_date__isnull=True
-                ).exists():
-                    continue
-
-                ms_data: dict[str, Any] = {
-                    "member": m_obj,
-                    "org_unit": u_obj,
-                    "role": r_obj,
-                }
-                if oms.get("member_level") is not None:
-                    ms_data["member_level"] = oms["member_level"]
-                has_primary = Membership.objects.filter(
-                    member=m_obj, is_primary=True, end_date__isnull=True
-                ).exists()
-                if has_primary:
-                    ms_data["is_primary"] = False
-                elif oms.get("is_primary") is not None:
-                    ms_data["is_primary"] = bool(oms["is_primary"])
-
-                created_ms = MembershipService.create(actor, ms_data)
-                created_membership_ids.append(created_ms.id)
-
-                if r_obj.role_type == MemberRoleType.HEAD_OF_DEPARTMENT and u_obj.head_member_id is None:
-                    u_obj.head_member = m_obj
-                    u_obj.save(update_fields=["head_member", "updated_at"])
-
-            # ----------------------------------------------------------
-            # C7 & C8: Clone Blueprint Subsystems & Create New Subsystems
+            # C4: Clone Selected Existing Subsystems & Create New Subsystems
+            #     (Runs BEFORE C5 Roles so subsystem-scoped roles resolve sub_map cleanly!)
             # ----------------------------------------------------------
             cloned_sub_ids: list[int] = []
             created_sub_ids: list[int] = []
@@ -2516,13 +3820,77 @@ class ProjectWizardService:
             if is_tech:
                 default_lc_spec = subs_step.get("default_lifecycle_steps")
 
+                # 4a. Selected existing subsystems (grouped by source_project_id, preserving exact lifecycle!)
+                sel_existing = subs_step.get("selected_existing_subsystems") or []
+                if sel_existing:
+                    src_ids_all = [
+                        sid
+                        for item in sel_existing
+                        if isinstance(item, dict) and (sid := _as_int(item.get("source_subsystem_id"))) is not None
+                    ]
+                    src_objs = {
+                        s.id: s
+                        for s in Subsystem.objects.filter(id__in=src_ids_all).select_related("project")
+                    }
+                    by_src_proj: dict[int, list[dict]] = defaultdict(list)
+                    for item in sel_existing:
+                        sid = _as_int(item.get("source_subsystem_id"))
+                        if sid is not None and sid in src_objs:
+                            by_src_proj[src_objs[sid].project_id].append(item)
+
+                    for src_pid, items in by_src_proj.items():
+                        # Merge compatible mappings per source project so parent-child pairs clone together!
+                        merged_mapping: dict[int, int] = {}
+                        conflict_items: list[dict] = []
+                        primary_items: list[dict] = []
+                        for item in items:
+                            src_s = src_objs[_as_int(item["source_subsystem_id"])]  # type: ignore[index]
+                            t_ou = (
+                                resolve_org(item["org_unit_ref"]).id
+                                if item.get("org_unit_ref") is not None
+                                else src_s.org_unit_id
+                            )
+                            if src_s.org_unit_id in merged_mapping and merged_mapping[src_s.org_unit_id] != t_ou:
+                                conflict_items.append(item)
+                            else:
+                                merged_mapping[src_s.org_unit_id] = t_ou
+                                primary_items.append(item)
+
+                        batches = [(primary_items, merged_mapping)] + [
+                            ([ci], {src_objs[_as_int(ci["source_subsystem_id"])].org_unit_id: resolve_org(ci["org_unit_ref"]).id})  # type: ignore[index]
+                            for ci in conflict_items
+                        ]
+                        for batch_items, batch_map in batches:
+                            if not batch_items:
+                                continue
+                            batch_src_ids = [_as_int(bi["source_subsystem_id"]) for bi in batch_items]
+                            cloned, cloned_by_src, clone_steps = _clone_subsystems_into_project(
+                                actor=actor,
+                                source_project_id=src_pid,
+                                target_project=project,
+                                source_subsystem_ids=[i for i in batch_src_ids if i is not None],
+                                org_unit_mapping=batch_map,
+                                include_members=False,
+                                code_prefix=None,
+                                lifecycle_steps=None,  # Inherit each source subsystem's own lifecycle!
+                            )
+                            cloned_sub_ids.extend(csub.id for csub in cloned)
+                            subsystem_lifecycle_step_ids.update(clone_steps)
+                            for bi in batch_items:
+                                sid = _as_int(bi["source_subsystem_id"])
+                                if sid is not None and sid in cloned_by_src:
+                                    cref = (bi.get("clone_ref") or f"tmp-clone-sub-{sid}").strip()
+                                    sub_map[cref] = cloned_by_src[sid]
+                                    sub_map[f"tmp-clone-sub-{sid}"] = cloned_by_src[sid]
+
+                # 4b. Legacy blueprint clones (`clones`)
                 for clone_spec in subs_step.get("clones") or []:
                     resolved_mapping: dict[int, int] = {}
                     for k, v in (clone_spec.get("org_unit_mapping") or {}).items():
                         ki = _as_int(k)
                         if ki is not None:
                             resolved_mapping[ki] = resolve_org(v).id
-                    cloned, clone_steps = _clone_subsystems_into_project(
+                    cloned, cloned_by_src, clone_steps = _clone_subsystems_into_project(
                         actor=actor,
                         source_project_id=_as_int(clone_spec["source_project_id"]),  # type: ignore[arg-type]
                         target_project=project,
@@ -2534,7 +3902,10 @@ class ProjectWizardService:
                     )
                     cloned_sub_ids.extend(csub.id for csub in cloned)
                     subsystem_lifecycle_step_ids.update(clone_steps)
+                    for sid, csub in cloned_by_src.items():
+                        sub_map[f"tmp-clone-sub-{sid}"] = csub
 
+                # 4c. Newly created subsystems (supports parent_subsystem_ref pointing to tmp-sub-* OR tmp-clone-sub-*)
                 ordered_new_subs, _ = _topological_sort_subsystems(
                     subs_step.get("new_subsystems") or []
                 )
@@ -2561,7 +3932,7 @@ class ProjectWizardService:
                     sub_map[sspec["temp_id"]] = created_sub
                     created_sub_ids.append(created_sub.id)
                     subsystem_lifecycle_step_ids[str(created_sub.id)] = step_ids
-                    if _has_project_scoped_lifecycle_steps() and isinstance(effective_lc_spec, dict):
+                    if isinstance(effective_lc_spec, dict):
                         for cspec in effective_lc_spec.get("custom_steps") or []:
                             ctid = (cspec.get("temp_id") or "").strip()
                             cname = (cspec.get("name") or "").strip()
@@ -2572,14 +3943,124 @@ class ProjectWizardService:
                                 if step_obj is not None:
                                     lc_map[ctid] = step_obj
 
-            created_custom_lc_ids = (
-                list(LifecycleStep.objects.filter(project=project).values_list("id", flat=True))
-                if _has_project_scoped_lifecycle_steps()
-                else []
+            created_custom_lc_ids = list(
+                LifecycleStep.objects.filter(project=project).values_list("id", flat=True)
             )
 
             # ----------------------------------------------------------
-            # C9: ProjectMembers & Subsystem Assignments
+            # C5: Create Staged Roles (resolves org_unit AND subsystem from sub_map!)
+            # ----------------------------------------------------------
+            created_role_ids: list[int] = []
+            for rspec in roles_step.get("new_roles") or []:
+                pg_obj = None
+                if rspec.get("permission_group_id") is not None:
+                    pg_obj = Group.objects.get(pk=_as_int(rspec["permission_group_id"]))
+                elif rspec.get("permission_group_name"):
+                    pg_obj = Group.objects.get(name=rspec["permission_group_name"].strip())
+
+                raw_rtype = (rspec.get("role_type") or "").strip()
+                rtype = raw_rtype or (
+                    GROUP_TO_DEFAULT_ROLE_TYPE.get(pg_obj.name, MemberRoleType.MEMBER)
+                    if pg_obj is not None
+                    else MemberRoleType.MEMBER
+                )
+                is_leadership = (
+                    bool(rspec["is_leadership"])
+                    if "is_leadership" in rspec
+                    else (rtype in (MemberRoleType.ADMIN, MemberRoleType.HEAD_OF_DEPARTMENT))
+                )
+                role_sub = (
+                    sub_map[rspec["subsystem_ref"].strip()]
+                    if (rspec.get("subsystem_ref") or "").strip()
+                    else None
+                )
+                role_ou = (
+                    resolve_org(rspec["org_unit_ref"])
+                    if rspec.get("org_unit_ref") is not None
+                    else (role_sub.org_unit if role_sub is not None else None)
+                )
+                is_proj_specific = bool(rspec.get("is_project_specific", True))
+                rdata: dict[str, Any] = {
+                    "name": rspec["name"].strip(),
+                    "scope": (
+                        rspec.get("scope")
+                        or (RoleScope.TECHNICAL_PROJECT if is_tech else RoleScope.CLUB)
+                    ).strip(),
+                    "role_type": rtype,
+                    "default_scope_level": (
+                        rspec.get("default_scope_level")
+                        or (RoleScopeLevel.SUBSYSTEM if role_sub is not None else RoleScopeLevel.DEPARTMENT)
+                    ).strip(),
+                    "permission_group": pg_obj,
+                    "org_unit": role_ou,
+                    "subsystem": role_sub,
+                    "is_leadership": is_leadership,
+                    "grants_executive_bureau": bool(rspec.get("grants_executive_bureau", False)),
+                    "project": project if is_proj_specific else None,
+                }
+                if "can_be_project_manager" in rspec:
+                    rdata["can_be_project_manager"] = bool(rspec["can_be_project_manager"])
+                if rspec.get("code"):
+                    rdata["code"] = rspec["code"]
+                created_role = RoleService.create(actor, rdata)
+                role_map[rspec["temp_id"]] = created_role
+                created_role_ids.append(created_role.id)
+
+            # ----------------------------------------------------------
+            # C6: Create Org Memberships (preserving existing primary + multi-dept invited primary guard!)
+            # ----------------------------------------------------------
+            created_membership_ids: list[int] = []
+            members_with_primary: set[int] = set(
+                Membership.objects.filter(is_primary=True, end_date__isnull=True).values_list(
+                    "member_id", flat=True
+                )
+            )
+            for oms in ma["org_memberships"]:
+                m_obj = resolve_member(oms["member_ref"])
+                u_obj = resolve_org(oms["org_unit_ref"])
+                r_obj = resolve_role(oms["role_ref"])
+                affected_member_ids.add(m_obj.id)
+
+                if Membership.objects.filter(
+                    member=m_obj, org_unit=u_obj, role=r_obj, end_date__isnull=True
+                ).exists():
+                    if r_obj.role_type == MemberRoleType.HEAD_OF_DEPARTMENT and u_obj.head_member_id is None:
+                        u_obj.head_member = m_obj
+                        u_obj.save(update_fields=["head_member", "updated_at"])
+                    continue
+
+                ms_data: dict[str, Any] = {
+                    "member": m_obj,
+                    "org_unit": u_obj,
+                    "role": r_obj,
+                }
+                if (
+                    r_obj.role_type == MemberRoleType.MEMBER
+                    and oms.get("member_level") is not None
+                    and oms.get("member_level") != ""
+                ):
+                    ms_data["member_level"] = oms["member_level"]
+                if oms.get("charter_exception"):
+                    ms_data["charter_exception"] = oms["charter_exception"].strip()
+
+                if m_obj.id in members_with_primary:
+                    ms_data["is_primary"] = False
+                elif oms.get("is_primary") is not None:
+                    ms_data["is_primary"] = bool(oms["is_primary"])
+                else:
+                    ms_data["is_primary"] = True
+
+                created_ms = MembershipService.create(actor, ms_data)
+                created_membership_ids.append(created_ms.id)
+                if created_ms.is_primary:
+                    members_with_primary.add(m_obj.id)
+
+                if r_obj.role_type == MemberRoleType.HEAD_OF_DEPARTMENT and u_obj.head_member_id is None:
+                    u_obj.head_member = m_obj
+                    u_obj.save(update_fields=["head_member", "updated_at"])
+
+            # ----------------------------------------------------------
+            # C7: ProjectMembers (including subsystem-scoped!) & Subsystem Assignments
             # ----------------------------------------------------------
             project_member_ids: list[int] = []
             synced_pm_row = ProjectMember.objects.filter(
@@ -2587,8 +4068,8 @@ class ProjectWizardService:
             ).first()
 
             pm_role_override = (
-                resolve_role(assign_step["project_manager_role_ref"])
-                if assign_step.get("project_manager_role_ref") is not None
+                resolve_role(ma["project_manager_role_ref"])
+                if ma["project_manager_role_ref"] is not None
                 else None
             )
 
@@ -2597,14 +4078,28 @@ class ProjectWizardService:
                 m_obj = resolve_member(pms["member_ref"])
                 affected_member_ids.add(m_obj.id)
                 r_obj = resolve_role(pms["role_ref"]) if pms.get("role_ref") is not None else None
-                u_obj = resolve_org(pms["org_unit_ref"]) if pms.get("org_unit_ref") is not None else None
-                stype = (pms.get("scope_type") or ProjectMemberScope.PROJECT).strip()
+                sub_obj = (
+                    sub_map[pms["subsystem_ref"].strip()]
+                    if (pms.get("subsystem_ref") or "").strip()
+                    else None
+                )
+                u_obj = (
+                    resolve_org(pms["org_unit_ref"])
+                    if pms.get("org_unit_ref") is not None
+                    else (sub_obj.org_unit if sub_obj is not None else None)
+                )
+                stype = (
+                    ProjectMemberScope.SUBSYSTEM
+                    if sub_obj is not None
+                    else (pms.get("scope_type") or ProjectMemberScope.PROJECT).strip()
+                )
                 is_pm_flag = bool(pms.get("is_project_manager", False))
 
                 if is_pm_flag and synced_pm_row is not None and m_obj.id == pm_member.id:
                     upd: dict[str, Any] = {
                         "scope_type": stype,
                         "org_unit": u_obj,
+                        "subsystem": sub_obj,
                         "is_project_manager": True,
                     }
                     effective_role = r_obj or pm_role_override
@@ -2625,7 +4120,18 @@ class ProjectWizardService:
                     and r_obj is not None
                     and synced_pm_row.role_ref_id == r_obj.id
                     and synced_pm_row.org_unit_id == (u_obj.id if u_obj else None)
+                    and synced_pm_row.subsystem_id == (sub_obj.id if sub_obj else None)
                 ):
+                    continue
+
+                if ProjectMember.objects.filter(
+                    project=project,
+                    member=m_obj,
+                    role_ref=r_obj,
+                    org_unit=u_obj,
+                    subsystem=sub_obj,
+                    is_active=True,
+                ).exists():
                     continue
 
                 added = ProjectMemberService.add_member(
@@ -2637,6 +4143,7 @@ class ProjectWizardService:
                         "role": (pms.get("role") or "").strip(),
                         "scope_type": stype,
                         "org_unit": u_obj,
+                        "subsystem": sub_obj,
                         "is_project_manager": False,
                     },
                     notify=True,
@@ -2652,9 +4159,9 @@ class ProjectWizardService:
 
             subsystem_assignment_ids: list[int] = []
             if is_tech:
-                for sa in assign_step.get("subsystem_assignments") or []:
+                for sa in ma["subsystem_assignments"]:
                     m_obj = resolve_member(sa["member_ref"])
-                    s_obj = sub_map[sa["subsystem_ref"]]
+                    s_obj = sub_map[sa["subsystem_ref"].strip()]
                     affected_member_ids.add(m_obj.id)
                     ms_sub = _assign_subsystem_member_for_wizard(
                         actor=actor,
@@ -2666,7 +4173,7 @@ class ProjectWizardService:
                     subsystem_assignment_ids.append(ms_sub.id)
 
             # ----------------------------------------------------------
-            # C9b: Ranking-Safe Operational Notifications (inside atomic tx!)
+            # C8: Notifications, Final Dual-Lane Group Sync & Idempotent Summary
             # ----------------------------------------------------------
             _notify_project_member(
                 recipient_id=pm_member.id,
@@ -2695,21 +4202,17 @@ class ProjectWizardService:
             if callable(_after_step_hook):
                 _after_step_hook(project)
 
-            # ----------------------------------------------------------
-            # C10: Final Dual-Lane Group Sync for All Affected Members
-            # ----------------------------------------------------------
             if affected_member_ids:
                 GroupSyncService.sync_members(affected_member_ids, sync_staff=True)
 
-            # ----------------------------------------------------------
-            # C11: Mark Draft Committed & Persist Idempotent Summary
-            # ----------------------------------------------------------
             commit_summary = {
                 "draft_id": str(draft.id),
                 "project_id": project.id,
                 "project_code": project.code,
                 "project_name": project.name,
-                "project_kind": project.project_kind,
+                "project_type": project.project_type,
+                "hierarchy_role": project.hierarchy_role,
+                "related_technical_project_id": project.related_technical_project_id,
                 "owning_org_unit_id": owning_org.id,
                 "created_org_unit_ids": created_org_ids,
                 "participating_org_unit_ids": [u.id for u in participating_orgs],

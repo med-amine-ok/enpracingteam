@@ -3,7 +3,7 @@ exclusion is pending, a cancelled earlier warning, the rights of an excluded lea
 
 from apps.communication.models import NotificationKind as Kind
 from apps.members.access import DEPARTMENT_HEADS_GROUP
-from apps.projects.models import Project, ProjectCategory, ProjectMember, ProjectStatus
+from apps.projects.models import Project, ProjectMember, ProjectStatus, ProjectType
 
 from .models import Exclusion, ExclusionStatus, MemberWarning
 from .tests import DisciplineTestCase, notified
@@ -69,7 +69,7 @@ class ThirdWarningTests(DisciplineTestCase):
 class ReportRecipientsTests(DisciplineTestCase):
     def test_a_member_who_manages_their_own_project_is_not_told_of_the_report_about_them(self):
         t = self.t
-        own = Project.objects.create(name="Own", category=ProjectCategory.EV, org_unit=t.fs_team,
+        own = Project.objects.create(name="Own", project_type=ProjectType.TECHNICAL, org_unit=t.fs_team,
                                      status=ProjectStatus.ACTIVE, project_manager=t.engineer)
         ProjectMember.objects.create(project=own, member=t.engineer, role="Member")
         self.ok(t.lead, "post", "/api/discipline/reports/",

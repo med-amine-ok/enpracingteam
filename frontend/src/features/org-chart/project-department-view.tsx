@@ -29,7 +29,7 @@ import type {
   OrgUnitProjectStructure,
 } from "@/features/members/api";
 import { useOrgUnitProjectStructure } from "@/features/members/use-members";
-import type { ProjectCategory, ProjectHealth, SubsystemStatus } from "@/features/work/api";
+import type { ProjectHealth, ProjectHierarchyRole, ProjectType, SubsystemStatus } from "@/features/work/api";
 import { Link } from "@/i18n/navigation";
 import { cn } from "@/lib/utils";
 
@@ -48,16 +48,15 @@ const SUBSYSTEM_STATUS_TONES: Record<SubsystemStatus, BadgeTone> = {
   complete: "strong",
 };
 
-const VALID_CATEGORIES = new Set<ProjectCategory>([
-  "formula_student",
-  "ic",
-  "ev",
-  "complementary_competition",
-  "club_project",
-]);
+const VALID_PROJECT_TYPES = new Set<ProjectType>(["club", "technical"]);
+const VALID_HIERARCHY_ROLES = new Set<ProjectHierarchyRole>(["program", "part"]);
 
-function isProjectCategory(value: string): value is ProjectCategory {
-  return VALID_CATEGORIES.has(value as ProjectCategory);
+function isProjectType(value: string): value is ProjectType {
+  return VALID_PROJECT_TYPES.has(value as ProjectType);
+}
+
+function isHierarchyRole(value: string): value is ProjectHierarchyRole {
+  return VALID_HIERARCHY_ROLES.has(value as ProjectHierarchyRole);
 }
 
 function isProjectHealth(value: string): value is ProjectHealth {
@@ -84,15 +83,16 @@ function countSubsystems(departments: OrgStructureDepartment[]): number {
   );
 }
 
-function categoryMeta(category: string) {
-  if (category === "ev") {
+function projectVisualMeta(project: OrgStructureProject) {
+  const code = (project.code ?? "").toLowerCase();
+  if (code.startsWith("ev-") || code === "ev") {
     return {
       icon: Zap,
       accent: "bg-emerald-600",
       pill: "bg-emerald-50 text-emerald-800 border-emerald-200",
     };
   }
-  if (category === "ic") {
+  if (code.startsWith("ic-") || code === "ic") {
     return {
       icon: Flame,
       accent: "bg-racing",
@@ -108,8 +108,8 @@ function categoryMeta(category: string) {
 
 /**
  * Compact, collapsible project-centric org-chart view for Project Department and technical teams:
- * Programs (Formula Student 2026-2027) -> individually collapsible split projects (EV / IC) +
- * standalone technical projects (MATE ROV). Inside each open project:
+ * Programs (e.g., Formula Student 2026-2027 with collapsible EV / IC Parts, or single-build Programs
+ * like MATE ROV Pioneer 2027 owning departments/subsystems directly). Inside each open card:
  *   1. Single-row Leadership strip: Project Manager (Team Lead) + Team Board
  *   2. Aligned Department tables: Head + Subsystems (including nested HV/LV trees) | Main | Junior
  */
@@ -143,10 +143,9 @@ function ProjectStructureContent({
   data: OrgUnitProjectStructure;
   t: ReturnType<typeof useTranslations<"OrgChart">>;
 }) {
-  const allProjectIds = [
-    ...data.programs.flatMap((program) => program.parts.map((part) => part.id)),
-    ...data.standalone_projects.map((project) => project.id),
-  ];
+  const allProjectIds = data.programs.flatMap((program) =>
+    program.parts.length > 0 ? program.parts.map((part) => part.id) : [program.id],
+  );
   const firstId = allProjectIds[0];
   const [openIds, setOpenIds] = useState<Set<number>>(() => new Set(firstId !== undefined ? [firstId] : []));
 
@@ -176,7 +175,7 @@ function ProjectStructureContent({
     });
   };
 
-  if (data.programs.length === 0 && data.standalone_projects.length === 0) {
+  if (data.programs.length === 0) {
     return (
       <Card title={t("projectsTitle")}>
         <p className="text-sm text-muted">{t("noProjects")}</p>
@@ -203,41 +202,41 @@ function ProjectStructureContent({
         </section>
       ) : null}
 
-      {data.programs.map((program) => (
-        <ProgramBlock
-          key={program.id}
-          program={program}
-          openIds={openIds}
-          onToggle={toggleProject}
-          onSetAll={(open) =>
-            setGroupOpen(
-              program.parts.map((part) => part.id),
-              open,
-            )
-          }
-        />
-      ))}
-
-      {data.standalone_projects.length > 0 ? (
-        <section aria-label={t("projectView.standaloneProjects")} className="space-y-2.5">
-          <div className="flex items-center gap-2 px-1">
-            <Compass className="size-4 text-navy" aria-hidden="true" />
-            <h2 className="font-display text-base font-bold tracking-wide text-navy uppercase">
-              {t("projectView.standaloneProjects")}
-            </h2>
-          </div>
-          <div className="space-y-2.5">
-            {data.standalone_projects.map((project) => (
-              <ProjectAccordionCard
-                key={project.id}
-                project={project}
-                isOpen={openIds.has(project.id)}
-                onToggle={() => toggleProject(project.id)}
-              />
-            ))}
-          </div>
-        </section>
-      ) : null}
+      {data.programs.map((program) =>
+        program.parts.length > 0 ? (
+          <ProgramBlock
+            key={program.id}
+            program={program}
+            openIds={openIds}
+            onToggle={toggleProject}
+            onSetAll={(open) =>
+              setGroupOpen(
+                program.parts.map((part) => part.id),
+                open,
+              )
+            }
+          />
+        ) : (
+          <ProjectAccordionCard
+            key={program.id}
+            project={{
+              id: program.id,
+              code: program.code,
+              name: program.name,
+              project_type: program.project_type,
+              hierarchy_role: program.hierarchy_role,
+              status: program.status,
+              health: program.health,
+              org_unit: program.org_unit,
+              project_manager: program.project_manager,
+              team_board: program.team_board,
+              departments: program.departments,
+            }}
+            isOpen={openIds.has(program.id)}
+            onToggle={() => toggleProject(program.id)}
+          />
+        ),
+      )}
     </div>
   );
 }
@@ -323,7 +322,7 @@ function ProjectAccordionCard({
 }) {
   const t = useTranslations("OrgChart");
   const tWork = useTranslations("Work");
-  const meta = categoryMeta(project.category);
+  const meta = projectVisualMeta(project);
   const Icon = meta.icon;
   const subCount = countSubsystems(project.departments);
 
@@ -363,7 +362,11 @@ function ProjectAccordionCard({
             )}
           >
             <Icon className="size-3" aria-hidden="true" />
-            {isProjectCategory(project.category) ? tWork(`category.${project.category}`) : project.category}
+            {isProjectType(project.project_type) ? tWork(`projectType.${project.project_type}`) : project.project_type}
+            {" · "}
+            {isHierarchyRole(project.hierarchy_role)
+              ? tWork(`hierarchyRole.${project.hierarchy_role}`)
+              : project.hierarchy_role}
           </span>
           <span
             dir="auto"

@@ -31,7 +31,12 @@ describe("NewTask", () => {
   beforeEach(() => {
     vi.mocked(fetchMembers).mockResolvedValue([]);
     // The form reads its project (its rights, the steps of its car).
-    vi.mocked(fetchProject).mockResolvedValue({ ...project(1, "[DEMO] EV 2027"), team: [], task_departments: [] });
+    vi.mocked(fetchProject).mockResolvedValue({
+      ...project(1, "[DEMO] EV 2027"),
+      team: [],
+      task_departments: [],
+      related_club_projects: [],
+    });
     vi.mocked(fetchSubsystems).mockResolvedValue([subsystem(2, "HV Battery & BMS"), subsystem(3, "Motor & Inverter")]);
     vi.mocked(fetchLifecycleSteps).mockResolvedValue([
       lifecycleStep(1, "Étude & recherche"),

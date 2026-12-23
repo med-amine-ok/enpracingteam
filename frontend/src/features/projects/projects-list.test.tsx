@@ -12,8 +12,29 @@ vi.mock("@/features/work/api", async (importOriginal) => ({
   fetchProjectCreating: vi.fn(),
 }));
 
-const ev = project(1, "[DEMO] EV 2027", { tasks_total: 10, tasks_done: 3, tasks_blocked: 2, subsystems_count: 6 });
-const ic = project(2, "[DEMO] IC 2027", { category: "ic", status: "planned", project_manager: null });
+const ev = project(1, "[DEMO] EV 2027", {
+  project_type: "technical",
+  hierarchy_role: "part",
+  tasks_total: 10,
+  tasks_done: 3,
+  tasks_blocked: 2,
+  subsystems_count: 6,
+});
+const ic = project(2, "[DEMO] IC 2027", {
+  project_type: "technical",
+  hierarchy_role: "part",
+  status: "planned",
+  project_manager: null,
+});
+const club = project(3, "ENP Open Day", {
+  project_type: "club",
+  hierarchy_role: null,
+  org_unit: { id: 6, code: "dept-media", name: "Media Department", type: "club_department" },
+});
+const program = project(4, "Formula Student 2026-2027", {
+  project_type: "technical",
+  hierarchy_role: "program",
+});
 
 describe("ProjectsList", () => {
   beforeEach(() => {
@@ -88,6 +109,36 @@ describe("ProjectsList", () => {
     ).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "[DEMO] EV 2027" })).toHaveAttribute("href", "/fr/projects/1");
     expect(screen.getByText("Sans dates (absents de la frise) : [DEMO] IC 2027")).toBeInTheDocument();
+  });
+
+  it("filters by project type and hierarchy and renders the Projects table with Type and Hierarchy columns", async () => {
+    vi.mocked(fetchProjects).mockResolvedValue([program, ev, club]);
+    const user = userEvent.setup();
+    renderWithProviders(<ProjectsList />);
+    await screen.findByRole("link", { name: /Formula Student 2026-2027/ });
+
+    // Filter by Type = Club
+    await user.selectOptions(screen.getByLabelText("Type de projet"), "club");
+    expect(screen.getByRole("link", { name: /ENP Open Day/ })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Formula Student 2026-2027/ })).not.toBeInTheDocument();
+
+    // Reset Type and filter by Hierarchy = Program
+    await user.selectOptions(screen.getByLabelText("Type de projet"), "");
+    await user.selectOptions(screen.getByLabelText("Hiérarchie"), "program");
+    expect(screen.getByRole("link", { name: /Formula Student 2026-2027/ })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /\[DEMO\] EV 2027/ })).not.toBeInTheDocument();
+
+    // Switch to Table view and verify explicit Project Type & Hierarchy columns
+    await user.selectOptions(screen.getByLabelText("Hiérarchie"), "");
+    await user.click(screen.getByRole("button", { name: "Tableau" }));
+    expect(screen.getByRole("columnheader", { name: "Type de projet" })).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "Hiérarchie" })).toBeInTheDocument();
+    const progRow = screen.getByRole("link", { name: "Formula Student 2026-2027" }).closest("tr")!;
+    expect(within(progRow).getByText("Technique")).toBeInTheDocument();
+    expect(within(progRow).getByText("Programme")).toBeInTheDocument();
+    const clubRow = screen.getByRole("link", { name: "ENP Open Day" }).closest("tr")!;
+    expect(within(clubRow).getByText("Club")).toBeInTheDocument();
+    expect(within(clubRow).getByText("—")).toBeInTheDocument();
   });
 
   it("says when there is no project", async () => {

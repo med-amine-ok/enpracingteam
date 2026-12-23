@@ -171,9 +171,7 @@ class SeasonViewSet(Base, mixins.ListModelMixin, mixins.RetrieveModelMixin, mixi
         season = self.get_object()
         total, _ = progress.season_progress(season)
         projects = []
-        from apps.projects.models import ProjectKind
-
-        for project in season.projects.exclude(project_kind=ProjectKind.TECHNICAL_PROGRAM).order_by("name"):
+        for project in progress.executable_season_projects(season).order_by("name"):
             value, by_department = progress.project_progress(project)
             projects.append({
                 "id": project.pk, "name": project.name, "status": project.status, "progress": as_float(value),
@@ -200,7 +198,7 @@ class ProjectProgressViewSet(Base):
     """The projects seen through the work hierarchy (Season → Project → Department)."""
 
     pagination_class = None
-    queryset = Project.objects.select_related("season").order_by("name")
+    queryset = Project.objects.select_related("season", "parent_project").order_by("name")
 
     @extend_schema(
         parameters=params(ints=("season",)),
@@ -230,17 +228,26 @@ class ProjectProgressViewSet(Base):
     def retrieve(self, request, pk=None):
         project = get_object_or_404(self.get_queryset(), pk=pk)
         value, by_department = progress.project_progress(project)
+        wo_filter = (
+            Q(project=project) | Q(project__parent_project=project)
+            if project.is_program
+            else Q(project=project)
+        )
         work_orders_ = self.access.visible_work_orders(
-            WorkOrder.objects.filter(project=project).select_related(
+            WorkOrder.objects.filter(wo_filter).select_related(
                 "department", "project", "subsystem", "coordinator", "proposed_by"
             ).prefetch_related("deliverables")
         )
         wo_cls = _wo_list_serializer(self.access)
+        is_pm = project.project_manager_id == request.user.pk or (
+            project.parent_project_id is not None
+            and project.parent_project.project_manager_id == request.user.pk
+        )
         return Response({
             "id": project.pk, "name": project.name, "status": project.status, "season": project.season_id,
             "progress": as_float(value), "departments": department_rows(by_department),
             "work_orders": wo_cls(work_orders_, many=True, context=self.get_serializer_context()).data,
-            "can_manage": self.access.is_admin or project.project_manager_id == request.user.pk,
+            "can_manage": self.access.is_admin or is_pm,
         })
 
     @extend_schema(
@@ -251,7 +258,11 @@ class ProjectProgressViewSet(Base):
     @action(detail=True, methods=["post"])
     def setup(self, request, pk=None):
         project = get_object_or_404(self.get_queryset(), pk=pk)
-        if not (self.access.is_admin or project.project_manager_id == request.user.pk):
+        is_pm = project.project_manager_id == request.user.pk or (
+            project.parent_project_id is not None
+            and project.parent_project.project_manager_id == request.user.pk
+        )
+        if not (self.access.is_admin or is_pm):
             raise PermissionDenied("Only the club admins and the project manager set this.")
         serializer = s.ProjectSetupSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)

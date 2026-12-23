@@ -166,6 +166,38 @@ class RoleService:
         rel = getattr(role, "project_memberships", None)
         return rel.count() if rel is not None else 0
 
+    @staticmethod
+    def _validate_scope_bindings(
+        org_unit,
+        subsystem,
+        project,
+        *,
+        role_type: str | None = None,
+    ):
+        if subsystem is not None:
+            if role_type is not None and role_type != MemberRoleType.MEMBER:
+                raise ValidationError(
+                    {
+                        "subsystem_id": _(
+                            "Only roles with role_type='member' can be scoped to a subsystem; "
+                            "heads of department and admins cover the whole department."
+                        )
+                    }
+                )
+            if org_unit is None:
+                org_unit = subsystem.org_unit
+            elif org_unit.pk != subsystem.org_unit_id:
+                raise ValidationError(
+                    {"subsystem_id": _("Role subsystem must belong to the selected org_unit.")}
+                )
+            if project is not None and subsystem.project_id != project.pk:
+                raise ValidationError(
+                    {"subsystem_id": _("Project-specific role subsystem must belong to the same project.")}
+                )
+        if org_unit is not None and not org_unit.is_active:
+            raise ValidationError({"org_unit_id": _("Selected org_unit must be active.")})
+        return org_unit, subsystem
+
     @classmethod
     def create(cls, actor, data: dict) -> Role:
         payload = dict(data)
@@ -177,7 +209,16 @@ class RoleService:
         role_type = payload.get("role_type")
         scope = payload.get("scope")
         project = payload.get("project")
-        default_scope_level = payload.get("default_scope_level") or RoleScopeLevel.DEPARTMENT
+        org_unit, subsystem = cls._validate_scope_bindings(
+            payload.get("org_unit"), payload.get("subsystem"), project, role_type=role_type
+        )
+        if org_unit is not None:
+            payload["org_unit"] = org_unit
+        if subsystem is not None:
+            payload["subsystem"] = subsystem
+        default_scope_level = payload.get("default_scope_level") or (
+            RoleScopeLevel.SUBSYSTEM if subsystem is not None else RoleScopeLevel.DEPARTMENT
+        )
         payload["default_scope_level"] = default_scope_level
 
         permission_group = cls._validate_predefined_group(
@@ -235,6 +276,14 @@ class RoleService:
         new_scope = payload.get("scope", role.scope)
         new_role_type = payload.get("role_type", role.role_type)
         new_project = payload.get("project", role.project)
+        new_org_unit = payload.get("org_unit", role.org_unit)
+        new_subsystem = payload.get("subsystem", role.subsystem)
+        if "org_unit" in payload or "subsystem" in payload or "project" in payload or "role_type" in payload:
+            new_org_unit, new_subsystem = cls._validate_scope_bindings(
+                new_org_unit, new_subsystem, new_project, role_type=new_role_type
+            )
+            payload["org_unit"] = new_org_unit
+            payload["subsystem"] = new_subsystem
 
         if "project" in payload and (new_project.pk if new_project else None) != role.project_id:
             if role.memberships.exists() or cls._project_membership_count(role) > 0:

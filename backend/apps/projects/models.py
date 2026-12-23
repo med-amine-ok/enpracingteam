@@ -6,19 +6,14 @@ from django.db.models import F, Q
 from django.utils.translation import gettext_lazy as _
 
 
-class ProjectCategory(models.TextChoices):
-    FORMULA_STUDENT = "formula_student", _("Formula Student")
-    IC = "ic", _("Internal combustion (IC)")
-    EV = "ev", _("Electric (EV)")
-    COMPLEMENTARY = "complementary_competition", _("Complementary competition")
-    CLUB = "club_project", _("Club project")
+class ProjectType(models.TextChoices):
+    CLUB = "club", _("Club")
+    TECHNICAL = "technical", _("Technical")
 
 
-class ProjectKind(models.TextChoices):
-    CLUB = "club", _("Club project")
-    TECHNICAL_PROGRAM = "technical_program", _("Main technical program")
-    TECHNICAL_PART = "technical_part", _("Technical program part")
-    TECHNICAL_STANDALONE = "technical_standalone", _("Complementary technical project")
+class ProjectHierarchyRole(models.TextChoices):
+    PROGRAM = "program", _("Program")
+    PART = "part", _("Part")
 
 
 class ProjectStatus(models.TextChoices):
@@ -34,12 +29,19 @@ class Project(models.Model):
     name = models.CharField(_("name"), max_length=255)
     # The prefix of its tasks' references (EV27 → EV27-001), chosen by who manages it. Empty: "P" and its id.
     key = models.CharField(_("reference key"), max_length=10, blank=True, default="")
-    category = models.CharField(_("category"), max_length=30, choices=ProjectCategory.choices)
-    project_kind = models.CharField(
-        _("project kind"),
-        max_length=30,
-        choices=ProjectKind.choices,
-        default=ProjectKind.CLUB,
+    project_type = models.CharField(
+        _("project type"),
+        max_length=20,
+        choices=ProjectType.choices,
+        default=ProjectType.CLUB,
+    )
+    hierarchy_role = models.CharField(
+        _("hierarchy role"),
+        max_length=20,
+        choices=ProjectHierarchyRole.choices,
+        null=True,
+        blank=True,
+        default=None,
     )
     parent_project = models.ForeignKey(
         "self",
@@ -47,7 +49,16 @@ class Project(models.Model):
         blank=True,
         on_delete=models.PROTECT,
         related_name="sub_projects",
-        verbose_name=_("parent project"),
+        verbose_name=_("parent program"),
+    )
+    # Optional association for Club projects linked to a Technical Program or Part.
+    related_technical_project = models.ForeignKey(
+        "self",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="related_club_projects",
+        verbose_name=_("related technical project"),
     )
     # Owning OrgUnit (club department, or technical team like fs-team / rov-team).
     org_unit = models.ForeignKey(
@@ -82,9 +93,10 @@ class Project(models.Model):
         verbose_name = _("project")
         verbose_name_plural = _("projects")
         indexes = [
-            models.Index(fields=["category"], name="idx_project_category"),
-            models.Index(fields=["project_kind"], name="idx_project_kind"),
+            models.Index(fields=["project_type"], name="idx_project_type"),
+            models.Index(fields=["hierarchy_role"], name="idx_project_hierarchy_role"),
             models.Index(fields=["parent_project"], name="idx_project_parent"),
+            models.Index(fields=["related_technical_project"], name="idx_project_related_tech"),
             models.Index(fields=["status"], name="idx_project_status"),
             models.Index(fields=["season"], name="idx_project_season"),
         ]
@@ -97,40 +109,96 @@ class Project(models.Model):
                 condition=~Q(parent_project=F("id")),
                 name="ck_project_not_own_parent",
             ),
+            models.CheckConstraint(
+                condition=~Q(related_technical_project=F("id")),
+                name="ck_project_related_tech_not_self",
+            ),
+            models.CheckConstraint(
+                condition=Q(related_technical_project__isnull=True) | Q(project_type=ProjectType.CLUB),
+                name="ck_project_related_tech_club_only",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    Q(
+                        project_type=ProjectType.CLUB,
+                        hierarchy_role__isnull=True,
+                        parent_project__isnull=True,
+                    )
+                    | Q(
+                        project_type=ProjectType.TECHNICAL,
+                        hierarchy_role__isnull=False,
+                        hierarchy_role=ProjectHierarchyRole.PROGRAM,
+                        parent_project__isnull=True,
+                    )
+                    | Q(
+                        project_type=ProjectType.TECHNICAL,
+                        hierarchy_role__isnull=False,
+                        hierarchy_role=ProjectHierarchyRole.PART,
+                        parent_project__isnull=False,
+                    )
+                ),
+                name="ck_project_type_hierarchy_consistency",
+            ),
             models.UniqueConstraint(fields=["key"], condition=~Q(key=""), name="uniq_project_key"),
         ]
 
     @staticmethod
-    def infer_project_kind(category: str, parent_project=None) -> str:
-        """Derive the canonical ProjectKind for a given ProjectCategory."""
-        if category == ProjectCategory.CLUB:
-            return ProjectKind.CLUB
-        if category == ProjectCategory.FORMULA_STUDENT:
-            return ProjectKind.TECHNICAL_PROGRAM
-        if category in (ProjectCategory.IC, ProjectCategory.EV):
-            return ProjectKind.TECHNICAL_PART
-        if category == ProjectCategory.COMPLEMENTARY:
-            return (
-                ProjectKind.TECHNICAL_PART
-                if parent_project is not None
-                else ProjectKind.TECHNICAL_STANDALONE
-            )
-        return ProjectKind.CLUB
+    def infer_project_type(org_unit) -> str:
+        """Club for projects created under club departments/poles; Technical for all other org units."""
+        from apps.members.models import CLUB_UNIT_TYPES
+
+        if org_unit is not None and getattr(org_unit, "type", None) in CLUB_UNIT_TYPES:
+            return ProjectType.CLUB
+        return ProjectType.TECHNICAL
+
+    @staticmethod
+    def infer_hierarchy_role(
+        project_type: str | None = None,
+        parent_project=None,
+    ) -> str | None:
+        """Conditional hierarchy role: NULL for Club projects; Part or Program for Technical projects."""
+        if project_type == ProjectType.CLUB:
+            return None
+        if parent_project is not None:
+            return ProjectHierarchyRole.PART
+        return ProjectHierarchyRole.PROGRAM
+
+    @property
+    def is_club(self) -> bool:
+        return self.project_type == ProjectType.CLUB
 
     @property
     def is_technical(self) -> bool:
-        return self.project_kind != ProjectKind.CLUB and self.category != ProjectCategory.CLUB
+        return self.project_type == ProjectType.TECHNICAL
+
+    @property
+    def is_program(self) -> bool:
+        return self.hierarchy_role == ProjectHierarchyRole.PROGRAM
+
+    @property
+    def is_part(self) -> bool:
+        return self.hierarchy_role == ProjectHierarchyRole.PART
 
     def save(self, *args, **kwargs):
-        if (
-            self._state.adding
-            and self.project_kind == ProjectKind.CLUB
-            and self.category
-            and self.category != ProjectCategory.CLUB
-        ):
-            self.project_kind = self.infer_project_kind(
-                self.category, parent_project=self.parent_project
-            )
+        if self._state.adding:
+            # Automatically align project_type with owning org_unit when created with default/omitted type.
+            if self.org_unit_id is not None and (
+                not self.project_type or self.project_type == ProjectType.CLUB
+            ):
+                inferred_type = self.infer_project_type(self.org_unit)
+                if not self.project_type or inferred_type != ProjectType.CLUB:
+                    self.project_type = inferred_type
+            # Keep hierarchy_role consistent on creation when omitted.
+            if self.project_type == ProjectType.CLUB:
+                if self.hierarchy_role == "":
+                    self.hierarchy_role = None
+            elif self.project_type == ProjectType.TECHNICAL:
+                if not self.hierarchy_role:
+                    self.hierarchy_role = (
+                        ProjectHierarchyRole.PART
+                        if self.parent_project_id is not None
+                        else ProjectHierarchyRole.PROGRAM
+                    )
         super().save(*args, **kwargs)
 
     def __str__(self):
@@ -175,6 +243,14 @@ class ProjectMember(models.Model):
         related_name="project_member_assignments",
         verbose_name=_("scoped organisational unit"),
     )
+    subsystem = models.ForeignKey(
+        "subsystems.Subsystem",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="project_member_assignments",
+        verbose_name=_("scoped subsystem"),
+    )
     is_project_manager = models.BooleanField(_("project manager"), default=False)
     assigned_by = models.ForeignKey(
         "members.Member",
@@ -196,6 +272,7 @@ class ProjectMember(models.Model):
         indexes = [
             models.Index(fields=["project", "is_active"], name="idx_pm_project_active"),
             models.Index(fields=["member", "is_active"], name="idx_pm_member_active"),
+            models.Index(fields=["subsystem"], name="idx_pm_subsystem"),
         ]
         constraints = [
             # At most one active designated Project Manager per project at DB level.
@@ -204,11 +281,27 @@ class ProjectMember(models.Model):
                 condition=Q(is_project_manager=True, is_active=True),
                 name="uq_project_one_active_pm",
             ),
-            # Prevent duplicate active typed-role assignments (with or without scoped org_unit).
+            # Prevent duplicate active typed-role assignments (department-scoped without subsystem).
             models.UniqueConstraint(
                 fields=["project", "member", "role_ref", "org_unit"],
-                condition=Q(is_active=True, role_ref__isnull=False, org_unit__isnull=False),
-                name="uq_pm_active_proj_mem_role_unit",
+                condition=Q(
+                    is_active=True,
+                    role_ref__isnull=False,
+                    org_unit__isnull=False,
+                    subsystem__isnull=True,
+                ),
+                name="uq_pm_active_proj_mem_role_unit_nosub",
+            ),
+            # Prevent duplicate active typed-role assignments on a specific subsystem (allows multi-subsystem!).
+            models.UniqueConstraint(
+                fields=["project", "member", "role_ref", "org_unit", "subsystem"],
+                condition=Q(
+                    is_active=True,
+                    role_ref__isnull=False,
+                    org_unit__isnull=False,
+                    subsystem__isnull=False,
+                ),
+                name="uq_pm_active_proj_mem_role_unit_sub",
             ),
             models.UniqueConstraint(
                 fields=["project", "member", "role_ref"],
@@ -220,6 +313,10 @@ class ProjectMember(models.Model):
                 fields=["project", "member", "role"],
                 condition=Q(is_active=True, role_ref__isnull=True),
                 name="uq_pm_active_proj_mem_legacy_norole",
+            ),
+            models.CheckConstraint(
+                condition=Q(subsystem__isnull=True) | Q(org_unit__isnull=False),
+                name="ck_pm_subsystem_requires_org_unit",
             ),
             models.CheckConstraint(
                 condition=Q(end_date__isnull=True) | Q(start_date__isnull=True) | Q(end_date__gte=F("start_date")),

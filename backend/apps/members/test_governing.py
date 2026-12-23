@@ -3,7 +3,7 @@ no longer; they give positions in the club, put members in projects, edit the me
 
 from rest_framework.test import APITestCase
 
-from apps.projects.models import Project, ProjectCategory, ProjectMember, ProjectStatus
+from apps.projects.models import Project, ProjectMember, ProjectStatus, ProjectType
 from apps.projects.work_fixtures import build_team, person
 
 from .access import ADMINS_GROUP, DEPARTMENT_HEADS_GROUP, is_club_admin
@@ -44,7 +44,7 @@ class GoverningTestCase(APITestCase):
             code="t-club-member", name="Club Member", role_type=MemberRoleType.MEMBER, scope=RoleScope.CLUB
         )
         cls.club_project = Project.objects.create(
-            name="Club Fair", category=ProjectCategory.CLUB, org_unit=cls.t.office, status=ProjectStatus.ACTIVE
+            name="Club Fair", project_type=ProjectType.CLUB, org_unit=cls.t.office, status=ProjectStatus.ACTIVE
         )
 
     def call(self, member, method, url, body=None):
@@ -209,7 +209,7 @@ class ProjectCreationTests(GoverningTestCase):
             self.assertEqual((creating["can_create"], creating["can_name_manager"]), (True, names))
         self.assertFalse(self.ok(t.engineer, "get", "/api/projects/creating/")["can_create"])
         body = {
-            "name": "MATE ROV 2027", "category": ProjectCategory.COMPLEMENTARY, "status": ProjectStatus.PLANNED,
+            "name": "MATE ROV 2027", "project_type": ProjectType.CLUB, "status": ProjectStatus.PLANNED,
             "org_unit_id": t.office.id, "project_manager_id": t.manager.id, "key": "rov27",
         }
         self.assertEqual(self.call(t.lead, "post", "/api/projects/", body).status_code, 400)
@@ -230,8 +230,14 @@ class VisibleProjectsTests(GoverningTestCase):
         t = self.t
         data = self.ok(t.engineer, "get", "/api/members/")
         rows = {row["first_name"]: row["projects"] for row in (data["results"] if isinstance(data, dict) else data)}
-        self.assertEqual(rows["Teammate"], [{"id": t.ev.id, "name": "EV Test", "category": "ev", "manages": False}])
-        self.assertEqual(rows["Manager"], [{"id": t.ev.id, "name": "EV Test", "category": "ev", "manages": True}])
+        self.assertEqual(
+            rows["Teammate"],
+            [{"id": t.ev.id, "name": "EV Test", "project_type": "technical", "hierarchy_role": "program", "manages": False}],
+        )
+        self.assertEqual(
+            rows["Manager"],
+            [{"id": t.ev.id, "name": "EV Test", "project_type": "technical", "hierarchy_role": "program", "manages": True}],
+        )
         self.assertEqual(rows["Engineer"], [])
         # A finished project is no longer shown.
         Project.objects.filter(pk=t.ev.pk).update(status=ProjectStatus.COMPLETED)

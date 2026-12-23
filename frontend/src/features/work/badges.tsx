@@ -6,10 +6,10 @@ import { Badge, type BadgeTone } from "@/components/ui/badge";
 import type {
   BlockerSeverity,
   BlockerStatus,
-  ProjectCategory,
   ProjectHealth,
-  ProjectKind,
+  ProjectHierarchyRole,
   ProjectStatus,
+  ProjectType,
   SubsystemStatus,
   TaskHealth,
   TaskPoints,
@@ -142,22 +142,28 @@ export function PriorityBadge({ priority }: { priority: TaskPriority | "" | null
   return <Badge tone={PRIORITY_TONES[priority]}>{t(`priority.${priority}`)}</Badge>;
 }
 
-const PROJECT_KIND_TONES: Record<ProjectKind, BadgeTone> = {
+const PROJECT_TYPE_TONES: Record<ProjectType, BadgeTone> = {
   club: "neutral",
-  technical_program: "strong",
-  technical_part: "info",
-  technical_standalone: "warning",
+  technical: "info",
 };
 
-export function ProjectKindBadge({ kind }: { kind: ProjectKind | undefined }) {
+export function ProjectTypeBadge({ type }: { type: ProjectType | undefined }) {
   const t = useTranslations("Work");
-  if (!kind) {
+  if (!type) {
     return null;
   }
-  return <Badge tone={PROJECT_KIND_TONES[kind]}>{t(`projectKind.${kind}`)}</Badge>;
+  return <Badge tone={PROJECT_TYPE_TONES[type]}>{t(`projectType.${type}`)}</Badge>;
 }
 
-export function CategoryBadge({ category }: { category: ProjectCategory }) {
+const HIERARCHY_ROLE_TONES: Record<ProjectHierarchyRole, BadgeTone> = {
+  program: "strong",
+  part: "warning",
+};
+
+export function HierarchyRoleBadge({ role }: { role: ProjectHierarchyRole | null | undefined }) {
   const t = useTranslations("Work");
-  return <Badge tone="info">{t(`category.${category}`)}</Badge>;
+  if (!role) {
+    return null;
+  }
+  return <Badge tone={HIERARCHY_ROLE_TONES[role]}>{t(`hierarchyRole.${role}`)}</Badge>;
 }

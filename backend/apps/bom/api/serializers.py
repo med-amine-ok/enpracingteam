@@ -441,7 +441,13 @@ class BomDocumentDetailSerializer(BomDocumentListSerializer):
             mgr = True
         else:
             from apps.members.access import ADMIN_ROLES, BOARD_UNIT, BUREAU_MEMBER_ROLE
-            from apps.members.models import TECHNICAL_TEAM_TYPES, MemberRoleType, Membership, OrgUnitType
+            from apps.members.models import (
+                TECHNICAL_DEPT_TYPES,
+                TECHNICAL_TEAM_TYPES,
+                MemberRoleType,
+                Membership,
+                OrgUnitType,
+            )
 
             active_rows = list(
                 Membership.objects.filter(member_id=user.pk, end_date__isnull=True).values_list(
@@ -460,7 +466,7 @@ class BomDocumentDetailSerializer(BomDocumentListSerializer):
                     break
                 is_direct_team = ou_id == project.org_unit_id and ou_type in TECHNICAL_TEAM_TYPES
                 is_team_board = (
-                    ou_type == OrgUnitType.GOVERNING_BODY
+                    ou_type in (OrgUnitType.GOVERNING_BODY, *TECHNICAL_DEPT_TYPES)
                     and ou_parent_id == project.org_unit_id
                     and ou_parent_type in TECHNICAL_TEAM_TYPES
                 )

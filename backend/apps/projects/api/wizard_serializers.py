@@ -3,7 +3,9 @@ from rest_framework import serializers
 
 from apps.members.serializers import OrgUnitSerializer, PermissionGroupSerializer, RoleSerializer
 from apps.projects.models import (
+    ProjectHierarchyRole,
     ProjectStatus,
+    ProjectType,
     ProjectWizardDraft,
     WizardWorkflowType,
 )
@@ -31,11 +33,30 @@ class WizardTechnicalProgramSerializer(serializers.Serializer):
     id = serializers.IntegerField()
     code = serializers.CharField(allow_null=True)
     name = serializers.CharField()
-    category = serializers.CharField()
+    project_type = serializers.ChoiceField(choices=ProjectType.choices)
+    hierarchy_role = serializers.ChoiceField(choices=ProjectHierarchyRole.choices)
     org_unit_id = serializers.IntegerField()
     org_unit__code = serializers.CharField(allow_null=True)
     org_unit__name = serializers.CharField()
     season_id = serializers.IntegerField(allow_null=True)
+    status = serializers.CharField()
+    department_ids = serializers.ListField(child=serializers.IntegerField())
+    role_ids = serializers.ListField(child=serializers.IntegerField())
+    member_ids = serializers.ListField(child=serializers.IntegerField())
+
+
+class WizardTechnicalProjectOptionSerializer(serializers.Serializer):
+    """Any Technical project (Program or Part) available for Club 'Related to'."""
+
+    id = serializers.IntegerField()
+    code = serializers.CharField(allow_null=True)
+    name = serializers.CharField()
+    project_type = serializers.ChoiceField(choices=ProjectType.choices)
+    hierarchy_role = serializers.ChoiceField(choices=ProjectHierarchyRole.choices)
+    parent_project_id = serializers.IntegerField(allow_null=True)
+    parent_project_name = serializers.CharField(allow_null=True)
+    org_unit_id = serializers.IntegerField()
+    org_unit_name = serializers.CharField()
     status = serializers.CharField()
 
 
@@ -43,19 +64,71 @@ class WizardBlueprintProjectSerializer(serializers.Serializer):
     id = serializers.IntegerField()
     code = serializers.CharField(allow_null=True)
     name = serializers.CharField()
-    category = serializers.CharField()
-    project_kind = serializers.CharField()
+    project_type = serializers.ChoiceField(choices=ProjectType.choices)
+    hierarchy_role = serializers.ChoiceField(choices=ProjectHierarchyRole.choices)
     org_unit_id = serializers.IntegerField()
     org_unit_name = serializers.CharField()
     subsystems_tree = serializers.ListField(child=serializers.DictField())
+
+
+class WizardSubsystemLifecycleStepSummarySerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    step_order = serializers.IntegerField()
+    name = serializers.CharField()
+    is_validation_step = serializers.BooleanField()
+    is_custom = serializers.BooleanField()
+
+
+class WizardSubsystemActiveMemberSerializer(serializers.Serializer):
+    member_id = serializers.IntegerField()
+    member_level = serializers.CharField()
+
+
+class WizardExistingSubsystemSerializer(serializers.Serializer):
+    """Existing subsystem blueprint record grouped by owning technical department in the UI."""
+
+    id = serializers.IntegerField()
+    code = serializers.CharField(allow_null=True)
+    name = serializers.CharField()
+    description = serializers.CharField()
+    project_id = serializers.IntegerField()
+    project_name = serializers.CharField()
+    org_unit_id = serializers.IntegerField()
+    org_unit_name = serializers.CharField()
+    parent_subsystem_id = serializers.IntegerField(allow_null=True)
+    status = serializers.CharField()
+    lifecycle_steps = WizardSubsystemLifecycleStepSummarySerializer(many=True)
+    active_members = WizardSubsystemActiveMemberSerializer(many=True)
+
+
+class WizardDepartmentMemberSerializer(serializers.Serializer):
+    """Active non-alumni member membership belonging to an existing org unit (for 1-click dept loading)."""
+
+    member_id = serializers.IntegerField()
+    first_name = serializers.CharField()
+    last_name = serializers.CharField()
+    email = serializers.EmailField()
+    role_id = serializers.IntegerField()
+    role_name = serializers.CharField()
+    role_type = serializers.CharField()
+    member_level = serializers.CharField(allow_null=True)
 
 
 class WizardBootstrapResponseSerializer(serializers.Serializer):
     seasons = WizardSeasonSerializer(many=True)
     org_units = serializers.ListField(child=serializers.DictField())
     defaults = WizardDefaultsSerializer()
+    programs = WizardTechnicalProgramSerializer(many=True)
     technical_programs = WizardTechnicalProgramSerializer(many=True)
+    technical_projects = WizardTechnicalProjectOptionSerializer(many=True)
     blueprint_projects = WizardBlueprintProjectSerializer(many=True)
+    existing_subsystems = WizardExistingSubsystemSerializer(many=True)
+    department_roles = serializers.DictField(
+        child=serializers.ListField(child=serializers.IntegerField())
+    )
+    department_members = serializers.DictField(
+        child=WizardDepartmentMemberSerializer(many=True)
+    )
     lifecycle_steps = LifecycleStepSerializer(many=True)
     roles = RoleSerializer(many=True)
     permission_groups = PermissionGroupSerializer(many=True)
@@ -160,6 +233,7 @@ class WizardValidationResponseSerializer(serializers.Serializer):
     errors_by_step = serializers.DictField(child=WizardStepIssueSerializer(many=True))
     warnings = WizardStepIssueSerializer(many=True)
     creation_summary = serializers.DictField()
+    preview_tree = serializers.DictField()
 
 
 class WizardCommitInputSerializer(serializers.Serializer):

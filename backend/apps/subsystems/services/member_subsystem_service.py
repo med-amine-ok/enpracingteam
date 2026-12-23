@@ -19,7 +19,7 @@ from django.db import IntegrityError, transaction
 from django.utils import timezone
 
 from apps.communication.models import Notification, NotificationKind
-from apps.members.models import Member, Membership
+from apps.members.models import Member, MemberRoleType, Membership
 from apps.subsystems.models import (
     MemberLevel,
     MemberSubsystem,
@@ -101,16 +101,25 @@ class MemberSubsystemService:
                 {"member_level": [f"Invalid member_level '{member_level}'. Allowed: main, junior."]}
             )
 
-        has_dept_membership = Membership.objects.filter(
+        dept_memberships = Membership.objects.filter(
             member=member,
             org_unit_id=sub.org_unit_id,
             end_date__isnull=True,
-        ).exists()
-        if not has_dept_membership:
+        )
+        if not dept_memberships.exists():
             raise ValidationError(
                 {
                     "member_id": [
                         f"Member '{member}' does not hold an active membership in '{sub.org_unit.name}'."
+                    ]
+                }
+            )
+        if not dept_memberships.filter(role__role_type=MemberRoleType.MEMBER).exists():
+            raise ValidationError(
+                {
+                    "member_id": [
+                        f"Only members (role_type='member') can be assigned to a subsystem; "
+                        f"'{member}' leads or administers the whole department '{sub.org_unit.name}'."
                     ]
                 }
             )

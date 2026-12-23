@@ -10,7 +10,7 @@ from rest_framework.test import APITestCase
 from apps.communication.models import Notification
 from apps.inventory.models import StockItem, StockMovement, StockMovementType
 from apps.members.models import Member, Membership, OrgUnit, OrgUnitType
-from apps.projects.models import Project, ProjectCategory, ProjectStatus
+from apps.projects.models import Project, ProjectStatus, ProjectType
 from apps.projects.work_fixtures import build_team
 from apps.purchasing.models import (
     Part, PurchaseOrder, PurchaseRequest, PurchaseRequestEvent, PurchaseStatus, ShippingAddress, Supplier,
@@ -44,8 +44,8 @@ class SeedDemoTests(TestCase):
     def test_creates_projects_subsystems_and_tasks(self):
         run_demo()
         self.assertEqual(
-            set(demo_projects().values_list("category", flat=True)),
-            {ProjectCategory.EV, ProjectCategory.IC, ProjectCategory.CLUB},
+            set(demo_projects().values_list("project_type", flat=True)),
+            {ProjectType.TECHNICAL, ProjectType.CLUB},
         )
         demo_subsystems = Subsystem.objects.filter(code__startswith="demo-")
         self.assertTrue(demo_subsystems.filter(parent_subsystem__isnull=False).exists())
@@ -164,7 +164,7 @@ class SeedDemoTests(TestCase):
 
     def test_clear_removes_only_the_demo(self):
         real_project = Project.objects.create(
-            name="Real project", category=ProjectCategory.EV,
+            name="Real project", project_type=ProjectType.TECHNICAL,
             org_unit=OrgUnit.objects.get(code="fs-team"), status=ProjectStatus.ACTIVE,
         )
         real_task = Task.objects.create(project=real_project, title="Real task")
@@ -257,7 +257,8 @@ class ProjectApiTests(APITestCase):
         self.as_member(self.t.teammate)
         self.assertEqual(self.names("?mine=true"), ["EV Test"])
         self.assertEqual(self.names("?status=planned"), ["IC Test"])
-        self.assertEqual(self.names("?category=ev"), ["EV Test"])
+        self.assertEqual(self.names("?project_type=technical"), ["EV Test", "IC Test"])
+        self.assertEqual(self.names("?project_type=club"), [])
         self.as_member(self.t.outsider)
         self.assertEqual(self.names("?mine=true"), [])
 
@@ -267,7 +268,7 @@ class ProjectApiTests(APITestCase):
         self.assertEqual([row["member"]["first_name"] for row in team], ["Teammate"])
 
     def test_club_admins_and_the_units_leaders_create_projects(self):
-        data = {"name": "Club Test", "category": "club_project", "status": "planned", "org_unit_id": self.t.office.id}
+        data = {"name": "Club Test", "project_type": "club", "status": "planned", "org_unit_id": self.t.office.id}
         self.as_member(self.t.engineer)  # no leadership role
         self.assertEqual(self.client.post("/api/projects/", data).status_code, 403)
         self.as_member(self.t.lead)  # leads Electronics, not the Projects Office

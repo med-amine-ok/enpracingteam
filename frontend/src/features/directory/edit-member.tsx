@@ -311,7 +311,7 @@ function AddMembershipForm({
     add.mutate({
       org_unit_id: Number(unitId),
       role_id: Number(roleId),
-      member_level: role?.is_leadership ? null : level,
+      member_level: role && !role.is_leadership && role.role_type === "member" ? level : null,
     });
   }
 
@@ -349,7 +349,7 @@ function AddMembershipForm({
             </option>
           ))}
         </SelectField>
-        {role && !role.is_leadership ? (
+        {role && !role.is_leadership && role.role_type === "member" ? (
           <SelectField
             label={t("levelLabel")}
             value={level}

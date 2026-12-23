@@ -42,7 +42,8 @@ ASSIGNEES = Prefetch(
 )
 
 LIST_PARAMETERS = [
-    OpenApiParameter("project", int, description="Only the tasks of this project."),
+    OpenApiParameter("project", int, description="Only the tasks of this project (rolls up child Parts for Programs unless direct_only=true)."),
+    OpenApiParameter("direct_only", bool, description="Return only tasks owned directly by the project (disable Program rollup)."),
     OpenApiParameter("subsystem", int, description="Only the tasks of this subsystem."),
     OpenApiParameter(
         "status", str, description=f"Only these statuses, comma-separated ({', '.join(TaskStatus.values)})."
@@ -115,7 +116,12 @@ class TaskViewSet(
     def base_queryset(self):
         return (
             Task.objects.select_related(
-                "project__org_unit", "subsystem__org_unit", "department", "lifecycle_step", "created_by"
+                "project__org_unit",
+                "project__parent_project",
+                "subsystem__org_unit",
+                "department",
+                "lifecycle_step",
+                "created_by",
             )
             .prefetch_related(ASSIGNEES, "project__departments")
             .annotate(
@@ -150,8 +156,12 @@ class TaskViewSet(
         if self.action != "list":
             return tasks
         params = self.request.query_params
+        direct_only = (params.get("direct_only") or "").strip().lower() in ("1", "true", "yes")
         if (project := integer(params, "project")) is not None:
-            tasks = tasks.filter(project_id=project)
+            if direct_only:
+                tasks = tasks.filter(project_id=project)
+            else:
+                tasks = tasks.filter(Q(project_id=project) | Q(project__parent_project_id=project))
         if (subsystem := integer(params, "subsystem")) is not None:
             tasks = tasks.filter(subsystem_id=subsystem)
         if params.get("status"):

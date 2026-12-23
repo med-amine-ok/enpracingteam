@@ -16,7 +16,7 @@ from apps.members.models import (
     Role,
     RoleScope,
 )
-from apps.projects.models import Project, ProjectCategory, ProjectKind, ProjectStatus
+from apps.projects.models import Project, ProjectHierarchyRole, ProjectStatus, ProjectType
 from apps.purchasing.models import (
     Part,
     PartCategory,
@@ -55,8 +55,8 @@ class BomProcurementBridgeTests(APITestCase):
         cls.project = Project.objects.create(
             code="ic-2027",
             name="IC 2027",
-            category=ProjectCategory.IC,
-            project_kind=ProjectKind.TECHNICAL_PART,
+            project_type=ProjectType.TECHNICAL,
+            hierarchy_role=ProjectHierarchyRole.PROGRAM,
             org_unit=fs_team,
             status=ProjectStatus.ACTIVE,
         )

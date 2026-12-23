@@ -379,7 +379,9 @@ describe("MemberSheetView", () => {
   it("lets the Board and the Team Manager edit the member (decision D-025)", async () => {
     vi.mocked(fetchMemberAdding).mockResolvedValue(adding(true));
     vi.mocked(fetchMemberSheet).mockResolvedValue({
-      member: member(2, "Rayan", "Demo", { projects: [{ id: 7, name: "EV 2027", category: "ev", manages: true }] }),
+      member: member(2, "Rayan", "Demo", {
+        projects: [{ id: 7, name: "EV 2027", project_type: "technical", hierarchy_role: "part", manages: true }],
+      }),
       season: 2026,
       health: { status: null, last_activity: null, idle_days: null },
       objectives: [],

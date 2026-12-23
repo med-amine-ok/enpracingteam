@@ -7,7 +7,7 @@ from types import SimpleNamespace
 from django.core.management import call_command
 
 from apps.members.models import Member, MemberRoleType, Membership, OrgUnit, OrgUnitType, Role, RoleScope
-from apps.projects.models import Project, ProjectCategory, ProjectMember, ProjectStatus
+from apps.projects.models import Project, ProjectHierarchyRole, ProjectMember, ProjectStatus, ProjectType
 from apps.subsystems.models import LifecycleStep, MemberSubsystem, Subsystem
 
 
@@ -62,11 +62,19 @@ def build_team():
     Membership.objects.create(member=outsider, org_unit=aero, role=engineer_role, member_level="main")
 
     ev = Project.objects.create(
-        name="EV Test", category=ProjectCategory.EV, org_unit=fs_team, status=ProjectStatus.ACTIVE,
+        name="EV Test",
+        project_type=ProjectType.TECHNICAL,
+        hierarchy_role=ProjectHierarchyRole.PROGRAM,
+        org_unit=fs_team,
+        status=ProjectStatus.ACTIVE,
         project_manager=manager,
     )
     ic = Project.objects.create(
-        name="IC Test", category=ProjectCategory.IC, org_unit=fs_team, status=ProjectStatus.PLANNED
+        name="IC Test",
+        project_type=ProjectType.TECHNICAL,
+        hierarchy_role=ProjectHierarchyRole.PROGRAM,
+        org_unit=fs_team,
+        status=ProjectStatus.PLANNED,
     )
     ProjectMember.objects.create(project=ev, member=teammate, role="Member")
     battery = Subsystem.objects.create(name="Battery", project=ev, org_unit=electronics)

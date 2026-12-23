@@ -37,6 +37,7 @@ const ev: ProjectDetail = {
   ...project(1, "[DEMO] EV 2027", { tasks_total: 10, tasks_done: 3, tasks_blocked: 2, subsystems_count: 1 }),
   description: "Demo data: fictitious project.",
   task_departments: [],
+  related_club_projects: [],
   team: [
     {
       id: 1,
@@ -45,8 +46,20 @@ const ev: ProjectDetail = {
       role_ref: null,
       scope_type: "project",
       org_unit: null,
+      subsystem: null,
       is_project_manager: false,
       assigned_by: null,
+      source_project: {
+        id: 1,
+        code: "demo-ev-2027",
+        key: "DEV27",
+        name: "[DEMO] EV 2027",
+        project_type: "technical",
+        hierarchy_role: "program",
+        status: "active",
+        progress: 0,
+      },
+      is_from_part: false,
       start_date: null,
       end_date: null,
       is_active: true,

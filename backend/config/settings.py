@@ -160,7 +160,8 @@ SPECTACULAR_SETTINGS = {
         "WorkEntityTypeEnum": "apps.task_management.models.EntityType",
         "WorkActionEnum": "apps.task_management.models.Action",
         # Fields with the same name in several apps: each list of choices gets its own name.
-        "CategoryEnum": "apps.projects.models.ProjectCategory",
+        "ProjectTypeEnum": "apps.projects.models.ProjectType",
+        "ProjectHierarchyRoleEnum": "apps.projects.models.ProjectHierarchyRole",
         "ExpenseCategoryEnum": "apps.finance.models.ExpenseCategory",
         "LinkTypeEnum": "apps.tasks.models.TaskLinkType",
         "MeetingKindEnum": "apps.meetings.models.MeetingKind",

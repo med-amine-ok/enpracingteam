@@ -36,6 +36,8 @@ export function role(id: number, name: string, overrides: Partial<Role> = {}): R
     role_type: "member",
     scope: "club",
     project_id: null,
+    org_unit_id: null,
+    subsystem_id: null,
     permission_group: null,
     default_scope_level: "department",
     is_leadership: false,
@@ -115,18 +117,20 @@ export function me(overrides: Partial<Me> = {}): Me {
   };
 }
 
-const EV_PROJECT = { id: 1, name: "[DEMO] EV 2027", category: "ev" } as const;
+const EV_PROJECT = { id: 1, name: "[DEMO] EV 2027", project_type: "technical", hierarchy_role: "part" } as const;
 
 export function project(id: number, name: string, overrides: Partial<Project> = {}): Project {
+  const projectType = overrides.project_type ?? "technical";
   return {
     id,
     code: null,
     name,
     key: "",
-    category: "ev",
-    project_kind: "technical_part",
+    project_type: projectType,
+    hierarchy_role: projectType === "club" ? null : "program",
     parent_project: null,
     sub_projects: [],
+    related_technical_project: null,
     status: "active",
     progress: 0,
     description: "",
@@ -135,6 +139,7 @@ export function project(id: number, name: string, overrides: Partial<Project> = 
     season_id: null,
     org_unit: { id: 1, code: null, name: "Formula Student Team", type: "fs_team" },
     departments: [],
+    effective_departments: [],
     participating_departments: [],
     project_manager: { id: 1, first_name: "Lina", last_name: "Demo" },
     tasks_total: 0,

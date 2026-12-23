@@ -288,10 +288,11 @@ class BomDocumentListCreateView(APIView):
 
     @extend_schema(
         operation_id="bom_list",
-        summary="List BOM documents",
+        summary="List BOM documents (rolls up child Parts when filtering by a Program unless direct_only=true)",
         parameters=[
-            OpenApiParameter("project", int, description="Filter by project ID."),
-            OpenApiParameter("project_code", str, description="Filter by project code."),
+            OpenApiParameter("project", int, description="Filter by project ID (rolls up child Parts for Programs)."),
+            OpenApiParameter("project_code", str, description="Filter by project code (rolls up child Parts for Programs)."),
+            OpenApiParameter("direct_only", bool, description="Only direct project BOMs (disable Program rollup)."),
             OpenApiParameter("status", enum=BomStatus.values, description="Filter by BOM workflow status."),
             OpenApiParameter("revision", str, description="Filter by revision (e.g. r1 or 1)."),
         ],
@@ -299,12 +300,25 @@ class BomDocumentListCreateView(APIView):
     )
     def get(self, request):
         qs = BomDocument.objects.select_related("project", "template", "created_by")
+        direct_only = (request.query_params.get("direct_only") or "").strip().lower() in (
+            "1",
+            "true",
+            "yes",
+        )
         project_id = request.query_params.get("project")
         if project_id:
-            qs = qs.filter(project_id=project_id)
+            if direct_only:
+                qs = qs.filter(project_id=project_id)
+            else:
+                qs = qs.filter(Q(project_id=project_id) | Q(project__parent_project_id=project_id))
         project_code = request.query_params.get("project_code")
         if project_code:
-            qs = qs.filter(project__code=project_code)
+            if direct_only:
+                qs = qs.filter(project__code=project_code)
+            else:
+                qs = qs.filter(
+                    Q(project__code=project_code) | Q(project__parent_project__code=project_code)
+                )
         bom_status = request.query_params.get("status")
         if bom_status:
             qs = qs.filter(status=bom_status)

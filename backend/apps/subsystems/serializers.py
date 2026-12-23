@@ -6,7 +6,6 @@ from rest_framework import serializers
 
 from apps.members.serializers import MemberSummarySerializer, OrgUnitSummarySerializer
 from apps.projects.access import work_access_for
-from apps.projects.models import ProjectCategory
 from apps.projects.serializers import ProjectSummarySerializer
 
 from .models import (
@@ -111,12 +110,8 @@ class SubsystemLifecycleStepsSetSerializer(serializers.Serializer):
 
 
 def steps_for(project, steps):
-    """Fallback for uninitialized subsystems: global steps that apply to IC or EV; all otherwise."""
-    if project.category == ProjectCategory.IC:
-        return [step for step in steps if step.applies_to_ic]
-    if project.category == ProjectCategory.EV:
-        return [step for step in steps if step.applies_to_ev]
-    return list(steps)
+    """Fallback for uninitialized subsystems: global template steps plus custom steps owned by `project`."""
+    return [step for step in steps if step.project_id is None or step.project_id == project.id]
 
 
 def waiting_for(step, steps, progress):

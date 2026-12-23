@@ -166,28 +166,66 @@ class Command(BaseCommand):
             problems.append("Role 'team-lead' must exist with can_be_project_manager=True")
 
         # 7. Canonical project hierarchy, participating departments, and PM ProjectMember parity.
-        from apps.projects.models import Project, ProjectKind, ProjectMember
+        from apps.projects.models import Project, ProjectHierarchyRole, ProjectMember, ProjectType
         from apps.task_management.models import ProjectDepartment
 
         fs_prog = Project.objects.filter(code="fs-2027").first()
-        if fs_prog is None or fs_prog.project_kind != ProjectKind.TECHNICAL_PROGRAM:
-            problems.append("Canonical program project 'fs-2027' must exist with project_kind='technical_program'")
+        if (
+            fs_prog is None
+            or fs_prog.project_type != ProjectType.TECHNICAL
+            or fs_prog.hierarchy_role != ProjectHierarchyRole.PROGRAM
+        ):
+            problems.append(
+                "Canonical program project 'fs-2027' must exist with project_type='technical' and hierarchy_role='program'"
+            )
         else:
-            for child_code, expected_depts in (("ic-2027", 5), ("ev-2027", 1)):
+            from apps.members.models import OrgUnitType
+
+            fs_board = OrgUnit.objects.filter(code="fs-team-board", is_active=True).first()
+            if fs_board is None or fs_board.type != OrgUnitType.FS_DEPARTMENT:
+                problems.append(
+                    "Canonical OrgUnit 'fs-team-board' (Team Board) must exist as an active 'fs_department'"
+                )
+            for child_code, expected_depts in (("ic-2027", 6), ("ev-2027", 2)):
                 child = Project.objects.filter(code=child_code).first()
                 if child is None or child.parent_project_id != fs_prog.id:
                     problems.append(f"Canonical project '{child_code}' must have parent_project='fs-2027'")
-                elif child.project_kind != ProjectKind.TECHNICAL_PART:
-                    problems.append(f"Canonical project '{child_code}' must have project_kind='technical_part'")
+                elif (
+                    child.project_type != ProjectType.TECHNICAL
+                    or child.hierarchy_role != ProjectHierarchyRole.PART
+                ):
+                    problems.append(
+                        f"Canonical project '{child_code}' must have project_type='technical' and hierarchy_role='part'"
+                    )
                 else:
                     pd_count = ProjectDepartment.objects.filter(project=child).count()
                     if pd_count < expected_depts:
                         problems.append(
                             f"Project '{child_code}' has {pd_count} ProjectDepartment(s) (expected at least {expected_depts})"
                         )
+                    if fs_board is not None and not ProjectDepartment.objects.filter(
+                        project=child, org_unit=fs_board
+                    ).exists():
+                        problems.append(
+                            f"Project '{child_code}' must include Team Board ('fs-team-board') as a participating department"
+                        )
         rov_proj = Project.objects.filter(code="rov-2027").first()
-        if rov_proj is None or rov_proj.project_kind != ProjectKind.TECHNICAL_STANDALONE:
-            problems.append("Canonical project 'rov-2027' must exist with project_kind='technical_standalone'")
+        if (
+            rov_proj is None
+            or rov_proj.project_type != ProjectType.TECHNICAL
+            or rov_proj.hierarchy_role != ProjectHierarchyRole.PROGRAM
+            or rov_proj.parent_project_id is not None
+        ):
+            problems.append(
+                "Canonical project 'rov-2027' must exist with project_type='technical', hierarchy_role='program', and no parent_project"
+            )
+        invalid_club_hierarchy = Project.objects.filter(
+            project_type=ProjectType.CLUB
+        ).exclude(hierarchy_role__isnull=True)
+        if invalid_club_hierarchy.exists():
+            problems.append(
+                f"{invalid_club_hierarchy.count()} club project(s) have a non-null hierarchy_role"
+            )
 
         for pcode in ("fs-2027", "ic-2027", "ev-2027", "rov-2027"):
             proj = Project.objects.filter(code=pcode).first()

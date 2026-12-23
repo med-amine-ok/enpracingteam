@@ -1,15 +1,24 @@
 "use client";
 
 import { useUnitLivery } from "@/features/members/use-members";
-import { FolderKanban, FolderPlus, GitBranch, Layers, Sparkles, UserRound } from "lucide-react";
+import { FolderKanban, FolderPlus, GitBranch, Layers, Link2, Sparkles, UserRound } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { Alert } from "@/components/ui/alert";
 import { Button, buttonClassName } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page-header";
 import { Segmented } from "@/components/ui/segmented";
-import { PROJECT_HEALTHS, type Project, type ProjectHealth } from "@/features/work/api";
-import { CategoryBadge, ProjectHealthBadge, ProjectKindBadge } from "@/features/work/badges";
+import { SelectField } from "@/components/ui/select-field";
+import {
+  PROJECT_HEALTHS,
+  PROJECT_HIERARCHY_ROLES,
+  PROJECT_TYPES,
+  type Project,
+  type ProjectHealth,
+  type ProjectHierarchyRole,
+  type ProjectType,
+} from "@/features/work/api";
+import { HierarchyRoleBadge, ProjectHealthBadge, ProjectTypeBadge } from "@/features/work/badges";
 import { ProgressBar } from "@/features/work/lifecycle-steps";
 import { useProjectCreating, useProjects } from "@/features/work/queries";
 import { Link } from "@/i18n/navigation";
@@ -22,11 +31,19 @@ export function ProjectsList() {
   const tWork = useTranslations("Work");
   const tErrors = useTranslations("Errors");
   const [scope, setScope] = useState<"all" | "mine">("all");
-  const [view, setView] = useState<"cards" | "roadmap">("cards");
+  const [view, setView] = useState<"cards" | "table" | "roadmap">("cards");
+  const [projectType, setProjectType] = useState<ProjectType | "">("");
+  const [hierarchyRole, setHierarchyRole] = useState<ProjectHierarchyRole | "">("");
   const [health, setHealth] = useState<ProjectHealth | "">("");
   const projects = useProjects(scope === "mine" ? { mine: true } : {});
   const creating = useProjectCreating();
-  const shown = projects.data?.filter((project) => !health || project.health === health) ?? [];
+  const shown =
+    projects.data?.filter(
+      (project) =>
+        (!projectType || project.project_type === projectType) &&
+        (!hierarchyRole || project.hierarchy_role === hierarchyRole) &&
+        (!health || project.health === health),
+    ) ?? [];
 
   return (
     <div className="mx-auto max-w-6xl space-y-6">
@@ -46,44 +63,81 @@ export function ProjectsList() {
           ) : null}
         </div>
       </PageHeader>
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div className="flex flex-wrap items-center gap-3">
-          <Segmented
-            label={t("scopeLabel")}
-            value={scope}
-            onChange={setScope}
-            options={[
-              { value: "all", label: t("all") },
-              { value: "mine", label: t("mine") },
-            ]}
-          />
-          <Segmented
-            label={t("viewLabel")}
-            value={view}
-            onChange={setView}
-            options={[
-              { value: "cards", label: t("view.cards") },
-              { value: "roadmap", label: t("view.roadmap") },
-            ]}
-          />
-        </div>
-        <div role="group" aria-label={t("healthLabel")} className="flex flex-wrap gap-2">
-          {(["", ...PROJECT_HEALTHS] as const).map((value) => (
-            <button
-              key={value || "all"}
-              type="button"
-              aria-pressed={health === value}
-              onClick={() => setHealth(value)}
-              className={cn(
-                "rounded-md border px-3 py-1.5 text-2xs font-semibold tracking-widest uppercase transition-colors",
-                health === value
-                  ? "border-racing bg-racing text-white"
-                  : "border-line bg-surface text-muted hover:border-racing hover:text-racing",
-              )}
-            >
-              {value ? tWork(`projectHealth.${value}`) : t("allHealths")}
-            </button>
-          ))}
+      <div className="space-y-4">
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div className="flex flex-wrap items-end gap-3">
+            <Segmented
+              label={t("scopeLabel")}
+              value={scope}
+              onChange={setScope}
+              options={[
+                { value: "all", label: t("all") },
+                { value: "mine", label: t("mine") },
+              ]}
+            />
+            <Segmented
+              label={t("viewLabel")}
+              value={view}
+              onChange={setView}
+              options={[
+                { value: "cards", label: t("view.cards") },
+                { value: "table", label: t("view.table") },
+                { value: "roadmap", label: t("view.roadmap") },
+              ]}
+            />
+            <div className="min-w-36">
+              <SelectField
+                label={t("typeFilterLabel")}
+                value={projectType}
+                onChange={(event) => {
+                  const next = event.target.value as ProjectType | "";
+                  setProjectType(next);
+                  if (next === "club") {
+                    setHierarchyRole("");
+                  }
+                }}
+              >
+                <option value="">{t("allTypes")}</option>
+                {PROJECT_TYPES.map((value) => (
+                  <option key={value} value={value}>
+                    {tWork(`projectType.${value}`)}
+                  </option>
+                ))}
+              </SelectField>
+            </div>
+            <div className="min-w-40">
+              <SelectField
+                label={t("hierarchyFilterLabel")}
+                value={hierarchyRole}
+                onChange={(event) => setHierarchyRole(event.target.value as ProjectHierarchyRole | "")}
+              >
+                <option value="">{t("allHierarchies")}</option>
+                {PROJECT_HIERARCHY_ROLES.map((value) => (
+                  <option key={value} value={value}>
+                    {tWork(`hierarchyRole.${value}`)}
+                  </option>
+                ))}
+              </SelectField>
+            </div>
+          </div>
+          <div role="group" aria-label={t("healthLabel")} className="flex flex-wrap gap-2">
+            {(["", ...PROJECT_HEALTHS] as const).map((value) => (
+              <button
+                key={value || "all"}
+                type="button"
+                aria-pressed={health === value}
+                onClick={() => setHealth(value)}
+                className={cn(
+                  "rounded-md border px-3 py-1.5 text-2xs font-semibold tracking-widest uppercase transition-colors",
+                  health === value
+                    ? "border-racing bg-racing text-white"
+                    : "border-line bg-surface text-muted hover:border-racing hover:text-racing",
+                )}
+              >
+                {value ? tWork(`projectHealth.${value}`) : t("allHealths")}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
 
@@ -107,6 +161,8 @@ export function ProjectsList() {
         </div>
       ) : view === "roadmap" ? (
         <ProjectRoadmap projects={shown} />
+      ) : view === "table" ? (
+        <ProjectsTable projects={shown} />
       ) : (
         <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {shown.map((project) => (
@@ -114,6 +170,90 @@ export function ProjectsList() {
           ))}
         </ul>
       )}
+    </div>
+  );
+}
+
+function ProjectsTable({ projects }: { projects: Project[] }) {
+  const t = useTranslations("Projects");
+  return (
+    <div className="overflow-x-auto rounded-lg border border-line bg-surface shadow-card">
+      <table className="w-full min-w-[48rem] text-sm">
+        <thead>
+          <tr className="border-b border-line bg-canvas text-start text-2xs font-semibold tracking-widest text-muted uppercase">
+            <th className="px-4 py-3 text-start">{t("table.project")}</th>
+            <th className="px-4 py-3 text-start">{t("table.type")}</th>
+            <th className="px-4 py-3 text-start">{t("table.hierarchy")}</th>
+            <th className="px-4 py-3 text-start">{t("table.unit")}</th>
+            <th className="px-4 py-3 text-start">{t("table.manager")}</th>
+            <th className="px-4 py-3 text-start">{t("table.progress")}</th>
+            <th className="px-4 py-3 text-start">{t("table.health")}</th>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-line">
+          {projects.map((project) => {
+            const progress = progressOf(project);
+            return (
+              <tr key={project.id} className="hover:bg-canvas/60">
+                <td className="px-4 py-3">
+                  <Link
+                    href={`/projects/${project.id}`}
+                    dir="auto"
+                    className="font-display font-bold tracking-wide text-navy uppercase hover:underline"
+                  >
+                    {project.name}
+                  </Link>
+                  {project.parent_project ? (
+                    <p className="mt-0.5 flex items-center gap-1 text-xs text-muted">
+                      <GitBranch className="size-3" aria-hidden="true" />
+                      {t("parentProgram", { name: project.parent_project.name })}
+                    </p>
+                  ) : project.related_technical_project ? (
+                    <p className="mt-0.5 flex items-center gap-1 text-xs text-muted">
+                      <Link2 className="size-3" aria-hidden="true" />
+                      {t("relatedTechnicalProject", { name: project.related_technical_project.name })}
+                    </p>
+                  ) : project.sub_projects.length > 0 ? (
+                    <p className="mt-0.5 text-xs text-muted">
+                      {t("subProjectsCount", {
+                        count: project.sub_projects.length,
+                        shown: String(project.sub_projects.length),
+                      })}
+                    </p>
+                  ) : null}
+                </td>
+                <td className="px-4 py-3">
+                  <ProjectTypeBadge type={project.project_type} />
+                </td>
+                <td className="px-4 py-3">
+                  {project.hierarchy_role ? (
+                    <HierarchyRoleBadge role={project.hierarchy_role} />
+                  ) : (
+                    <span className="text-muted">—</span>
+                  )}
+                </td>
+                <td className="px-4 py-3 text-muted">
+                  <bdi>{project.org_unit.name}</bdi>
+                </td>
+                <td className="px-4 py-3 text-muted">
+                  {project.project_manager
+                    ? `${project.project_manager.first_name} ${project.project_manager.last_name}`
+                    : t("noManager")}
+                </td>
+                <td className="px-4 py-3">
+                  <div className="w-28 space-y-1">
+                    <span className="font-display text-xs font-bold text-navy">{progress}%</span>
+                    <ProgressBar done={project.tasks_done} total={project.tasks_total} label={t("progressLabel")} />
+                  </div>
+                </td>
+                <td className="px-4 py-3">
+                  <ProjectHealthBadge health={project.health} />
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
     </div>
   );
 }
@@ -132,14 +272,19 @@ function ProjectCard({ project }: { project: Project }) {
         <span className="absolute inset-x-0 top-0 h-1" style={{ background: colours.color }} aria-hidden="true" />
         <div className="space-y-2">
           <div className="flex flex-wrap gap-2">
-            <CategoryBadge category={project.category} />
-            <ProjectKindBadge kind={project.project_kind} />
+            <ProjectTypeBadge type={project.project_type} />
+            <HierarchyRoleBadge role={project.hierarchy_role} />
             <ProjectHealthBadge health={project.health} />
           </div>
           {project.parent_project ? (
             <p className="inline-flex items-center gap-1 text-xs text-muted">
               <GitBranch className="size-3" aria-hidden="true" />
               {t("parentProgram", { name: project.parent_project.name })}
+            </p>
+          ) : project.related_technical_project ? (
+            <p className="inline-flex items-center gap-1 text-xs text-muted">
+              <Link2 className="size-3" aria-hidden="true" />
+              {t("relatedTechnicalProject", { name: project.related_technical_project.name })}
             </p>
           ) : null}
           {/* Project names are data, shown as saved in the ERP. */}

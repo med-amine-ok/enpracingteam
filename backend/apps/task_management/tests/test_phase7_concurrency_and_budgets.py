@@ -32,7 +32,7 @@ from rest_framework.exceptions import ValidationError
 from rest_framework.test import APITestCase
 
 from apps.members.models import Membership, Role
-from apps.projects.models import Project, ProjectKind, ProjectStatus
+from apps.projects.models import Project, ProjectHierarchyRole, ProjectStatus, ProjectType
 from apps.projects.work_fixtures import person
 from apps.subsystems.models import LifecycleStep, MemberSubsystem, Subsystem, SubsystemStatus, SubsystemStepProgress
 
@@ -625,7 +625,8 @@ class Phase7FeaturesAndConstraintsTests(Api, APITestCase):
         project = Project.objects.create(
             name="FS-2026 Car",
             org_unit=self.t.electronics,
-            project_kind=ProjectKind.TECHNICAL_STANDALONE,
+            project_type=ProjectType.TECHNICAL,
+            hierarchy_role=ProjectHierarchyRole.PROGRAM,
             status=ProjectStatus.ACTIVE,
             season=self.t.season,
         )
@@ -683,14 +684,16 @@ class Phase7FeaturesAndConstraintsTests(Api, APITestCase):
         program = Project.objects.create(
             name="Formula Student 2026 Program",
             org_unit=self.t.electronics,
-            project_kind=ProjectKind.TECHNICAL_PROGRAM,
+            project_type=ProjectType.TECHNICAL,
+            hierarchy_role=ProjectHierarchyRole.PROGRAM,
             status=ProjectStatus.ACTIVE,
             season=self.t.season,
         )
         child_a = Project.objects.create(
             name="FS-2026 Chassis",
             org_unit=self.t.electronics,
-            project_kind=ProjectKind.TECHNICAL_PART,
+            project_type=ProjectType.TECHNICAL,
+            hierarchy_role=ProjectHierarchyRole.PART,
             parent_project=program,
             status=ProjectStatus.ACTIVE,
             season=self.t.season,
@@ -698,7 +701,8 @@ class Phase7FeaturesAndConstraintsTests(Api, APITestCase):
         child_b = Project.objects.create(
             name="FS-2026 Powertrain",
             org_unit=self.t.electronics,
-            project_kind=ProjectKind.TECHNICAL_PART,
+            project_type=ProjectType.TECHNICAL,
+            hierarchy_role=ProjectHierarchyRole.PART,
             parent_project=program,
             status=ProjectStatus.ACTIVE,
             season=self.t.season,

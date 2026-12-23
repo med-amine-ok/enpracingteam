@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Crown, Plus, Trash2 } from "lucide-react";
+import { Crown, ExternalLink, Plus, Trash2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useState, type FormEvent } from "react";
 import { Alert } from "@/components/ui/alert";
@@ -21,6 +21,7 @@ import {
   type ProjectMemberScope,
 } from "@/features/work/api";
 import { refreshWork } from "@/features/work/queries";
+import { Link } from "@/i18n/navigation";
 import { errorText } from "@/lib/error-text";
 
 export function ProjectTeamPanel({ project }: { project: ProjectDetail }) {
@@ -224,6 +225,11 @@ export function ProjectTeamPanel({ project }: { project: ProjectDetail }) {
                     <span className="block truncate text-xs text-muted">{row.role_ref?.name || row.role}</span>
                   ) : null}
                   <div className="flex flex-wrap gap-1 pt-0.5">
+                    {row.is_from_part && row.source_project ? (
+                      <Link href={`/projects/${row.source_project.id}`}>
+                        <Badge tone="warning">{t("fromPartBadge", { part: row.source_project.name })}</Badge>
+                      </Link>
+                    ) : null}
                     {row.is_project_manager ? (
                       <Badge tone="strong">
                         <Crown className="size-3" aria-hidden="true" />
@@ -234,10 +240,21 @@ export function ProjectTeamPanel({ project }: { project: ProjectDetail }) {
                       <Badge tone="info">{tWork(`projectMemberScope.${row.scope_type}`)}</Badge>
                     ) : null}
                     {row.org_unit ? <Badge tone="neutral">{row.org_unit.name}</Badge> : null}
+                    {row.subsystem ? <Badge tone="neutral">{row.subsystem.name}</Badge> : null}
                   </div>
                 </div>
               </div>
-              {project.can_manage_team ? (
+              {row.is_from_part && row.source_project ? (
+                <div className="flex justify-end border-t border-line/60 pt-2">
+                  <Link
+                    href={`/projects/${row.source_project.id}?tab=team`}
+                    className="inline-flex items-center gap-1 text-xs font-medium text-navy hover:underline"
+                  >
+                    <span>{t("manageOnPart", { part: row.source_project.name })}</span>
+                    <ExternalLink className="size-3" aria-hidden="true" />
+                  </Link>
+                </div>
+              ) : project.can_manage_team ? (
                 <div className="flex flex-wrap justify-end gap-2 border-t border-line/60 pt-2">
                   {canDesignatePm && !row.is_project_manager ? (
                     <Button

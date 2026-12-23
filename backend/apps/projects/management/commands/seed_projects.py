@@ -5,8 +5,8 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 from django.db.models import Q
 
-from apps.members.models import Membership, OrgUnit, OrgUnitType
-from apps.projects.models import Project, ProjectCategory, ProjectKind, ProjectStatus
+from apps.members.models import Membership, OrgUnit
+from apps.projects.models import Project, ProjectHierarchyRole, ProjectStatus, ProjectType
 from apps.task_management.models import ProjectDepartment, Season, WorkOrder
 
 ALGIERS = ZoneInfo("Africa/Algiers")
@@ -23,8 +23,8 @@ PROJECTS = [
         "code": "fs-2027",
         "key": "FS27",
         "name": "Formula Student 2026-2027",
-        "category": ProjectCategory.FORMULA_STUDENT,
-        "project_kind": ProjectKind.TECHNICAL_PROGRAM,
+        "project_type": ProjectType.TECHNICAL,
+        "hierarchy_role": ProjectHierarchyRole.PROGRAM,
         "parent_code": None,
         "org_unit_code": "fs-team",
         "status": ProjectStatus.ACTIVE,
@@ -39,14 +39,15 @@ PROJECTS = [
         "code": "ic-2027",
         "key": "IC27",
         "name": "Formula Student IC 2027",
-        "category": ProjectCategory.IC,
-        "project_kind": ProjectKind.TECHNICAL_PART,
+        "project_type": ProjectType.TECHNICAL,
+        "hierarchy_role": ProjectHierarchyRole.PART,
         "parent_code": "fs-2027",
         "org_unit_code": "fs-team",
         "status": ProjectStatus.ACTIVE,
         "pm_role_codes": ("team-lead", "project-manager"),
         "description": "Formula Student Internal Combustion (IC) vehicle project.",
         "participating_dept_codes": [
+            "fs-team-board",
             "fs-suspension-steering",
             "fs-chassis-ergonomics",
             "fs-powertrain",
@@ -58,14 +59,15 @@ PROJECTS = [
         "code": "ev-2027",
         "key": "EV27",
         "name": "Formula Student EV 2027",
-        "category": ProjectCategory.EV,
-        "project_kind": ProjectKind.TECHNICAL_PART,
+        "project_type": ProjectType.TECHNICAL,
+        "hierarchy_role": ProjectHierarchyRole.PART,
         "parent_code": "fs-2027",
         "org_unit_code": "fs-team",
         "status": ProjectStatus.ACTIVE,
         "pm_role_codes": ("team-lead", "project-manager"),
         "description": "Formula Student Electric Vehicle (EV) project.",
         "participating_dept_codes": [
+            "fs-team-board",
             "fs-electronics",
         ],
     },
@@ -73,8 +75,8 @@ PROJECTS = [
         "code": "rov-2027",
         "key": "ROV27",
         "name": "MATE ROV Pioneer 2027",
-        "category": ProjectCategory.COMPLEMENTARY,
-        "project_kind": ProjectKind.TECHNICAL_STANDALONE,
+        "project_type": ProjectType.TECHNICAL,
+        "hierarchy_role": ProjectHierarchyRole.PROGRAM,
         "parent_code": None,
         "org_unit_code": "rov-team",
         "status": ProjectStatus.ACTIVE,
@@ -94,8 +96,7 @@ def _resolve_project_manager(org_unit: OrgUnit, preferred_role_codes: tuple[str,
     for role_code in preferred_role_codes:
         m = (
             Membership.objects.filter(
-                Q(org_unit=org_unit)
-                | Q(org_unit__parent=org_unit, org_unit__type=OrgUnitType.GOVERNING_BODY),
+                Q(org_unit=org_unit) | Q(org_unit__parent=org_unit),
                 role__code=role_code,
                 end_date__isnull=True,
             )
@@ -134,7 +135,7 @@ def _resolve_project_manager(org_unit: OrgUnit, preferred_role_codes: tuple[str,
 class Command(BaseCommand):
     help = (
         "Idempotently seed Formula Student parent program (fs-2027), IC & EV child parts, "
-        "MATE ROV standalone project (rov-2027), and default active season."
+        "MATE ROV technical program (rov-2027), and default active season."
     )
 
     @transaction.atomic
@@ -192,8 +193,8 @@ class Command(BaseCommand):
                 defaults={
                     "key": desired_key,
                     "name": spec["name"],
-                    "category": spec["category"],
-                    "project_kind": spec["project_kind"],
+                    "project_type": spec["project_type"],
+                    "hierarchy_role": spec["hierarchy_role"],
                     "parent_project": parent_project,
                     "org_unit": org_unit,
                     "status": spec["status"],
@@ -208,8 +209,8 @@ class Command(BaseCommand):
                 changed = []
                 for field, value in (
                     ("name", spec["name"]),
-                    ("category", spec["category"]),
-                    ("project_kind", spec["project_kind"]),
+                    ("project_type", spec["project_type"]),
+                    ("hierarchy_role", spec["hierarchy_role"]),
                     ("parent_project", parent_project),
                     ("org_unit", org_unit),
                     ("description", spec["description"]),

@@ -56,12 +56,13 @@ test("Omar, the Team Manager, makes Yacine a project manager, then creates the M
   const memberships = omar.getByRole("list", { name: "Affectations et postes" });
   await expect(memberships.getByText("Project Manager", { exact: true })).toBeVisible();
 
-  // The new project: the complementary competition's, in the MATE ROV team, led by Yacine.
+  // The new project: technical standalone project in the MATE ROV team, led by Yacine.
   await omar.goto("/fr/projects");
   await omar.getByRole("link", { name: "Nouveau projet" }).click();
   const form = omar.getByRole("form", { name: "Nouveau projet" });
   await form.getByLabel("Nom du projet").fill("MATE ROV E2E");
-  await form.getByLabel("Catégorie").selectOption({ label: "Compétition complémentaire" });
+  await form.getByLabel("Type de projet").selectOption("technical");
+  await form.getByLabel("Unité responsable").selectOption({ label: "MATE ROV Team" });
   await expect(form.getByLabel("Unité responsable").locator("option:checked")).toHaveText("MATE ROV Team");
   await form.getByLabel("Chef de projet").selectOption({ label: "Yacine Demo" });
   await form.getByRole("button", { name: "Créer le projet" }).click();

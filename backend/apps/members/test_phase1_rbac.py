@@ -7,7 +7,7 @@ from django.contrib.auth.models import Group
 from django.core.management import call_command
 from rest_framework.test import APITestCase
 
-from apps.projects.models import Project, ProjectCategory, ProjectStatus
+from apps.projects.models import Project, ProjectStatus, ProjectType
 
 from .access import (
     is_club_admin,
@@ -262,7 +262,7 @@ class Phase1RBACAndHierarchyTests(APITestCase):
 
         # Deactivation blocked when active projects exist
         Project.objects.create(
-            name="Drone 2027", category=ProjectCategory.COMPLEMENTARY, org_unit_id=drone_id, status=ProjectStatus.ACTIVE
+            name="Drone 2027", project_type=ProjectType.TECHNICAL, org_unit_id=drone_id, status=ProjectStatus.ACTIVE
         )
         self.assertEqual(
             self.client.patch(f"/api/org-units/{drone_id}/", {"is_active": False}, format="json").status_code,
@@ -424,7 +424,7 @@ class Phase1CanonicalProjectBSeedTests(APITestCase):
         fs_team = OrgUnit.objects.get(code="fs-team")
         fs_board = OrgUnit.objects.get(code="fs-team-board")
         self.assertEqual(fs_board.name, "Team Board")
-        self.assertEqual(fs_board.type, OrgUnitType.GOVERNING_BODY)
+        self.assertEqual(fs_board.type, OrgUnitType.FS_DEPARTMENT)
         self.assertEqual(fs_board.parent_id, fs_team.id)
         self.assertEqual(scope_of(fs_board), RoleScope.FS_TEAM)
         fs_board_pairs = set(
@@ -512,9 +512,13 @@ class Phase1CanonicalProjectBSeedTests(APITestCase):
         self.assertEqual(data["org_unit"]["code"], "dept-projet")
         self.assertEqual([h["first_name"] for h in data["department_heads"]], ["Youcef"])
 
-        # Formula Student 2026-2027 program split into EV (first) and IC (second)
-        self.assertEqual(len(data["programs"]), 1)
-        fs_prog = data["programs"][0]
+        # Both Technical Programs appear under programs: fs-2027 (with EV & IC Parts) and rov-2027 (0 Parts)
+        self.assertEqual([p["code"] for p in data["programs"]], ["fs-2027", "rov-2027"])
+        self.assertNotIn("standalone_projects", data)
+        fs_prog, rov_prog = data["programs"]
+        self.assertEqual(rov_prog["hierarchy_role"], "program")
+        self.assertEqual(rov_prog["parts"], [])
+        self.assertEqual(rov_prog["departments"], [])
         self.assertEqual(fs_prog["code"], "fs-2027")
         self.assertEqual(fs_prog["project_manager"]["first_name"], "Youcef")
         self.assertEqual(fs_prog["project_manager"]["role_code"], "team-lead")
@@ -526,9 +530,10 @@ class Phase1CanonicalProjectBSeedTests(APITestCase):
         self.assertEqual([p["code"] for p in fs_prog["parts"]], ["ev-2027", "ic-2027"])
         ev, ic = fs_prog["parts"]
 
-        # EV includes Powertrain (EV Powertrain) & Electronics (HV System / LV System trees)
+        # EV includes Team Board, Powertrain (EV Powertrain) & Electronics (HV System / LV System trees)
         ev_depts = {d["code"]: d for d in ev["departments"]}
-        self.assertEqual(set(ev_depts), {"fs-powertrain", "fs-electronics"})
+        self.assertEqual(set(ev_depts), {"fs-team-board", "fs-powertrain", "fs-electronics"})
+        self.assertEqual(len(ev_depts["fs-team-board"]["heads"]), 4)
         self.assertEqual(ev_depts["fs-electronics"]["heads"][0]["first_name"], "Ibrahim")
         elec_subs = {s["code"]: s for s in ev_depts["fs-electronics"]["subsystems"]}
         self.assertEqual(set(elec_subs), {"ev-hv-system", "ev-lv-system"})
@@ -539,21 +544,28 @@ class Phase1CanonicalProjectBSeedTests(APITestCase):
         self.assertGreaterEqual(len(hv_motors["main_members"]), 1)
         self.assertGreaterEqual(len(hv_motors["junior_members"]), 1)
 
-        # IC includes all 5 FS departments, each with its Lead Engineer head & subsystems
+        # IC includes Team Board + all 5 FS engineering departments, each with its leadership & subsystems
         ic_depts = {d["code"]: d for d in ic["departments"]}
         self.assertEqual(
             set(ic_depts),
-            {"fs-suspension-steering", "fs-chassis-ergonomics", "fs-powertrain", "fs-aerodynamics", "fs-electronics"},
+            {
+                "fs-team-board",
+                "fs-suspension-steering",
+                "fs-chassis-ergonomics",
+                "fs-powertrain",
+                "fs-aerodynamics",
+                "fs-electronics",
+            },
         )
-        for d in ic_depts.values():
-            self.assertEqual(len(d["heads"]), 1)
-            self.assertGreaterEqual(len(d["subsystems"]), 2)
+        for code, d in ic_depts.items():
+            if code == "fs-team-board":
+                self.assertEqual(len(d["heads"]), 4)
+            else:
+                self.assertEqual(len(d["heads"]), 1)
+                self.assertGreaterEqual(len(d["subsystems"]), 2)
 
         # Unassigned junior member (Lamia Beddek) surfaces in Suspension & Steering
         self.assertIn("Lamia", [m["first_name"] for m in ic_depts["fs-suspension-steering"]["unassigned_junior_members"]])
-
-        # Standalone technical project: MATE ROV Pioneer 2027
-        self.assertEqual([p["code"] for p in data["standalone_projects"]], ["rov-2027"])
 
     def test_parent_org_unit_contains_all_descendant_individuals_without_exception(self):
         call_command("seed_all", stdout=StringIO())

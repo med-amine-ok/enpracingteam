@@ -240,7 +240,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List BOM documents */
+        /** List BOM documents (rolls up child Parts when filtering by a Program unless direct_only=true) */
         get: operations["bom_list"];
         put?: never;
         /** Create a new draft BOM document */
@@ -2720,15 +2720,15 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List project team assignments
-         * @description GET  /api/projects/<pk>/members/ — List scoped project roster.
+         * List project team assignments (rolls up child Parts for Programs unless direct_only=true)
+         * @description GET  /api/projects/<pk>/members/ — List scoped project roster (rolls up child Parts for Programs unless ?direct_only=true).
          *     POST /api/projects/<pk>/members/ — Add a scoped member (or swap PM atomically).
          */
         get: operations["projects_members_list"];
         put?: never;
         /**
          * Add a scoped member to a project (or swap Project Manager atomically)
-         * @description GET  /api/projects/<pk>/members/ — List scoped project roster.
+         * @description GET  /api/projects/<pk>/members/ — List scoped project roster (rolls up child Parts for Programs unless ?direct_only=true).
          *     POST /api/projects/<pk>/members/ — Add a scoped member (or swap PM atomically).
          */
         post: operations["projects_members_create"];
@@ -2780,9 +2780,9 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List or tree-view subsystems of a project (rolls up child sub-projects for programs)
+         * List or tree-view subsystems of a project (rolls up child Parts for Programs)
          * @description GET /api/projects/<pk>/subsystems/ — list subsystems for a project (automatically includes
-         *     child sub-projects when `project_kind == 'technical_program'`). Supports `?view=tree` and `?org_unit=<id>`.
+         *     child Parts when `hierarchy_role == 'program'`). Supports `?view=tree` and `?org_unit=<id>`.
          */
         get: operations["projects_subsystems_retrieve"];
         put?: never;
@@ -7082,15 +7082,6 @@ export interface components {
             can_create_projects: boolean;
             ranking?: components["schemas"]["RankingCapabilities"] | null;
         };
-        /**
-         * @description * `formula_student` - Formula Student
-         *     * `ic` - Internal combustion (IC)
-         *     * `ev` - Electric (EV)
-         *     * `complementary_competition` - Complementary competition
-         *     * `club_project` - Club project
-         * @enum {string}
-         */
-        CategoryEnum: "formula_student" | "ic" | "ev" | "complementary_competition" | "club_project";
         Certification: {
             readonly id: number;
             readonly member: components["schemas"]["MemberSummary"];
@@ -8940,7 +8931,8 @@ export interface components {
         MemberProject: {
             id: number;
             name: string;
-            category: string;
+            project_type: string;
+            hierarchy_role: string;
             /** @description Whether they are its project manager. */
             manages: boolean;
         };
@@ -9543,6 +9535,8 @@ export interface components {
             role_type: components["schemas"]["RoleTypeEnum"];
             scope: components["schemas"]["RoleScopeEnum"];
             project_id?: number | null;
+            org_unit_id?: number | null;
+            subsystem_id?: number | null;
             permission_group_id?: number | null;
             default_scope_level?: components["schemas"]["RoleScopeLevelEnum"];
             is_leadership?: boolean;
@@ -9578,21 +9572,22 @@ export interface components {
             id: number;
             code: string | null;
             name: string;
-            category: string;
-            project_kind: string;
+            project_type: string;
+            hierarchy_role: string;
             status: string;
             health: string;
             org_unit: components["schemas"]["OrgStructureUnitRef"];
             project_manager: components["schemas"]["OrgStructurePerson"] | null;
             team_board: components["schemas"]["OrgStructurePerson"][];
+            departments: components["schemas"]["OrgStructureDepartment"][];
             parts: components["schemas"]["OrgStructureProject"][];
         };
         OrgStructureProject: {
             id: number;
             code: string | null;
             name: string;
-            category: string;
-            project_kind: string;
+            project_type: string;
+            hierarchy_role: string;
             status: string;
             health: string;
             org_unit: components["schemas"]["OrgStructureUnitRef"];
@@ -9638,7 +9633,6 @@ export interface components {
             org_unit: components["schemas"]["OrgStructureUnitRef"];
             department_heads: components["schemas"]["OrgStructurePerson"][];
             programs: components["schemas"]["OrgStructureProgram"][];
-            standalone_projects: components["schemas"]["OrgStructureProject"][];
         };
         OrgUnitRequest: {
             code?: (string) | null;
@@ -10612,6 +10606,8 @@ export interface components {
             role_type?: components["schemas"]["RoleTypeEnum"];
             scope?: components["schemas"]["RoleScopeEnum"];
             project_id?: number | null;
+            org_unit_id?: number | null;
+            subsystem_id?: number | null;
             permission_group_id?: number | null;
             default_scope_level?: components["schemas"]["RoleScopeLevelEnum"];
             is_leadership?: boolean;
@@ -10638,6 +10634,7 @@ export interface components {
             role_ref_id?: number | null;
             scope_type?: components["schemas"]["ScopeTypeEnum"];
             org_unit_id?: number | null;
+            subsystem_id?: number | null;
             is_project_manager?: boolean;
             /** @default false */
             replace_project_manager: boolean;
@@ -10655,9 +10652,10 @@ export interface components {
              * @description The prefix of its tasks' references: 2 to 10 capitals and digits ("EV27").
              */
             key?: string;
-            category?: components["schemas"]["CategoryEnum"];
-            project_kind?: components["schemas"]["ProjectKindEnum"];
+            project_type?: components["schemas"]["ProjectTypeEnum"];
+            hierarchy_role?: (components["schemas"]["ProjectHierarchyRoleEnum"] | components["schemas"]["NullEnum"]) | null;
             parent_project_id?: number | null;
+            related_technical_project_id?: number | null;
             status?: components["schemas"]["ProjectStatusEnum"];
             progress?: number;
             description?: string;
@@ -10970,10 +10968,11 @@ export interface components {
              * @description The prefix of its tasks' references: 2 to 10 capitals and digits ("EV27").
              */
             key?: string;
-            category: components["schemas"]["CategoryEnum"];
-            project_kind?: components["schemas"]["ProjectKindEnum"];
+            project_type?: components["schemas"]["ProjectTypeEnum"];
+            hierarchy_role?: (components["schemas"]["ProjectHierarchyRoleEnum"] | components["schemas"]["NullEnum"]) | null;
             readonly parent_project: components["schemas"]["ProjectRelationSummary"] | null;
             readonly sub_projects: components["schemas"]["ProjectRelationSummary"][];
+            readonly related_technical_project: components["schemas"]["ProjectRelationSummary"] | null;
             status: components["schemas"]["ProjectStatusEnum"];
             progress?: number;
             description?: string;
@@ -10984,6 +10983,7 @@ export interface components {
             season_id?: number | null;
             readonly org_unit: components["schemas"]["OrgUnitSummary"];
             readonly departments: components["schemas"]["OrgUnitSummary"][];
+            readonly effective_departments: components["schemas"]["OrgUnitSummary"][];
             readonly participating_departments: number[];
             readonly project_manager: components["schemas"]["MemberSummary"] | null;
             readonly tasks_total: number;
@@ -11007,7 +11007,8 @@ export interface components {
         ProjectChoice: {
             id: number;
             name: string;
-            category: string;
+            project_type: string;
+            hierarchy_role: string;
         };
         ProjectCreating: {
             can_create: boolean;
@@ -11034,10 +11035,11 @@ export interface components {
              * @description The prefix of its tasks' references: 2 to 10 capitals and digits ("EV27").
              */
             key?: string;
-            category: components["schemas"]["CategoryEnum"];
-            project_kind?: components["schemas"]["ProjectKindEnum"];
+            project_type?: components["schemas"]["ProjectTypeEnum"];
+            hierarchy_role?: (components["schemas"]["ProjectHierarchyRoleEnum"] | components["schemas"]["NullEnum"]) | null;
             readonly parent_project: components["schemas"]["ProjectRelationSummary"] | null;
             readonly sub_projects: components["schemas"]["ProjectRelationSummary"][];
+            readonly related_technical_project: components["schemas"]["ProjectRelationSummary"] | null;
             status: components["schemas"]["ProjectStatusEnum"];
             progress?: number;
             description?: string;
@@ -11048,6 +11050,7 @@ export interface components {
             season_id?: number | null;
             readonly org_unit: components["schemas"]["OrgUnitSummary"];
             readonly departments: components["schemas"]["OrgUnitSummary"][];
+            readonly effective_departments: components["schemas"]["OrgUnitSummary"][];
             readonly participating_departments: number[];
             readonly project_manager: components["schemas"]["MemberSummary"] | null;
             readonly tasks_total: number;
@@ -11064,6 +11067,7 @@ export interface components {
             readonly team: components["schemas"]["ProjectTeamMember"][];
             /** @description The departments the viewer may give a task of this project to. */
             readonly task_departments: components["schemas"]["OrgUnitSummary"][];
+            readonly related_club_projects: components["schemas"]["ProjectRelationSummary"][];
         };
         /**
          * @description * `planning` - In preparation
@@ -11075,13 +11079,11 @@ export interface components {
          */
         ProjectHealthEnum: "planning" | "on_track" | "at_risk" | "on_hold" | "completed";
         /**
-         * @description * `club` - Club project
-         *     * `technical_program` - Main technical program
-         *     * `technical_part` - Technical program part
-         *     * `technical_standalone` - Complementary technical project
+         * @description * `program` - Program
+         *     * `part` - Part
          * @enum {string}
          */
-        ProjectKindEnum: "club" | "technical_program" | "technical_part" | "technical_standalone";
+        ProjectHierarchyRoleEnum: "program" | "part";
         ProjectMemberWriteRequest: {
             member_id: number;
             /** @default  */
@@ -11090,6 +11092,7 @@ export interface components {
             /** @default project */
             scope_type: components["schemas"]["ScopeTypeEnum"];
             org_unit_id?: number | null;
+            subsystem_id?: number | null;
             /** @default false */
             is_project_manager: boolean;
             /** @default false */
@@ -11127,15 +11130,15 @@ export interface components {
             /** Format: double */
             progress: number;
         };
-        /** @description Lightweight non-recursive summary for parent_project and sub_projects. */
+        /** @description Lightweight non-recursive summary for parent_project (Program) and sub_projects (Parts). */
         ProjectRelationSummary: {
             readonly id: number;
             readonly code: string | null;
             /** Reference key */
             readonly key: string;
             readonly name: string;
-            readonly category: components["schemas"]["CategoryEnum"];
-            readonly project_kind: components["schemas"]["ProjectKindEnum"];
+            readonly project_type: components["schemas"]["ProjectTypeEnum"];
+            readonly hierarchy_role: (components["schemas"]["ProjectHierarchyRoleEnum"] | components["schemas"]["NullEnum"]) | null;
             readonly status: components["schemas"]["ProjectStatusEnum"];
             readonly progress: number;
         };
@@ -11147,9 +11150,10 @@ export interface components {
              * @description The prefix of its tasks' references: 2 to 10 capitals and digits ("EV27").
              */
             key?: string;
-            category: components["schemas"]["CategoryEnum"];
-            project_kind?: components["schemas"]["ProjectKindEnum"];
+            project_type?: components["schemas"]["ProjectTypeEnum"];
+            hierarchy_role?: (components["schemas"]["ProjectHierarchyRoleEnum"] | components["schemas"]["NullEnum"]) | null;
             parent_project_id?: number | null;
+            related_technical_project_id?: number | null;
             status: components["schemas"]["ProjectStatusEnum"];
             progress?: number;
             description?: string;
@@ -11177,7 +11181,8 @@ export interface components {
         ProjectStatusEnum: "planned" | "active" | "completed" | "on_hold";
         ProjectSubsystemsResponse: {
             project_id: number;
-            project_kind: string;
+            project_type: components["schemas"]["ProjectTypeEnum"];
+            hierarchy_role: (components["schemas"]["ProjectHierarchyRoleEnum"] | components["schemas"]["NullEnum"]) | null;
             view: string;
             subsystems: {
                 [key: string]: unknown;
@@ -11187,31 +11192,50 @@ export interface components {
         ProjectSummary: {
             readonly id: number;
             name: string;
-            category: components["schemas"]["CategoryEnum"];
+            project_type?: components["schemas"]["ProjectTypeEnum"];
+            hierarchy_role?: (components["schemas"]["ProjectHierarchyRoleEnum"] | components["schemas"]["BlankEnum"] | components["schemas"]["NullEnum"]) | null;
         };
         /** @description Scoped ProjectMember representation (PII-safe MemberSummarySerializer). */
         ProjectTeamMember: {
             readonly id: number;
             readonly member: components["schemas"]["MemberSummary"];
-            /** Role in the project */
+            /**
+             * Role in the project
+             * @default
+             */
             readonly role: string;
             readonly role_ref: components["schemas"]["Role"] | null;
             readonly scope_type: components["schemas"]["ScopeTypeEnum"];
             readonly org_unit: components["schemas"]["OrgUnitSummary"] | null;
-            /** Project manager */
+            readonly subsystem: components["schemas"]["SubsystemBrief"] | null;
+            /**
+             * Project manager
+             * @default false
+             */
             readonly is_project_manager: boolean;
             readonly assigned_by: components["schemas"]["MemberSummary"] | null;
+            readonly source_project: components["schemas"]["ProjectRelationSummary"];
+            readonly is_from_part: boolean;
             /** Format: date */
             readonly start_date: string | null;
             /** Format: date */
             readonly end_date: string | null;
-            /** Active */
+            /**
+             * Active
+             * @default true
+             */
             readonly is_active: boolean;
             /** Format: date-time */
             readonly created_at: string;
             /** Format: date-time */
             readonly updated_at: string;
         };
+        /**
+         * @description * `club` - Club
+         *     * `technical` - Technical
+         * @enum {string}
+         */
+        ProjectTypeEnum: "club" | "technical";
         ProposalGroup: {
             work_orders: components["schemas"]["WorkOrder"][];
             deliverables: components["schemas"]["Deliverable"][];
@@ -11786,6 +11810,8 @@ export interface components {
             role_type: components["schemas"]["RoleTypeEnum"];
             scope: components["schemas"]["RoleScopeEnum"];
             readonly project_id: number | null;
+            readonly org_unit_id: number | null;
+            readonly subsystem_id: number | null;
             readonly permission_group: components["schemas"]["PermissionGroupBrief"] | null;
             default_scope_level?: components["schemas"]["RoleScopeLevelEnum"];
             is_leadership?: boolean;
@@ -13377,8 +13403,8 @@ export interface components {
             id: number;
             code: string | null;
             name: string;
-            category: string;
-            project_kind: string;
+            project_type: components["schemas"]["ProjectTypeEnum"];
+            hierarchy_role: components["schemas"]["ProjectHierarchyRoleEnum"];
             org_unit_id: number;
             org_unit_name: string;
             subsystems_tree: {
@@ -13391,8 +13417,17 @@ export interface components {
                 [key: string]: unknown;
             }[];
             defaults: components["schemas"]["WizardDefaults"];
+            programs: components["schemas"]["WizardTechnicalProgram"][];
             technical_programs: components["schemas"]["WizardTechnicalProgram"][];
+            technical_projects: components["schemas"]["WizardTechnicalProjectOption"][];
             blueprint_projects: components["schemas"]["WizardBlueprintProject"][];
+            existing_subsystems: components["schemas"]["WizardExistingSubsystem"][];
+            department_roles: {
+                [key: string]: number[];
+            };
+            department_members: {
+                [key: string]: components["schemas"]["WizardDepartmentMember"][];
+            };
             lifecycle_steps: components["schemas"]["LifecycleStep"][];
             roles: components["schemas"]["Role"][];
             permission_groups: components["schemas"]["PermissionGroup"][];
@@ -13430,6 +13465,18 @@ export interface components {
             project_department_id: number | null;
             default_technical_parent_id: number | null;
             fs_team_id: number | null;
+        };
+        /** @description Active non-alumni member membership belonging to an existing org unit (for 1-click dept loading). */
+        WizardDepartmentMember: {
+            member_id: number;
+            first_name: string;
+            last_name: string;
+            /** Format: email */
+            email: string;
+            role_id: number;
+            role_name: string;
+            role_type: string;
+            member_level: string | null;
         };
         WizardDraft: {
             /** Format: uuid */
@@ -13475,6 +13522,21 @@ export interface components {
             last_name: string;
             is_active: boolean;
         };
+        /** @description Existing subsystem blueprint record grouped by owning technical department in the UI. */
+        WizardExistingSubsystem: {
+            id: number;
+            code: string | null;
+            name: string;
+            description: string;
+            project_id: number;
+            project_name: string;
+            org_unit_id: number;
+            org_unit_name: string;
+            parent_subsystem_id: number | null;
+            status: string;
+            lifecycle_steps: components["schemas"]["WizardSubsystemLifecycleStepSummary"][];
+            active_members: components["schemas"]["WizardSubsystemActiveMember"][];
+        };
         WizardSeason: {
             id: number;
             code: string | null;
@@ -13493,15 +13555,43 @@ export interface components {
             step_errors: components["schemas"]["WizardStepIssue"][];
             step_warnings: components["schemas"]["WizardStepIssue"][];
         };
+        WizardSubsystemActiveMember: {
+            member_id: number;
+            member_level: string;
+        };
+        WizardSubsystemLifecycleStepSummary: {
+            id: number;
+            step_order: number;
+            name: string;
+            is_validation_step: boolean;
+            is_custom: boolean;
+        };
         WizardTechnicalProgram: {
             id: number;
             code: string | null;
             name: string;
-            category: string;
+            project_type: components["schemas"]["ProjectTypeEnum"];
+            hierarchy_role: components["schemas"]["ProjectHierarchyRoleEnum"];
             org_unit_id: number;
             org_unit__code: string | null;
             org_unit__name: string;
             season_id: number | null;
+            status: string;
+            department_ids: number[];
+            role_ids: number[];
+            member_ids: number[];
+        };
+        /** @description Any Technical project (Program or Part) available for Club 'Related to'. */
+        WizardTechnicalProjectOption: {
+            id: number;
+            code: string | null;
+            name: string;
+            project_type: components["schemas"]["ProjectTypeEnum"];
+            hierarchy_role: components["schemas"]["ProjectHierarchyRoleEnum"];
+            parent_project_id: number | null;
+            parent_project_name: string | null;
+            org_unit_id: number;
+            org_unit_name: string;
             status: string;
         };
         WizardValidationResponse: {
@@ -13512,6 +13602,9 @@ export interface components {
             };
             warnings: components["schemas"]["WizardStepIssue"][];
             creation_summary: {
+                [key: string]: unknown;
+            };
+            preview_tree: {
                 [key: string]: unknown;
             };
         };
@@ -14267,9 +14360,11 @@ export interface operations {
     bom_list: {
         parameters: {
             query?: {
-                /** @description Filter by project ID. */
+                /** @description Only direct project BOMs (disable Program rollup). */
+                direct_only?: boolean;
+                /** @description Filter by project ID (rolls up child Parts for Programs). */
                 project?: number;
-                /** @description Filter by project code. */
+                /** @description Filter by project code (rolls up child Parts for Programs). */
                 project_code?: string;
                 /** @description Filter by revision (e.g. r1 or 1). */
                 revision?: string;
@@ -18752,18 +18847,20 @@ export interface operations {
     projects_list: {
         parameters: {
             query?: {
-                /** @description Only this category. */
-                category?: "club_project" | "complementary_competition" | "ev" | "formula_student" | "ic";
+                /** @description Only this hierarchy role ('program' for technical programs, 'part' for child parts). */
+                hierarchy_role?: "part" | "program";
                 /** @description Only the projects I work on, manage or lead. */
                 mine?: boolean;
                 /** @description Sort order (defaults to active-first then name). */
                 ordering?: "-name" | "-progress" | "-start_date" | "name" | "progress" | "start_date" | "status";
                 /** @description A page number within the paginated result set. */
                 page?: number;
-                /** @description Filter by parent project ID, code, or 'none'/'null' for top-level projects. */
+                /** @description Filter by parent Program ID, code, or 'none'/'null' for top-level projects. */
                 parent_project?: string;
-                /** @description Only this project kind. */
-                project_kind?: "club" | "technical_part" | "technical_program" | "technical_standalone";
+                /** @description Only this project type ('club' for club departments, 'technical' for all other units). */
+                project_type?: "club" | "technical";
+                /** @description Filter Club projects linked to this Technical project ID, code, or 'none'/'null'. */
+                related_technical_project?: string;
                 /** @description Search in project name, code, key, or description. */
                 search?: string;
                 /** @description Only projects belonging to this season ID. */
@@ -18894,6 +18991,8 @@ export interface operations {
     projects_members_list: {
         parameters: {
             query?: {
+                /** @description Return only direct assignments on this project (disable Program rollup). */
+                direct_only?: boolean;
                 /** @description Filter by active/historical assignments. */
                 is_active?: boolean;
                 /** @description Filter by Project Manager flag. */
@@ -20135,9 +20234,11 @@ export interface operations {
             query?: {
                 /** @description Filter by PM eligibility. */
                 can_be_project_manager?: boolean;
+                /** @description Only direct roles on the target project (disable Program/Part containment lookup). */
+                direct_only?: boolean;
                 /** @description Filter by predefined permission group ID or name. */
                 permission_group?: string;
-                /** @description Filter by Project ID, code, or 'null' for catalog roles. */
+                /** @description Filter by Project ID, code, or 'null' for catalog roles (Programs roll up child Parts; Parts also include parent Program roles unless direct_only=true). */
                 project?: string;
                 /** @description Filter by MemberRoleType. */
                 role_type?: string;
@@ -20761,6 +20862,8 @@ export interface operations {
             query?: {
                 /** @description Member ID or 'me' for active assignments. */
                 assigned_to?: string;
+                /** @description Return only subsystems owned directly by the project. */
+                direct_only?: boolean;
                 /** @description Filter by technical department ID. */
                 org_unit?: number;
                 /** @description Filter by technical department code. */
@@ -20769,9 +20872,9 @@ export interface operations {
                 page?: number;
                 /** @description Filter by parent subsystem ID or 'null'. */
                 parent_subsystem?: string;
-                /** @description Filter by project ID. */
+                /** @description Filter by project ID (rolls up child Parts for Programs unless direct_only=true). */
                 project?: number;
-                /** @description Filter by project code. */
+                /** @description Filter by project code (rolls up child Parts for Programs unless direct_only=true). */
                 project_code?: string;
                 /** @description Only top-level subsystems (no parent). */
                 root_only?: boolean;
@@ -21413,9 +21516,11 @@ export interface operations {
     subsystems_tree_list: {
         parameters: {
             query?: {
+                /** @description Disable Program rollup to child Parts. */
+                direct_only?: boolean;
                 /** @description Filter by technical department ID. */
                 org_unit?: number;
-                /** @description Filter by project ID. */
+                /** @description Filter by project ID (rolls up child Parts for Programs unless direct_only=true). */
                 project?: number;
             };
             header?: never;
@@ -21441,6 +21546,8 @@ export interface operations {
                 assignee?: string;
                 /** @description Only the tasks with a blocker not resolved yet. */
                 blocked?: boolean;
+                /** @description Return only tasks owned directly by the project (disable Program rollup). */
+                direct_only?: boolean;
                 /** @description Only the tasks past their due date, not submitted, not frozen. */
                 overdue?: boolean;
                 /** @description A page number within the paginated result set. */
@@ -21449,7 +21556,7 @@ export interface operations {
                 parent?: string;
                 /** @description Only this priority. */
                 priority?: "high" | "low" | "medium";
-                /** @description Only the tasks of this project. */
+                /** @description Only the tasks of this project (rolls up child Parts for Programs unless direct_only=true). */
                 project?: number;
                 /** @description Words in the title, or a reference ("EV27-007"). */
                 search?: string;

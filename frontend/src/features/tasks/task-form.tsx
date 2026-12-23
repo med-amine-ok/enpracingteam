@@ -47,10 +47,6 @@ export function TaskForm({ projectId, parent, task, onSaved, onCancel }: TaskFor
   const project = useProject(projectId);
   const subsystems = useSubsystems(projectId);
   const steps = useLifecycleSteps();
-  // Only the steps of the project's car (IC or EV); a step already chosen stays offered.
-  const offered = steps.data?.filter(
-    (item) => stepsFor(project.data?.category, [item]).length > 0 || item.id === task?.lifecycle_step?.id,
-  );
   const descriptionId = useId();
   const deliverableId = useId();
   const criteriaId = useId();
@@ -70,14 +66,21 @@ export function TaskForm({ projectId, parent, task, onSaved, onCancel }: TaskFor
   const departments = project.data?.task_departments ?? [];
   const [department, setDepartment] = useState(place?.department ? String(place.department.id) : "");
   const departmentValue =
-    department || (!task && !project.data?.permissions.estimate_tasks && departments.length > 0
-      ? String(departments[0].id)
-      : "");
+    department ||
+    (!task && !project.data?.permissions.estimate_tasks && departments.length > 0 ? String(departments[0].id) : "");
   const [assignees, setAssignees] = useState<number[]>(task?.assignees.map(({ member }) => member.id) ?? []);
   const [primary, setPrimary] = useState<number | null>(
     task?.assignees.find((row) => row.is_primary)?.member.id ?? null,
   );
   const chosen = subsystems.data?.find((item) => String(item.id) === subsystem);
+  // Steps configured for the chosen subsystem (or global + project-owned steps); keep any existing step offered.
+  const baseOffered = steps.data
+    ? stepsFor(project.data?.id ?? projectId, steps.data, chosen?.steps)
+    : chosen?.steps.map((state) => state.step);
+  const offered =
+    baseOffered && task?.lifecycle_step && !baseOffered.some((item) => item.id === task.lifecycle_step!.id)
+      ? [...baseOffered, ...(steps.data?.filter((item) => item.id === task.lifecycle_step!.id) ?? [])]
+      : baseOffered;
   // A leader of the task, before work starts: of its subsystem if it has one, else of the project.
   const canEstimate = task
     ? task.permissions.estimate

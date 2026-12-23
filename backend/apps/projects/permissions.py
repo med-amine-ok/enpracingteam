@@ -9,14 +9,23 @@ from apps.projects.models import Project, ProjectMember
 from .access import work_access_for
 
 
-def is_project_manager_of(user, project: Project | None) -> bool:
-    """Return True if user is the designated active Project Manager of `project`."""
+def is_project_manager_of(
+    user, project: Project | None, *, include_parent_program: bool = True
+) -> bool:
+    """Return True if user is the designated active Project Manager of `project`
+    (or, when `project` is a child Part and `include_parent_program=True`, of its parent Program)."""
     if not user or not getattr(user, "is_authenticated", False) or project is None:
         return False
     if project.project_manager_id == user.pk:
         return True
+    project_ids = [project.pk]
+    if include_parent_program and project.parent_project_id is not None:
+        parent = getattr(project, "parent_project", None)
+        if parent is not None and parent.project_manager_id == user.pk:
+            return True
+        project_ids.append(project.parent_project_id)
     return ProjectMember.objects.filter(
-        project_id=project.pk,
+        project_id__in=project_ids,
         member_id=user.pk,
         is_project_manager=True,
         is_active=True,
@@ -78,7 +87,11 @@ class IsProjectAdminOrManager(BasePermission):
         project_pk = view.kwargs.get("pk")
         if project_pk is None:
             return False
-        project = Project.objects.select_related("org_unit").filter(pk=project_pk).first()
+        project = (
+            Project.objects.select_related("org_unit", "parent_project")
+            .filter(pk=project_pk)
+            .first()
+        )
         return can_manage_project_team(user, project)
 
     def has_object_permission(self, request, view, obj):

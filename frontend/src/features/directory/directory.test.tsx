@@ -33,7 +33,7 @@ const media = unit(1, "Media Department", { code: "dept-media", type: "club_depa
 const projectDept = unit(4, "Project Department", { code: "dept-projet", type: "club_department", parent: 100 });
 const fsTeam = unit(10, "Formula Student Team", { code: "fs-team", type: "fs_team", parent: 4 });
 const aero = unit(2, "Aerodynamics", { code: "fs-aerodynamics", type: "fs_department", parent: 10 });
-const teamBoard = unit(17, "Team Board", { code: "fs-team-board", type: "governing_body", parent: 10 });
+const teamBoard = unit(17, "Team Board", { code: "fs-team-board", type: "fs_department", parent: 10 });
 const rovTeam = unit(16, "MATE ROV Team", { code: "rov-team", type: "technical_team", parent: 4 });
 const defaultUnits = [clubRoot, boardUnit, media, projectDept, fsTeam, aero, teamBoard, rovTeam];
 const journalist = role(1, "Lead Journalist", { is_leadership: true });
@@ -162,8 +162,8 @@ describe("Directory", () => {
           membership(aero, engineer, { member_level: "junior" }),
         ],
         projects: [
-          { id: 7, name: "EV 2027", category: "ev", manages: true },
-          { id: 8, name: "MATE ROV 2027", category: "complementary_competition", manages: false },
+          { id: 7, name: "EV 2027", project_type: "technical", hierarchy_role: "part", manages: true },
+          { id: 8, name: "MATE ROV 2027", project_type: "technical", hierarchy_role: "program", manages: false },
         ],
       }),
     ]);

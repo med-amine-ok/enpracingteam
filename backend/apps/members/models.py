@@ -287,6 +287,23 @@ class Role(models.Model):
         related_name="custom_roles",
         verbose_name=_("project"),
     )
+    # Optional scope binding for roles assigned to a specific department and/or subsystem.
+    org_unit = models.ForeignKey(
+        "members.OrgUnit",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="scoped_roles",
+        verbose_name=_("organisational unit"),
+    )
+    subsystem = models.ForeignKey(
+        "subsystems.Subsystem",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="scoped_roles",
+        verbose_name=_("subsystem"),
+    )
     # Bound strictly to one of the 7 predefined auth.Groups (4 operational + 3 ranking).
     permission_group = models.ForeignKey(
         "auth.Group",
@@ -314,6 +331,8 @@ class Role(models.Model):
         indexes = [
             models.Index(fields=["project"], name="idx_role_project"),
             models.Index(fields=["permission_group"], name="idx_role_permission_group"),
+            models.Index(fields=["org_unit"], name="idx_role_org_unit"),
+            models.Index(fields=["subsystem"], name="idx_role_subsystem"),
         ]
         constraints = [
             models.UniqueConstraint(
@@ -327,6 +346,10 @@ class Role(models.Model):
                 "project",
                 condition=Q(project__isnull=False),
                 name="uq_role_project_lower_name",
+            ),
+            models.CheckConstraint(
+                condition=Q(subsystem__isnull=True) | Q(org_unit__isnull=False),
+                name="ck_role_subsystem_requires_org_unit",
             ),
         ]
 

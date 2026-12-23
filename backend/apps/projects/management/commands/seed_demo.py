@@ -31,7 +31,7 @@ from apps.communication.models import Notification, NotificationKind
 from apps.finance.models import Expense
 from apps.inventory.models import StockItem, StockMovement, StockMovementType
 from apps.members.models import Member, Membership, OrgUnit, Role
-from apps.projects.models import Project, ProjectCategory, ProjectMember, ProjectStatus
+from apps.projects.models import Project, ProjectHierarchyRole, ProjectMember, ProjectStatus, ProjectType
 from apps.purchasing.models import (
     Currency, Part, PartCategory, PurchaseAction, PurchaseOrder, PurchasePriority, PurchaseRequest,
     PurchaseRequestEvent, PurchaseStatus, ShippingAddress, Supplier, SupplierStatus, SupplierType,
@@ -58,14 +58,14 @@ PEOPLE = [
     ("mehdi", "Mehdi", "Logistique et achats", "dept-operations", "logistics-coordinator", "main"),
 ]
 
-# code, name, category, org unit, status, (start, end) in days from today, manager, team.
+# code, name, project_type, hierarchy_role, org unit, status, (start, end) in days from today, manager, team.
 PROJECTS = [
-    ("demo-ev-2027", "[DEMO] EV 2027", ProjectCategory.EV, "fs-team", ProjectStatus.ACTIVE, (-45, 240),
-     "lina", ["rayan", "karim", "sara", "yacine", "nour"]),
-    ("demo-ic-2027", "[DEMO] IC 2027", ProjectCategory.IC, "fs-team", ProjectStatus.PLANNED, (30, 300),
-     "yacine", ["karim", "nour"]),
-    ("demo-open-day", "[DEMO] Journée portes ouvertes", ProjectCategory.CLUB, "dept-training-industry",
-     ProjectStatus.ACTIVE, (-10, 20), "ines", ["adam"]),
+    ("demo-ev-2027", "[DEMO] EV 2027", ProjectType.TECHNICAL, ProjectHierarchyRole.PROGRAM, "fs-team",
+     ProjectStatus.ACTIVE, (-45, 240), "lina", ["rayan", "karim", "sara", "yacine", "nour"]),
+    ("demo-ic-2027", "[DEMO] IC 2027", ProjectType.TECHNICAL, ProjectHierarchyRole.PROGRAM, "fs-team",
+     ProjectStatus.PLANNED, (30, 300), "yacine", ["karim", "nour"]),
+    ("demo-open-day", "[DEMO] Journée portes ouvertes", ProjectType.CLUB, None,
+     "dept-training-industry", ProjectStatus.ACTIVE, (-10, 20), "ines", ["adam"]),
 ]
 # The prefix of each demo project's task references (DEV27-001...), isolated from canonical EV27/IC27/FS27/ROV27.
 PROJECT_KEYS = {"demo-ev-2027": "DEV27", "demo-ic-2027": "DIC27", "demo-open-day": "DJPO"}
@@ -248,7 +248,7 @@ class Command(BaseCommand):
             self._create(units, roles, steps)
 
     def _prerequisites(self):
-        unit_codes = {p[3] for p in PEOPLE} | {p[3] for p in PROJECTS} | {s[3] for s in SUBSYSTEMS}
+        unit_codes = {p[3] for p in PEOPLE} | {p[4] for p in PROJECTS} | {s[3] for s in SUBSYSTEMS}
         role_codes = {p[4] for p in PEOPLE}
         units = {u.code: u for u in OrgUnit.objects.filter(code__in=unit_codes)}
         roles = {r.code: r for r in Role.objects.filter(code__in=role_codes)}
@@ -331,9 +331,10 @@ class Command(BaseCommand):
             )
 
         projects = {}
-        for code, name, category, unit, status, (start, end), manager, team in PROJECTS:
+        for code, name, project_type, hierarchy_role, unit, status, (start, end), manager, team in PROJECTS:
             projects[code] = Project.objects.create(
-                code=code, key=PROJECT_KEYS[code], name=name, category=category, org_unit=units[unit], status=status,
+                code=code, key=PROJECT_KEYS[code], name=name, project_type=project_type,
+                hierarchy_role=hierarchy_role, org_unit=units[unit], status=status,
                 start_date=today + timedelta(days=start), end_date=today + timedelta(days=end),
                 project_manager=people[manager], description="Demo data: fictitious project.",
             )

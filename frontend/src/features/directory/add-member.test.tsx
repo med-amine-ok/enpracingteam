@@ -106,8 +106,8 @@ describe("AddMember", () => {
       roles: [engineer, lead, reporter],
       positions: [{ id: 30, name: "President", unit: { id: 5, code: "board", name: board.name, type: board.type } }],
       projects: [
-        { id: 7, name: "EV 2027", category: "ev" },
-        { id: 8, name: "MATE ROV 2027", category: "complementary_competition" },
+        { id: 7, name: "EV 2027", project_type: "technical", hierarchy_role: "part" },
+        { id: 8, name: "MATE ROV 2027", project_type: "technical", hierarchy_role: "program" },
       ],
     });
     vi.mocked(addMember).mockResolvedValue(member(43, "Nadia", "New", { email: "nadia.new@gmail.com" }));

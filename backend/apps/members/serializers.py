@@ -6,6 +6,7 @@ from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from apps.projects.models import Project
+from apps.subsystems.models import Subsystem
 
 from .access import (
     BUREAU_MEMBER_ROLE,
@@ -256,8 +257,8 @@ class OrgStructureProjectSerializer(serializers.Serializer):
     id = serializers.IntegerField()
     code = serializers.CharField(allow_null=True)
     name = serializers.CharField()
-    category = serializers.CharField()
-    project_kind = serializers.CharField()
+    project_type = serializers.CharField()
+    hierarchy_role = serializers.CharField()
     status = serializers.CharField()
     health = serializers.CharField()
     org_unit = OrgStructureUnitRefSerializer()
@@ -270,13 +271,14 @@ class OrgStructureProgramSerializer(serializers.Serializer):
     id = serializers.IntegerField()
     code = serializers.CharField(allow_null=True)
     name = serializers.CharField()
-    category = serializers.CharField()
-    project_kind = serializers.CharField()
+    project_type = serializers.CharField()
+    hierarchy_role = serializers.CharField()
     status = serializers.CharField()
     health = serializers.CharField()
     org_unit = OrgStructureUnitRefSerializer()
     project_manager = OrgStructurePersonSerializer(allow_null=True)
     team_board = OrgStructurePersonSerializer(many=True)
+    departments = OrgStructureDepartmentSerializer(many=True)
     parts = OrgStructureProjectSerializer(many=True)
 
 
@@ -284,13 +286,14 @@ class OrgUnitProjectStructureSerializer(serializers.Serializer):
     org_unit = OrgStructureUnitRefSerializer()
     department_heads = OrgStructurePersonSerializer(many=True)
     programs = OrgStructureProgramSerializer(many=True)
-    standalone_projects = OrgStructureProjectSerializer(many=True)
 
 
 class RoleSerializer(serializers.ModelSerializer):
     code = serializers.SlugField(max_length=100, required=False, allow_null=True, allow_blank=True)
     permission_group = serializers.SerializerMethodField()
     project_id = serializers.IntegerField(read_only=True, allow_null=True)
+    org_unit_id = serializers.IntegerField(read_only=True, allow_null=True)
+    subsystem_id = serializers.IntegerField(read_only=True, allow_null=True)
     default_scope_level = serializers.ChoiceField(choices=RoleScopeLevel.choices, required=False)
     is_leadership = serializers.BooleanField(required=False)
     grants_executive_bureau = serializers.BooleanField(required=False)
@@ -305,6 +308,8 @@ class RoleSerializer(serializers.ModelSerializer):
             "role_type",
             "scope",
             "project_id",
+            "org_unit_id",
+            "subsystem_id",
             "permission_group",
             "default_scope_level",
             "is_leadership",
@@ -342,6 +347,18 @@ class OrgRoleWriteSerializer(serializers.ModelSerializer):
         required=False,
         allow_null=True,
     )
+    org_unit_id = serializers.PrimaryKeyRelatedField(
+        source="org_unit",
+        queryset=OrgUnit.objects.all(),
+        required=False,
+        allow_null=True,
+    )
+    subsystem_id = serializers.PrimaryKeyRelatedField(
+        source="subsystem",
+        queryset=Subsystem.objects.all(),
+        required=False,
+        allow_null=True,
+    )
     default_scope_level = serializers.ChoiceField(choices=RoleScopeLevel.choices, required=False)
     is_leadership = serializers.BooleanField(required=False)
     grants_executive_bureau = serializers.BooleanField(required=False)
@@ -355,6 +372,8 @@ class OrgRoleWriteSerializer(serializers.ModelSerializer):
             "role_type",
             "scope",
             "project_id",
+            "org_unit_id",
+            "subsystem_id",
             "permission_group_id",
             "default_scope_level",
             "is_leadership",
@@ -509,7 +528,8 @@ class MemberProjectSerializer(serializers.Serializer):
 
     id = serializers.IntegerField()
     name = serializers.CharField()
-    category = serializers.CharField()
+    project_type = serializers.CharField()
+    hierarchy_role = serializers.CharField()
     manages = serializers.BooleanField(help_text="Whether they are its project manager.")
 
 
@@ -530,7 +550,13 @@ def member_projects(member):
     for row in team:
         rows.setdefault(row.project_id, (row.project, False))
     return [
-        {"id": project.pk, "name": project.name, "category": project.category, "manages": manages}
+        {
+            "id": project.pk,
+            "name": project.name,
+            "project_type": project.project_type,
+            "hierarchy_role": project.hierarchy_role,
+            "manages": manages,
+        }
         for project, manages in sorted(rows.values(), key=lambda pair: pair[0].name)
     ]
 
@@ -649,7 +675,7 @@ class MeSerializer(MemberDetailSerializer):
             if m.org_unit.type in TECHNICAL_TEAM_TYPES:
                 return m.org_unit
             if (
-                m.org_unit.type == OrgUnitType.GOVERNING_BODY
+                m.org_unit.type in (OrgUnitType.GOVERNING_BODY, *TECHNICAL_DEPT_TYPES)
                 and m.org_unit.parent_id is not None
                 and m.org_unit.parent is not None
                 and m.org_unit.parent.type in TECHNICAL_TEAM_TYPES
@@ -772,7 +798,8 @@ class ProjectChoiceSerializer(serializers.Serializer):
 
     id = serializers.IntegerField()
     name = serializers.CharField()
-    category = serializers.CharField()
+    project_type = serializers.CharField()
+    hierarchy_role = serializers.CharField()
 
 
 class MemberAddingSerializer(serializers.Serializer):

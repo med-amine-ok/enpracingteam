@@ -11,7 +11,7 @@ from rest_framework.test import APITestCase
 from apps.members import rate_limit
 from apps.members.access import ADMINS_GROUP, DEPARTMENT_HEADS_GROUP
 from apps.members.models import LoginOTP, Member, MemberRoleType, Membership, OrgUnit, OrgUnitType, Role, RoleScope
-from apps.projects.models import Project, ProjectCategory, ProjectMember, ProjectStatus
+from apps.projects.models import Project, ProjectMember, ProjectStatus, ProjectType
 from apps.tasks.models import Task
 
 
@@ -42,7 +42,7 @@ class Phase0MembersSecurityTests(APITestCase):
         self.project = Project.objects.create(
             name="EV 2027",
             key="EV27",
-            category=ProjectCategory.EV,
+            project_type=ProjectType.TECHNICAL,
             org_unit=self.unit,
             status=ProjectStatus.ACTIVE,
         )

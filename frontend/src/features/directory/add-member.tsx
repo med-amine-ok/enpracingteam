@@ -23,7 +23,7 @@ import {
   type ProjectChoice,
 } from "@/features/members/api";
 import { membersQueryKey, useMemberAdding, useOrgUnits } from "@/features/members/use-members";
-import type { ProjectCategory } from "@/features/work/api";
+import type { ProjectType } from "@/features/work/api";
 import { Link } from "@/i18n/navigation";
 import { errorText } from "@/lib/error-text";
 
@@ -108,7 +108,7 @@ function AddMemberForm({ adding, units }: { adding: MemberAdding; units: OrgUnit
       email: email.trim(),
       org_unit_id: Number(unitId),
       role_id: Number(roleId),
-      member_level: role?.is_leadership ? null : level || null,
+      member_level: role && !role.is_leadership && role.role_type === "member" ? level || null : null,
       study_level: study,
       phone: phone.trim(),
       position_id: positionId ? Number(positionId) : null,
@@ -214,7 +214,7 @@ function AddMemberForm({ adding, units }: { adding: MemberAdding; units: OrgUnit
               </option>
             ))}
           </SelectField>
-          {role && !role.is_leadership ? (
+          {role && !role.is_leadership && role.role_type === "member" ? (
             <SelectField
               label={t("levelLabel")}
               value={level}
@@ -309,7 +309,7 @@ export function ProjectsField({
             />
             <span className="min-w-0 flex-1 truncate">{project.name}</span>
             <span className="shrink-0 text-xs text-muted">
-              {tWork(`category.${project.category as ProjectCategory}`)}
+              {tWork(`projectType.${project.project_type as ProjectType}`)}
             </span>
           </label>
         ))}

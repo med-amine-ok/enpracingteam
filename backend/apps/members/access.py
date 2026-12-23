@@ -22,6 +22,7 @@ serializers and the Django admin, so they can be changed in one spot.
 from django.db.models import Q
 
 from .models import (
+    TECHNICAL_DEPT_TYPES,
     TECHNICAL_TEAM_TYPES,
     MemberRoleType,
     Membership,
@@ -96,8 +97,8 @@ is_club_system_admin = is_club_admin
 
 def technical_team_admin_unit_ids(user) -> set[int]:
     """IDs of technical team root OrgUnits (`fs_team` / `technical_team`) where `user` holds an explicit active
-    ADMIN role directly on the team or on its child governing body (e.g. `fs-team-board`), excluding
-    auto-synced `executive-bureau-member`."""
+    ADMIN role directly on the team or on a child team board / technical department (e.g. `fs-team-board`),
+    excluding auto-synced `executive-bureau-member`."""
     if not getattr(user, "is_authenticated", False):
         return set()
     rows = (
@@ -107,7 +108,10 @@ def technical_team_admin_unit_ids(user) -> set[int]:
         )
         .filter(
             Q(org_unit__type__in=TECHNICAL_TEAM_TYPES)
-            | Q(org_unit__type=OrgUnitType.GOVERNING_BODY, org_unit__parent__type__in=TECHNICAL_TEAM_TYPES)
+            | Q(
+                org_unit__type__in=(OrgUnitType.GOVERNING_BODY, *TECHNICAL_DEPT_TYPES),
+                org_unit__parent__type__in=TECHNICAL_TEAM_TYPES,
+            )
         )
         .filter(
             Q(role__role_type=MemberRoleType.ADMIN) | Q(role__permission_group__name=ADMINS_GROUP)

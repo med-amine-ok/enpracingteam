@@ -9,7 +9,7 @@ from apps.projects.access import work_access_for
 from apps.projects.models import Project
 from apps.projects.serializers import ProjectSummarySerializer
 from apps.subsystems.models import LifecycleStep, Subsystem
-from apps.subsystems.serializers import steps_for
+from apps.subsystems.services import LifecycleService
 
 from . import followup
 from .models import (
@@ -346,10 +346,15 @@ class TaskWriteSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError(
                 {"subsystem_id": _("The subsystem must belong to the task's project.")}
             )
-        # Only the steps of the project's car: those of an IC project, or of an EV one (decision D-023).
+        # Validate lifecycle step against the subsystem's or project's configured lifecycle.
         step = attrs.get("lifecycle_step")
-        if step is not None and not steps_for(project, [step]):
-            raise serializers.ValidationError({"lifecycle_step_id": _("This step does not apply to this project.")})
+        if step is not None:
+            if subsystem is not None and subsystem.step_progress.exists():
+                applies = LifecycleService.step_applies_to_subsystem(step, subsystem)
+            else:
+                applies = LifecycleService.step_applies_to_project(step, project)
+            if not applies:
+                raise serializers.ValidationError({"lifecycle_step_id": _("This step does not apply to this project.")})
 
         start = attrs["start_date"] if "start_date" in attrs else getattr(task, "start_date", None)
         due = attrs["due_date"] if "due_date" in attrs else getattr(task, "due_date", None)

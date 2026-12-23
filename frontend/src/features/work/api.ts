@@ -10,8 +10,8 @@ export type Project = Schemas["Project"];
 export type ProjectDetail = Schemas["ProjectDetail"];
 export type ProjectStatus = Schemas["ProjectStatusEnum"];
 export type ProjectHealth = Schemas["ProjectHealthEnum"];
-export type ProjectCategory = Schemas["CategoryEnum"];
-export type ProjectKind = Schemas["ProjectKindEnum"];
+export type ProjectType = Schemas["ProjectTypeEnum"];
+export type ProjectHierarchyRole = Schemas["ProjectHierarchyRoleEnum"];
 export type ProjectMemberScope = Schemas["ScopeTypeEnum"];
 export type ProjectTeamMember = Schemas["ProjectTeamMember"];
 export type ProjectMemberWrite = Schemas["ProjectMemberWriteRequest"];
@@ -43,16 +43,22 @@ export type ProgressUpdate = Schemas["ProgressRequest"];
 export type ProjectFilters = NonNullable<operations["projects_list"]["parameters"]["query"]>;
 export type TaskFilters = NonNullable<operations["tasks_list"]["parameters"]["query"]>;
 
-/** The lifecycle steps of a project's car: those of an IC project, or of an EV one; all of them for the
- * other projects (apps/subsystems/serializers.py steps_for, decision D-023). */
-export function stepsFor(category: ProjectCategory | undefined, steps: LifecycleStep[]) {
-  if (category === "ic") {
-    return steps.filter((step) => step.applies_to_ic);
+/** The lifecycle steps offered for a task: when the subsystem already has configured steps, use those;
+ * otherwise fall back to global template steps plus custom steps owned by the project. */
+export function stepsFor(
+  projectId: number | undefined,
+  steps: LifecycleStep[],
+  subsystemSteps?: StepState[],
+): LifecycleStep[] {
+  if (subsystemSteps && subsystemSteps.length > 0) {
+    return subsystemSteps.map((state) => state.step);
   }
-  if (category === "ev") {
-    return steps.filter((step) => step.applies_to_ev);
-  }
-  return steps;
+  return steps.filter((step) => step.project_id == null || (projectId !== undefined && step.project_id === projectId));
+}
+
+/** Club for projects created under club departments/poles; Technical for all other org units. */
+export function inferProjectType(unitType: string | undefined): ProjectType {
+  return unitType === "club_department" || unitType === "club_pole" ? "club" : "technical";
 }
 
 /** The steps of a task, in order (decision D-012): its leaders validate what its people submit. */
@@ -66,7 +72,8 @@ export const BLOCKER_ORIGINS: BlockerOrigin[] = ["technical", "supplier", "finan
 export const TASK_PRIORITIES: TaskPriority[] = ["high", "medium", "low"];
 export const PROJECT_STATUSES: ProjectStatus[] = ["planned", "active", "on_hold", "completed"];
 export const PROJECT_HEALTHS: ProjectHealth[] = ["on_track", "at_risk", "planning", "on_hold", "completed"];
-export const PROJECT_KINDS: ProjectKind[] = ["club", "technical_program", "technical_part", "technical_standalone"];
+export const PROJECT_TYPES: ProjectType[] = ["club", "technical"];
+export const PROJECT_HIERARCHY_ROLES: ProjectHierarchyRole[] = ["program", "part"];
 export const PROJECT_MEMBER_SCOPES: ProjectMemberScope[] = ["project", "department", "subsystem"];
 export const SUBSYSTEM_STATUSES: SubsystemStatus[] = ["planned", "active", "blocked", "complete"];
 
@@ -127,7 +134,6 @@ export async function removeProjectMember(projectId: number, pmId: number) {
 }
 
 export type ProjectCreate = Schemas["ProjectRequest"];
-export const PROJECT_CATEGORIES: ProjectCategory[] = ["ic", "ev", "complementary_competition", "club_project"];
 
 /** Whether the viewer creates projects: the Board and the Team Manager (decision D-025). */
 export async function fetchProjectCreating() {

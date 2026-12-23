@@ -11,12 +11,13 @@ from apps.members.models import (
     TECHNICAL_TEAM_TYPES,
     Membership,
     OrgUnit,
+    OrgUnitType,
     Role,
     RoleScope,
 )
 from apps.members.rules import charter_problems
 from apps.members.services import GroupSyncService, OrgUnitService
-from apps.projects.models import Project, ProjectCategory, ProjectKind, ProjectStatus
+from apps.projects.models import Project, ProjectHierarchyRole, ProjectStatus, ProjectType
 
 LAUNCHED_STATUSES = frozenset(
     {ProjectStatus.ACTIVE, ProjectStatus.COMPLETED, ProjectStatus.ON_HOLD}
@@ -82,72 +83,120 @@ class ProjectService:
     """
 
     @staticmethod
-    def validate_category_and_kind(
-        category: str,
-        project_kind: str,
+    def validate_type_and_hierarchy(
+        project_type: str,
+        hierarchy_role: str | None,
         parent_project: Project | None,
+        *,
+        org_unit: OrgUnit | None = None,
         instance: Project | None = None,
     ) -> None:
         errors: dict[str, str] = {}
 
-        if category == ProjectCategory.CLUB and project_kind != ProjectKind.CLUB:
-            errors["project_kind"] = _("Club projects must have project_kind='club'.")
-        elif (
-            category == ProjectCategory.FORMULA_STUDENT
-            and project_kind != ProjectKind.TECHNICAL_PROGRAM
-        ):
-            errors["project_kind"] = _(
-                "Formula Student program containers must have project_kind='technical_program'."
-            )
-        elif category in (ProjectCategory.IC, ProjectCategory.EV) and (
-            project_kind != ProjectKind.TECHNICAL_PART
-        ):
-            errors["project_kind"] = _(
-                "IC and EV projects must have project_kind='technical_part'."
-            )
-        elif category == ProjectCategory.COMPLEMENTARY and project_kind not in (
-            ProjectKind.TECHNICAL_STANDALONE,
-            ProjectKind.TECHNICAL_PART,
-        ):
-            errors["project_kind"] = _(
-                "Complementary technical projects must have project_kind='technical_standalone' "
-                "or 'technical_part'."
-            )
+        if project_type not in ProjectType.values:
+            errors["project_type"] = _(
+                "Invalid project_type '%(type)s'. Expected 'club' or 'technical'."
+            ) % {"type": project_type}
 
-        if parent_project is not None:
-            if instance is not None and parent_project.pk == instance.pk:
-                errors["parent_project_id"] = _("A project cannot be its own parent.")
-            elif project_kind != ProjectKind.TECHNICAL_PART:
-                errors["parent_project_id"] = _(
-                    "Only technical program parts (project_kind='technical_part') may have a parent_project."
+        if org_unit is not None and project_type in ProjectType.values:
+            expected_type = Project.infer_project_type(org_unit)
+            if project_type != expected_type:
+                if expected_type == ProjectType.CLUB:
+                    errors["project_type"] = _(
+                        "Projects created under club departments or club poles must have project_type='club'."
+                    )
+                else:
+                    errors["project_type"] = _(
+                        "Projects created outside club departments must have project_type='technical'."
+                    )
+
+        if project_type == ProjectType.CLUB:
+            if hierarchy_role is not None:
+                errors["hierarchy_role"] = _(
+                    "Club projects cannot have a hierarchy_role (must be null)."
                 )
-            elif parent_project.project_kind != ProjectKind.TECHNICAL_PROGRAM:
+            if parent_project is not None:
                 errors["parent_project_id"] = _(
-                    "parent_project must be a main technical program (project_kind='technical_program')."
+                    "Club projects cannot have a parent_project."
+                )
+        elif project_type == ProjectType.TECHNICAL:
+            if hierarchy_role not in ProjectHierarchyRole.values:
+                errors["hierarchy_role"] = _(
+                    "Invalid hierarchy_role '%(role)s' for a Technical project. Expected 'program' or 'part'."
+                ) % {"role": hierarchy_role}
+            elif hierarchy_role == ProjectHierarchyRole.PART:
+                if parent_project is None:
+                    errors["parent_project_id"] = _(
+                        "A Part project (hierarchy_role='part') must reference a parent Technical Program."
+                    )
+                elif instance is not None and parent_project.pk == instance.pk:
+                    errors["parent_project_id"] = _("A project cannot be its own parent.")
+                elif (
+                    parent_project.project_type != ProjectType.TECHNICAL
+                    or parent_project.hierarchy_role != ProjectHierarchyRole.PROGRAM
+                ):
+                    errors["parent_project_id"] = _(
+                        "parent_project must be a Technical Program (hierarchy_role='program')."
+                    )
+            elif parent_project is not None:
+                errors["parent_project_id"] = _(
+                    "Only Part projects (hierarchy_role='part') may have a parent_project."
                 )
 
         if (
             instance is not None
-            and instance.project_kind == ProjectKind.TECHNICAL_PROGRAM
-            and project_kind != ProjectKind.TECHNICAL_PROGRAM
+            and instance.hierarchy_role == ProjectHierarchyRole.PROGRAM
+            and hierarchy_role != ProjectHierarchyRole.PROGRAM
             and instance.sub_projects.exists()
         ):
-            errors["project_kind"] = _(
-                "Cannot change project_kind away from 'technical_program' while child sub_projects exist."
+            errors["hierarchy_role"] = _(
+                "Cannot change hierarchy_role away from 'program' while child Parts exist."
             )
 
         if errors:
             raise ValidationError(errors)
 
     @staticmethod
-    def validate_org_unit_ownership(
-        project_kind: str,
-        org_unit: OrgUnit,
-        parent_project: Project | None,
+    def validate_related_technical_project(
+        project_type: str,
+        related_technical_project: Project | None,
         *,
         instance: Project | None = None,
     ) -> None:
-        if project_kind == ProjectKind.CLUB:
+        if related_technical_project is None:
+            return
+        if project_type != ProjectType.CLUB:
+            raise ValidationError(
+                {
+                    "related_technical_project_id": _(
+                        "Only Club projects can be linked to a related technical project."
+                    )
+                }
+            )
+        if instance is not None and related_technical_project.pk == instance.pk:
+            raise ValidationError(
+                {"related_technical_project_id": _("A project cannot be related to itself.")}
+            )
+        if related_technical_project.project_type != ProjectType.TECHNICAL:
+            raise ValidationError(
+                {
+                    "related_technical_project_id": _(
+                        "related_technical_project must be a Technical project (Program or Part)."
+                    )
+                }
+            )
+
+    @staticmethod
+    def validate_org_unit_ownership(
+        project_type: str,
+        hierarchy_role: str | None,
+        org_unit: OrgUnit,
+        parent_project: Project | None,
+        *,
+        season=None,
+        instance: Project | None = None,
+    ) -> None:
+        if project_type == ProjectType.CLUB:
             if org_unit.type not in CLUB_UNIT_TYPES:
                 raise ValidationError(
                     {
@@ -159,7 +208,7 @@ class ProjectService:
                 )
             return
 
-        # Technical projects (technical_program, technical_part, technical_standalone)
+        # Technical projects (program or part)
         if org_unit.type not in TECHNICAL_TEAM_TYPES:
             raise ValidationError(
                 {
@@ -182,23 +231,31 @@ class ProjectService:
                 }
             )
 
-        if project_kind == ProjectKind.TECHNICAL_STANDALONE:
+        if (
+            hierarchy_role == ProjectHierarchyRole.PROGRAM
+            and org_unit.type == OrgUnitType.TECHNICAL_TEAM
+        ):
             conflict_qs = Project.objects.filter(
                 org_unit=org_unit,
+                hierarchy_role=ProjectHierarchyRole.PROGRAM,
                 status__in=[
                     ProjectStatus.PLANNED,
                     ProjectStatus.ACTIVE,
                     ProjectStatus.ON_HOLD,
                 ],
             )
+            if season is not None:
+                conflict_qs = conflict_qs.filter(season=season)
+            else:
+                conflict_qs = conflict_qs.filter(season__isnull=True)
             if instance is not None:
                 conflict_qs = conflict_qs.exclude(pk=instance.pk)
             if conflict_qs.exists():
                 raise ValidationError(
                     {
                         "org_unit_id": _(
-                            "Each standalone technical project must own its own dedicated "
-                            "technical_team org unit (selected unit is already owned by another active project)."
+                            "This technical_team org unit already owns an active Program for the selected season. "
+                            "Create a child Part under that Program, or target a different season or technical team."
                         )
                     }
                 )
@@ -235,19 +292,11 @@ class ProjectService:
         require_pm_for_launched: bool = True,
         auto_grant_pm_role: bool = True,
     ) -> Project:
-        """Create a Project enforcing kind/hierarchy, org_unit, date, and PM rules."""
+        """Create a Project enforcing project_type, Program/Part hierarchy, org_unit, date, and PM rules."""
         payload = dict(data)
         departments = payload.pop("departments", None)
 
-        category = payload.get("category")
         parent_project = payload.get("parent_project")
-        project_kind = payload.get("project_kind") or Project.infer_project_kind(
-            category, parent_project=parent_project
-        )
-        payload["project_kind"] = project_kind
-
-        cls.validate_category_and_kind(category, project_kind, parent_project)
-
         org_unit = payload.get("org_unit")
         if org_unit is None and parent_project is not None:
             org_unit = parent_project.org_unit
@@ -260,7 +309,7 @@ class ProjectService:
             errors["org_unit_id"] = _("Selected org_unit must be active.")
         elif parent_project is not None and org_unit.pk != parent_project.org_unit_id:
             errors["org_unit_id"] = _(
-                "A technical program part must share its parent program's owning org_unit."
+                "A Part project must share its parent Program's owning org_unit."
             )
 
         start_date = payload.get("start_date")
@@ -280,8 +329,34 @@ class ProjectService:
         if errors:
             raise ValidationError(errors)
 
+        project_type = payload.get("project_type") or Project.infer_project_type(org_unit)
+        if "hierarchy_role" in payload:
+            hierarchy_role = payload["hierarchy_role"]
+            if hierarchy_role == "":
+                hierarchy_role = None
+        else:
+            hierarchy_role = Project.infer_hierarchy_role(
+                project_type=project_type,
+                parent_project=parent_project,
+            )
+        payload["project_type"] = project_type
+        payload["hierarchy_role"] = hierarchy_role
+
+        cls.validate_type_and_hierarchy(
+            project_type, hierarchy_role, parent_project, org_unit=org_unit
+        )
+        cls.validate_related_technical_project(
+            project_type, payload.get("related_technical_project")
+        )
+
         if strict_org_ownership:
-            cls.validate_org_unit_ownership(project_kind, org_unit, parent_project)
+            cls.validate_org_unit_ownership(
+                project_type,
+                hierarchy_role,
+                org_unit,
+                parent_project,
+                season=payload.get("season"),
+            )
 
         with transaction.atomic():
             project = Project.objects.create(**payload)
@@ -308,27 +383,41 @@ class ProjectService:
         require_pm_for_launched: bool = True,
         auto_grant_pm_role: bool = True,
     ) -> Project:
-        """Update a Project enforcing hierarchy, org ownership, date, and PM invariants."""
+        """Update a Project enforcing type/hierarchy, org ownership, date, and PM invariants."""
         payload = dict(data)
         departments = payload.pop("departments", None)
         prev_pm_id = project.project_manager_id
         prev_status = project.status
 
-        category = payload.get("category", project.category)
-        parent_project = payload.get("parent_project", project.parent_project)
-        if "project_kind" in payload:
-            project_kind = payload["project_kind"]
-        elif "category" in payload and payload["category"] != project.category:
-            project_kind = Project.infer_project_kind(category, parent_project=parent_project)
-            payload["project_kind"] = project_kind
-        else:
-            project_kind = project.project_kind
-
-        cls.validate_category_and_kind(
-            category, project_kind, parent_project, instance=project
-        )
-
         org_unit = payload.get("org_unit", project.org_unit)
+        parent_project = payload.get("parent_project", project.parent_project)
+
+        if "project_type" in payload:
+            project_type = payload["project_type"]
+        elif "org_unit" in payload and org_unit is not None:
+            project_type = Project.infer_project_type(org_unit)
+            payload["project_type"] = project_type
+        else:
+            project_type = project.project_type
+
+        if "hierarchy_role" in payload:
+            hierarchy_role = payload["hierarchy_role"]
+            if hierarchy_role == "":
+                hierarchy_role = None
+                payload["hierarchy_role"] = None
+        elif project_type == ProjectType.CLUB:
+            hierarchy_role = None
+            payload["hierarchy_role"] = None
+        elif "parent_project" in payload:
+            hierarchy_role = (
+                ProjectHierarchyRole.PART
+                if parent_project is not None
+                else ProjectHierarchyRole.PROGRAM
+            )
+            payload["hierarchy_role"] = hierarchy_role
+        else:
+            hierarchy_role = project.hierarchy_role
+
         errors: dict[str, str] = {}
         if org_unit is None:
             errors["org_unit_id"] = _("org_unit_id cannot be null.")
@@ -336,7 +425,7 @@ class ProjectService:
             errors["org_unit_id"] = _("Selected org_unit must be active.")
         elif parent_project is not None and org_unit.pk != parent_project.org_unit_id:
             errors["org_unit_id"] = _(
-                "A technical program part must share its parent program's owning org_unit."
+                "A Part project must share its parent Program's owning org_unit."
             )
 
         start_date = payload.get("start_date", project.start_date)
@@ -367,11 +456,28 @@ class ProjectService:
         if errors:
             raise ValidationError(errors)
 
+        cls.validate_type_and_hierarchy(
+            project_type, hierarchy_role, parent_project, org_unit=org_unit, instance=project
+        )
+        cls.validate_related_technical_project(
+            project_type,
+            payload.get("related_technical_project", project.related_technical_project),
+            instance=project,
+        )
+
         if strict_org_ownership and (
-            "org_unit" in payload or "project_kind" in payload or "category" in payload
+            "org_unit" in payload
+            or "project_type" in payload
+            or "hierarchy_role" in payload
+            or "season" in payload
         ):
             cls.validate_org_unit_ownership(
-                project_kind, org_unit, parent_project, instance=project
+                project_type,
+                hierarchy_role,
+                org_unit,
+                parent_project,
+                season=payload.get("season", project.season),
+                instance=project,
             )
 
         with transaction.atomic():

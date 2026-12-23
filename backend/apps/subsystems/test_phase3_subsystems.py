@@ -10,7 +10,7 @@ from rest_framework.test import APITestCase
 from apps.communication.models import Notification, NotificationKind
 from apps.members.models import Member, Membership, OrgUnit, OrgUnitType, Role
 from apps.members.services import GroupSyncService
-from apps.projects.models import Project, ProjectCategory, ProjectKind, ProjectStatus
+from apps.projects.models import Project, ProjectHierarchyRole, ProjectStatus, ProjectType
 from apps.subsystems.models import (
     LifecycleStep,
     MemberLevel,
@@ -61,12 +61,12 @@ class Phase3SubsystemsTestCase(APITestCase):
             is_active=True,
         )
 
-        # Create a club project (must reject subsystems)
+        # Create a club project (must reject subsystems; Club projects have hierarchy_role=None)
         cls.club_proj = Project.objects.create(
             code="club-media-test",
             name="Club Media Campaign",
-            category=ProjectCategory.CLUB,
-            project_kind=ProjectKind.CLUB,
+            project_type=ProjectType.CLUB,
+            hierarchy_role=None,
             org_unit=cls.dept_media,
             status=ProjectStatus.ACTIVE,
         )
@@ -205,7 +205,7 @@ class Phase3SubsystemsTestCase(APITestCase):
         )
         self.assertEqual(self.client.delete(f"/api/subsystems/{rov_sub_id}/").status_code, 403)
 
-        # Reject club project, technical_program container, and non-technical org_unit
+        # Reject club project and non-technical org_unit; ALLOW Technical Program (Executable Program model)
         self.as_user(self.admin)
         self.assertEqual(
             self.client.post(
@@ -215,13 +215,15 @@ class Phase3SubsystemsTestCase(APITestCase):
             ).status_code,
             400,
         )
+        prog_sub_resp = self.client.post(
+            "/api/subsystems/",
+            {"name": "Direct Program Sub", "project_id": self.fs_prog.id, "org_unit_id": self.fs_elec.id},
+            format="json",
+        )
+        self.assertEqual(prog_sub_resp.status_code, 201)
         self.assertEqual(
-            self.client.post(
-                "/api/subsystems/",
-                {"name": "Bad Program Sub", "project_id": self.fs_prog.id, "org_unit_id": self.fs_elec.id},
-                format="json",
-            ).status_code,
-            400,
+            self.client.delete(f"/api/subsystems/{prog_sub_resp.json()['id']}/").status_code,
+            204,
         )
         self.assertEqual(
             self.client.post(
@@ -504,8 +506,8 @@ class Phase3SubsystemsTestCase(APITestCase):
         target_ev = Project.objects.create(
             code="ev-2028-test",
             name="EV 2028",
-            category=ProjectCategory.EV,
-            project_kind=ProjectKind.TECHNICAL_PART,
+            project_type=ProjectType.TECHNICAL,
+            hierarchy_role=ProjectHierarchyRole.PART,
             parent_project=self.fs_prog,
             org_unit=self.fs_team,
             status=ProjectStatus.PLANNED,

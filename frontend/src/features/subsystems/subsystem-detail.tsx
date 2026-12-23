@@ -785,7 +785,9 @@ function EngineersSection({
   const [transNote, setTransNote] = useState("");
 
   const deptMembers = (allMembers.data ?? []).filter((m) =>
-    m.memberships.some((ms) => ms.end_date === null && ms.org_unit.id === subsystem.org_unit.id),
+    m.memberships.some(
+      (ms) => ms.end_date === null && ms.org_unit.id === subsystem.org_unit.id && ms.role.role_type === "member",
+    ),
   );
 
   const assignMut = useMutation({

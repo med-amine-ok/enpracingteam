@@ -2,7 +2,7 @@ import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fetchMembers, fetchOrgUnits } from "@/features/members/api";
-import { createProject, fetchProjectCreating } from "@/features/work/api";
+import { createProject, fetchProjectCreating, fetchProjects } from "@/features/work/api";
 import { member, membership, project, role, unit } from "@/test/fixtures";
 import { renderWithProviders } from "@/test/render";
 import { NewProject } from "./new-project";
@@ -21,14 +21,20 @@ vi.mock("@/features/members/api", async (importOriginal) => ({
 vi.mock("@/features/work/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/features/work/api")>()),
   fetchProjectCreating: vi.fn(),
+  fetchProjects: vi.fn(),
   createProject: vi.fn(),
 }));
 
 const fsTeam = unit(1, "Formula Student Team", { code: "fs-team", type: "fs_team" });
 const rov = unit(4, "MATE ROV Team", { code: "rov-team", type: "technical_team" });
-const media = unit(6, "Media Department");
+const media = unit(6, "Media Department", { code: "dept-media", type: "club_department" });
 const manager = role(20, "Project Manager", { can_be_project_manager: true, is_leadership: true });
 const engineer = role(10, "Engineer", { scope: "fs_team" });
+const fsProgram = project(10, "Formula Student 2026-2027", {
+  project_type: "technical",
+  hierarchy_role: "program",
+  org_unit: { id: 1, code: "fs-team", name: "Formula Student Team", type: "fs_team" },
+});
 
 describe("NewProject", () => {
   beforeEach(() => {
@@ -39,6 +45,7 @@ describe("NewProject", () => {
       can_name_manager: true,
       can_use_wizard: true,
     });
+    vi.mocked(fetchProjects).mockResolvedValue([fsProgram]);
     vi.mocked(fetchOrgUnits).mockResolvedValue([fsTeam, rov, media]);
     vi.mocked(fetchMembers).mockResolvedValue([
       member(1, "Lina", "Demo", { memberships: [membership(media, manager)] }),
@@ -50,15 +57,25 @@ describe("NewProject", () => {
     ]);
   });
 
-  it("creates a project in the unit of its kind, with any member still in the team as its manager", async () => {
+  it("creates a technical Program project, filtering units by project type dynamically", async () => {
     const user = userEvent.setup();
-    vi.mocked(createProject).mockResolvedValue(project(12, "MATE ROV 2027", { category: "complementary_competition" }));
+    vi.mocked(createProject).mockResolvedValue(
+      project(12, "MATE ROV 2027", { project_type: "technical", hierarchy_role: "program" }),
+    );
     renderWithProviders(<NewProject />);
     await user.type(await screen.findByLabelText("Nom du projet"), "MATE ROV 2027");
-    await user.selectOptions(screen.getByLabelText("Catégorie"), "complementary_competition");
-    expect(screen.getByLabelText("Unité responsable")).toHaveValue("4"); // the MATE ROV team's
+    await user.selectOptions(screen.getByLabelText("Type de projet"), "technical");
+    const hierarchySelect = screen.getByLabelText("Hiérarchie");
+    expect([...hierarchySelect.querySelectorAll("option")].map((o) => o.value)).toEqual(["program", "part"]);
+    const unitSelect = screen.getByLabelText("Unité responsable");
+    // Only non-club units are offered for Technical projects (zero hardcoding)
+    expect([...unitSelect.querySelectorAll("option")].map((o) => o.textContent)).toEqual([
+      "Choisir une unité",
+      "Formula Student Team",
+      "MATE ROV Team",
+    ]);
+    await user.selectOptions(unitSelect, "4");
     const managers = screen.getByLabelText("Chef de projet");
-    // The Board names anyone (the ERP gives the Project Manager role to who lacks it), not the former members.
     expect([...managers.querySelectorAll("option")].map((option) => option.textContent)).toEqual([
       "Pas encore de chef de projet",
       "Lina Demo",
@@ -70,7 +87,10 @@ describe("NewProject", () => {
     await user.click(screen.getByRole("button", { name: "Créer le projet" }));
     expect(createProject).toHaveBeenCalledWith({
       name: "MATE ROV 2027",
-      category: "complementary_competition",
+      project_type: "technical",
+      hierarchy_role: "program",
+      parent_project_id: null,
+      related_technical_project_id: null,
       org_unit_id: 4,
       department_ids: [],
       project_manager_id: 1,
@@ -83,14 +103,32 @@ describe("NewProject", () => {
     expect(router.push).toHaveBeenCalledWith("/projects/12");
   });
 
-  it("puts the cars' projects in the Formula Student team", async () => {
+  it("creates a Part project linked to its parent Program and inherits its unit", async () => {
     const user = userEvent.setup();
+    vi.mocked(createProject).mockResolvedValue(
+      project(14, "Formula Student EV 2027", { project_type: "technical", hierarchy_role: "part" }),
+    );
     renderWithProviders(<NewProject />);
-    await user.selectOptions(await screen.findByLabelText("Catégorie"), "ev");
+    await user.type(await screen.findByLabelText("Nom du projet"), "Formula Student EV 2027");
+    await user.selectOptions(screen.getByLabelText("Type de projet"), "technical");
+    await user.selectOptions(screen.getByLabelText("Hiérarchie"), "part");
+    await user.selectOptions(screen.getByLabelText("Programme parent"), "10");
+    expect(screen.getByLabelText("Type de projet")).toHaveValue("technical");
     expect(screen.getByLabelText("Unité responsable")).toHaveValue("1");
+    expect(screen.getByLabelText("Unité responsable")).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "Créer le projet" }));
+    expect(createProject).toHaveBeenCalledWith(
+      expect.objectContaining({
+        name: "Formula Student EV 2027",
+        project_type: "technical",
+        hierarchy_role: "part",
+        parent_project_id: 10,
+        org_unit_id: 1,
+      }),
+    );
   });
 
-  it("lets a unit leader create a project for their unit, with departments, without naming its manager", async () => {
+  it("lets a club department head create a club project with hierarchy hidden (null) and optional Related To", async () => {
     const user = userEvent.setup();
     vi.mocked(fetchProjectCreating).mockResolvedValue({
       can_create: true,
@@ -98,17 +136,29 @@ describe("NewProject", () => {
       can_name_manager: false,
       can_use_wizard: false,
     });
-    vi.mocked(createProject).mockResolvedValue(project(13, "Expo"));
+    vi.mocked(createProject).mockResolvedValue(project(13, "Expo", { project_type: "club" }));
     renderWithProviders(<NewProject />);
     await user.type(await screen.findByLabelText("Nom du projet"), "Expo");
-    await user.selectOptions(screen.getByLabelText("Catégorie"), "club_project");
+    expect(screen.getByLabelText("Type de projet")).toHaveValue("club");
+    // Hierarchy selector is hidden for Club projects
+    expect(screen.queryByLabelText("Hiérarchie")).not.toBeInTheDocument();
     const unitField = screen.getByLabelText("Unité responsable");
     expect(unitField).toHaveValue("6");
     expect([...unitField.querySelectorAll("option")].map((option) => option.value)).toEqual(["", "6"]);
     expect(screen.queryByLabelText("Chef de projet")).not.toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText("Lié à (projet technique)"), "10");
     await user.click(screen.getByLabelText("MATE ROV Team"));
     await user.click(screen.getByRole("button", { name: "Créer le projet" }));
-    expect(createProject).toHaveBeenCalledWith(expect.objectContaining({ org_unit_id: 6, department_ids: [4] }));
+    expect(createProject).toHaveBeenCalledWith(
+      expect.objectContaining({
+        project_type: "club",
+        hierarchy_role: null,
+        parent_project_id: null,
+        related_technical_project_id: 10,
+        org_unit_id: 6,
+        department_ids: [4],
+      }),
+    );
     expect(vi.mocked(createProject).mock.calls[0][0]).not.toHaveProperty("project_manager_id");
   });
 

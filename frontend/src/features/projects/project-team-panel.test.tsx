@@ -26,8 +26,9 @@ vi.mock("@/features/work/api", async (importOriginal) => ({
 }));
 
 const baseProject: ProjectDetail = {
-  ...project(10, "Formula Student EV 2027", { can_manage_team: true }),
+  ...project(10, "Formula Student EV 2027", { can_manage_team: true, hierarchy_role: "part" }),
   task_departments: [],
+  related_club_projects: [],
   team: [
     {
       id: 1,
@@ -36,8 +37,20 @@ const baseProject: ProjectDetail = {
       role_ref: null,
       scope_type: "project",
       org_unit: null,
+      subsystem: null,
       is_project_manager: true,
       assigned_by: null,
+      source_project: {
+        id: 10,
+        code: "ev-2027",
+        key: "EV27",
+        name: "Formula Student EV 2027",
+        project_type: "technical",
+        hierarchy_role: "part",
+        status: "active",
+        progress: 0,
+      },
+      is_from_part: false,
       start_date: "2026-10-01",
       end_date: null,
       is_active: true,
@@ -51,8 +64,20 @@ const baseProject: ProjectDetail = {
       role_ref: null,
       scope_type: "department",
       org_unit: { id: 3, code: "fs-electronics", name: "Electronics", type: "fs_department" },
+      subsystem: null,
       is_project_manager: false,
       assigned_by: null,
+      source_project: {
+        id: 10,
+        code: "ev-2027",
+        key: "EV27",
+        name: "Formula Student EV 2027",
+        project_type: "technical",
+        hierarchy_role: "part",
+        status: "active",
+        progress: 0,
+      },
+      is_from_part: false,
       start_date: "2026-10-01",
       end_date: null,
       is_active: true,
@@ -120,5 +145,37 @@ describe("ProjectTeamPanel", () => {
         is_active: true,
       }),
     );
+  });
+
+  it("shows Part badge and read-only Manage link for rolled-up Part team rows on a Program", async () => {
+    const programProject: ProjectDetail = {
+      ...baseProject,
+      id: 1,
+      name: "Formula Student 2026-2027",
+      hierarchy_role: "program",
+      team: [
+        {
+          ...baseProject.team[1],
+          is_from_part: true,
+          source_project: {
+            id: 10,
+            code: "ev-2027",
+            key: "EV27",
+            name: "Formula Student EV 2027",
+            project_type: "technical",
+            hierarchy_role: "part",
+            status: "active",
+            progress: 0,
+          },
+        },
+      ],
+    };
+    renderWithProviders(<ProjectTeamPanel project={programProject} />);
+    expect(await screen.findByText("Volet · Formula Student EV 2027")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Gérer sur Formula Student EV 2027" })).toHaveAttribute(
+      "href",
+      "/fr/projects/10?tab=team",
+    );
+    expect(screen.queryByRole("button", { name: "Retirer" })).not.toBeInTheDocument();
   });
 });

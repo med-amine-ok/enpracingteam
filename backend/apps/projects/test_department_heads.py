@@ -4,7 +4,7 @@ department, lead those, create projects for their unit, and edit their departmen
 from rest_framework.test import APITestCase
 
 from apps.members.models import MemberRoleType, Membership, OrgUnit, OrgUnitType, Role, RoleScope
-from apps.projects.models import ProjectCategory
+from apps.projects.models import ProjectType
 from apps.tasks.models import Task
 
 from .work_fixtures import build_team, person
@@ -54,7 +54,7 @@ class DepartmentHeadTests(APITestCase):
     def test_a_listed_department_takes_part_in_another_units_project(self):
         self.client.force_authenticate(self.team.admin)
         office_project = self.client.post("/api/projects/", {
-            "name": "Open day", "category": ProjectCategory.CLUB, "status": "planned",
+            "name": "Open day", "project_type": ProjectType.CLUB, "status": "planned",
             "org_unit_id": self.team.office.pk, "department_ids": [self.team.electronics.pk],
         }, format="json")
         self.assertEqual(office_project.status_code, 201, office_project.content)
@@ -69,9 +69,10 @@ class DepartmentHeadTests(APITestCase):
         self.assertFalse(creating["can_name_manager"])
         self.assertIn(self.team.electronics.pk, creating["unit_ids"])
         self.assertNotIn(self.team.aero.pk, creating["unit_ids"])
-        base = {"name": "Telemetry", "category": ProjectCategory.CLUB, "status": "planned"}
+        base = {"name": "Telemetry", "status": "planned"}
         mine = self.client.post("/api/projects/", {**base, "org_unit_id": self.team.electronics.pk}, format="json")
         self.assertEqual(mine.status_code, 201, mine.content)
+        self.assertEqual(mine.json()["project_type"], ProjectType.TECHNICAL)
         self.assertTrue(mine.json()["permissions"]["edit"])
         other = self.client.post("/api/projects/", {**base, "name": "X", "org_unit_id": self.team.aero.pk},
                                  format="json")

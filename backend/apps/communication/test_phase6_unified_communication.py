@@ -42,7 +42,7 @@ from apps.members.models import (
     Role,
     RoleScope,
 )
-from apps.projects.models import Project, ProjectCategory, ProjectKind, ProjectStatus
+from apps.projects.models import Project, ProjectHierarchyRole, ProjectStatus, ProjectType
 from apps.task_management.models import (
     Assignment,
     Deliverable,
@@ -108,8 +108,8 @@ class Phase6UnifiedCommunicationTests(APITestCase):
         cls.project = Project.objects.create(
             code="ic-2027-p6",
             name="Formula Student IC 2027",
-            category=ProjectCategory.IC,
-            project_kind=ProjectKind.TECHNICAL_PART,
+            project_type=ProjectType.TECHNICAL,
+            hierarchy_role=ProjectHierarchyRole.PROGRAM,
             org_unit=cls.fs_team,
             project_manager=cls.pm,
             status=ProjectStatus.ACTIVE,

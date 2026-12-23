@@ -101,8 +101,8 @@ describe("UnitPage", () => {
           id: 1,
           code: "fs-2027",
           name: "Formula Student 2026-2027",
-          category: "formula_student",
-          project_kind: "technical_program",
+          project_type: "technical",
+          hierarchy_role: "program",
           status: "active",
           health: "on_track",
           org_unit: { id: 10, code: "fs-team", name: "Formula Student Team", type: "fs_team" },
@@ -131,13 +131,14 @@ describe("UnitPage", () => {
             },
             { id: 11, first_name: "Imane", last_name: "Lounis", role_code: "team-manager", role_name: "Team Manager" },
           ],
+          departments: [],
           parts: [
             {
               id: 3,
               code: "ev-2027",
               name: "Formula Student EV 2027",
-              category: "ev",
-              project_kind: "technical_part",
+              project_type: "technical",
+              hierarchy_role: "part",
               status: "active",
               health: "on_track",
               org_unit: { id: 10, code: "fs-team", name: "Formula Student Team", type: "fs_team" },
@@ -238,8 +239,8 @@ describe("UnitPage", () => {
               id: 2,
               code: "ic-2027",
               name: "Formula Student IC 2027",
-              category: "ic",
-              project_kind: "technical_part",
+              project_type: "technical",
+              hierarchy_role: "part",
               status: "active",
               health: "on_track",
               org_unit: { id: 10, code: "fs-team", name: "Formula Student Team", type: "fs_team" },
@@ -323,14 +324,12 @@ describe("UnitPage", () => {
             },
           ],
         },
-      ],
-      standalone_projects: [
         {
           id: 4,
           code: "rov-2027",
           name: "MATE ROV Pioneer 2027",
-          category: "complementary_competition",
-          project_kind: "technical_standalone",
+          project_type: "technical",
+          hierarchy_role: "program",
           status: "planned",
           health: "planning",
           org_unit: { id: 16, code: "rov-team", name: "MATE ROV Team", type: "technical_team" },
@@ -343,6 +342,7 @@ describe("UnitPage", () => {
           },
           team_board: [],
           departments: [],
+          parts: [],
         },
       ],
     };
@@ -389,7 +389,7 @@ describe("UnitPage", () => {
     expect(within(evArticle).getByText("Ibrahim Khial")).toBeInTheDocument();
     expect(within(icArticle).getByText("Chakib Tetbirt")).toBeInTheDocument();
 
-    // Standalone MATE ROV project is visible and toggleable
+    // Self-contained Technical Program MATE ROV (0 Parts) is visible and toggleable under programs
     const rovArticle = screen.getByRole("article", { name: "MATE ROV Pioneer 2027" });
     expect(rovArticle).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Déplier MATE ROV Pioneer 2027" }));

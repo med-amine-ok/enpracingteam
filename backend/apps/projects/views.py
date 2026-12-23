@@ -1,4 +1,4 @@
-from django.db.models import Case, Count, IntegerField, Prefetch, Q, Value, When
+from django.db.models import Case, IntegerField, Prefetch, Q, Value, When
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_view, inline_serializer
@@ -10,11 +10,19 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.members.access import is_club_system_admin
-from apps.tasks.models import UNRESOLVED, TaskStatus
+from apps.subsystems.models import Subsystem
+from apps.tasks.models import UNRESOLVED, Task, TaskStatus
 
 from .access import work_access_for
-from .health import overdue_count
-from .models import Project, ProjectCategory, ProjectKind, ProjectMember, ProjectMemberScope, ProjectStatus
+from .health import overdue_count, project_scope_q, scoped_count_subquery
+from .models import (
+    Project,
+    ProjectHierarchyRole,
+    ProjectMember,
+    ProjectMemberScope,
+    ProjectStatus,
+    ProjectType,
+)
 from .permissions import IsProjectAdminOrManager, ProjectPermission
 from .serializers import (
     ProjectDeleteBlockedSerializer,
@@ -47,23 +55,37 @@ VALID_ORDERINGS = {
 
 
 def annotated_project_queryset():
+    scope = project_scope_q()
     return (
-        Project.objects.select_related("org_unit", "project_manager", "parent_project", "season")
+        Project.objects.select_related(
+            "org_unit",
+            "project_manager",
+            "parent_project",
+            "related_technical_project",
+            "season",
+        )
         .prefetch_related(
             "departments",
-            "department_participations",
-            "sub_projects__department_participations",
+            "department_participations__org_unit",
+            "sub_projects__departments",
+            "sub_projects__department_participations__org_unit",
+            "related_club_projects",
         )
         .annotate(
-            tasks_total=Count("tasks", distinct=True),
-            tasks_done=Count("tasks", filter=Q(tasks__status=TaskStatus.VALIDATED), distinct=True),
+            tasks_total=scoped_count_subquery(Task.objects.filter(scope)),
+            tasks_done=scoped_count_subquery(
+                Task.objects.filter(scope, status=TaskStatus.VALIDATED)
+            ),
             # A task with a blocker not resolved yet (apps/tasks: decision D-012).
-            tasks_blocked=Count("tasks", filter=Q(tasks__blockers__status__in=UNRESOLVED), distinct=True),
-            subsystems_count=Count("subsystems", distinct=True),
-            member_count=Count(
-                "members",
-                filter=Q(members__is_active=True, members__end_date__isnull=True),
-                distinct=True,
+            tasks_blocked=scoped_count_subquery(
+                Task.objects.filter(scope, blockers__status__in=UNRESOLVED)
+            ),
+            subsystems_count=scoped_count_subquery(Subsystem.objects.filter(scope)),
+            member_count=scoped_count_subquery(
+                ProjectMember.objects.filter(
+                    scope, is_active=True, end_date__isnull=True
+                ),
+                field="member_id",
             ),
             tasks_overdue=overdue_count(timezone.localdate()),
             status_order=STATUS_ORDER,
@@ -76,13 +98,26 @@ def annotated_project_queryset():
         summary="Projects (every member sees all of them)",
         parameters=[
             OpenApiParameter("status", enum=ProjectStatus.values, description="Only this status."),
-            OpenApiParameter("category", enum=ProjectCategory.values, description="Only this category."),
-            OpenApiParameter("project_kind", enum=ProjectKind.values, description="Only this project kind."),
+            OpenApiParameter(
+                "project_type",
+                enum=ProjectType.values,
+                description="Only this project type ('club' for club departments, 'technical' for all other units).",
+            ),
+            OpenApiParameter(
+                "hierarchy_role",
+                enum=ProjectHierarchyRole.values,
+                description="Only this hierarchy role ('program' for technical programs, 'part' for child parts).",
+            ),
             OpenApiParameter("season", int, description="Only projects belonging to this season ID."),
             OpenApiParameter(
                 "parent_project",
                 str,
-                description="Filter by parent project ID, code, or 'none'/'null' for top-level projects.",
+                description="Filter by parent Program ID, code, or 'none'/'null' for top-level projects.",
+            ),
+            OpenApiParameter(
+                "related_technical_project",
+                str,
+                description="Filter Club projects linked to this Technical project ID, code, or 'none'/'null'.",
             ),
             OpenApiParameter("search", str, description="Search in project name, code, key, or description."),
             OpenApiParameter(
@@ -124,7 +159,15 @@ class ProjectViewSet(
                 Prefetch(
                     "members",
                     queryset=ProjectMember.objects.filter(is_active=True, end_date__isnull=True)
-                    .select_related("member", "role_ref", "role_ref__permission_group", "org_unit", "assigned_by")
+                    .select_related(
+                        "project",
+                        "member",
+                        "role_ref",
+                        "role_ref__permission_group",
+                        "org_unit",
+                        "subsystem",
+                        "assigned_by",
+                    )
                     .order_by("-is_project_manager", "member__last_name", "member__first_name"),
                     to_attr="current_team",
                 )
@@ -132,10 +175,49 @@ class ProjectViewSet(
         params = self.request.query_params
         if params.get("status"):
             projects = projects.filter(status=params["status"])
-        if params.get("category"):
-            projects = projects.filter(category=params["category"])
-        if params.get("project_kind"):
-            projects = projects.filter(project_kind=params["project_kind"])
+        if params.get("project_type"):
+            projects = projects.filter(project_type=params["project_type"])
+        hierarchy_param = (params.get("hierarchy_role") or "").strip()
+        if hierarchy_param:
+            if hierarchy_param.lower() in ("none", "null"):
+                projects = projects.filter(hierarchy_role__isnull=True)
+            else:
+                projects = projects.filter(hierarchy_role=hierarchy_param)
+        # Backward-compatible translation for legacy ?project_kind= and ?category= filters.
+        legacy_kind = (params.get("project_kind") or "").strip()
+        if legacy_kind:
+            if legacy_kind == "club":
+                projects = projects.filter(project_type=ProjectType.CLUB)
+            elif legacy_kind == "technical_program":
+                projects = projects.filter(
+                    project_type=ProjectType.TECHNICAL, hierarchy_role=ProjectHierarchyRole.PROGRAM
+                )
+            elif legacy_kind == "technical_part":
+                projects = projects.filter(
+                    project_type=ProjectType.TECHNICAL, hierarchy_role=ProjectHierarchyRole.PART
+                )
+            elif legacy_kind == "technical_standalone":
+                projects = projects.filter(
+                    project_type=ProjectType.TECHNICAL,
+                    hierarchy_role=ProjectHierarchyRole.PROGRAM,
+                    sub_projects__isnull=True,
+                )
+            else:
+                projects = projects.none()
+        legacy_cat = (params.get("category") or "").strip()
+        if legacy_cat:
+            if legacy_cat == "club_project":
+                projects = projects.filter(project_type=ProjectType.CLUB)
+            elif legacy_cat == "formula_student":
+                projects = projects.filter(
+                    project_type=ProjectType.TECHNICAL, hierarchy_role=ProjectHierarchyRole.PROGRAM
+                )
+            elif legacy_cat in ("ic", "ev", "complementary_competition"):
+                projects = projects.filter(project_type=ProjectType.TECHNICAL).exclude(
+                    hierarchy_role=ProjectHierarchyRole.PROGRAM
+                )
+            else:
+                projects = projects.none()
         if params.get("season") and params["season"].isdigit():
             projects = projects.filter(season_id=int(params["season"]))
         parent_param = (params.get("parent_project") or "").strip()
@@ -146,6 +228,14 @@ class ProjectViewSet(
                 projects = projects.filter(parent_project_id=int(parent_param))
             else:
                 projects = projects.filter(parent_project__code=parent_param)
+        related_param = (params.get("related_technical_project") or "").strip()
+        if related_param:
+            if related_param.lower() in ("none", "null"):
+                projects = projects.filter(related_technical_project__isnull=True)
+            elif related_param.isdigit():
+                projects = projects.filter(related_technical_project_id=int(related_param))
+            else:
+                projects = projects.filter(related_technical_project__code=related_param)
         search = (params.get("search") or "").strip()
         if search:
             projects = projects.filter(
@@ -217,17 +307,54 @@ class ProjectViewSet(
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
-def _base_project_member_queryset(project_id: int):
-    return (
-        ProjectMember.objects.filter(project_id=project_id)
-        .select_related("project", "member", "role_ref", "role_ref__permission_group", "org_unit", "assigned_by")
-        .order_by("-is_project_manager", "-is_active", "member__last_name", "member__first_name", "id")
+def _base_project_member_queryset(project_id: int, *, include_child_parts: bool = False):
+    scope = (
+        Q(project_id=project_id) | Q(project__parent_project_id=project_id)
+        if include_child_parts
+        else Q(project_id=project_id)
     )
+    qs = (
+        ProjectMember.objects.filter(scope)
+        .select_related(
+            "project",
+            "member",
+            "role_ref",
+            "role_ref__permission_group",
+            "org_unit",
+            "subsystem",
+            "assigned_by",
+        )
+    )
+    if include_child_parts:
+        qs = qs.annotate(
+            _is_direct=Case(
+                When(project_id=project_id, then=Value(0)),
+                default=Value(1),
+                output_field=IntegerField(),
+            )
+        ).order_by(
+            "_is_direct",
+            "project__name",
+            "-is_project_manager",
+            "-is_active",
+            "member__last_name",
+            "member__first_name",
+            "id",
+        )
+    else:
+        qs = qs.order_by(
+            "-is_project_manager",
+            "-is_active",
+            "member__last_name",
+            "member__first_name",
+            "id",
+        )
+    return qs
 
 
 class ProjectMemberListCreateView(generics.ListCreateAPIView):
     """
-    GET  /api/projects/<pk>/members/ — List scoped project roster.
+    GET  /api/projects/<pk>/members/ — List scoped project roster (rolls up child Parts for Programs unless ?direct_only=true).
     POST /api/projects/<pk>/members/ — Add a scoped member (or swap PM atomically).
     """
 
@@ -239,9 +366,22 @@ class ProjectMemberListCreateView(generics.ListCreateAPIView):
             return [IsAuthenticated(), IsProjectAdminOrManager()]
         return [IsAuthenticated()]
 
+    def get_serializer_context(self):
+        ctx = super().get_serializer_context()
+        pk = self.kwargs.get("pk")
+        if pk is not None:
+            ctx["parent_project_id"] = int(pk)
+        return ctx
+
     def get_queryset(self):
         project = get_object_or_404(Project, pk=self.kwargs["pk"])
-        qs = _base_project_member_queryset(project.id)
+        direct_only = (self.request.query_params.get("direct_only") or "").strip().lower() in (
+            "true",
+            "1",
+            "yes",
+        )
+        include_children = project.is_program and not direct_only
+        qs = _base_project_member_queryset(project.id, include_child_parts=include_children)
 
         is_active = self.request.query_params.get("is_active")
         if is_active is not None:
@@ -264,11 +404,12 @@ class ProjectMemberListCreateView(generics.ListCreateAPIView):
         return qs
 
     @extend_schema(
-        summary="List project team assignments",
+        summary="List project team assignments (rolls up child Parts for Programs unless direct_only=true)",
         parameters=[
             OpenApiParameter("is_active", bool, description="Filter by active/historical assignments."),
             OpenApiParameter("scope_type", enum=ProjectMemberScope.values, description="Filter by assignment scope."),
             OpenApiParameter("is_project_manager", bool, description="Filter by Project Manager flag."),
+            OpenApiParameter("direct_only", bool, description="Return only direct assignments on this project (disable Program rollup)."),
         ],
         responses={200: ProjectTeamMemberSerializer(many=True)},
     )
@@ -284,12 +425,19 @@ class ProjectMemberListCreateView(generics.ListCreateAPIView):
         return self.create(request, *args, **kwargs)
 
     def create(self, request, *args, **kwargs):
-        project = get_object_or_404(Project.objects.select_related("org_unit"), pk=self.kwargs["pk"])
+        project = get_object_or_404(
+            Project.objects.select_related("org_unit", "parent_project"), pk=self.kwargs["pk"]
+        )
         inp = ProjectMemberWriteSerializer(data=request.data)
         inp.is_valid(raise_exception=True)
         pm_row = ProjectMemberService.add_member(request.user, project, inp.validated_data)
         hydrated = _base_project_member_queryset(project.id).get(pk=pm_row.pk)
-        return Response(ProjectTeamMemberSerializer(hydrated).data, status=status.HTTP_201_CREATED)
+        return Response(
+            ProjectTeamMemberSerializer(
+                hydrated, context={**self.get_serializer_context(), "parent_project_id": project.id}
+            ).data,
+            status=status.HTTP_201_CREATED,
+        )
 
 
 class ProjectMemberDetailView(generics.RetrieveUpdateDestroyAPIView):
@@ -344,13 +492,13 @@ class ProjectMemberDetailView(generics.RetrieveUpdateDestroyAPIView):
 class ProjectSubsystemsView(APIView):
     """
     GET /api/projects/<pk>/subsystems/ — list subsystems for a project (automatically includes
-    child sub-projects when `project_kind == 'technical_program'`). Supports `?view=tree` and `?org_unit=<id>`.
+    child Parts when `hierarchy_role == 'program'`). Supports `?view=tree` and `?org_unit=<id>`.
     """
 
     permission_classes = [IsAuthenticated]
 
     @extend_schema(
-        summary="List or tree-view subsystems of a project (rolls up child sub-projects for programs)",
+        summary="List or tree-view subsystems of a project (rolls up child Parts for Programs)",
         parameters=[
             OpenApiParameter("view", enum=["flat", "tree"], description="Return flat list or nested hierarchy tree."),
             OpenApiParameter("org_unit", int, description="Filter by technical department ID."),
@@ -360,7 +508,10 @@ class ProjectSubsystemsView(APIView):
                 name="ProjectSubsystemsResponse",
                 fields={
                     "project_id": serializers.IntegerField(),
-                    "project_kind": serializers.CharField(),
+                    "project_type": serializers.ChoiceField(choices=ProjectType.choices),
+                    "hierarchy_role": serializers.ChoiceField(
+                        choices=ProjectHierarchyRole.choices, allow_null=True
+                    ),
                     "view": serializers.CharField(),
                     "subsystems": serializers.ListField(child=serializers.DictField()),
                 },
@@ -375,7 +526,7 @@ class ProjectSubsystemsView(APIView):
 
         project = get_object_or_404(Project, pk=pk)
         project_ids = [project.id]
-        if project.project_kind == ProjectKind.TECHNICAL_PROGRAM:
+        if project.hierarchy_role == ProjectHierarchyRole.PROGRAM:
             child_ids = list(Project.objects.filter(parent_project=project).values_list("id", flat=True))
             project_ids.extend(child_ids)
 
@@ -392,7 +543,8 @@ class ProjectSubsystemsView(APIView):
             return Response(
                 {
                     "project_id": project.id,
-                    "project_kind": project.project_kind,
+                    "project_type": project.project_type,
+                    "hierarchy_role": project.hierarchy_role,
                     "view": "tree",
                     "subsystems": tree,
                 },
@@ -421,7 +573,8 @@ class ProjectSubsystemsView(APIView):
         return Response(
             {
                 "project_id": project.id,
-                "project_kind": project.project_kind,
+                "project_type": project.project_type,
+                "hierarchy_role": project.hierarchy_role,
                 "view": "flat",
                 "subsystems": serializer.data,
             },

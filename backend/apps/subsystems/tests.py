@@ -133,11 +133,15 @@ class SubsystemApiTests(APITestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIsNone(self.step_state(response, 5)["waiting_for"])
 
-    def test_steps_that_do_not_apply_to_the_car_are_refused(self):
-        ic_only = LifecycleStep.objects.create(step_order=8, name="Engine bench test", applies_to_ev=False)
+    def test_steps_that_do_not_apply_to_the_project_are_refused(self):
+        other_project_step = LifecycleStep.objects.create(
+            step_order=8, name="Engine bench test", project=self.t.ic
+        )
         self.as_member(self.t.lead)
         response = self.client.patch(
-            f"/api/subsystems/{self.t.battery.id}/steps/{ic_only.id}/", {"is_complete": True}, format="json"
+            f"/api/subsystems/{self.t.battery.id}/steps/{other_project_step.id}/",
+            {"is_complete": True},
+            format="json",
         )
         self.assertEqual(response.status_code, 400)
         steps = self.client.get(f"/api/subsystems/{self.t.battery.id}/").json()["steps"]

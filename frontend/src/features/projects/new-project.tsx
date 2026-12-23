@@ -15,25 +15,22 @@ import { TextField } from "@/components/ui/text-field";
 import type { Member, OrgUnit } from "@/features/members/api";
 import { useMembers, useOrgUnits } from "@/features/members/use-members";
 import {
-  PROJECT_CATEGORIES,
+  PROJECT_HIERARCHY_ROLES,
+  PROJECT_TYPES,
   createProject,
-  type ProjectCategory,
+  inferProjectType,
+  type Project,
   type ProjectCreate,
+  type ProjectHierarchyRole,
   type ProjectStatus,
+  type ProjectType,
 } from "@/features/work/api";
-import { useProjectCreating } from "@/features/work/queries";
+import { useProjectCreating, useProjects } from "@/features/work/queries";
 import { useRouter } from "@/i18n/navigation";
 import { errorText } from "@/lib/error-text";
 import { DepartmentsField, departmentChoices } from "./departments-field";
 
 const STARTING_STATUSES: ProjectStatus[] = ["planned", "active"];
-// Codes of the units that run each kind of project (seed_org_units): the cars are the FS team's, the
-// complementary competition the MATE ROV team's (decision D-025).
-const UNIT_OF_CATEGORY: Partial<Record<ProjectCategory, string>> = {
-  ic: "fs-team",
-  ev: "fs-team",
-  complementary_competition: "rov-team",
-};
 
 const textareaClass =
   "w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink shadow-xs focus:border-navy focus:ring-3 focus:ring-navy/10 focus:outline-none";
@@ -54,6 +51,8 @@ export function NewProject() {
   const creating = useProjectCreating();
   const members = useMembers();
   const units = useOrgUnits();
+  const programs = useProjects({ hierarchy_role: "program" });
+  const technicalProjects = useProjects({ project_type: "technical" });
   const error = creating.error ?? members.error ?? units.error;
 
   return (
@@ -74,6 +73,8 @@ export function NewProject() {
           canNameManager={creating.data.can_name_manager}
           units={units.data.filter((unit) => unit.is_active && creating.data!.unit_ids.includes(unit.id))}
           allUnits={units.data}
+          programs={programs.data ?? []}
+          technicalProjects={technicalProjects.data ?? []}
         />
       )}
     </div>
@@ -85,11 +86,15 @@ function NewProjectForm({
   canNameManager,
   units,
   allUnits,
+  programs,
+  technicalProjects,
 }: {
   managers: Member[];
   canNameManager: boolean;
   units: OrgUnit[];
   allUnits: OrgUnit[];
+  programs: Project[];
+  technicalProjects: Project[];
 }) {
   const t = useTranslations("Projects");
   const tWork = useTranslations("Work");
@@ -97,9 +102,15 @@ function NewProjectForm({
   const router = useRouter();
   const queryClient = useQueryClient();
   const descriptionId = useId();
+  const initialUnit = units.length === 1 ? units[0] : null;
   const [name, setName] = useState("");
-  const [category, setCategory] = useState<ProjectCategory | "">("");
-  const [unitId, setUnitId] = useState(units.length === 1 ? String(units[0].id) : "");
+  const [projectType, setProjectType] = useState<ProjectType | "">(
+    initialUnit ? inferProjectType(initialUnit.type) : "",
+  );
+  const [hierarchyRole, setHierarchyRole] = useState<ProjectHierarchyRole>("program");
+  const [parentProjectId, setParentProjectId] = useState("");
+  const [relatedTechProjectId, setRelatedTechProjectId] = useState("");
+  const [unitId, setUnitId] = useState(initialUnit ? String(initialUnit.id) : "");
   const [departmentIds, setDepartmentIds] = useState<number[]>([]);
   const [managerId, setManagerId] = useState("");
   const [status, setStatus] = useState<ProjectStatus>("planned");
@@ -107,7 +118,15 @@ function NewProjectForm({
   const [start, setStart] = useState("");
   const [end, setEnd] = useState("");
   const [description, setDescription] = useState("");
-  const sorted = [...units].sort((a, b) => a.name.localeCompare(b.name));
+
+  const availableUnits = [...units]
+    .filter((unit) => !projectType || inferProjectType(unit.type) === projectType)
+    .sort((a, b) => a.name.localeCompare(b.name));
+
+  const availablePrograms = programs
+    .filter((prog) => prog.hierarchy_role === "program" && (!projectType || prog.project_type === projectType))
+    .filter((prog) => units.some((unit) => unit.id === prog.org_unit.id))
+    .sort((a, b) => a.name.localeCompare(b.name));
 
   const save = useMutation({
     mutationFn: (body: ProjectCreate) => createProject(body),
@@ -117,19 +136,75 @@ function NewProjectForm({
     },
   });
 
-  function chooseCategory(value: ProjectCategory | "") {
-    setCategory(value);
-    const code = value ? UNIT_OF_CATEGORY[value] : undefined;
-    const unit = code ? units.find((item) => item.code === code) : undefined;
-    if (unit) setUnitId(String(unit.id));
+  function chooseType(nextType: ProjectType | "") {
+    setProjectType(nextType);
+    if (nextType) {
+      const currentUnit = units.find((u) => String(u.id) === unitId);
+      if (currentUnit && inferProjectType(currentUnit.type) !== nextType) {
+        setUnitId("");
+      }
+      const matchingUnits = units.filter((u) => inferProjectType(u.type) === nextType);
+      if (matchingUnits.length === 1) {
+        setUnitId(String(matchingUnits[0].id));
+      }
+      const currentParent = programs.find((p) => String(p.id) === parentProjectId);
+      if (currentParent && currentParent.project_type !== nextType) {
+        setParentProjectId("");
+      }
+      if (nextType === "club") {
+        setHierarchyRole("program");
+        setParentProjectId("");
+      } else {
+        setRelatedTechProjectId("");
+      }
+    }
+  }
+
+  function chooseUnit(nextUnitId: string) {
+    setUnitId(nextUnitId);
+    const chosenUnit = units.find((u) => String(u.id) === nextUnitId);
+    if (chosenUnit) {
+      const derived = inferProjectType(chosenUnit.type);
+      setProjectType(derived);
+      const currentParent = programs.find((p) => String(p.id) === parentProjectId);
+      if (currentParent && currentParent.org_unit.id !== chosenUnit.id) {
+        setParentProjectId("");
+      }
+    }
+  }
+
+  function chooseHierarchy(nextRole: ProjectHierarchyRole) {
+    setHierarchyRole(nextRole);
+    if (nextRole !== "part") {
+      setParentProjectId("");
+    }
+  }
+
+  function chooseParentProgram(nextParentId: string) {
+    setParentProjectId(nextParentId);
+    const parent = programs.find((p) => String(p.id) === nextParentId);
+    if (parent) {
+      setProjectType(parent.project_type ?? inferProjectType(parent.org_unit.type));
+      setUnitId(String(parent.org_unit.id));
+    }
   }
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    if (!category) return;
+    const chosenUnit = units.find((u) => String(u.id) === unitId);
+    const resolvedType = projectType || (chosenUnit ? inferProjectType(chosenUnit.type) : "");
+    if (!resolvedType || !unitId) return;
+    if (resolvedType === "technical" && hierarchyRole === "part" && !parentProjectId) return;
     save.mutate({
       name: name.trim(),
-      category,
+      project_type: resolvedType,
+      hierarchy_role: resolvedType === "club" ? null : hierarchyRole,
+      ...(resolvedType === "technical" && hierarchyRole === "part"
+        ? { parent_project_id: Number(parentProjectId) }
+        : { parent_project_id: null }),
+      ...(resolvedType === "club"
+        ? { related_technical_project_id: relatedTechProjectId ? Number(relatedTechProjectId) : null }
+        : { related_technical_project_id: null }),
       org_unit_id: Number(unitId),
       department_ids: departmentIds.filter((id) => id !== Number(unitId)),
       ...(canNameManager ? { project_manager_id: managerId ? Number(managerId) : null } : {}),
@@ -155,26 +230,83 @@ function NewProjectForm({
             />
           </div>
           <SelectField
-            label={t("newCategory")}
+            label={t("newType")}
             required
-            value={category}
-            onChange={(event) => chooseCategory(event.target.value as ProjectCategory | "")}
+            value={projectType}
+            onChange={(event) => chooseType(event.target.value as ProjectType | "")}
           >
-            <option value="">{t("newChooseCategory")}</option>
-            {PROJECT_CATEGORIES.map((value) => (
+            <option value="">{t("newChooseType")}</option>
+            {PROJECT_TYPES.map((value) => (
               <option key={value} value={value}>
-                {tWork(`category.${value}`)}
+                {tWork(`projectType.${value}`)}
               </option>
             ))}
           </SelectField>
-          <SelectField label={t("newUnit")} required value={unitId} onChange={(event) => setUnitId(event.target.value)}>
-            <option value="">{t("newChooseUnit")}</option>
-            {sorted.map((unit) => (
-              <option key={unit.id} value={unit.id}>
-                {unit.name}
-              </option>
-            ))}
-          </SelectField>
+          {projectType === "technical" ? (
+            <SelectField
+              label={t("newHierarchy")}
+              required
+              value={hierarchyRole}
+              onChange={(event) => chooseHierarchy(event.target.value as ProjectHierarchyRole)}
+            >
+              {PROJECT_HIERARCHY_ROLES.map((value) => (
+                <option key={value} value={value}>
+                  {tWork(`hierarchyRole.${value}`)}
+                </option>
+              ))}
+            </SelectField>
+          ) : null}
+          {projectType === "technical" && hierarchyRole === "part" ? (
+            <div className="sm:col-span-2">
+              <SelectField
+                label={t("newParentProgram")}
+                required
+                value={parentProjectId}
+                onChange={(event) => chooseParentProgram(event.target.value)}
+              >
+                <option value="">{t("newChooseParentProgram")}</option>
+                {availablePrograms.map((prog) => (
+                  <option key={prog.id} value={prog.id}>
+                    {prog.name} ({prog.org_unit.name})
+                  </option>
+                ))}
+              </SelectField>
+            </div>
+          ) : null}
+          {projectType === "club" && technicalProjects.length > 0 ? (
+            <div className="sm:col-span-2">
+              <SelectField
+                label={t("wizard.relatedToLabel")}
+                value={relatedTechProjectId}
+                onChange={(event) => setRelatedTechProjectId(event.target.value)}
+              >
+                <option value="">{t("wizard.relatedToNone")}</option>
+                {technicalProjects.map((tp) => (
+                  <option key={tp.id} value={tp.id}>
+                    {tp.hierarchy_role === "part" ? "↳ " : ""}
+                    {tp.name} (
+                    {tp.hierarchy_role ? tWork(`hierarchyRole.${tp.hierarchy_role}`) : tWork("projectType.technical")})
+                  </option>
+                ))}
+              </SelectField>
+            </div>
+          ) : null}
+          <div className="sm:col-span-2">
+            <SelectField
+              label={t("newUnit")}
+              required
+              value={unitId}
+              disabled={projectType === "technical" && hierarchyRole === "part" && Boolean(parentProjectId)}
+              onChange={(event) => chooseUnit(event.target.value)}
+            >
+              <option value="">{t("newChooseUnit")}</option>
+              {availableUnits.map((unit) => (
+                <option key={unit.id} value={unit.id}>
+                  {unit.name}
+                </option>
+              ))}
+            </SelectField>
+          </div>
           <div className="sm:col-span-2">
             <DepartmentsField
               units={departmentChoices(allUnits, Number(unitId) || null)}

@@ -62,9 +62,7 @@ export function SubsystemsExplorer() {
   );
   const mineQuery = useMySubsystems(includeCompleteMine, tab === "mine");
 
-  const techProjects = (projects.data ?? []).filter(
-    (p) => p.category !== "club_project" && p.project_kind !== "technical_program",
-  );
+  const techProjects = (projects.data ?? []).filter((p) => p.project_type === "technical");
   const techUnits = (orgUnits.data ?? []).filter(
     (u) => u.is_active && (u.type === "fs_department" || u.type === "technical_department"),
   );

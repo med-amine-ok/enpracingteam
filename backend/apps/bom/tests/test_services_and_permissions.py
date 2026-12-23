@@ -21,7 +21,7 @@ from apps.bom.services.bom_service import BomService
 from apps.bom.services.exceptions import BomValidationError
 from apps.bom.services.workflow_service import BomWorkflowService
 from apps.members.models import Member, MemberRoleType, Membership, OrgUnit, OrgUnitType, Role, RoleScope
-from apps.projects.models import Project, ProjectCategory, ProjectKind, ProjectStatus
+from apps.projects.models import Project, ProjectHierarchyRole, ProjectStatus, ProjectType
 from apps.subsystems.models import MemberLevel, MemberSubsystem, Subsystem
 from apps.task_management.models import ProjectDepartment
 
@@ -94,8 +94,8 @@ class BomServiceAndPermissionsTests(TestCase):
         cls.ic_project = Project.objects.create(
             code="ic-2027",
             name="IC 2027 Car",
-            category=ProjectCategory.IC,
-            project_kind=ProjectKind.TECHNICAL_PART,
+            project_type=ProjectType.TECHNICAL,
+            hierarchy_role=ProjectHierarchyRole.PROGRAM,
             org_unit=cls.fs_team,
             status=ProjectStatus.ACTIVE,
             project_manager=cls.ic_pm,
@@ -103,8 +103,8 @@ class BomServiceAndPermissionsTests(TestCase):
         cls.rov_project = Project.objects.create(
             code="rov-2027",
             name="MATE ROV 2027",
-            category=ProjectCategory.COMPLEMENTARY,
-            project_kind=ProjectKind.TECHNICAL_STANDALONE,
+            project_type=ProjectType.TECHNICAL,
+            hierarchy_role=ProjectHierarchyRole.PROGRAM,
             org_unit=cls.rov_team,
             status=ProjectStatus.ACTIVE,
         )

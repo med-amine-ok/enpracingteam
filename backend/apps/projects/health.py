@@ -4,7 +4,7 @@ completed. An active project is at risk once one of its tasks is late or blocked
 more than BEHIND_POINTS behind the share of its calendar gone.
 """
 
-from django.db.models import Count, IntegerField, OuterRef, Subquery, TextChoices
+from django.db.models import Count, IntegerField, OuterRef, Q, Subquery, TextChoices, Value
 from django.db.models.functions import Coalesce
 from django.utils.translation import pgettext_lazy
 
@@ -24,14 +24,34 @@ class ProjectHealth(TextChoices):
     COMPLETED = "completed", pgettext_lazy("project health", "Completed")
 
 
-def overdue_count(today):
-    """An annotation: the project's open tasks past their due date, except those a validated blocker freezes."""
-    late = (
-        Task.objects.filter(project=OuterRef("pk"), status__in=OPEN_STATUSES, due_date__lt=today)
-        .exclude(blockers__status=BlockerStatus.VALIDATED)
-        .order_by().values("project").annotate(count=Count("pk", distinct=True)).values("count")
+def project_scope_q():
+    """Correlated scope filter matching a project's own records plus those of its child Parts."""
+    return Q(project_id=OuterRef("pk")) | Q(project__parent_project_id=OuterRef("pk"))
+
+
+def scoped_count_subquery(qs, field="pk"):
+    """Scalar count subquery collapsed to a single row via constant grouping (avoids multi-row SQL errors
+    and Cartesian JOIN multiplication when rolling up child Parts into a Program)."""
+    sub = (
+        qs.order_by()
+        .annotate(_grp=Value(1))
+        .values("_grp")
+        .annotate(_cnt=Count(field, distinct=True))
+        .values("_cnt")[:1]
     )
-    return Coalesce(Subquery(late, output_field=IntegerField()), 0)
+    return Coalesce(Subquery(sub, output_field=IntegerField()), 0)
+
+
+def overdue_count(today):
+    """An annotation: the project's (and, for Programs, child Parts') open tasks past their due date,
+    except those a validated blocker freezes."""
+    return scoped_count_subquery(
+        Task.objects.filter(
+            project_scope_q(),
+            status__in=OPEN_STATUSES,
+            due_date__lt=today,
+        ).exclude(blockers__status=BlockerStatus.VALIDATED)
+    )
 
 
 def project_health(project, today):

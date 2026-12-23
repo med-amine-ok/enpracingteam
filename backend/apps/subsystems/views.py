@@ -103,7 +103,9 @@ def _parse_int(raw: str, param_name: str) -> int:
 
 def _base_subsystem_queryset():
     return (
-        Subsystem.objects.select_related("project", "org_unit", "parent_subsystem")
+        Subsystem.objects.select_related(
+            "project", "project__parent_project", "org_unit", "parent_subsystem"
+        )
         .prefetch_related(
             Prefetch(
                 "member_assignments",
@@ -305,8 +307,9 @@ class SubsystemTreeView(APIView):
     @extend_schema(
         summary="Nested subsystem hierarchy tree with rolled-up progress and member counts",
         parameters=[
-            OpenApiParameter("project", int, description="Filter by project ID."),
+            OpenApiParameter("project", int, description="Filter by project ID (rolls up child Parts for Programs unless direct_only=true)."),
             OpenApiParameter("org_unit", int, description="Filter by technical department ID."),
+            OpenApiParameter("direct_only", bool, description="Disable Program rollup to child Parts."),
         ],
         responses=SubsystemTreeNodeSerializer(many=True),
     )
@@ -314,6 +317,16 @@ class SubsystemTreeView(APIView):
         params = request.query_params
         project_id = _parse_int(params["project"], "project") if params.get("project") else None
         org_unit_id = _parse_int(params["org_unit"], "org_unit") if params.get("org_unit") else None
+        direct_only = _parse_bool(params.get("direct_only")) is True
+        if project_id is not None and not direct_only:
+            child_ids = list(
+                Project.objects.filter(parent_project_id=project_id).values_list("id", flat=True)
+            )
+            if child_ids:
+                tree = SubsystemService.build_tree(
+                    project_ids=[project_id, *child_ids], org_unit_id=org_unit_id
+                )
+                return Response(tree, status=status.HTTP_200_OK)
         tree = SubsystemService.build_tree(project_id=project_id, org_unit_id=org_unit_id)
         return Response(tree, status=status.HTTP_200_OK)
 
@@ -421,8 +434,9 @@ class SubsystemCloneBlueprintView(APIView):
     list=extend_schema(
         summary="Subsystems with their lifecycle progress, rollups, and assigned members",
         parameters=[
-            OpenApiParameter("project", int, description="Filter by project ID."),
-            OpenApiParameter("project_code", str, description="Filter by project code."),
+            OpenApiParameter("project", int, description="Filter by project ID (rolls up child Parts for Programs unless direct_only=true)."),
+            OpenApiParameter("project_code", str, description="Filter by project code (rolls up child Parts for Programs unless direct_only=true)."),
+            OpenApiParameter("direct_only", bool, description="Return only subsystems owned directly by the project."),
             OpenApiParameter("org_unit", int, description="Filter by technical department ID."),
             OpenApiParameter("org_unit_code", str, description="Filter by technical department code."),
             OpenApiParameter("status", enum=SubsystemStatus.values, description="Filter by subsystem status."),
@@ -480,10 +494,21 @@ class SubsystemViewSet(
         for name in ("project", "org_unit"):
             if params.get(name) and not params[name].isdigit():
                 raise ValidationError({name: _("A number is expected.")})
+        direct_only = _parse_bool(params.get("direct_only")) is True
         if params.get("project"):
-            subsystems = subsystems.filter(project_id=int(params["project"]))
+            pid = int(params["project"])
+            if direct_only:
+                subsystems = subsystems.filter(project_id=pid)
+            else:
+                subsystems = subsystems.filter(Q(project_id=pid) | Q(project__parent_project_id=pid))
         if params.get("project_code"):
-            subsystems = subsystems.filter(project__code=params["project_code"].strip())
+            pcode = params["project_code"].strip()
+            if direct_only:
+                subsystems = subsystems.filter(project__code=pcode)
+            else:
+                subsystems = subsystems.filter(
+                    Q(project__code=pcode) | Q(project__parent_project__code=pcode)
+                )
         if params.get("org_unit"):
             subsystems = subsystems.filter(org_unit_id=int(params["org_unit"]))
         if params.get("org_unit_code"):

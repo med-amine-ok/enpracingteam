@@ -37,9 +37,7 @@ export function CloneBlueprintModal({
   const [codePrefix, setCodePrefix] = useState("");
   const [includeMembers, setIncludeMembers] = useState(false);
 
-  const techProjects = (projects.data ?? []).filter(
-    (p) => p.category !== "club_project" && p.project_kind !== "technical_program",
-  );
+  const techProjects = (projects.data ?? []).filter((p) => p.project_type === "technical");
   const parsedSourceId = sourceId ? Number(sourceId) : undefined;
   const sourceSubs = useSubsystemsList(
     parsedSourceId ? { project: parsedSourceId } : {},

@@ -72,7 +72,10 @@ class TaskApiTests(APITestCase):
     def test_a_listed_task_carries_what_a_card_shows(self):
         self.as_member(self.t.outsider)
         design = self.client.get("/api/tasks/?search=battery").json()["results"][0]
-        self.assertEqual(design["project"], {"id": self.t.ev.id, "name": "EV Test", "category": "ev"})
+        self.assertEqual(
+            design["project"],
+            {"id": self.t.ev.id, "name": "EV Test", "project_type": "technical", "hierarchy_role": "program"},
+        )
         self.assertEqual(design["subsystem"], {"id": self.t.battery.id, "name": "Battery"})
         self.assertEqual(design["lifecycle_step"]["step_order"], 2)
         self.assertEqual(design["assignees"], [
@@ -96,9 +99,9 @@ class TaskApiTests(APITestCase):
             detail = self.client.get(f"/api/tasks/{self.design.id}/", HTTP_ACCEPT_LANGUAGE=language).json()
             self.assertEqual(detail["lifecycle_step"], {**step, "name": name}, language)
 
-    def test_only_the_steps_of_the_projects_car(self):
-        # An IC-only step (applies_to_ev off in the admin) is refused for the EV project (decision D-023).
-        engine_test = LifecycleStep.objects.create(step_order=20, name="Engine bench test", applies_to_ev=False)
+    def test_only_the_steps_of_the_project(self):
+        # A custom step scoped to another project is refused for the EV project.
+        engine_test = LifecycleStep.objects.create(step_order=20, name="Engine bench test", project=self.t.ic)
         self.as_member(self.t.manager)
         refused = self.create(lifecycle_step_id=engine_test.id)
         self.assertEqual(refused.status_code, 400)

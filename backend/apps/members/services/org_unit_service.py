@@ -437,19 +437,18 @@ class OrgUnitService:
         Build the project-centric organizational hierarchy for `root_unit` (typically
         Project Department `dept-projet` or a technical team root `fs-team` / `rov-team`)
         in O(1) SQL queries:
-          programs (e.g. Formula Student 2026-2027) -> split parts (EV, IC) ->
-          Project Manager (Team Lead), Team Board, Participating Departments & Heads,
-          nested Subsystems -> Main & Junior members + unassigned department members,
-          plus standalone technical projects (e.g. MATE ROV Pioneer 2027).
+          programs (e.g. Formula Student 2026-2027 with EV & IC Parts, or MATE ROV Pioneer 2027
+          directly owning its departments/subsystems) -> Project Manager (Team Lead), Team Board,
+          Participating Departments & Heads, nested Subsystems -> Main & Junior members +
+          unassigned department members.
         """
-        from django.db.models import Count, Q
         from django.utils import timezone
 
         from apps.members.models import MemberLevel, MemberRoleType
-        from apps.projects.health import overdue_count, project_health
-        from apps.projects.models import Project, ProjectKind
+        from apps.projects.health import overdue_count, project_health, project_scope_q, scoped_count_subquery
+        from apps.projects.models import Project, ProjectHierarchyRole
         from apps.subsystems.models import MemberSubsystem, Subsystem
-        from apps.tasks.models import UNRESOLVED, TaskStatus
+        from apps.tasks.models import UNRESOLVED, Task, TaskStatus
 
         def _unit_ref(u: OrgUnit) -> dict:
             return {"id": u.id, "code": u.code, "name": u.name, "type": u.type}
@@ -500,14 +499,19 @@ class OrgUnitService:
 
         # Fetch all projects owned by root_unit or any descendant org unit
         today = timezone.localdate()
+        scope = project_scope_q()
         projects = list(
             Project.objects.filter(org_unit_id__in=list(unit_by_id))
             .select_related("org_unit", "parent_project", "project_manager")
             .prefetch_related("departments")
             .annotate(
-                tasks_total=Count("tasks", distinct=True),
-                tasks_done=Count("tasks", filter=Q(tasks__status=TaskStatus.VALIDATED), distinct=True),
-                tasks_blocked=Count("tasks", filter=Q(tasks__blockers__status__in=UNRESOLVED), distinct=True),
+                tasks_total=scoped_count_subquery(Task.objects.filter(scope)),
+                tasks_done=scoped_count_subquery(
+                    Task.objects.filter(scope, status=TaskStatus.VALIDATED)
+                ),
+                tasks_blocked=scoped_count_subquery(
+                    Task.objects.filter(scope, blockers__status__in=UNRESOLVED)
+                ),
                 tasks_overdue=overdue_count(today),
             )
             .order_by("id")
@@ -563,6 +567,10 @@ class OrgUnitService:
             return [
                 u for u in children_by_parent.get(team_unit_id, [])
                 if u.type == OrgUnitType.GOVERNING_BODY
+                or any(
+                    ms.role.role_type == MemberRoleType.ADMIN
+                    for ms in memberships_by_unit.get(u.id, [])
+                )
             ]
 
         def _team_board_for(team_unit_id: int) -> list[dict]:
@@ -710,8 +718,8 @@ class OrgUnitService:
                 "id": proj.id,
                 "code": proj.code,
                 "name": proj.name,
-                "category": proj.category,
-                "project_kind": proj.project_kind,
+                "project_type": proj.project_type,
+                "hierarchy_role": proj.hierarchy_role,
                 "status": proj.status,
                 "health": project_health(proj, today),
                 "org_unit": _unit_ref(proj.org_unit),
@@ -722,35 +730,32 @@ class OrgUnitService:
 
         parts_by_parent: dict[int, list[Project]] = defaultdict(list)
         programs_raw: list[Project] = []
-        standalone_raw: list[Project] = []
         for p in projects:
-            if p.project_kind == ProjectKind.TECHNICAL_PROGRAM:
+            if p.hierarchy_role == ProjectHierarchyRole.PROGRAM:
                 programs_raw.append(p)
             elif p.parent_project_id is not None:
                 parts_by_parent[p.parent_project_id].append(p)
-            else:
-                standalone_raw.append(p)
 
-        # Order child parts with EV before IC, then alphabetically by category / id.
-        part_order = {"ev": 0, "ic": 1}
+        # Order child Parts deterministically by name then id (e.g. EV before IC naturally).
         programs: list[dict] = []
         for prog in programs_raw:
             parts = sorted(
                 parts_by_parent.get(prog.id, []),
-                key=lambda part: (part_order.get(part.category, 99), part.id),
+                key=lambda part: (part.name.lower(), part.id),
             )
             programs.append(
                 {
                     "id": prog.id,
                     "code": prog.code,
                     "name": prog.name,
-                    "category": prog.category,
-                    "project_kind": prog.project_kind,
+                    "project_type": prog.project_type,
+                    "hierarchy_role": prog.hierarchy_role,
                     "status": prog.status,
                     "health": project_health(prog, today),
                     "org_unit": _unit_ref(prog.org_unit),
                     "project_manager": _project_manager_for(prog),
                     "team_board": _team_board_for(prog.org_unit_id),
+                    "departments": _departments_for(prog),
                     "parts": [_serialize_project(part) for part in parts],
                 }
             )
@@ -759,5 +764,4 @@ class OrgUnitService:
             "org_unit": _unit_ref(root_unit),
             "department_heads": dept_heads,
             "programs": programs,
-            "standalone_projects": [_serialize_project(p) for p in standalone_raw],
         }

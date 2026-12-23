@@ -1209,7 +1209,8 @@ class RoleListCreateView(generics.ListCreateAPIView):
         parameters=[
             OpenApiParameter("scope", OpenApiTypes.STR, description="Filter by RoleScope (club/fs_team/technical_project)."),
             OpenApiParameter("role_type", OpenApiTypes.STR, description="Filter by MemberRoleType."),
-            OpenApiParameter("project", OpenApiTypes.STR, description="Filter by Project ID, code, or 'null' for catalog roles."),
+            OpenApiParameter("project", OpenApiTypes.STR, description="Filter by Project ID, code, or 'null' for catalog roles (Programs roll up child Parts; Parts also include parent Program roles unless direct_only=true)."),
+            OpenApiParameter("direct_only", OpenApiTypes.BOOL, description="Only direct roles on the target project (disable Program/Part containment lookup)."),
             OpenApiParameter("can_be_project_manager", OpenApiTypes.BOOL, description="Filter by PM eligibility."),
             OpenApiParameter("permission_group", OpenApiTypes.STR, description="Filter by predefined permission group ID or name."),
             OpenApiParameter("search", OpenApiTypes.STR, description="Search by role name or code."),
@@ -1239,13 +1240,28 @@ class RoleListCreateView(generics.ListCreateAPIView):
             qs = qs.filter(role_type=role_type)
 
         project_param = (params.get("project") or "").strip()
+        direct_only = (params.get("direct_only") or "").strip().lower() in ("true", "1", "yes")
         if project_param:
             if project_param.lower() in ("none", "null"):
                 qs = qs.filter(project__isnull=True)
-            elif project_param.isdigit():
-                qs = qs.filter(project_id=int(project_param))
             else:
-                qs = qs.filter(project__code=project_param)
+                from apps.projects.models import Project
+
+                target = (
+                    Project.objects.filter(pk=int(project_param)).first()
+                    if project_param.isdigit()
+                    else Project.objects.filter(code=project_param).first()
+                )
+                if target is None:
+                    qs = qs.none()
+                elif direct_only:
+                    qs = qs.filter(project_id=target.id)
+                elif target.is_program:
+                    qs = qs.filter(Q(project_id=target.id) | Q(project__parent_project_id=target.id))
+                elif target.is_part and target.parent_project_id is not None:
+                    qs = qs.filter(Q(project_id=target.id) | Q(project_id=target.parent_project_id))
+                else:
+                    qs = qs.filter(project_id=target.id)
 
         pm_param = params.get("can_be_project_manager")
         if pm_param is not None:

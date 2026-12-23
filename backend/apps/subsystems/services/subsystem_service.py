@@ -5,8 +5,8 @@ blueprint cloning, and progress / tree computation).
 
 Domain invariants:
   - Only technical departments (`fs_department`, `technical_department`) can own subsystems.
-  - Only executable technical projects (`ic`, `ev`, `complementary_competition`, NOT `club_project`
-    and NOT container `technical_program`) can own subsystems.
+  - Only technical projects (`project_type='technical'`, either `program` or `part`, NOT `club`)
+    can own subsystems.
   - Parent subsystem must share the same `project` and `org_unit`, with full ancestor-walk
     cycle detection and max depth <= 3.
   - Manual status changes are allowed between ANY two distinct statuses in
@@ -32,7 +32,7 @@ from apps.members.models import (
     Membership,
     OrgUnit,
 )
-from apps.projects.models import Project, ProjectCategory, ProjectKind
+from apps.projects.models import Project, ProjectType
 from apps.subsystems.models import (
     MemberSubsystem,
     Subsystem,
@@ -49,9 +49,6 @@ from apps.subsystems.permissions import (
 )
 from apps.subsystems.services.lifecycle_service import LifecycleService
 
-ALLOWED_PROJECT_CATEGORIES = frozenset(
-    {ProjectCategory.IC, ProjectCategory.EV, ProjectCategory.COMPLEMENTARY}
-)
 MAX_SUBSYSTEM_DEPTH = 3  # 0 (root) -> 1 (child) -> 2 (grandchild)
 
 
@@ -119,15 +116,12 @@ class SubsystemService:
                     ]
                 }
             )
-        if (
-            project.category not in ALLOWED_PROJECT_CATEGORIES
-            or project.project_kind == ProjectKind.TECHNICAL_PROGRAM
-        ):
+        if project.project_type != ProjectType.TECHNICAL:
             raise ValidationError(
                 {
                     "project_id": [
-                        f"Subsystems cannot belong to a '{project.category}' ({project.project_kind}) project; "
-                        "only executable IC, EV, or complementary technical projects are allowed."
+                        f"Subsystems cannot belong to a '{project.project_type}' project; "
+                        "only technical projects (program or part) are allowed."
                     ]
                 }
             )
@@ -547,6 +541,33 @@ class SubsystemService:
         lifecycle_steps: dict | list | None = None,
         bypass_dept_permission: bool = False,
     ) -> list[Subsystem]:
+        cloned_list, _cloned_by_src = SubsystemService.clone_from_project_with_map(
+            actor=actor,
+            source_project_id=source_project_id,
+            target_project_id=target_project_id,
+            source_subsystem_ids=source_subsystem_ids,
+            org_unit_mapping=org_unit_mapping,
+            include_members=include_members,
+            code_prefix=code_prefix,
+            lifecycle_steps=lifecycle_steps,
+            bypass_dept_permission=bypass_dept_permission,
+        )
+        return cloned_list
+
+    @staticmethod
+    @transaction.atomic
+    def clone_from_project_with_map(
+        actor: Member,
+        source_project_id: int,
+        target_project_id: int,
+        *,
+        source_subsystem_ids: list[int] | None = None,
+        org_unit_mapping: dict[int, int] | None = None,
+        include_members: bool = False,
+        code_prefix: str | None = None,
+        lifecycle_steps: dict | list | None = None,
+        bypass_dept_permission: bool = False,
+    ) -> tuple[list[Subsystem], dict[int, Subsystem]]:
         """
         Clone selected (or all) subsystems from `source_project` into brand-new
         independent `Subsystem` rows on `target_project`:
@@ -574,14 +595,11 @@ class SubsystemService:
         except Project.DoesNotExist as exc:
             raise ValidationError({"target_project_id": ["Target project does not exist."]}) from exc
 
-        if (
-            target_project.category not in ALLOWED_PROJECT_CATEGORIES
-            or target_project.project_kind == ProjectKind.TECHNICAL_PROGRAM
-        ):
+        if target_project.project_type != ProjectType.TECHNICAL:
             raise ValidationError(
                 {
                     "target_project_id": [
-                        "Blueprint subsystems can only be cloned into an executable technical project."
+                        "Blueprint subsystems can only be cloned into a technical project (program or part)."
                     ]
                 }
             )
@@ -769,7 +787,7 @@ class SubsystemService:
         if member_rows:
             MemberSubsystem.objects.bulk_create(member_rows)
 
-        return cloned_list
+        return cloned_list, cloned_by_src_id
 
     # ------------------------------------------------------------------
     # Progress Rollups & Hierarchy Tree

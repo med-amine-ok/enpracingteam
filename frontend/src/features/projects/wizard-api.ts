@@ -6,6 +6,10 @@ import { withSessionRefresh } from "@/lib/api/session";
 type Schemas = components["schemas"];
 
 export type WizardBootstrap = Schemas["WizardBootstrapResponse"];
+export type WizardTechnicalProgram = Schemas["WizardTechnicalProgram"];
+export type WizardTechnicalProjectOption = Schemas["WizardTechnicalProjectOption"];
+export type WizardExistingSubsystem = Schemas["WizardExistingSubsystem"];
+export type WizardSubsystemLifecycleStepSummary = Schemas["WizardSubsystemLifecycleStepSummary"];
 export type WizardDraft = Schemas["WizardDraft"];
 export type WizardWorkflowType = Schemas["WorkflowTypeEnum"];
 export type WizardDraftStatus = Schemas["WizardDraftStatusEnum"];

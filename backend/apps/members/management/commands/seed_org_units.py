@@ -56,7 +56,7 @@ UNITS = [
          aliases=["Département Opérations & Partenariats"]),
 
     unit("fs-team", "Formula Student Team", FS_TEAM, "dept-projet"),
-    unit("fs-team-board", "Team Board", GOV, "fs-team"),
+    unit("fs-team-board", "Team Board", FS_DEPT, "fs-team"),
     unit("fs-suspension-steering", "Suspension & Steering", FS_DEPT, "fs-team"),
     unit("fs-chassis-ergonomics", "Chassis & Ergonomics", FS_DEPT, "fs-team"),
     unit("fs-powertrain", "Powertrain", FS_DEPT, "fs-team"),

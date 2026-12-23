@@ -1,6 +1,7 @@
 import re
 
 from django.db import IntegrityError, transaction
+from django.db.models import Case, IntegerField, Q, Value, When
 from django.utils import timezone
 from django.utils.translation import gettext as _
 from drf_spectacular.utils import extend_schema_field
@@ -8,13 +9,19 @@ from rest_framework import serializers
 from rest_framework.exceptions import PermissionDenied
 
 from apps.members.models import Member, OrgUnit, Role
-from apps.members.serializers import MemberSummarySerializer, OrgUnitSummarySerializer, RoleSerializer
+from apps.members.serializers import (
+    MemberSummarySerializer,
+    OrgUnitSummarySerializer,
+    RoleSerializer,
+    SubsystemBriefSerializer,
+)
 from apps.members.services import GroupSyncService
+from apps.subsystems.models import Subsystem
 from apps.task_management.models import Season
 
 from .access import work_access_for
 from .health import ProjectHealth, project_health
-from .models import Project, ProjectKind, ProjectMember, ProjectMemberScope
+from .models import Project, ProjectHierarchyRole, ProjectMember, ProjectMemberScope, ProjectType
 from .services import (
     PROJECT_DEPARTMENT,
     PROJECT_MANAGER_ROLE,
@@ -44,15 +51,15 @@ class ProjectSummarySerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Project
-        fields = ["id", "name", "category"]
+        fields = ["id", "name", "project_type", "hierarchy_role"]
 
 
 class ProjectRelationSummarySerializer(serializers.ModelSerializer):
-    """Lightweight non-recursive summary for parent_project and sub_projects."""
+    """Lightweight non-recursive summary for parent_project (Program) and sub_projects (Parts)."""
 
     class Meta:
         model = Project
-        fields = ["id", "code", "key", "name", "category", "project_kind", "status", "progress"]
+        fields = ["id", "code", "key", "name", "project_type", "hierarchy_role", "status", "progress"]
         read_only_fields = fields
 
 
@@ -71,7 +78,10 @@ class ProjectDeleteBlockedSerializer(serializers.Serializer):
 
 class ProjectSerializer(serializers.ModelSerializer):
     code = serializers.SlugField(max_length=100, required=False, allow_null=True, allow_blank=True)
-    project_kind = serializers.ChoiceField(choices=ProjectKind.choices, required=False)
+    project_type = serializers.ChoiceField(choices=ProjectType.choices, required=False)
+    hierarchy_role = serializers.ChoiceField(
+        choices=ProjectHierarchyRole.choices, required=False, allow_null=True
+    )
     parent_project = ProjectRelationSummarySerializer(read_only=True, allow_null=True)
     parent_project_id = serializers.PrimaryKeyRelatedField(
         source="parent_project",
@@ -81,11 +91,20 @@ class ProjectSerializer(serializers.ModelSerializer):
         allow_null=True,
     )
     sub_projects = ProjectRelationSummarySerializer(many=True, read_only=True)
+    related_technical_project = ProjectRelationSummarySerializer(read_only=True, allow_null=True)
+    related_technical_project_id = serializers.PrimaryKeyRelatedField(
+        source="related_technical_project",
+        queryset=Project.objects.all(),
+        write_only=True,
+        required=False,
+        allow_null=True,
+    )
     org_unit = OrgUnitSummarySerializer(read_only=True)
     org_unit_id = serializers.PrimaryKeyRelatedField(
         source="org_unit", queryset=OrgUnit.objects.filter(is_active=True), write_only=True
     )
     departments = OrgUnitSummarySerializer(many=True, read_only=True)
+    effective_departments = serializers.SerializerMethodField()
     department_ids = serializers.PrimaryKeyRelatedField(
         source="departments",
         many=True,
@@ -129,11 +148,13 @@ class ProjectSerializer(serializers.ModelSerializer):
             "code",
             "name",
             "key",
-            "category",
-            "project_kind",
+            "project_type",
+            "hierarchy_role",
             "parent_project",
             "parent_project_id",
             "sub_projects",
+            "related_technical_project",
+            "related_technical_project_id",
             "status",
             "progress",
             "description",
@@ -143,6 +164,7 @@ class ProjectSerializer(serializers.ModelSerializer):
             "org_unit",
             "org_unit_id",
             "departments",
+            "effective_departments",
             "department_ids",
             "participating_departments",
             "project_manager",
@@ -161,6 +183,60 @@ class ProjectSerializer(serializers.ModelSerializer):
         extra_kwargs = {
             "key": {"help_text": 'The prefix of its tasks\' references: 2 to 10 capitals and digits ("EV27").'},
         }
+
+    def to_internal_value(self, data):
+        """
+        Normalize blank hierarchy_role strings to None and keep backward-compatible translation
+        for legacy `category` / `project_kind` write keys into canonical `project_type` and `hierarchy_role`.
+        """
+        if isinstance(data, dict):
+            needs_copy = (
+                "category" in data
+                or "project_kind" in data
+                or data.get("hierarchy_role") == ""
+            )
+            if needs_copy:
+                mutable = dict(data)
+                if mutable.get("hierarchy_role") == "":
+                    mutable["hierarchy_role"] = None
+                if "category" in mutable or "project_kind" in mutable:
+                    legacy_cat = (
+                        (mutable.pop("category", None) or "").strip()
+                        if isinstance(data.get("category"), str)
+                        else mutable.pop("category", None)
+                    )
+                    legacy_kind = (
+                        (mutable.pop("project_kind", None) or "").strip()
+                        if isinstance(data.get("project_kind"), str)
+                        else mutable.pop("project_kind", None)
+                    )
+                    if "project_type" not in mutable:
+                        if legacy_kind == "club" or legacy_cat == "club_project":
+                            mutable["project_type"] = ProjectType.CLUB
+                        elif legacy_kind in (
+                            "technical_program",
+                            "technical_part",
+                            "technical_standalone",
+                        ) or legacy_cat in (
+                            "formula_student",
+                            "ic",
+                            "ev",
+                            "complementary_competition",
+                        ):
+                            mutable["project_type"] = ProjectType.TECHNICAL
+                    if "hierarchy_role" not in mutable:
+                        if legacy_kind == "club" or legacy_cat == "club_project":
+                            mutable["hierarchy_role"] = None
+                        elif legacy_kind in ("technical_program", "technical_standalone") or legacy_cat == "formula_student":
+                            mutable["hierarchy_role"] = ProjectHierarchyRole.PROGRAM
+                        elif mutable.get("parent_project_id") is not None or legacy_kind == "technical_part":
+                            mutable["hierarchy_role"] = (
+                                ProjectHierarchyRole.PART
+                                if mutable.get("parent_project_id") is not None
+                                else ProjectHierarchyRole.PROGRAM
+                            )
+                data = mutable
+        return super().to_internal_value(data)
 
     def validate_code(self, value):
         if value is None:
@@ -218,10 +294,28 @@ class ProjectSerializer(serializers.ModelSerializer):
     def get_participating_departments(self, project) -> list[int]:
         dept_ids = {p.org_unit_id for p in project.department_participations.all()}
         dept_ids.update(u.id for u in project.departments.all())
-        if project.project_kind == ProjectKind.TECHNICAL_PROGRAM:
+        if project.hierarchy_role == ProjectHierarchyRole.PROGRAM:
             for child in project.sub_projects.all():
                 dept_ids.update(p.org_unit_id for p in child.department_participations.all())
+                dept_ids.update(u.id for u in child.departments.all())
         return sorted(dept_ids)
+
+    @extend_schema_field(OrgUnitSummarySerializer(many=True))
+    def get_effective_departments(self, project):
+        """Own departments plus, for a Program, all departments of its child Parts."""
+        units_by_id: dict[int, OrgUnit] = {}
+        for u in project.departments.all():
+            units_by_id[u.id] = u
+        for p in project.department_participations.all():
+            units_by_id.setdefault(p.org_unit_id, p.org_unit)
+        if project.hierarchy_role == ProjectHierarchyRole.PROGRAM:
+            for child in project.sub_projects.all():
+                for u in child.departments.all():
+                    units_by_id.setdefault(u.id, u)
+                for p in child.department_participations.all():
+                    units_by_id.setdefault(p.org_unit_id, p.org_unit)
+        ordered = sorted(units_by_id.values(), key=lambda u: (u.name.lower(), u.id))
+        return OrgUnitSummarySerializer(ordered, many=True).data
 
     @extend_schema_field(serializers.ChoiceField(choices=ProjectHealth.choices))
     def get_health(self, project):
@@ -263,26 +357,58 @@ class ProjectSerializer(serializers.ModelSerializer):
         if start and end and end < start:
             raise serializers.ValidationError({"end_date": _("The end date cannot be before the start date.")})
 
-        # Validate hierarchy & kind compatibility (inferring project_kind when omitted).
-        category = attrs.get("category", getattr(self.instance, "category", None))
-        parent_project = attrs.get("parent_project", getattr(self.instance, "parent_project", None))
-        if "project_kind" in attrs:
-            project_kind = attrs["project_kind"]
-        elif self.instance is None or ("category" in attrs and attrs["category"] != self.instance.category):
-            project_kind = Project.infer_project_kind(category, parent_project=parent_project)
-            attrs["project_kind"] = project_kind
-        else:
-            project_kind = self.instance.project_kind
-
-        if category is not None:
-            ProjectService.validate_category_and_kind(
-                category, project_kind, parent_project, instance=self.instance
-            )
-
+        # Validate project_type and Program/Part hierarchy compatibility, auto-inferring defaults when omitted.
         org_unit = attrs.get("org_unit", getattr(self.instance, "org_unit", None))
+        parent_project = attrs.get("parent_project", getattr(self.instance, "parent_project", None))
+
+        if "project_type" in attrs:
+            project_type = attrs["project_type"]
+        elif org_unit is not None and (self.instance is None or "org_unit" in attrs):
+            project_type = Project.infer_project_type(org_unit)
+            attrs["project_type"] = project_type
+        else:
+            project_type = getattr(self.instance, "project_type", ProjectType.CLUB)
+
+        if "hierarchy_role" in attrs:
+            hierarchy_role = attrs["hierarchy_role"]
+        elif self.instance is None:
+            hierarchy_role = Project.infer_hierarchy_role(
+                project_type=project_type, parent_project=parent_project
+            )
+            attrs["hierarchy_role"] = hierarchy_role
+        elif project_type == ProjectType.CLUB:
+            hierarchy_role = None
+            attrs["hierarchy_role"] = None
+        elif "parent_project" in attrs:
+            hierarchy_role = (
+                ProjectHierarchyRole.PART
+                if parent_project is not None
+                else ProjectHierarchyRole.PROGRAM
+            )
+            attrs["hierarchy_role"] = hierarchy_role
+        else:
+            hierarchy_role = self.instance.hierarchy_role
+
+        ProjectService.validate_type_and_hierarchy(
+            project_type,
+            hierarchy_role,
+            parent_project,
+            org_unit=org_unit,
+            instance=self.instance,
+        )
+        related_tech = attrs.get(
+            "related_technical_project",
+            getattr(self.instance, "related_technical_project", None),
+        )
+        ProjectService.validate_related_technical_project(
+            project_type,
+            related_tech,
+            instance=self.instance,
+        )
+
         if parent_project is not None and org_unit is not None and org_unit.pk != parent_project.org_unit_id:
             raise serializers.ValidationError(
-                {"org_unit_id": _("A technical program part must share its parent program's owning org_unit.")}
+                {"org_unit_id": _("A Part project must share its parent Program's owning org_unit.")}
             )
 
         return attrs
@@ -294,7 +420,10 @@ class ProjectTeamMemberSerializer(serializers.ModelSerializer):
     member = MemberSummarySerializer(read_only=True)
     role_ref = RoleSerializer(read_only=True, allow_null=True)
     org_unit = OrgUnitSummarySerializer(read_only=True, allow_null=True)
+    subsystem = SubsystemBriefSerializer(read_only=True, allow_null=True)
     assigned_by = MemberSummarySerializer(read_only=True, allow_null=True)
+    source_project = ProjectRelationSummarySerializer(source="project", read_only=True)
+    is_from_part = serializers.SerializerMethodField()
 
     class Meta:
         model = ProjectMember
@@ -305,8 +434,11 @@ class ProjectTeamMemberSerializer(serializers.ModelSerializer):
             "role_ref",
             "scope_type",
             "org_unit",
+            "subsystem",
             "is_project_manager",
             "assigned_by",
+            "source_project",
+            "is_from_part",
             "start_date",
             "end_date",
             "is_active",
@@ -314,6 +446,10 @@ class ProjectTeamMemberSerializer(serializers.ModelSerializer):
             "updated_at",
         ]
         read_only_fields = fields
+
+    def get_is_from_part(self, obj) -> bool:
+        parent_id = self.context.get("parent_project_id")
+        return parent_id is not None and obj.project_id != parent_id
 
 
 class ProjectMemberWriteSerializer(serializers.Serializer):
@@ -329,6 +465,9 @@ class ProjectMemberWriteSerializer(serializers.Serializer):
     )
     org_unit_id = serializers.PrimaryKeyRelatedField(
         source="org_unit", queryset=OrgUnit.objects.all(), required=False, allow_null=True
+    )
+    subsystem_id = serializers.PrimaryKeyRelatedField(
+        source="subsystem", queryset=Subsystem.objects.all(), required=False, allow_null=True
     )
     is_project_manager = serializers.BooleanField(required=False, default=False)
     replace_project_manager = serializers.BooleanField(required=False, default=False)
@@ -348,6 +487,9 @@ class ProjectMemberUpdateSerializer(serializers.Serializer):
     org_unit_id = serializers.PrimaryKeyRelatedField(
         source="org_unit", queryset=OrgUnit.objects.all(), required=False, allow_null=True
     )
+    subsystem_id = serializers.PrimaryKeyRelatedField(
+        source="subsystem", queryset=Subsystem.objects.all(), required=False, allow_null=True
+    )
     is_project_manager = serializers.BooleanField(required=False)
     replace_project_manager = serializers.BooleanField(required=False, default=False)
     start_date = serializers.DateField(required=False, allow_null=True)
@@ -362,9 +504,10 @@ class ProjectDetailSerializer(ProjectSerializer):
     task_departments = serializers.SerializerMethodField(
         help_text="The departments the viewer may give a task of this project to."
     )
+    related_club_projects = ProjectRelationSummarySerializer(many=True, read_only=True)
 
     class Meta(ProjectSerializer.Meta):
-        fields = ProjectSerializer.Meta.fields + ["team", "task_departments"]
+        fields = ProjectSerializer.Meta.fields + ["team", "task_departments", "related_club_projects"]
 
     @extend_schema_field(OrgUnitSummarySerializer(many=True))
     def get_task_departments(self, project):
@@ -375,11 +518,57 @@ class ProjectDetailSerializer(ProjectSerializer):
 
     @extend_schema_field(ProjectTeamMemberSerializer(many=True))
     def get_team(self, project):
+        if project.is_program:
+            team = (
+                ProjectMember.objects.filter(
+                    Q(project_id=project.id) | Q(project__parent_project_id=project.id),
+                    is_active=True,
+                    end_date__isnull=True,
+                )
+                .select_related(
+                    "project",
+                    "member",
+                    "role_ref",
+                    "role_ref__permission_group",
+                    "org_unit",
+                    "subsystem",
+                    "assigned_by",
+                )
+                .annotate(
+                    _is_direct=Case(
+                        When(project_id=project.id, then=Value(0)),
+                        default=Value(1),
+                        output_field=IntegerField(),
+                    )
+                )
+                .order_by(
+                    "_is_direct",
+                    "project__name",
+                    "-is_project_manager",
+                    "member__last_name",
+                    "member__first_name",
+                    "id",
+                )
+            )
+            return ProjectTeamMemberSerializer(
+                team, many=True, context={**self.context, "parent_project_id": project.id}
+            ).data
+
         team = getattr(project, "current_team", None)
         if team is None:  # not prefetched (after a write)
             team = (
                 project.members.filter(is_active=True, end_date__isnull=True)
-                .select_related("member", "role_ref", "role_ref__permission_group", "org_unit", "assigned_by")
+                .select_related(
+                    "project",
+                    "member",
+                    "role_ref",
+                    "role_ref__permission_group",
+                    "org_unit",
+                    "subsystem",
+                    "assigned_by",
+                )
                 .order_by("-is_project_manager", "member__last_name", "member__first_name")
             )
-        return ProjectTeamMemberSerializer(team, many=True).data
+        return ProjectTeamMemberSerializer(
+            team, many=True, context={**self.context, "parent_project_id": project.id}
+        ).data

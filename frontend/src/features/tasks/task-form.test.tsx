@@ -33,7 +33,12 @@ function setDate(label: string, value: string) {
 describe("TaskForm", () => {
   beforeEach(() => {
     vi.mocked(fetchMembers).mockResolvedValue([ines, adam, former]);
-    vi.mocked(fetchProject).mockResolvedValue({ ...project(1, "[DEMO] EV 2027"), team: [], task_departments: [] });
+    vi.mocked(fetchProject).mockResolvedValue({
+      ...project(1, "[DEMO] EV 2027"),
+      team: [],
+      task_departments: [],
+      related_club_projects: [],
+    });
     vi.mocked(fetchSubsystems).mockResolvedValue([
       subsystem(2, "HV Battery & BMS", { permissions: { edit: true, validate: true, estimate_tasks: true } }),
       subsystem(3, "Motor & Inverter"),
@@ -91,14 +96,14 @@ describe("TaskForm", () => {
     });
   });
 
-  it("offers only the steps of the project's car", async () => {
+  it("offers only global steps and steps belonging to this project", async () => {
     vi.mocked(fetchLifecycleSteps).mockResolvedValue([
-      lifecycleStep(1, "Étude & recherche"),
-      lifecycleStep(2, "Banc moteur thermique", { applies_to_ev: false }),
-      lifecycleStep(3, "Essais du pack HT", { applies_to_ic: false }),
+      lifecycleStep(1, "Étude & recherche", { project_id: null }),
+      lifecycleStep(2, "Banc moteur thermique", { project_id: 99 }),
+      lifecycleStep(3, "Essais du pack HT", { project_id: 1 }),
     ]);
     const user = userEvent.setup();
-    renderWithProviders(<TaskForm projectId={1} onSaved={vi.fn()} />); // the EV project
+    renderWithProviders(<TaskForm projectId={1} onSaved={vi.fn()} />);
     await user.selectOptions(await screen.findByLabelText("Sous-système"), "2");
     const steps = await screen.findByLabelText("Étape du cycle de vie");
     const offered = within(steps)
@@ -146,6 +151,7 @@ describe("TaskForm", () => {
       ...project(1, "[DEMO] EV 2027", { permissions: NO_ESTIMATE }),
       team: [],
       task_departments: [],
+      related_club_projects: [],
     });
     const user = userEvent.setup();
     renderWithProviders(<TaskForm projectId={1} onSaved={vi.fn()} />);
