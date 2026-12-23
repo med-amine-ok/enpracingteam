@@ -5,6 +5,9 @@ import {
   Instrument_Sans,
   IBM_Plex_Mono,
 } from "next/font/google";
+import Chrome from "@/components/Chrome";
+import Footer from "@/components/Footer";
+import { MotionProvider } from "@/components/anim";
 import "./globals.css";
 
 const display = Big_Shoulders({
@@ -64,9 +67,6 @@ export const metadata: Metadata = {
     address: false,
     telephone: false,
   },
-  alternates: {
-    canonical: "/",
-  },
   openGraph: {
     title: "ENP Racing Team | From Algeria to Silverstone",
     description:
@@ -101,8 +101,6 @@ export const metadata: Metadata = {
     title: "ENP Racing Team | From Algeria to Silverstone",
     description:
       "The first Formula Student single-seater from Algeria. Winner of the Allan Staniforth Best Newcomer Award, Formula Student UK 2026.",
-    site: "@enp.rt",
-    creator: "@enp.rt",
     images: [
       {
         url: "/brand/og-image.jpg",
@@ -223,7 +221,16 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
         />
       </head>
-      <body>{children}</body>
+      <body>
+        <noscript>
+          <style>{`[style*="opacity:0"],.line>span{opacity:1!important;transform:none!important}`}</style>
+        </noscript>
+        <MotionProvider>
+          <Chrome />
+          <div className="site">{children}</div>
+          <Footer />
+        </MotionProvider>
+      </body>
     </html>
   );
 }

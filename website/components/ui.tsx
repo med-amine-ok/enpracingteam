@@ -1,4 +1,6 @@
+import Link from "next/link";
 import type { ReactNode } from "react";
+import { Reveal, SplitTitle } from "@/components/anim";
 
 /** Inline icons | one consistent 24px stroke set (no glyph arrows). */
 export function Icon({
@@ -56,13 +58,9 @@ export function Btn({
   external,
   className = "",
 }: BtnProps) {
-  return (
-    <a
-      href={href}
-      className={`btn btn-${variant} btn-${size} ${className}`}
-      {...(download ? { download: true } : {})}
-      {...(external ? { target: "_blank", rel: "noopener noreferrer" } : {})}
-    >
+  const cls = `btn btn-${variant} btn-${size} ${className}`;
+  const inner = (
+    <>
       <span className="btn-label" data-label={children}>
         <span>{children}</span>
       </span>
@@ -74,60 +72,59 @@ export function Btn({
           <Icon name={icon} />
         </span>
       </span>
+    </>
+  );
+  // pages of this site navigate in place; files and other sites use a plain link
+  if (href.startsWith("/") && !download)
+    return (
+      <Link href={href} className={cls}>
+        {inner}
+      </Link>
+    );
+  return (
+    <a
+      href={href}
+      className={cls}
+      {...(download ? { download: true } : {})}
+      {...(external ? { target: "_blank", rel: "noopener noreferrer" } : {})}
+    >
+      {inner}
     </a>
   );
 }
 
-/** Timing-screen style section header: sector code · name · ruler · meta, then title + description. */
+/** Timing-screen style section header: code · name · ruler · meta, then title + description. */
 export function SectionHead({
   code,
   name,
   meta,
   title,
   desc,
-  light,
+  as = "h2",
 }: {
   code: string;
   name: string;
   meta?: string;
   title: ReactNode[];
   desc?: string;
-  light?: boolean;
+  as?: "h1" | "h2";
 }) {
   return (
-    <header className={`sec-head ${light ? "is-light" : ""}`}>
-      <div className="sec-bar" data-reveal>
+    <header className="sec-head">
+      <Reveal className="sec-bar" from="left">
         <span className="sec-code">{code}</span>
         <span className="sec-name">{name}</span>
         <span className="sec-ruler" aria-hidden />
         {meta && <span className="sec-meta">{meta}</span>}
-      </div>
+      </Reveal>
       <div className="sec-body">
-        <h2 className="sec-title" data-split>
-          {title.map((l, i) => (
-            <span className="line" key={i}>
-              <span>{l}</span>
-            </span>
-          ))}
-        </h2>
+        <SplitTitle as={as} className="sec-title" lines={title} />
         {desc && (
-          <p className="sec-desc" data-reveal data-delay="0.15">
+          <Reveal as="p" className="sec-desc" delay={0.15}>
             {desc}
-          </p>
+          </Reveal>
         )}
       </div>
     </header>
-  );
-}
-
-/** Crop/registration marks drawn on the four corners of a plate. */
-export function Marks() {
-  return (
-    <span className="marks" aria-hidden>
-      <i />
-      <i />
-      <i />
-      <i />
-    </span>
   );
 }

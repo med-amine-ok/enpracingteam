@@ -10,36 +10,19 @@ export const SITE = {
     "National Polytechnic School, 10 Avenue Hassen Badi, El Harrach, Algiers",
   instagram: "https://www.instagram.com/enp.rt/",
   linkedin: "https://www.linkedin.com/company/enp-racing-team/",
+  formulaStudent: "https://www.imeche.org/events/formula-student",
   dossier: "/enp-racing-team-sponsorship-deck.pdf",
   dossierFr: "/enp-racing-team-dossier-sponsoring-fr.pdf",
 };
 
 export const NAV = [
-  { id: "about", label: "About" },
-  { id: "car", label: "The car" },
-  { id: "season", label: "Season" },
-  { id: "paddock", label: "Gallery" },
-  { id: "structure", label: "Structure" },
-  { id: "partners", label: "Partners" },
-  { id: "contact", label: "Contact" },
-];
-
-/** Hero / scroll-scene chapters. `at` = scroll progress (0..1) where the copy is centred. */
-export const CHAPTERS = [
-  {
-    at: 0.0,
-    cls: "chapter-0",
-    kicker: "Formula Student UK · Silverstone",
-    title: ["From Algeria", "to Silverstone"],
-    body: "The first Formula Student single-seater from Algeria. Designed, built and raced by the students of the National Polytechnic School of Algiers.",
-  },
-  {
-    at: 0.82,
-    cls: "chapter-3",
-    kicker: "Track",
-    title: ["Full", "attack"],
-    body: "July 2026, Silverstone. 92 hp, 314 kg, 0–100 km/h in 5 seconds. The first Algerian team ever on the grid.",
-  },
+  { href: "/about", label: "About" },
+  { href: "/team", label: "Team" },
+  { href: "/car", label: "Car" },
+  { href: "/season", label: "Season" },
+  { href: "/gallery", label: "Photos" },
+  { href: "/partners", label: "Partners" },
+  { href: "/contact", label: "Contact" },
 ];
 
 /** People to contact directly (shown in the contact section). */
@@ -70,26 +53,10 @@ export const CONTACT_PEOPLE = [
   },
 ];
 
-// ---------------------------------------------------------------- FORMULA STUDENT
-export const FORMULA_STUDENT = {
-  lead: "Organised by the Institution of Mechanical Engineers and held every year at the Silverstone Circuit, Formula Student is an international engineering competition. University students take on the challenge of creating their own race cars, from the first design to the final race.",
-  body: "It is not just about building a fast car. It is about engineering, teamwork and problem-solving, and about putting everything you have learned into practice.",
-  punch: "This is where we come in.",
-  facts: [
-    { k: "Organiser", v: "IMechE" },
-    { k: "Venue", v: "Silverstone Circuit, UK" },
-    { k: "Static events", v: "Business · Cost · Design" },
-    {
-      k: "Dynamic events",
-      v: "Acceleration · Skid Pad · Autocross · Endurance",
-    },
-  ],
-};
-
 // ---------------------------------------------------------------- WHO WE ARE
 export const ABOUT = {
   statement:
-    "We are the ENP Racing Team: engineering students from the National Polytechnic School of Algiers, and the first team from Algeria to present its own Formula Student single-seater.",
+    "Engineering students at ENP Algiers building Algeria's first Formula Student car.",
   p1: "The team brings together students from different engineering fields who share one goal: working together on technical projects, taking part in competitions and developing new ideas.",
   p2: "We started as a Formula Student team. Today we also race in electric and underwater robotics competitions.",
 };
@@ -213,17 +180,6 @@ export const LAST_SEASON = {
   ],
 };
 
-export const TIMELINE = [
-  { date: "The beginning", title: "Formula Student team", text: "ENP students set out to design and build a Formula Student car from scratch." },
-  { date: "Design", title: "Concept & design", text: "Chassis, suspension kinematics, CFD: every subsystem is calculated before it is made." },
-  { date: "Build", title: "Manufacturing", text: "Machining, welding and assembly by the team: the first single-seater presented by an Algerian team." },
-  { date: "Testing", title: "On track", text: "Car #19 runs for the first time: testing sessions before leaving for Silverstone." },
-  { date: "15 — 19 July 2026", title: "Silverstone", text: "The first Algerian team ever at Formula Student UK. Chassis validated, 80% of technical scrutineering completed." },
-  { date: "July 2026", title: "Best Newcomer", text: "The Allan Staniforth Best Newcomer Award, our first trophy." },
-  { date: "August 2026", title: "National recognition", text: "Honoured by the Ministry of Higher Education and praised by the President of the Republic." },
-  { date: "Season 2026 — 27", title: "Three projects", text: "A new IC car, an EV concept and an underwater robot for MATE ROV." },
-];
-
 // ---------------------------------------------------------------- THIS SEASON
 export const THIS_SEASON = [
   {
@@ -264,13 +220,20 @@ export type Unit = {
 };
 
 export const GOVERNANCE = {
+  president: {
+    name: "President",
+    blurb: "Leads the association and represents the team.",
+    roles: ["Leadership", "Representation"],
+  },
   board: {
     name: "Board of Directors",
-    text: "Strategic direction and governance of the association.",
+    blurb: "Strategic direction and governance of the association.",
+    roles: ["Governance", "Strategic direction"],
   },
   bureau: {
     name: "Executive Bureau",
-    text: "Department heads and technical leads: runs the team day to day.",
+    blurb: "Department heads and technical leads: runs the team day to day.",
+    roles: ["Department heads", "FS technical leads", "Team Lead & Chief Engineer"],
   },
 };
 
@@ -336,13 +299,6 @@ export const CLUB_DEPARTMENTS: Unit[] = [
     roles: ["Logistics", "Partner & sponsor relations"],
     blurb: "Logistics, travel to competitions and relations with our partners.",
   },
-];
-
-export const FS_LEADERSHIP = [
-  { role: "Team Lead", name: "Youcef Bengoumida" },
-  { role: "Chief Engineer", name: "Aimen Hamour" },
-  { role: "Manufacturing & Workshop", name: "Zahreddin Sebaa" },
-  { role: "Team Manager", name: "Imane Lounis" },
 ];
 
 export const FS_DEPARTMENTS: Unit[] = [
@@ -527,8 +483,8 @@ export const GALLERY: {
   span?: "w" | "t" | "big";
 }[] = [
   {
-    src: "/gallery/pitlane-car.jpg",
-    caption: "Car #19 in the Silverstone pit lane",
+    src: "/images/team-silverstone.jpg",
+    caption: "ENP Racing Team at Silverstone",
     span: "big",
   },
   {

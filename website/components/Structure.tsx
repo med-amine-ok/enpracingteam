@@ -1,259 +1,220 @@
 "use client";
 
-import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from "react";
+import { motion, useInView } from "motion/react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Item, Stagger } from "@/components/anim";
 import { Icon } from "@/components/ui";
-import {
-  CLUB_DEPARTMENTS,
-  FS_DEPARTMENTS,
-  FS_LEADERSHIP,
-  GOVERNANCE,
-  type Unit,
-} from "@/lib/content";
+import { CLUB_DEPARTMENTS, FS_DEPARTMENTS, GOVERNANCE, type Unit } from "@/lib/content";
+import { MEMBERS, type Member } from "@/lib/members";
 
-type Edge = { from: string; to: string[]; kind?: "fs" };
+/** Organisation chart. Names come from lib/members.ts (names and roles only, no contact details). */
 
-const EDGES: Edge[] = [
-  { from: "root", to: ["board", "bureau"] },
-  { from: "root", to: CLUB_DEPARTMENTS.map((d) => d.id) },
-  { from: "projet", to: ["fs"], kind: "fs" },
-  { from: "fs", to: FS_DEPARTMENTS.map((d) => d.id), kind: "fs" },
-];
+type Box = { id: string; name: string; blurb: string; roles: string[] };
 
-const SPECIAL: Record<string, Unit> = {
-  board: {
-    id: "board",
-    name: GOVERNANCE.board.name,
-    short: "Conseil",
-    members: 0,
-    roles: ["Governance", "Strategic direction"],
-    blurb: GOVERNANCE.board.text,
-  },
-  bureau: {
-    id: "bureau",
-    name: GOVERNANCE.bureau.name,
-    short: "Bureau",
-    members: 0,
-    roles: [
-      "Department heads",
-      "FS technical leads",
-      "Team Lead & Chief Engineer",
-    ],
-    blurb: GOVERNANCE.bureau.text,
-  },
-  fs: {
+const SPECIAL: Box[] = [
+  { id: "president", ...GOVERNANCE.president },
+  { id: "board", ...GOVERNANCE.board },
+  { id: "bureau", ...GOVERNANCE.bureau },
+  {
     id: "fs",
     name: "Formula Student Team",
-    short: "Formula Student",
-    members: 37,
-    lead: FS_LEADERSHIP,
+    blurb: "The technical core: five departments that design, build and race the car.",
     roles: FS_DEPARTMENTS.map((d) => d.name),
-    blurb:
-      "The technical core: five departments that design, build and race the car.",
   },
-};
-// no personal names or head counts in the structure: only roles and missions
+];
+const ALL = new Map<string, Box>([...SPECIAL, ...CLUB_DEPARTMENTS, ...FS_DEPARTMENTS].map((u) => [u.id, u]));
 
-const ALL: Record<string, Unit> = Object.fromEntries(
-  [...CLUB_DEPARTMENTS, ...FS_DEPARTMENTS, ...Object.values(SPECIAL)].map(
-    (u) => [u.id, u],
-  ),
-);
+const roster = (id: string) => MEMBERS[id] ?? [];
+const isLead = (m: Member) => !m.junior && /president|lead|head|manager|chief/i.test(m.role);
+/** Roles that only repeat the group's own name add nothing next to a person. */
+const GENERIC = new Set(["Board member", "Executive Bureau", "Member", "Junior member"]);
+
+/** What a department box shows: its lead(s), or its size when nobody leads it. */
+function headline(id: string) {
+  const leads = roster(id).filter(isLead);
+  return leads.length ? leads.map((m) => m.name).join(", ") : `${roster(id).length} members`;
+}
+
+function People({ title, people }: { title: string; people: Member[] }) {
+  if (!people.length) return null;
+  return (
+    <div>
+      <h3 className="drawer-sub">{title}</h3>
+      <ul className="drawer-people">
+        {people.map((m) => (
+          <li key={m.name}>
+            <b>{m.name}</b>
+            {!GENERIC.has(m.role) && <small>{m.role}</small>}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+type Line = { key: string; d: string; fs?: boolean };
+type Point = { x: number; y: number };
+type Chart = { lines: Line[]; dots: Point[]; w: number; h: number };
+
+/** Works out the connecting lines from where the boxes actually sit. Null on narrow screens (stacked list). */
+function layout(box: HTMLElement): Chart | null {
+  if (innerWidth < 900) return null;
+  const b = box.getBoundingClientRect();
+  const rect = (id: string) => {
+    const r = box.querySelector(`[data-node="${id}"]`)!.getBoundingClientRect();
+    const x = r.left - b.left;
+    const y = r.top - b.top;
+    return { left: x, right: x + r.width, top: y, bottom: y + r.height, cx: x + r.width / 2, cy: y + r.height / 2 };
+  };
+  const lines: Line[] = [];
+  const dots: Point[] = [];
+
+  const president = rect("president");
+  const board = rect("board");
+  const bureau = rect("bureau");
+  lines.push(
+    { key: "root", d: `M${rect("root").cx},${rect("root").bottom} V${president.top}` },
+    { key: "board", d: `M${president.left},${president.cy} H${board.right}` },
+    { key: "bureau", d: `M${president.right},${president.cy} H${bureau.left}` },
+  );
+
+  const tree = (from: string, to: string[], fs?: boolean) => {
+    const p = rect(from);
+    const kids = to.map(rect);
+    // departments can wrap onto a second row: only the first row hangs from the line
+    const top = Math.min(...kids.map((k) => k.top));
+    const row = kids.filter((k) => k.top - top < 4);
+    const bus = top - 34;
+    const xs = [p.cx, ...row.map((k) => k.cx)];
+    lines.push({ key: `${from}-trunk`, d: `M${p.cx},${p.bottom} V${bus}`, fs });
+    lines.push({ key: `${from}-bus`, d: `M${Math.min(...xs)},${bus} H${Math.max(...xs)}`, fs });
+    row.forEach((k, i) => lines.push({ key: `${from}-${i}`, d: `M${k.cx},${bus} V${k.top}`, fs }));
+    dots.push(...xs.map((x) => ({ x, y: bus })));
+  };
+  tree("president", CLUB_DEPARTMENTS.map((d) => d.id));
+  // from the Project Department, when nothing sits between it and the Formula Student team
+  const rows = new Set(CLUB_DEPARTMENTS.map((d) => Math.round(rect(d.id).top)));
+  if (rows.size === 1) tree("projet", ["fs"], true);
+  tree("fs", FS_DEPARTMENTS.map((d) => d.id), true);
+
+  return { lines, dots, w: b.width, h: b.height };
+}
+
+function Dept({ u, index, fs, onOpen }: { u: Unit; index: string; fs?: boolean; onOpen: (id: string) => void }) {
+  return (
+    <Item className="org-cell">
+      <button type="button" className={`org-node ${fs ? "is-fs" : ""}`} onClick={() => onOpen(u.id)} aria-haspopup="dialog">
+        <span className="org-idx">{index}</span>
+        <span className="org-name">{u.short}</span>
+        <span className="org-lead">{headline(u.id)}</span>
+        <span className="org-plus" aria-hidden>
+          <Icon name="plus" size={14} />
+        </span>
+      </button>
+    </Item>
+  );
+}
 
 export default function Structure() {
-  const boxRef = useRef<HTMLDivElement>(null);
-  const [paths, setPaths] = useState<
-    { d: string; kind?: string; key: string }[]
-  >([]);
-  const [dots, setDots] = useState<{ x: number; y: number }[]>([]);
-  const [size, setSize] = useState({ w: 0, h: 0 });
-  const [sel, setSel] = useState<Unit | null>(null);
-  const [hover, setHover] = useState<string | null>(null);
-  const [drawn, setDrawn] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [chart, setChart] = useState<Chart | null>(null);
+  const [sel, setSel] = useState<Box | null>(null);
+  const seen = useInView(box, { once: true, amount: 0.15 });
 
   const measure = useCallback(() => {
-    const box = boxRef.current;
-    if (!box) return;
-    if (innerWidth < 900) {
-      setPaths([]);
-      setDots([]);
-      return;
-    }
-    const b = box.getBoundingClientRect();
-    const rect = (id: string) => {
-      const el = box.querySelector<HTMLElement>(`[data-node="${id}"]`);
-      if (!el) return null;
-      const r = el.getBoundingClientRect();
-      return { x: r.left - b.left, y: r.top - b.top, w: r.width, h: r.height };
-    };
-    const out: { d: string; kind?: string; key: string }[] = [];
-    const junctions: { x: number; y: number }[] = [];
-    EDGES.forEach((e, ei) => {
-      const p = rect(e.from);
-      if (!p) return;
-      const kids = e.to.map(rect).filter(Boolean) as NonNullable<
-        ReturnType<typeof rect>
-      >[];
-      if (!kids.length) return;
-      const x0 = p.x + p.w / 2;
-      const y0 = p.y + p.h;
-      if (ei === 0) {
-        // governance: side branches at mid-height of the row
-        kids.forEach((k, i) => {
-          const ky = k.y + k.h / 2;
-          const kx = k.x + (k.x + k.w / 2 < x0 ? k.w : 0);
-          out.push({ key: `g${i}`, d: `M${x0},${y0} V${ky} H${kx}` });
-          junctions.push({ x: x0, y: ky });
-        });
-        return;
-      }
-      const top = Math.min(...kids.map((k) => k.y));
-      const busY = top - 34;
-      const xs = kids.map((k) => k.x + k.w / 2);
-      const minX = Math.min(...xs, x0);
-      const maxX = Math.max(...xs, x0);
-      out.push({ key: `t${ei}`, d: `M${x0},${y0} V${busY}`, kind: e.kind });
-      out.push({ key: `b${ei}`, d: `M${minX},${busY} H${maxX}`, kind: e.kind });
-      kids.forEach((k, i) =>
-        out.push({
-          key: `k${ei}-${i}`,
-          d: `M${k.x + k.w / 2},${busY} V${k.y}`,
-          kind: e.kind,
-        }),
-      );
-      junctions.push({ x: x0, y: busY }, ...xs.map((x) => ({ x, y: busY })));
-    });
-    setSize({ w: b.width, h: b.height });
-    setPaths(out);
-    setDots(junctions);
+    if (box.current) setChart(layout(box.current));
   }, []);
 
   useLayoutEffect(() => {
-    // ResizeObserver fires once on observe → initial measurement
+    // fires once on observe, then whenever the chart changes size
     const ro = new ResizeObserver(measure);
-    if (boxRef.current) ro.observe(boxRef.current);
-    addEventListener("resize", measure);
-    return () => {
-      ro.disconnect();
-      removeEventListener("resize", measure);
-    };
+    if (box.current) ro.observe(box.current);
+    return () => ro.disconnect();
   }, [measure]);
 
   useEffect(() => {
-    const io = new IntersectionObserver(
-      ([e]) => e.isIntersecting && setDrawn(true),
-      { threshold: 0.2 },
-    );
-    if (boxRef.current) io.observe(boxRef.current);
-    return () => io.disconnect();
-  }, []);
+    if (!sel) return;
+    dialog.current?.showModal();
+    document.documentElement.classList.add("menu-open");
+    return () => document.documentElement.classList.remove("menu-open");
+  }, [sel]);
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setSel(null);
-    addEventListener("keydown", onKey);
-    return () => removeEventListener("keydown", onKey);
-  }, []);
-
-  const open = (id: string) => setSel(ALL[id] ?? null);
-  const nodeProps = (id: string) => ({
-    "data-node": id,
-    onClick: () => open(id),
-    onMouseEnter: () => setHover(id),
-    onMouseLeave: () => setHover(null),
-    type: "button" as const,
-  });
-
-  const Dept = ({ u, i, fs }: { u: Unit; i: number; fs?: boolean }) => (
+  const open = (id: string) => setSel(ALL.get(id) ?? null);
+  const gov = (id: "president" | "board" | "bureau", kicker: string) => (
     <button
-      className={`org-node ${fs ? "is-fs" : ""} ${hover === u.id ? "is-hover" : ""}`}
-      {...nodeProps(u.id)}
+      type="button"
+      data-node={id}
+      className={`org-gov ${id === "president" ? "org-president" : ""}`}
+      onClick={() => open(id)}
+      aria-haspopup="dialog"
     >
-      <span className="org-idx">{(fs ? "2." : "1.") + (i + 1)}</span>
-      <span className="org-name">{u.short}</span>
-      <span className="org-lead">{u.roles.slice(0, 2).join(" · ")}</span>
-      <span className="org-plus" aria-hidden>
-        <Icon name="plus" size={14} />
-      </span>
+      <small>{kicker}</small>
+      <b>{GOVERNANCE[id].name}</b>
+      <span className="org-who">{id === "president" ? roster(id)[0].name : `${roster(id).length} members`}</span>
     </button>
   );
 
   return (
-    <div className="org-wrap">
-      <div ref={boxRef} className={`org ${drawn ? "is-drawn" : ""}`}>
-        <svg className="org-lines" width={size.w} height={size.h} aria-hidden>
-          {paths.map((p, i) => (
-            <path
-              key={p.key}
-              d={p.d}
-              className={`org-line ${p.kind === "fs" ? "fs" : ""}`}
-              style={{ transitionDelay: `${i * 0.04}s` }}
-              pathLength={1}
-            />
-          ))}
-          {paths.map((p) => (
-            <path
-              key={"f" + p.key}
-              d={p.d}
-              className={`org-flow ${p.kind === "fs" ? "fs" : ""}`}
-            />
-          ))}
-          {dots.map((d, i) => (
-            <circle key={i} cx={d.x} cy={d.y} r={3} className="org-dot" />
-          ))}
-        </svg>
+    <>
+      <div ref={box} className="org">
+        {chart && (
+          <svg className="org-lines" width={chart.w} height={chart.h} aria-hidden>
+            {chart.lines.map((l, i) => (
+              <motion.path
+                key={l.key}
+                d={l.d}
+                className={`org-line ${l.fs ? "fs" : ""}`}
+                initial={{ pathLength: 0 }}
+                animate={{ pathLength: seen ? 1 : 0 }}
+                transition={{ duration: 0.7, delay: 0.2 + i * 0.05 }}
+              />
+            ))}
+            {chart.dots.map((d, i) => (
+              <circle key={i} cx={d.x} cy={d.y} r={3} className="org-dot" />
+            ))}
+          </svg>
+        )}
 
         <div className="org-row org-r0">
-          <button
-            className="org-root"
-            {...nodeProps("bureau")}
-            data-node="root"
-          >
+          <div className="org-root" data-node="root">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src="/brand/r-mark.png" alt="" />
             <span>
               <b>ENP Racing Team</b>
               <small>Student association · ENP Algiers</small>
             </span>
-          </button>
+          </div>
         </div>
 
         <div className="org-row org-r1">
-          <button className="org-gov" {...nodeProps("board")}>
-            <small>Governance</small>
-            <b>{GOVERNANCE.board.name}</b>
-          </button>
-          <span className="org-spacer" />
-          <button className="org-gov" {...nodeProps("bureau")}>
-            <small>Management</small>
-            <b>{GOVERNANCE.bureau.name}</b>
-          </button>
+          {gov("board", "Governance")}
+          {gov("president", "Leadership")}
+          {gov("bureau", "Management")}
         </div>
 
         <div className="org-label">
           <span>Association departments</span>
         </div>
-        <div className="org-row org-r2">
+        <Stagger className="org-row org-r2">
           {CLUB_DEPARTMENTS.map((u, i) => (
-            <Dept key={u.id} u={u} i={i} />
+            <div className="org-slot" data-node={u.id} key={u.id}>
+              <Dept u={u} index={`1.${i + 1}`} onOpen={open} />
+            </div>
           ))}
-        </div>
+        </Stagger>
 
         <div className="org-row org-r3">
-          <button className="org-fs" {...nodeProps("fs")}>
+          <button type="button" className="org-fs" data-node="fs" onClick={() => open("fs")} aria-haspopup="dialog">
             <span className="org-fs-head">
               <small>Project Department · Main project</small>
               <b>Formula Student Team</b>
             </span>
             <span className="org-fs-lead">
-              {FS_LEADERSHIP.map((l, i) => (
-                <span key={l.role}>
-                  <small>{String(i + 1).padStart(2, "0")}</small>
-                  {l.role}
+              {roster("fs").map((m) => (
+                <span key={m.role}>
+                  <small>{m.role}</small>
+                  {m.name}
                 </span>
               ))}
             </span>
@@ -263,49 +224,51 @@ export default function Structure() {
         <div className="org-label fs">
           <span>Technical departments</span>
         </div>
-        <div className="org-row org-r4">
+        <Stagger className="org-row org-r4">
           {FS_DEPARTMENTS.map((u, i) => (
-            <Dept key={u.id} u={u} i={i} fs />
+            <div className="org-slot" data-node={u.id} key={u.id}>
+              <Dept u={u} index={`2.${i + 1}`} fs onOpen={open} />
+            </div>
           ))}
-        </div>
+        </Stagger>
       </div>
 
-      <div
-        className={`drawer ${sel ? "open" : ""}`}
-        role="dialog"
-        aria-modal="true"
-        aria-hidden={!sel}
-        aria-label={sel?.name}
+      <dialog
+        ref={dialog}
+        className="drawer"
+        aria-labelledby="drawer-title"
+        onClose={() => setSel(null)}
+        onClick={(e) => e.target === e.currentTarget && dialog.current?.close()}
       >
-        <div className="drawer-scrim" onClick={() => setSel(null)} />
-        <aside className="drawer-panel" data-lenis-prevent>
-          {sel && (
-            <>
-              <button
-                className="drawer-close"
-                onClick={() => setSel(null)}
-                aria-label="Close"
-              >
-                <Icon name="close" />
-              </button>
-              <div className="drawer-kicker">
-                <span className="sec-code">{sel.id.toUpperCase()}</span> ENP
-                Racing Team · Structure
-              </div>
-              <h3 className="drawer-title">{sel.name}</h3>
-              <p className="drawer-blurb">{sel.blurb}</p>
-              <div className="drawer-block">
-                <h4>Missions</h4>
-                <ul className="drawer-roles">
-                  {sel.roles.map((r) => (
-                    <li key={r}>{r}</li>
-                  ))}
-                </ul>
-              </div>
-            </>
-          )}
-        </aside>
-      </div>
-    </div>
+        {sel && (
+          <motion.div
+            className="drawer-panel"
+            initial={{ x: "100%" }}
+            animate={{ x: 0 }}
+            transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
+          >
+            <button type="button" className="drawer-close" onClick={() => dialog.current?.close()} aria-label="Close">
+              <Icon name="close" />
+            </button>
+            <p className="drawer-kicker">ENP Racing Team · Structure</p>
+            <h2 className="drawer-title" id="drawer-title">
+              {sel.name}
+            </h2>
+            <p className="drawer-blurb">{sel.blurb}</p>
+            <People title={sel.id === "president" ? "President" : "Leadership"} people={roster(sel.id).filter(isLead)} />
+            <People title="Members" people={roster(sel.id).filter((m) => !isLead(m) && !m.junior)} />
+            <People title="Junior members" people={roster(sel.id).filter((m) => m.junior)} />
+            <div>
+              <h3 className="drawer-sub">{sel.id === "fs" ? "Departments" : "Missions"}</h3>
+              <ul className="drawer-roles">
+                {sel.roles.map((r) => (
+                  <li key={r}>{r}</li>
+                ))}
+              </ul>
+            </div>
+          </motion.div>
+        )}
+      </dialog>
+    </>
   );
 }
