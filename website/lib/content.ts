@@ -16,14 +16,13 @@ export const SITE = {
 };
 
 export const NAV = [
-  { id: "formula-student", label: "Formula Student", code: "S01" },
-  { id: "about", label: "About", code: "S02" },
-  { id: "car", label: "Car", code: "S03" },
-  { id: "season", label: "Season", code: "S04" },
-  { id: "paddock", label: "Gallery", code: "S05" },
-  { id: "structure", label: "Structure", code: "S06" },
-  { id: "partners", label: "Partners", code: "S07" },
-  { id: "contact", label: "Contact", code: "S08" },
+  { href: "/about", label: "About" },
+  { href: "/team", label: "Team" },
+  { href: "/car", label: "Car" },
+  { href: "/season", label: "Season" },
+  { href: "/gallery", label: "Photos" },
+  { href: "/partners", label: "Partners" },
+  { href: "/contact", label: "Contact" },
 ];
 
 /** People to contact directly (shown in the contact section). */
@@ -221,13 +220,20 @@ export type Unit = {
 };
 
 export const GOVERNANCE = {
+  president: {
+    name: "President",
+    blurb: "Leads the association and represents the team.",
+    roles: ["Leadership", "Representation"],
+  },
   board: {
     name: "Board of Directors",
-    text: "Strategic direction and governance of the association.",
+    blurb: "Strategic direction and governance of the association.",
+    roles: ["Governance", "Strategic direction"],
   },
   bureau: {
     name: "Executive Bureau",
-    text: "Department heads and technical leads: runs the team day to day.",
+    blurb: "Department heads and technical leads: runs the team day to day.",
+    roles: ["Department heads", "FS technical leads", "Team Lead & Chief Engineer"],
   },
 };
 
@@ -293,13 +299,6 @@ export const CLUB_DEPARTMENTS: Unit[] = [
     roles: ["Logistics", "Partner & sponsor relations"],
     blurb: "Logistics, travel to competitions and relations with our partners.",
   },
-];
-
-export const FS_LEADERSHIP = [
-  { role: "Team Lead", name: "Youcef Bengoumida" },
-  { role: "Chief Engineer", name: "Aimen Hamour" },
-  { role: "Manufacturing & Workshop", name: "Zahreddin Sebaa" },
-  { role: "Team Manager", name: "Imane Lounis" },
 ];
 
 export const FS_DEPARTMENTS: Unit[] = [

@@ -4,6 +4,7 @@
 export type Member = { name: string; role: string; junior?: boolean };
 
 export const MEMBERS: Record<string, Member[]> = {
+  president: [{ name: "Ilyes Menzer", role: "President" }],
   board: [
     { name: "Ilyes Menzer", role: "Board member" },
     { name: "Ayoub Driouche", role: "Board member" },
@@ -29,7 +30,7 @@ export const MEMBERS: Record<string, Member[]> = {
     { name: "Ibrahim Khial", role: "Executive Bureau" },
   ],
   projet: [
-    { name: "Youcef Bengoumida", role: "Project Manager | Formula Student" },
+    { name: "Youcef Bengoumida", role: "Project Manager" },
   ],
   formation: [
     { name: "Anefal Choumane", role: "Head" },
