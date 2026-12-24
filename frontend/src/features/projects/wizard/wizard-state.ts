@@ -2,16 +2,19 @@ import type { Member } from "@/features/members/api";
 import { currentMemberships } from "@/features/members/memberships";
 import { clubToday } from "@/lib/dates";
 import type { WizardBootstrap, WizardDraft } from "../wizard-api";
+import { nextTempId } from "./wizard-types";
 import type {
   BasicsState,
   ChildDepartmentsState,
   FlatOrgNode,
+  MemberRef,
   MembersAssignmentsState,
   NewRoleSpec,
   OrgMembershipAssign,
   OrgRef,
   OrgStructureState,
   ProjectMemberAssign,
+  RoleRef,
   RolesState,
   SelectedExistingSubsystem,
   SelectedRoleSpec,
@@ -95,9 +98,7 @@ export function ensureProgramTeamBoardState(
     };
     nextNewDepts = [boardSpec, ...nextNewDepts];
   } else if (!boardSpec.is_team_board) {
-    nextNewDepts = nextNewDepts.map((d) =>
-      d.temp_id === boardSpec!.temp_id ? { ...d, is_team_board: true } : d,
-    );
+    nextNewDepts = nextNewDepts.map((d) => (d.temp_id === boardSpec!.temp_id ? { ...d, is_team_board: true } : d));
   }
   const boardRef = boardSpec.temp_id;
 
@@ -259,7 +260,9 @@ export function hydrateWizardState(draft: WizardDraft, bootstrap: WizardBootstra
     key: String(rawBasics.key ?? ""),
     project_type: isTech ? "technical" : "club",
     hierarchy_role: isTech
-      ? rawBasics.hierarchy_role === "part" || rawBasics.parent_project_id != null
+      ? rawBasics.hierarchy_role === "part" ||
+        rawBasics.parent_project_id != null ||
+        (!rawBasics.hierarchy_role && !bootstrap.rights.can_create_programs)
         ? "part"
         : "program"
       : null,
@@ -279,7 +282,7 @@ export function hydrateWizardState(draft: WizardDraft, bootstrap: WizardBootstra
       ? "existing"
       : isTechProgram
         ? "new"
-        : rawOrg.mode === "new"
+        : rawOrg.mode === "new" && bootstrap.rights.can_create_units
           ? "new"
           : "existing";
 
@@ -426,7 +429,8 @@ export function serializeStepPayload(
         hierarchy_role: isTech ? (state.basics.hierarchy_role ?? "program") : null,
         parent_project_id: isTech && state.basics.hierarchy_role === "part" ? state.basics.parent_project_id : null,
         related_technical_project_id: !isTech ? state.basics.related_technical_project_id : null,
-        season_id: state.basics.season_id,
+        // A Part always takes the season of its Program: the server fills it in.
+        season_id: isTech && state.basics.hierarchy_role === "part" ? null : state.basics.season_id,
         start_date: state.basics.start_date || null,
         end_date: state.basics.end_date || null,
         description: state.basics.description.trim(),
@@ -478,10 +482,7 @@ export function serializeStepPayload(
       };
     case "roles":
       return {
-        selected_roles:
-          isTech && state.basics.hierarchy_role === "program" && state.org_structure.mode === "new"
-            ? []
-            : state.roles.selected_roles,
+        selected_roles: isTech ? [] : state.roles.selected_roles,
         new_roles: state.roles.new_roles,
       };
     case "members_assignments":
@@ -560,6 +561,14 @@ export type UnifiedSubsystemOption = {
   source_subsystem_id?: number;
   source_project_name?: string;
 };
+
+/** The names already used in this project for one department (a name is unique there, whatever its case). */
+export function subsystemNameTaken(subsystems: UnifiedSubsystemOption[], orgUnitRef: OrgRef, name: string): boolean {
+  const wanted = name.trim().toLowerCase();
+  return subsystems.some(
+    (item) => String(item.org_unit_ref) === String(orgUnitRef) && item.name.trim().toLowerCase() === wanted,
+  );
+}
 
 /** Unified list of all chosen existing (cloned) subsystems + newly created subsystems. */
 export function getAllStagedSubsystems(state: WizardState, bootstrap: WizardBootstrap): UnifiedSubsystemOption[] {
@@ -658,104 +667,321 @@ export function getDepartmentActiveRoster(
   return out;
 }
 
-/**
- * When adding an existing ENP Racing Team member who already belongs to chosen existing
- * departments or chosen existing subsystems, automatically build their default role &
- * subsystem assignments from their live memberships + backend `department_members`!
- */
-export function buildDefaultAssignmentsForExistingMember(
+/** The roles this member already holds in the existing units of the draft. The project takes them as they are. */
+export function rolesHeldInDepartments(
   member: Member,
-  state: WizardState,
+  departments: ParticipatingDeptOption[],
   bootstrap: WizardBootstrap,
-  isTech: boolean,
-  extraDeptIds?: Iterable<number>,
-): {
-  org_memberships: OrgMembershipAssign[];
-  project_members: ProjectMemberAssign[];
-  subsystem_assignments: SubsystemAssign[];
-} {
+): { org_memberships: OrgMembershipAssign[]; project_members: ProjectMemberAssign[] } {
   const today = clubToday(new Date());
-  const activeMs = currentMemberships(member.memberships, today);
-
-  const chosenExistingDeptIds = new Set<number>(
-    isTech
-      ? state.org_structure.mode === "existing"
-        ? state.child_departments.existing_org_unit_ids
-        : []
-      : [
-          ...(state.org_structure.mode === "existing" && state.org_structure.existing_org_unit_id != null
-            ? [state.org_structure.existing_org_unit_id]
-            : []),
-          ...state.org_structure.participating_org_unit_ids,
-        ],
-  );
-  if (extraDeptIds) {
-    for (const id of extraDeptIds) {
-      chosenExistingDeptIds.add(id);
-    }
-  }
-
   const org_memberships: OrgMembershipAssign[] = [];
   const project_members: ProjectMemberAssign[] = [];
-  const subsystem_assignments: SubsystemAssign[] = [];
-  const seenOrgRole = new Set<string>();
-  const matchedDeptIds = new Set<number>();
+  for (const dept of departments) {
+    if (dept.is_new || typeof dept.ref !== "number") continue;
+    for (const entry of getDepartmentActiveRoster(dept.ref, bootstrap, [member], today)) {
+      if (entry.member_id !== member.id) continue;
+      org_memberships.push({
+        member_ref: member.id,
+        org_unit_ref: dept.ref,
+        role_ref: entry.role_id,
+        member_level: entry.member_level,
+      });
+      project_members.push(departmentMember(member.id, dept.ref, entry.role_id));
+    }
+  }
+  return { org_memberships, project_members };
+}
 
-  const pushOrgRole = (deptId: number, roleId: number, level: "main" | "junior" | null) => {
-    const key = `${deptId}|${roleId}`;
-    if (seenOrgRole.has(key)) return;
-    seenOrgRole.add(key);
-    matchedDeptIds.add(deptId);
-    org_memberships.push({
-      member_ref: member.id,
-      org_unit_ref: deptId,
-      role_ref: roleId,
-      member_level: level,
-    });
-    project_members.push({
-      member_ref: member.id,
-      role_ref: roleId,
-      scope_type: "department",
-      org_unit_ref: deptId,
-      subsystem_ref: null,
-    });
+function departmentMember(member_ref: MemberRef, org_unit_ref: OrgRef, role_ref: RoleRef): ProjectMemberAssign {
+  return { member_ref, role_ref, scope_type: "department", org_unit_ref, subsystem_ref: null };
+}
+
+function sameRole(
+  a: { member_ref: MemberRef; org_unit_ref?: OrgRef | null; role_ref?: RoleRef | null; subsystem_ref?: string | null },
+  b: typeof a,
+): boolean {
+  return (
+    a.member_ref === b.member_ref &&
+    String(a.org_unit_ref ?? "") === String(b.org_unit_ref ?? "") &&
+    String(a.role_ref ?? "") === String(b.role_ref ?? "") &&
+    (a.subsystem_ref ?? null) === (b.subsystem_ref ?? null)
+  );
+}
+
+function withoutDuplicates<T>(rows: T[], same: (a: T, b: T) => boolean): T[] {
+  return rows.filter((row, index) => rows.findIndex((other) => same(other, row)) === index);
+}
+
+/** Give a member one role in one department (membership of the unit and of the project), once. */
+export function giveDepartmentRole(ma: MembersAssignmentsState, row: OrgMembershipAssign): MembersAssignmentsState {
+  return {
+    ...ma,
+    existing_member_ids:
+      typeof row.member_ref === "number" && !ma.existing_member_ids.includes(row.member_ref)
+        ? [...ma.existing_member_ids, row.member_ref]
+        : ma.existing_member_ids,
+    org_memberships: withoutDuplicates([...ma.org_memberships, row], sameRole),
+    project_members: withoutDuplicates(
+      [...ma.project_members, departmentMember(row.member_ref, row.org_unit_ref, row.role_ref)],
+      sameRole,
+    ),
   };
+}
 
-  for (const ms of activeMs) {
-    if (!chosenExistingDeptIds.has(ms.org_unit.id)) continue;
-    const lvl = ms.member_level === "main" || ms.member_level === "junior" ? ms.member_level : null;
-    pushOrgRole(ms.org_unit.id, ms.role.id, lvl);
+/** Add a member to the project with the roles they already hold in the chosen departments. */
+export function addMemberWithHeldRoles(
+  ma: MembersAssignmentsState,
+  member: Member,
+  departments: ParticipatingDeptOption[],
+  bootstrap: WizardBootstrap,
+): MembersAssignmentsState {
+  const held = rolesHeldInDepartments(member, departments, bootstrap);
+  const added = ma.existing_member_ids.includes(member.id)
+    ? ma
+    : { ...ma, existing_member_ids: [...ma.existing_member_ids, member.id] };
+  return held.org_memberships.reduce(giveDepartmentRole, added);
+}
+
+/** Take a member out of one department of the project, with their subsystems there. */
+export function removeFromDepartment(
+  ma: MembersAssignmentsState,
+  memberRef: MemberRef,
+  orgUnitRef: OrgRef,
+  subsystems: UnifiedSubsystemOption[],
+): MembersAssignmentsState {
+  const inDepartment = (ref: OrgRef | null | undefined) => String(ref ?? "") === String(orgUnitRef);
+  const subRefs = new Set(subsystems.filter((s) => inDepartment(s.org_unit_ref)).map((s) => s.ref));
+  const org_memberships = ma.org_memberships.filter(
+    (row) => !(row.member_ref === memberRef && inDepartment(row.org_unit_ref)),
+  );
+  const project_members = ma.project_members.filter(
+    (row) => !(row.member_ref === memberRef && inDepartment(row.org_unit_ref)),
+  );
+  const stillNeeded =
+    ma.project_manager_ref === memberRef ||
+    org_memberships.some((row) => row.member_ref === memberRef) ||
+    project_members.some((row) => row.member_ref === memberRef);
+  return {
+    ...ma,
+    existing_member_ids: stillNeeded ? ma.existing_member_ids : ma.existing_member_ids.filter((id) => id !== memberRef),
+    org_memberships,
+    project_members,
+    subsystem_assignments: ma.subsystem_assignments.filter(
+      (row) => !(row.member_ref === memberRef && subRefs.has(row.subsystem_ref)),
+    ),
+  };
+}
+
+/**
+ * The invited person turns out to be a member already: the member takes the place of the invitation and keeps
+ * everything that was prepared for it (roles, subsystems, project manager).
+ */
+export function replaceInviteWithMember(
+  ma: MembersAssignmentsState,
+  email: string,
+  memberId: number,
+): MembersAssignmentsState {
+  const invite = ma.new_members.find((row) => row.email.toLowerCase() === email.toLowerCase());
+  if (!invite) return ma;
+  const swap = <T extends { member_ref: MemberRef }>(row: T): T =>
+    row.member_ref === invite.temp_id ? { ...row, member_ref: memberId } : row;
+  return {
+    ...ma,
+    existing_member_ids: ma.existing_member_ids.includes(memberId)
+      ? ma.existing_member_ids
+      : [...ma.existing_member_ids, memberId],
+    new_members: ma.new_members.filter((row) => row.temp_id !== invite.temp_id),
+    project_manager_ref: ma.project_manager_ref === invite.temp_id ? memberId : ma.project_manager_ref,
+    org_memberships: withoutDuplicates(ma.org_memberships.map(swap), sameRole),
+    project_members: withoutDuplicates(ma.project_members.map(swap), sameRole),
+    subsystem_assignments: withoutDuplicates(
+      ma.subsystem_assignments.map(swap),
+      (a, b) => a.member_ref === b.member_ref && a.subsystem_ref === b.subsystem_ref,
+    ),
+  };
+}
+
+/** The head and member roles that a brand new department starts with. */
+export function startingRolesForDepartment(
+  dept: { ref: OrgRef; name: string },
+  roles: NewRoleSpec[],
+  bootstrap: WizardBootstrap,
+): NewRoleSpec[] {
+  const groups = bootstrap.permission_groups.filter((g) => g.category === "operational");
+  const added: NewRoleSpec[] = [];
+  for (const [groupName, role_type, name] of [
+    ["Department Heads", "head_of_department", `${dept.name} Lead`],
+    ["Members", "member", `${dept.name} Member`],
+  ] as const) {
+    const group = groups.find((g) => g.name === groupName) ?? groups[0];
+    const exists = [...roles, ...added].some(
+      (r) =>
+        (String(r.org_unit_ref) === String(dept.ref) && r.role_type === role_type) ||
+        r.name.toLowerCase() === name.toLowerCase(),
+    );
+    if (!group || exists) continue;
+    added.push({
+      temp_id: nextTempId(
+        "tmp-role-",
+        [...roles, ...added].map((r) => r.temp_id),
+      ),
+      name,
+      role_type,
+      permission_group_id: group.id,
+      org_unit_ref: dept.ref,
+      subsystem_ref: null,
+      can_be_project_manager: false,
+      is_leadership: role_type === "head_of_department",
+      is_project_specific: true,
+    });
   }
+  return added;
+}
 
-  // Also merge authoritative backend department_members entries in case client member cache is stale
-  for (const deptId of chosenExistingDeptIds) {
-    for (const row of bootstrap.department_members?.[String(deptId)] ?? []) {
-      if (row.member_id !== member.id) continue;
-      const lvl = row.member_level === "main" || row.member_level === "junior" ? row.member_level : null;
-      pushOrgRole(deptId, row.role_id, lvl);
+/**
+ * Change the departments of the draft and keep the later steps in line: what belonged to a removed department goes
+ * with it, and a new department of a Part gets its head and member roles.
+ */
+export function applyDepartments(
+  state: WizardState,
+  next: ChildDepartmentsState,
+  bootstrap: WizardBootstrap,
+): WizardState {
+  const refsOf = (depts: ChildDepartmentsState) =>
+    new Set([...depts.existing_org_unit_ids.map(String), ...depts.new_departments.map((d) => d.temp_id)]);
+  const before = refsOf(state.child_departments);
+  const after = refsOf(next);
+  const gone = (ref: OrgRef | null | undefined) => ref != null && before.has(String(ref)) && !after.has(String(ref));
+
+  const selected = state.subsystems.selected_existing_subsystems.filter((s) => !gone(s.org_unit_ref));
+  const created = state.subsystems.new_subsystems.filter((s) => !gone(s.org_unit_ref));
+  const subRefs = new Set([...selected.map((s) => s.clone_ref), ...created.map((s) => s.temp_id)]);
+
+  let new_roles = state.roles.new_roles.filter((r) => !gone(r.org_unit_ref));
+  if (state.basics.hierarchy_role === "part" && bootstrap.rights.can_create_roles) {
+    for (const dept of next.new_departments) {
+      if (before.has(dept.temp_id)) continue;
+      new_roles = [
+        ...new_roles,
+        ...startingRolesForDepartment({ ref: dept.temp_id, name: dept.name }, new_roles, bootstrap),
+      ];
     }
   }
 
-  if (isTech) {
-    const existingSubById = new Map(bootstrap.existing_subsystems.map((s) => [s.id, s]));
-    for (const sel of state.subsystems.selected_existing_subsystems) {
-      const src = existingSubById.get(sel.source_subsystem_id);
-      if (!src) continue;
-      const hit = src.active_members.find((am) => am.member_id === member.id);
-      if (!hit) continue;
-      const lvl: "main" | "junior" = hit.member_level === "junior" ? "junior" : "main";
-      // Only auto-assign to subsystem if member belongs to that subsystem's target existing department
-      if (typeof sel.org_unit_ref === "number" && chosenExistingDeptIds.has(sel.org_unit_ref)) {
-        if (matchedDeptIds.has(sel.org_unit_ref)) {
-          subsystem_assignments.push({
-            member_ref: member.id,
-            subsystem_ref: sel.clone_ref,
-            member_level: lvl,
-          });
-        }
-      }
-    }
-  }
+  const ma = state.members_assignments;
+  return {
+    ...state,
+    child_departments: next,
+    subsystems: { selected_existing_subsystems: selected, new_subsystems: created },
+    roles: { ...state.roles, new_roles },
+    members_assignments: {
+      ...ma,
+      org_memberships: ma.org_memberships.filter((row) => !gone(row.org_unit_ref)),
+      project_members: ma.project_members.filter((row) => !gone(row.org_unit_ref)),
+      subsystem_assignments: ma.subsystem_assignments.filter((row) => subRefs.has(row.subsystem_ref)),
+    },
+  };
+}
 
-  return { org_memberships, project_members, subsystem_assignments };
+/** Change the subsystems of the draft and drop the assignments to those that are no longer there. */
+export function applySubsystems(state: WizardState, next: SubsystemsState): WizardState {
+  const refs = new Set([
+    ...next.selected_existing_subsystems.map((s) => s.clone_ref),
+    ...next.new_subsystems.map((s) => s.temp_id),
+  ]);
+  const ma = state.members_assignments;
+  return {
+    ...state,
+    subsystems: next,
+    members_assignments: {
+      ...ma,
+      project_members: ma.project_members.filter((row) => !row.subsystem_ref || refs.has(row.subsystem_ref)),
+      subsystem_assignments: ma.subsystem_assignments.filter((row) => refs.has(row.subsystem_ref)),
+    },
+  };
+}
+
+/** Change the roles of the draft: whoever had a removed role no longer has it. */
+export function applyRoles(state: WizardState, next: RolesState): WizardState {
+  const kept = new Set(next.new_roles.map((r) => r.temp_id));
+  const gone = new Set(state.roles.new_roles.map((r) => r.temp_id).filter((id) => !kept.has(id)));
+  if (gone.size === 0) return { ...state, roles: next };
+  const ma = state.members_assignments;
+  return {
+    ...state,
+    roles: next,
+    members_assignments: {
+      ...ma,
+      project_manager_role_ref: gone.has(String(ma.project_manager_role_ref)) ? null : ma.project_manager_role_ref,
+      org_memberships: ma.org_memberships.filter((row) => !gone.has(String(row.role_ref))),
+      project_members: ma.project_members.filter((row) => !gone.has(String(row.role_ref ?? ""))),
+    },
+  };
+}
+
+/**
+ * Change the basics. A Part takes the unit of its Program; a Program gets a new unit, named after it until someone
+ * writes another name. What belonged to the previous unit goes.
+ */
+export function applyBasics(state: WizardState, next: BasicsState, bootstrap: WizardBootstrap): WizardState {
+  if (next.project_type !== "technical") return { ...state, basics: next };
+  const previous = state.basics;
+  const org = state.org_structure;
+  if (next.hierarchy_role === "part") {
+    const program = bootstrap.technical_programs.find((p) => p.id === next.parent_project_id);
+    const unitId = program?.org_unit_id ?? null;
+    const moved: WizardState = {
+      ...state,
+      basics: { ...next, season_id: program?.season_id ?? null },
+      org_structure: { ...org, mode: "existing", existing_org_unit_id: unitId },
+    };
+    const kept = org.mode === "existing" && org.existing_org_unit_id === unitId;
+    return ensureProgramTeamBoardState(
+      kept ? moved : applyDepartments(moved, { ...state.child_departments, existing_org_unit_ids: [] }, bootstrap),
+      bootstrap,
+      true,
+    );
+  }
+  const unit = org.new_org_unit;
+  const nameFollows = !unit.name.trim() || unit.name.trim() === previous.name.trim();
+  const becameProgram = previous.hierarchy_role !== "program";
+  const program: WizardState = {
+    ...state,
+    basics: { ...next, season_id: next.season_id ?? bootstrap.seasons[0]?.id ?? null },
+    org_structure: {
+      ...org,
+      mode: "new",
+      existing_org_unit_id: null,
+      new_org_unit: {
+        ...unit,
+        name: nameFollows ? next.name : unit.name,
+        temp_id: unit.temp_id || "tmp-org-1",
+        type: "technical_team",
+        parent_id: bootstrap.defaults.project_department_id,
+      },
+    },
+  };
+  return ensureProgramTeamBoardState(
+    becameProgram
+      ? applyDepartments(program, { ...state.child_departments, existing_org_unit_ids: [] }, bootstrap)
+      : program,
+    bootstrap,
+    true,
+    becameProgram,
+  );
+}
+
+type CatalogRole = WizardBootstrap["roles"][number];
+
+/** The roles linked to an existing department: heads and admins first, then members. */
+export function rolesOfDepartment(deptId: number, bootstrap: WizardBootstrap): CatalogRole[] {
+  const ids = new Set(bootstrap.department_roles?.[String(deptId)] ?? []);
+  return bootstrap.roles
+    .filter((r) => ids.has(r.id) && r.permission_group?.category !== "ranking")
+    .sort((a, b) => Number(a.role_type === "member") - Number(b.role_type === "member"));
+}
+
+/** Whether an existing department already has its head: a department has only one. */
+export function departmentHasHead(dept: ParticipatingDeptOption, bootstrap: WizardBootstrap): boolean {
+  return (bootstrap.department_members?.[String(dept.ref)] ?? []).some((row) => row.role_type === "head_of_department");
 }

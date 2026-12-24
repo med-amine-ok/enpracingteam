@@ -1,6 +1,6 @@
 "use client";
 
-import { GitBranch, Lock, Plus, Shield, Trash2, Users } from "lucide-react";
+import { Lock, Plus, Shield, Trash2, Users } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { Alert } from "@/components/ui/alert";
@@ -8,6 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { TextField } from "@/components/ui/text-field";
 import type { WizardBootstrap } from "../wizard-api";
+import { usePendingInput } from "./pending-input";
 import { isTeamBoardDepartmentSpec } from "./wizard-state";
 import {
   nextTempId,
@@ -37,6 +38,7 @@ export function StepDepartments({
   const tW = useTranslations("Projects.wizard");
   const [newDeptName, setNewDeptName] = useState("");
   const [newDeptShort, setNewDeptShort] = useState("");
+  usePendingInput(newDeptName);
 
   const isNewOrg = orgStep.mode === "new";
   const owningExisting =
@@ -49,22 +51,19 @@ export function StepDepartments({
       ? flatUnits.filter((u) => u.type === "technical_department" && u.parent === owningExisting.id)
       : [];
 
-  const parentProgram =
-    basics.hierarchy_role === "part" && basics.parent_project_id != null
-      ? bootstrap.technical_programs.find((p) => p.id === basics.parent_project_id)
-      : undefined;
-  const parentProgramDeptIds = new Set(
-    (parentProgram?.department_ids ?? []).filter((id) => existingChildDepts.some((d) => d.id === id)),
-  );
-
   const subCountByDept = new Map<number, number>();
   for (const s of bootstrap.existing_subsystems ?? []) {
     subCountByDept.set(s.org_unit_id, (subCountByDept.get(s.org_unit_id) ?? 0) + 1);
   }
 
+  const wanted = newDeptName.trim().toLowerCase();
+  const nameTaken = [...existingChildDepts, ...childDeptsStep.new_departments].some(
+    (d) => d.name.trim().toLowerCase() === wanted,
+  );
+
   function addNewDepartment() {
     const cleaned = newDeptName.trim();
-    if (!cleaned) return;
+    if (!cleaned || nameTaken) return;
     const tid = nextTempId(
       "tmp-org-dept-",
       childDeptsStep.new_departments.map((d) => d.temp_id),
@@ -129,24 +128,6 @@ export function StepDepartments({
               {tW("existingChildDeptsForTeam", { team: owningExisting?.name ?? "" })}
             </p>
             <div className="flex flex-wrap gap-2">
-              {parentProgramDeptIds.size > 0 ? (
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="sm"
-                  onClick={() =>
-                    onChange({
-                      ...childDeptsStep,
-                      existing_org_unit_ids: Array.from(
-                        new Set([...childDeptsStep.existing_org_unit_ids, ...parentProgramDeptIds]),
-                      ),
-                    })
-                  }
-                >
-                  <GitBranch className="size-3.5" aria-hidden="true" />
-                  {tW("useParentProgramDepts")}
-                </Button>
-              ) : null}
               <Button
                 type="button"
                 variant="ghost"
@@ -205,10 +186,6 @@ export function StepDepartments({
                   <div className="min-w-0 flex-1 space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="font-medium text-ink">{dept.name}</span>
-                      <Badge tone="neutral">{tW("existingBadge")}</Badge>
-                      {parentProgramDeptIds.has(dept.id) ? (
-                        <Badge tone="info">{tW("fromParentProgramBadge")}</Badge>
-                      ) : null}
                     </div>
                     <p className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted">
                       <span className="inline-flex items-center gap-1">
@@ -237,6 +214,7 @@ export function StepDepartments({
       {/* Add New Child Technical Departments (both existing-team and new-team modes) */}
       <div className="space-y-3 border-t border-line pt-4">
         <p className="text-xs font-semibold tracking-wider text-muted uppercase">{tW("addNewDepartmentsTitle")}</p>
+        {basics.hierarchy_role === "part" ? <p className="text-xs text-muted">{tW("newDeptInProgramHint")}</p> : null}
         <div className="grid gap-2.5 sm:grid-cols-3">
           <div className="sm:col-span-2">
             <TextField
@@ -257,7 +235,8 @@ export function StepDepartments({
             onChange={(e) => setNewDeptShort(e.target.value)}
           />
         </div>
-        <Button type="button" variant="secondary" size="sm" onClick={addNewDepartment}>
+        {nameTaken ? <p className="text-xs text-racing">{tW("deptNameTaken", { name: newDeptName.trim() })}</p> : null}
+        <Button type="button" variant="secondary" size="sm" disabled={!wanted || nameTaken} onClick={addNewDepartment}>
           <Plus className="size-4" aria-hidden="true" />
           {tW("addChildDept")}
         </Button>

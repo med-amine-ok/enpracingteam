@@ -47,11 +47,10 @@ describe("ProjectsList", () => {
     });
   });
 
-  it("offers a new project to the Board and the Team Manager only (decision D-025)", async () => {
+  it("offers one way to create a project, to those who may (decision D-025)", async () => {
     const { unmount } = renderWithProviders(<ProjectsList />);
     await screen.findByRole("link", { name: /\[DEMO\] EV 2027/ });
     expect(screen.queryByRole("link", { name: "Nouveau projet" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: "Assistant de création" })).not.toBeInTheDocument();
     unmount();
     vi.mocked(fetchProjectCreating).mockResolvedValue({
       can_create: true,
@@ -60,8 +59,7 @@ describe("ProjectsList", () => {
       can_use_wizard: true,
     });
     renderWithProviders(<ProjectsList />);
-    expect(await screen.findByRole("link", { name: "Nouveau projet" })).toHaveAttribute("href", "/fr/projects/new");
-    expect(screen.getByRole("link", { name: "Assistant de création" })).toHaveAttribute("href", "/fr/projects/wizard");
+    expect(await screen.findByRole("link", { name: "Nouveau projet" })).toHaveAttribute("href", "/fr/projects/wizard");
   });
 
   it("shows each project with its progress", async () => {

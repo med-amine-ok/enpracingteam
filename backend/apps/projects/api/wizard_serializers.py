@@ -106,7 +106,7 @@ class WizardDepartmentMemberSerializer(serializers.Serializer):
     member_id = serializers.IntegerField()
     first_name = serializers.CharField()
     last_name = serializers.CharField()
-    email = serializers.EmailField()
+    email = serializers.CharField(allow_blank=True, help_text="Empty unless the viewer is a club admin.")
     role_id = serializers.IntegerField()
     role_name = serializers.CharField()
     role_type = serializers.CharField()
@@ -137,7 +137,22 @@ class WizardProgramTeamBoardDefaultsSerializer(serializers.Serializer):
     team_manager_role = WizardTeamBoardRoleDefaultSerializer()
 
 
+class WizardRightsSerializer(serializers.Serializer):
+    """What the viewer may create with the wizard."""
+
+    can_create_programs = serializers.BooleanField()
+    can_create_parts = serializers.BooleanField()
+    can_create_club_projects = serializers.BooleanField()
+    can_create_units = serializers.BooleanField()
+    can_create_roles = serializers.BooleanField()
+    can_name_manager = serializers.BooleanField()
+    unit_ids = serializers.ListField(child=serializers.IntegerField())
+    member_unit_ids = serializers.ListField(child=serializers.IntegerField())
+    assignable_role_ids = serializers.ListField(child=serializers.IntegerField())
+
+
 class WizardBootstrapResponseSerializer(serializers.Serializer):
+    rights = WizardRightsSerializer()
     seasons = WizardSeasonSerializer(many=True)
     org_units = serializers.ListField(child=serializers.DictField())
     defaults = WizardDefaultsSerializer()
@@ -258,6 +273,14 @@ class WizardValidationResponseSerializer(serializers.Serializer):
     warnings = WizardStepIssueSerializer(many=True)
     creation_summary = serializers.DictField()
     preview_tree = serializers.DictField()
+
+
+class WizardValidateInputSerializer(serializers.Serializer):
+    target_status = serializers.ChoiceField(
+        choices=[(ProjectStatus.PLANNED, "Planned"), (ProjectStatus.ACTIVE, "Active")],
+        required=False,
+        help_text="The status the project will be created with (an active project needs its manager).",
+    )
 
 
 class WizardCommitInputSerializer(serializers.Serializer):

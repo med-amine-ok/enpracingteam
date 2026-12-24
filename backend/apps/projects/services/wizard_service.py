@@ -18,8 +18,12 @@ Guarantees:
   - Resumable JSONB staging (`ProjectWizardDraft`) with optimistic locking (`version`, 409 on conflict).
   - Strict cross-step read-only dry-run validation (`/validate/`) returning machine-readable
     `{step_key, item_ref, field, message}` pointers, warnings, creation_summary, and full `preview_tree`.
-  - Mandatory structural verifications (PM, every department >= 1 Head & >= 1 Member, every subsystem
-    belongs to 1 department & >= 1 Member) + early Charter Art. 13/14 checks.
+  - Structural verifications + early Charter Art. 13/14 checks. A Program needs its Team Lead, an active
+    project its manager, a new department of a Part (or a new club pole) its head and a member. Everything
+    else (departments, subsystems, members) can be added after the launch and only gives a warning.
+  - A Program always creates its own unit; a Part uses its Program's unit, season and departments. The heads
+    and admins of the departments it chooses are taken as they are, and its subsystems are its own.
+  - Open to everyone who may create a project, within the same limits (`_check_creator_limits`).
   - Deterministic temp-ID resolution (`tmp-org-*`, `tmp-lc-*`, `tmp-sub-*`, `tmp-clone-sub-*`,
     `tmp-role-*`, `tmp-mem-*`).
   - Single `@transaction.atomic` commit (`/commit/`) with `SELECT ... FOR UPDATE` on the draft,
@@ -135,6 +139,10 @@ GROUP_TO_DEFAULT_ROLE_TYPE: dict[str, str] = {
 }
 
 
+def _role_not_on_subsystem() -> str:
+    return _("A role belongs to a department, never to a subsystem.")
+
+
 class WizardConflictError(Exception):
     """Raised on optimistic lock version mismatch or conflicting idempotency key (HTTP 409)."""
 
@@ -190,6 +198,82 @@ def _norm_ref(val: Any) -> int | str | None:
         cleaned = val.strip()
         return cleaned or None
     return None
+
+
+def creation_rights(actor: Member) -> dict[str, Any]:
+    """What this member may create with the wizard (same people and limits as `WorkAccess.can_create_project`)."""
+    from apps.members.access import MemberAdding
+    from apps.projects.access import WorkAccess
+
+    access = WorkAccess(actor)
+    is_admin = is_club_system_admin(actor)
+    leads_team = bool(access.ctx.team_admin_root_ids)
+    return {
+        "can_create_programs": is_admin,
+        "can_create_parts": is_admin or leads_team,
+        "can_create_club_projects": is_admin or bool(access.ctx.club_headed_unit_ids),
+        "can_create_units": is_admin,
+        "can_create_roles": is_admin,
+        "can_name_manager": is_admin or leads_team,
+        "unit_ids": sorted(access.project_unit_ids()),
+        "member_unit_ids": sorted(MemberAdding(actor).unit_ids),
+        "assignable_role_ids": sorted(MemberAdding(actor).roles().values_list("id", flat=True)),
+    }
+
+
+def can_use_wizard(actor: Member) -> bool:
+    from apps.projects.access import WorkAccess
+
+    return is_club_system_admin(actor) or WorkAccess(actor).can_create_project()
+
+
+def _check_creator_limits(
+    actor: Member,
+    *,
+    add_err,
+    is_tech: bool,
+    is_part: bool,
+    mode: str,
+    owning_unit: OrgUnit | None,
+    org_step: dict,
+    roles_step: dict,
+    assignments: dict[str, Any],
+    step_key: str,
+    names_manager: bool,
+) -> None:
+    """
+    A leader who is not a club admin creates Parts in the technical team they manage, or club projects in the
+    units they lead, and only gives the roles they may already give in the "Add a member" form.
+    """
+    rights = creation_rights(actor)
+    if is_tech and not is_part:
+        add_err("basics", "hierarchy_role", _("Only the club admins create Programs."))
+    if mode == "new" or org_step.get("new_child_poles"):
+        add_err("org_structure", "mode", _("Only the club admins create a new unit for a project."))
+    elif owning_unit is not None and owning_unit.id not in rights["unit_ids"]:
+        add_err(
+            "org_structure",
+            "existing_org_unit_id",
+            _("You may only create projects for a unit you lead."),
+        )
+    if roles_step.get("new_roles"):
+        add_err("roles", "new_roles", _("Only the club admins create new roles."))
+    if names_manager and not (is_tech and rights["can_name_manager"]):
+        add_err(step_key, "project_manager_ref", _("Only club admins name a project manager."))
+
+    units, role_ids = set(rights["member_unit_ids"]), set(rights["assignable_role_ids"])
+    for row in [*assignments["org_memberships"], *assignments["project_members"]]:
+        if not isinstance(row, dict):
+            continue
+        member_id, unit_id, role_id = (_as_int(row.get(k)) for k in ("member_ref", "org_unit_ref", "role_ref"))
+        if member_id is not None and unit_id is not None and role_id is not None and Membership.objects.filter(
+            member_id=member_id, org_unit_id=unit_id, role_id=role_id, end_date__isnull=True
+        ).exists():
+            continue  # Already theirs: the project only takes them as they are.
+        if unit_id is not None and unit_id not in units:
+            add_err(step_key, "org_unit_ref", _("You may only add members to a unit you lead."))
+        if row.get("role_ref") is not None and role_id not in role_ids:
+            add_err(step_key, "role_ref", _("You may not give this role."))
 
 
 def _global_lifecycle_steps() -> list[LifecycleStep]:
@@ -924,10 +1008,10 @@ class ProjectWizardService:
     @classmethod
     def get_bootstrap_payload(cls, actor: Member) -> dict:
         """Single-shot read of all catalogs needed to drive the Club & Technical wizards."""
-        if not is_club_system_admin(actor):
-            raise PermissionDenied(
-                _("Only club system administrators can access the project creation wizard.")
-            )
+        if not can_use_wizard(actor):
+            raise PermissionDenied(_("Only club admins and unit leaders can create projects."))
+        rights = creation_rights(actor)
+        actor_is_admin = is_club_system_admin(actor)
 
         from apps.members.serializers import OrgUnitSerializer, RoleSerializer
         from apps.subsystems.serializers import LifecycleStepSerializer
@@ -1031,7 +1115,9 @@ class ProjectWizardService:
             p_dict["member_ids"] = sorted(prog_member_sets.get(pid, set()))
 
         # Strictly Technical Programs only for Technical Part parent selection.
-        technical_programs = list(programs)
+        technical_programs = [
+            p for p in programs if actor_is_admin or p["org_unit_id"] in rights["unit_ids"]
+        ]
 
         ordered_tech_projects: list[Project] = []
         for prog in tech_program_objs:
@@ -1155,7 +1241,8 @@ class ProjectWizardService:
                     "member_id": ms.member_id,
                     "first_name": ms.member.first_name,
                     "last_name": ms.member.last_name,
-                    "email": ms.member.email,
+                    # Other members' addresses stay with the club admins.
+                    "email": ms.member.email if actor_is_admin else "",
                     "role_id": ms.role_id,
                     "role_name": ms.role.name,
                     "role_type": ms.role.role_type,
@@ -1177,6 +1264,7 @@ class ProjectWizardService:
         )
 
         return {
+            "rights": rights,
             "seasons": seasons,
             "org_units": org_tree,
             "defaults": {
@@ -1212,10 +1300,8 @@ class ProjectWizardService:
         workflow_type: str = WizardWorkflowType.CLUB,
         initial_payload: dict | None = None,
     ) -> ProjectWizardDraft:
-        if not is_club_system_admin(actor):
-            raise PermissionDenied(
-                _("Only club system administrators can create project wizard drafts.")
-            )
+        if not can_use_wizard(actor):
+            raise PermissionDenied(_("Only club admins and unit leaders can create projects."))
         if workflow_type not in WizardWorkflowType.values:
             raise DRFValidationError(
                 {
@@ -1325,6 +1411,8 @@ class ProjectWizardService:
                         else None
                     )
                     if parent_prog is not None:
+                        if _as_int(cleaned_data.get("season_id")) is None:
+                            cleaned_data["season_id"] = parent_prog.season_id
                         prev_org = payload.get("org_structure") or {}
                         prev_mode = (prev_org.get("mode") or "").strip().lower()
                         prev_oid = _as_int(prev_org.get("existing_org_unit_id"))
@@ -1413,9 +1501,12 @@ class ProjectWizardService:
     # ------------------------------------------------------------------
 
     @classmethod
-    def validate_draft(cls, actor: Member, draft: ProjectWizardDraft) -> dict:
+    def validate_draft(
+        cls, actor: Member, draft: ProjectWizardDraft, *, target_status: str | None = None
+    ) -> dict:
         """
-        Read-only cross-step validation over `draft.payload`.
+        Read-only cross-step validation over `draft.payload`, for a launch with `target_status` when given
+        (an active project needs its manager, a planned one can wait).
         Produces `{is_valid, errors, errors_by_step, warnings, creation_summary, preview_tree}`
         without mutating any database table.
         """
@@ -1452,24 +1543,24 @@ class ProjectWizardService:
         basics = payload.get("basics") or {}
         proj_name = (basics.get("name") or "").strip()
         if not proj_name:
-            add_err("basics", "name", "Project name is required.")
+            add_err("basics", "name", _("Give the project a name."))
 
         raw_code = (basics.get("code") or "").strip()
         if raw_code:
             slug = slugify(raw_code)
             if not slug:
-                add_err("basics", "code", "Project code must contain alphanumeric characters.")
+                add_err("basics", "code", _("The code needs letters or digits."))
             elif Project.objects.filter(code=slug).exists():
-                add_err("basics", "code", f"Project code '{slug}' is already in use.")
+                add_err("basics", "code", _("The code “%(code)s” is already used.") % {"code": slug})
 
         raw_key = (basics.get("key") or "").strip().upper()
         if raw_key:
             if not re.fullmatch(r"[A-Z0-9]{2,10}", raw_key):
-                add_err("basics", "key", "Give 2 to 10 capital letters or digits, e.g. EV27.")
+                add_err("basics", "key", _("Give 2 to 10 capital letters or digits, e.g. EV27."))
             elif re.fullmatch(r"P\d+", raw_key):
-                add_err("basics", "key", "P followed by digits is reserved for projects without a key.")
+                add_err("basics", "key", _("P followed by digits is reserved for projects without a key."))
             elif Project.objects.filter(key=raw_key).exists():
-                add_err("basics", "key", f"Reference key '{raw_key}' is already in use.")
+                add_err("basics", "key", _("The prefix “%(key)s” is already used.") % {"key": raw_key})
 
         project_type, hierarchy_role = _normalize_basics_classification(
             basics, workflow_type=workflow
@@ -1552,7 +1643,7 @@ class ProjectWizardService:
                     "Club project wizard does not support parent_project_id; use related_technical_project_id instead.",
                 )
             elif parent_project is None:
-                add_err("basics", "parent_project_id", "Selected parent Program does not exist.")
+                add_err("basics", "parent_project_id", _("Choose a Program that exists."))
             elif parent_project.hierarchy_role != ProjectHierarchyRole.PROGRAM:
                 add_err(
                     "basics",
@@ -1571,7 +1662,7 @@ class ProjectWizardService:
                 add_err(
                     "basics",
                     "parent_project_id",
-                    "A parent Technical Program is required when hierarchy is set to Part.",
+                    _("Choose the Program this Part belongs to."),
                 )
             elif hierarchy_role != ProjectHierarchyRole.PART and parent_project_id is not None:
                 add_err(
@@ -1583,7 +1674,14 @@ class ProjectWizardService:
         season_id = _as_int(basics.get("season_id"))
         if basics.get("season_id") is not None and basics.get("season_id") != "":
             if season_id is None or not Season.objects.filter(pk=season_id).exists():
-                add_err("basics", "season_id", "Selected season does not exist.")
+                add_err("basics", "season_id", _("The chosen season does not exist."))
+            elif (
+                is_tech
+                and hierarchy_role == ProjectHierarchyRole.PART
+                and parent_project is not None
+                and season_id != parent_project.season_id
+            ):
+                add_err("basics", "season_id", _("A Part has the same season as its Program."))
 
         start_dt, start_err = _parse_iso_date(basics.get("start_date"))
         end_dt, end_err = _parse_iso_date(basics.get("end_date"))
@@ -1592,7 +1690,7 @@ class ProjectWizardService:
         if end_err:
             add_err("basics", "end_date", end_err)
         if start_dt and end_dt and end_dt < start_dt:
-            add_err("basics", "end_date", "end_date cannot be earlier than start_date.")
+            add_err("basics", "end_date", _("The end date cannot be before the start date."))
 
         # --------------------------------------------------------------
         # Step 2: org_structure
@@ -1663,7 +1761,7 @@ class ProjectWizardService:
 
             oname = (spec.get("name") or "").strip()
             if not oname:
-                add_err(step_key, "name", "Org unit name is required.", item_ref=tid)
+                add_err(step_key, "name", _("Give the unit a name."), item_ref=tid)
 
             otype = (spec.get("type") or default_type).strip()
             if otype not in expected_types:
@@ -1689,7 +1787,7 @@ class ProjectWizardService:
                     add_err(
                         step_key,
                         "name",
-                        f"Duplicate staged org unit name '{oname}' under the same parent.",
+                        _("The name “%(name)s” is used twice.") % {"name": oname},
                         item_ref=tid,
                     )
                 staged_org_name_keys.add(key)
@@ -1701,7 +1799,7 @@ class ProjectWizardService:
                         add_err(
                             step_key,
                             "name",
-                            f"An active org unit named '{oname}' already exists under this parent.",
+                            _("“%(name)s” already exists here. Choose it, or give another name.") % {"name": oname},
                             item_ref=tid,
                         )
 
@@ -1754,7 +1852,7 @@ class ProjectWizardService:
             if ex_id is None and parent_project is not None:
                 ex_id = parent_project.org_unit_id
             if ex_id is None:
-                add_err("org_structure", "existing_org_unit_id", "Select an existing owning org unit.")
+                add_err("org_structure", "existing_org_unit_id", _("Choose the unit in charge of the project."))
             else:
                 owning_existing_org = (
                     OrgUnit.objects.select_related("parent").filter(pk=ex_id).first()
@@ -1805,30 +1903,12 @@ class ProjectWizardService:
                                 "existing_org_unit_id",
                                 "A Part project must share its parent Program's owning team org unit.",
                             )
-                        elif (
-                            hierarchy_role == ProjectHierarchyRole.PROGRAM
-                            and owning_existing_org.type == OrgUnitType.TECHNICAL_TEAM
-                        ):
-                            conflict_qs = Project.objects.filter(
-                                org_unit=owning_existing_org,
-                                hierarchy_role=ProjectHierarchyRole.PROGRAM,
-                                status__in=[
-                                    ProjectStatus.PLANNED,
-                                    ProjectStatus.ACTIVE,
-                                    ProjectStatus.ON_HOLD,
-                                ],
+                        elif hierarchy_role == ProjectHierarchyRole.PROGRAM:
+                            add_err(
+                                "org_structure",
+                                "mode",
+                                _("A Program always has its own new unit, under the Project Department."),
                             )
-                            if season_id is not None:
-                                conflict_qs = conflict_qs.filter(season_id=season_id)
-                            else:
-                                conflict_qs = conflict_qs.filter(season__isnull=True)
-                            if conflict_qs.exists():
-                                add_err(
-                                    "org_structure",
-                                    "existing_org_unit_id",
-                                    "Selected technical_team already owns an active Program for the selected season. "
-                                    "Create a child Part under that Program, or target a different season or new technical_team.",
-                                )
                         tech_subtree_refs.add(owning_existing_org.id)
 
         elif mode == "new":
@@ -2050,26 +2130,14 @@ class ProjectWizardService:
                     tech_subtree_refs.add(tid)
 
             if not participating_dept_refs:
-                subs_preview = payload.get("subsystems") or {}
-                has_staged_subs_preview = bool(
-                    (subs_preview.get("selected_existing_subsystems") or [])
-                    or (subs_preview.get("clones") or [])
-                    or (subs_preview.get("new_subsystems") or [])
+                add_warn(
+                    "child_departments",
+                    "departments",
+                    _("No department yet. You can add them after the launch."),
                 )
-                if hierarchy_role == ProjectHierarchyRole.PART or has_staged_subs_preview:
-                    add_err(
-                        "child_departments",
-                        "departments",
-                        "At least one technical department must be selected or created.",
-                    )
-                else:
-                    add_warn(
-                        "child_departments",
-                        "departments",
-                        "No technical child departments are selected or staged yet.",
-                    )
 
         is_program_draft = is_tech and hierarchy_role == ProjectHierarchyRole.PROGRAM
+        is_part_draft = is_tech and hierarchy_role == ProjectHierarchyRole.PART
         program_team_board_ref: int | str | None = None
         if is_program_draft:
             child_depts_check = payload.get("child_departments") or {}
@@ -2187,7 +2255,7 @@ class ProjectWizardService:
                         add_err(
                             "subsystems",
                             "lifecycle_steps",
-                            "Custom lifecycle step name is required.",
+                            _("Give the step a name."),
                             item_ref=tid or ref_label,
                         )
                     elif cname.lower() in local_custom_names:
@@ -2209,7 +2277,7 @@ class ProjectWizardService:
                         add_err(
                             "subsystems",
                             "lifecycle_steps",
-                            "At least one lifecycle step must be selected or created when mode='custom'.",
+                            _("Choose or add at least one lifecycle step."),
                             item_ref=ref_label,
                         )
                         return 0
@@ -2515,7 +2583,7 @@ class ProjectWizardService:
                     continue
                 sname = (sspec.get("name") or "").strip()
                 if not sname:
-                    add_err("subsystems", "name", "Subsystem name is required.", item_ref=tid)
+                    add_err("subsystems", "name", _("Give the subsystem a name."), item_ref=tid)
 
                 scode = (sspec.get("code") or "").strip()
                 if scode:
@@ -2535,7 +2603,7 @@ class ProjectWizardService:
                     add_err(
                         "subsystems",
                         "org_unit_ref",
-                        f"Subsystem department '{raw_ou}' must belong to this project's technical child departments.",
+                        _("Choose one of the project's departments for this subsystem."),
                         item_ref=tid,
                     )
 
@@ -2571,7 +2639,7 @@ class ProjectWizardService:
                 staged_subs_by_tid[tid] = entry_meta
                 all_subsystems_by_ref[tid] = entry_meta
 
-            _, cyclic_tids = _topological_sort_subsystems(list(staged_subs_by_tid.values()))
+            _unused, cyclic_tids = _topological_sort_subsystems(list(staged_subs_by_tid.values()))
             for ctid in set(cyclic_tids):
                 add_err("subsystems", "parent_subsystem_ref", "Circular subsystem hierarchy detected.", item_ref=ctid)
 
@@ -2594,7 +2662,7 @@ class ProjectWizardService:
                     add_err(
                         "subsystems",
                         "parent_subsystem_ref",
-                        "Parent subsystem must belong to the same technical department.",
+                        _("The parent subsystem must be in the same department."),
                         item_ref=tid,
                     )
                     continue
@@ -2613,11 +2681,19 @@ class ProjectWizardService:
                         item_ref=tid,
                     )
 
-        depts_with_subsystems: set[int | str] = {
-            meta["resolved_org_ref"]
-            for meta in all_subsystems_by_ref.values()
-            if meta.get("resolved_org_ref") is not None
-        }
+        # Each project has its own subsystems, so one name is used once per department within it.
+        seen_sub_names: set[tuple[Any, str]] = set()
+        for sref, meta in all_subsystems_by_ref.items():
+            name_key = (meta.get("resolved_org_ref"), (meta.get("name") or "").strip().lower())
+            if name_key[1] and name_key in seen_sub_names:
+                add_err(
+                    "subsystems",
+                    "name",
+                    _("This project already has a subsystem named “%(name)s” in this department.")
+                    % {"name": meta["name"]},
+                    item_ref=sref,
+                )
+            seen_sub_names.add(name_key)
 
         # --------------------------------------------------------------
         # Step 5: roles (Predefined Operational Permission Groups + Dept/Subsystem Scoping)
@@ -2692,26 +2768,7 @@ class ProjectWizardService:
             ou_ref = _norm_ref(item.get("org_unit_ref"))
             sub_ref = (item.get("subsystem_ref") or "").strip() or None
             if sub_ref is not None:
-                if r_obj.role_type != MemberRoleType.MEMBER:
-                    add_err(
-                        "roles",
-                        "subsystem_ref",
-                        "Only roles with role_type='member' can be assigned to a subsystem; heads of department and admins cover the whole department.",
-                        item_ref=iref,
-                    )
-                elif sub_ref not in all_subsystems_by_ref:
-                    add_err("roles", "subsystem_ref", f"Subsystem '{sub_ref}' is not in this project.", item_ref=iref)
-                else:
-                    sub_ou = all_subsystems_by_ref[sub_ref]["resolved_org_ref"]
-                    if ou_ref is None:
-                        ou_ref = sub_ou
-                    elif ou_ref != sub_ou:
-                        add_err(
-                            "roles",
-                            "subsystem_ref",
-                            "Selected role's subsystem does not belong to its target department.",
-                            item_ref=iref,
-                        )
+                add_err("roles", "subsystem_ref", _role_not_on_subsystem(), item_ref=iref)
             if ou_ref is not None and ou_ref not in valid_org_refs:
                 add_err("roles", "org_unit_ref", f"Target department '{ou_ref}' is not in this project.", item_ref=iref)
             selected_roles_meta.append(
@@ -2754,9 +2811,9 @@ class ProjectWizardService:
 
             rname = (rspec.get("name") or "").strip()
             if not rname:
-                add_err("roles", "name", "Role name is required.", item_ref=tid)
+                add_err("roles", "name", _("Give the role a name."), item_ref=tid)
             elif rname.lower() in staged_role_names:
-                add_err("roles", "name", f"Duplicate staged role name '{rname}'.", item_ref=tid)
+                add_err("roles", "name", _("The name “%(name)s” is used twice.") % {"name": rname}, item_ref=tid)
             else:
                 staged_role_names.add(rname.lower())
 
@@ -2813,38 +2870,8 @@ class ProjectWizardService:
             role_ou_ref = _norm_ref(rspec.get("org_unit_ref"))
             role_sub_ref = (rspec.get("subsystem_ref") or "").strip() or None
             if role_sub_ref is not None:
-                if not is_tech:
-                    add_err(
-                        "roles",
-                        "subsystem_ref",
-                        "Club project roles cannot be assigned to a technical subsystem.",
-                        item_ref=tid,
-                    )
-                elif rtype != MemberRoleType.MEMBER:
-                    add_err(
-                        "roles",
-                        "subsystem_ref",
-                        "Only roles with role_type='member' can be assigned to a subsystem; heads of department and admins cover the whole department.",
-                        item_ref=tid,
-                    )
-                elif role_sub_ref not in all_subsystems_by_ref:
-                    add_err(
-                        "roles",
-                        "subsystem_ref",
-                        f"Subsystem '{role_sub_ref}' was not found in this project's subsystems.",
-                        item_ref=tid,
-                    )
-                else:
-                    sub_ou = all_subsystems_by_ref[role_sub_ref]["resolved_org_ref"]
-                    if role_ou_ref is None:
-                        role_ou_ref = sub_ou
-                    elif role_ou_ref != sub_ou:
-                        add_err(
-                            "roles",
-                            "subsystem_ref",
-                            "Role's target subsystem does not belong to its target department.",
-                            item_ref=tid,
-                        )
+                add_err("roles", "subsystem_ref", _role_not_on_subsystem(), item_ref=tid)
+                role_sub_ref = None
             if role_ou_ref is not None and role_ou_ref not in valid_org_refs:
                 add_err(
                     "roles",
@@ -2852,17 +2879,10 @@ class ProjectWizardService:
                     f"Target department '{role_ou_ref}' must belong to this project's org structure.",
                     item_ref=tid,
                 )
-            elif role_sub_ref is not None and role_ou_ref is not None and role_ou_ref not in depts_with_subsystems:
-                add_err(
-                    "roles",
-                    "subsystem_ref",
-                    "Cannot assign a role to a subsystem in a department that has no subsystems.",
-                    item_ref=tid,
-                )
 
             scope_lvl = (
                 rspec.get("default_scope_level")
-                or (RoleScopeLevel.SUBSYSTEM if role_sub_ref else RoleScopeLevel.DEPARTMENT)
+                or RoleScopeLevel.DEPARTMENT
             ).strip()
             if scope_lvl not in RoleScopeLevel.values:
                 add_err(
@@ -3007,18 +3027,18 @@ class ProjectWizardService:
             lname = (mspec.get("last_name") or "").strip()
 
             if not email:
-                add_err(roster_step_key, "email", "Email address is required.", item_ref=tid)
+                add_err(roster_step_key, "email", _("Give an email address."), item_ref=tid)
             else:
                 try:
                     validate_email(email)
                 except DjangoValidationError:
-                    add_err(roster_step_key, "email", f"Invalid email address '{email}'.", item_ref=tid)
+                    add_err(roster_step_key, "email", _("“%(email)s” is not a valid email address.") % {"email": email}, item_ref=tid)
                 else:
                     if email in staged_emails:
                         add_err(
                             roster_step_key,
                             "email",
-                            f"Duplicate email '{email}' in staged new members.",
+                            _("The address “%(email)s” is used twice.") % {"email": email},
                             item_ref=tid,
                         )
                     else:
@@ -3026,9 +3046,9 @@ class ProjectWizardService:
                         candidate_emails.append(email)
 
             if not fname:
-                add_err(roster_step_key, "first_name", "first_name is required.", item_ref=tid)
+                add_err(roster_step_key, "first_name", _("Give a first name."), item_ref=tid)
             if not lname:
-                add_err(roster_step_key, "last_name", "last_name is required.", item_ref=tid)
+                add_err(roster_step_key, "last_name", _("Give a last name."), item_ref=tid)
 
             staged_members_by_tid[tid] = {
                 **mspec,
@@ -3045,9 +3065,8 @@ class ProjectWizardService:
                 add_err(
                     roster_step_key,
                     "email",
-                    f"Email '{hit['email']}' already belongs to existing member "
-                    f"'{hit['first_name']} {hit['last_name']}' (id={hit['member_id']}). "
-                    "Select the existing member instead.",
+                    _("“%(email)s” is already the address of %(name)s. Choose the existing member instead.")
+                    % {"email": hit["email"], "name": f"{hit['first_name']} {hit['last_name']}".strip()},
                     item_ref=tid,
                 )
 
@@ -3193,6 +3212,49 @@ class ProjectWizardService:
                     dept_member_keys[oref].add(k)
                     dept_members_preview[oref].append(entry)
 
+        # Who already holds a role in the existing departments of the project.
+        department_holders: dict[int, list[Membership]] = defaultdict(list)
+        for ms in (
+            Membership.objects.filter(
+                org_unit_id__in=[ref for ref in participating_dept_refs if isinstance(ref, int)],
+                end_date__isnull=True,
+                member__is_active=True,
+            )
+            .select_related("member", "role")
+            .order_by("id")
+        ):
+            department_holders[ms.org_unit_id].append(ms)
+        leading_types = (MemberRoleType.HEAD_OF_DEPARTMENT, MemberRoleType.ADMIN)
+        fixed_roles_reported: set[tuple[Any, Any]] = set()
+
+        def _check_department_kept_as_is(mref: Any, oref: Any, robj: Any, iref: str) -> None:
+            """A Part takes its Program's departments as they are: it adds members, nothing else changes."""
+            if not is_part_draft or mref is None or robj is None or oref not in department_holders:
+                return
+            if (mref, oref) in fixed_roles_reported:
+                return
+            holders = department_holders[oref]
+            held = [ms.role for ms in holders if ms.member_id == mref]
+            if isinstance(robj, Role) and any(role.id == robj.id for role in held):
+                return
+            rtype = _role_meta(robj)[1]
+            unit_name = org_meta_by_ref.get(oref, {}).get("name", str(oref))
+            has_head = any(ms.role.role_type == MemberRoleType.HEAD_OF_DEPARTMENT for ms in holders)
+            if held:
+                message = _("“%(member)s” keeps their role in “%(unit)s”: %(role)s.") % {
+                    "member": _member_label(mref),
+                    "unit": unit_name,
+                    "role": held[0].name,
+                }
+            elif rtype == MemberRoleType.ADMIN or (rtype == MemberRoleType.HEAD_OF_DEPARTMENT and has_head):
+                message = _("The head and the admins of “%(unit)s” cannot be changed from a Part.") % {
+                    "unit": unit_name
+                }
+            else:
+                return
+            fixed_roles_reported.add((mref, oref))
+            add_err(assign_step_key, "role_ref", message, item_ref=iref)
+
         # 6a. Validate org_memberships + Early Charter Art. 13/14 checks
         charter_art14_reported: set[int | str] = set()
         for idx, oms in enumerate(org_memberships_spec):
@@ -3242,8 +3304,8 @@ class ProjectWizardService:
                     add_err(
                         assign_step_key,
                         "org_memberships",
-                        f"Charter Art. 13: '{_member_label(mref)}' is a preparatory-class student and may only join "
-                        "Media & Scientific Journalism unless an Executive Bureau charter_exception is provided.",
+                        _("Charter, art. 13: %(member)s is in the preparatory classes and may only join the Media department.")
+                        % {"member": _member_label(mref)},
                         item_ref=iref,
                     )
 
@@ -3254,8 +3316,11 @@ class ProjectWizardService:
                     add_err(
                         assign_step_key,
                         "org_memberships",
-                        f"Charter Art. 14: '{_member_label(mref)}' cannot belong simultaneously to the "
-                        "Project Department (including technical teams) and Business & Innovation Department.",
+                        _(
+                            "Charter, art. 14: %(member)s cannot be in the Project Department and in the "
+                            "Business & Innovation Department at the same time."
+                        )
+                        % {"member": _member_label(mref)},
                         item_ref=iref,
                     )
                 planned_member_unit_codes[mref] |= unit_codes
@@ -3264,12 +3329,12 @@ class ProjectWizardService:
                     add_warn(
                         assign_step_key,
                         "is_primary",
-                        f"Member '{_member_label(mref)}' already holds an active primary membership; "
-                        "wizard will preserve their existing primary membership (is_primary=False).",
+                        _("%(member)s keeps their current main unit.") % {"member": _member_label(mref)},
                         item_ref=iref,
                     )
 
                 if robj is not None:
+                    _check_department_kept_as_is(mref, oref, robj, iref)
                     rname, rtype = _role_meta(robj)
                     planned_member_dept_role_types[(mref, oref)].add(rtype)
                     _record_dept_role(
@@ -3345,14 +3410,14 @@ class ProjectWizardService:
                 )
 
             if mref is not None and robj is not None and resolved_pm_ou is not None:
+                _check_department_kept_as_is(mref, resolved_pm_ou, robj, iref)
                 rname, rtype = _role_meta(robj)
                 planned_member_dept_role_types[(mref, resolved_pm_ou)].add(rtype)
                 if sub_ref is not None and rtype != MemberRoleType.MEMBER:
                     add_err(
                         assign_step_key,
                         "subsystem_ref",
-                        f"Only members (role_type='member') can be assigned to a subsystem; "
-                        f"'{rname}' ({rtype}) covers the whole department.",
+                        _("Heads and admins cover the whole department, so they are not assigned to a subsystem."),
                         item_ref=iref,
                     )
                 _record_dept_role(
@@ -3427,7 +3492,7 @@ class ProjectWizardService:
                 if resolved_org != program_team_board_ref or resolved_member is None:
                     return
                 n_rref = _norm_ref(raw_role_ref)
-                robj, _ = _resolve_role_ref(raw_role_ref)
+                robj, _unused = _resolve_role_ref(raw_role_ref)
                 if robj is None:
                     return
                 if n_rref in program_team_lead_role_refs or (
@@ -3444,21 +3509,21 @@ class ProjectWizardService:
             for oms in org_memberships_spec:
                 if not isinstance(oms, dict):
                     continue
-                mref, _ = _resolve_member_ref(oms.get("member_ref"))
-                oref, _ = _resolve_org_ref(oms.get("org_unit_ref"))
+                mref, _unused = _resolve_member_ref(oms.get("member_ref"))
+                oref, _unused = _resolve_org_ref(oms.get("org_unit_ref"))
                 _classify_board_role(oms.get("role_ref"), oref, mref)
             for pms in proj_members_spec:
                 if not isinstance(pms, dict):
                     continue
-                mref, _ = _resolve_member_ref(pms.get("member_ref"))
-                oref, _ = _resolve_org_ref(pms.get("org_unit_ref")) if pms.get("org_unit_ref") is not None else (None, None)
+                mref, _unused = _resolve_member_ref(pms.get("member_ref"))
+                oref, _unused = _resolve_org_ref(pms.get("org_unit_ref")) if pms.get("org_unit_ref") is not None else (None, None)
                 _classify_board_role(pms.get("role_ref"), oref, mref)
 
             if len(board_team_lead_members) > 1:
                 add_err(
                     assign_step_key,
                     "project_manager_ref",
-                    "Team Board can have only one Team Lead (the Program's Project Manager).",
+                    _("The Team Board can have only one Team Lead."),
                 )
             if board_team_lead_members and board_team_manager_members and (
                 board_team_lead_members & board_team_manager_members
@@ -3466,7 +3531,7 @@ class ProjectWizardService:
                 add_err(
                     assign_step_key,
                     "org_memberships",
-                    "Team Lead and Team Manager are distinct Team Board roles and cannot be assigned to the same member.",
+                    _("The Team Lead and the Team Manager must be two different people."),
                 )
 
         raw_pm_ref = ma["project_manager_ref"]
@@ -3478,13 +3543,20 @@ class ProjectWizardService:
         pm_ref_resolved: int | str | None = None
         pm_label: str = ""
         if raw_pm_ref is None or raw_pm_ref == "":
-            add_err(
-                assign_step_key,
-                "project_manager_ref",
-                "A designated Team Lead (Project Manager) is mandatory to launch a Technical Program."
-                if is_program_draft
-                else "A designated Project Manager (project_manager_ref) is mandatory to launch a project.",
-            )
+            if is_program_draft:
+                add_err(assign_step_key, "project_manager_ref", _("Choose the Team Lead: every Program needs one."))
+            elif target_status == ProjectStatus.ACTIVE:
+                add_err(
+                    assign_step_key,
+                    "project_manager_ref",
+                    _("An active project needs a project manager. Choose one, or create the project as planned."),
+                )
+            else:
+                add_warn(
+                    assign_step_key,
+                    "project_manager_ref",
+                    _("No project manager yet. The project needs one before it becomes active."),
+                )
         else:
             pm_ref_resolved, pm_err = _resolve_member_ref(raw_pm_ref)
             if pm_err:
@@ -3513,7 +3585,7 @@ class ProjectWizardService:
                         add_err(
                             assign_step_key,
                             "org_memberships",
-                            "Team Lead and Team Manager are distinct Team Board roles and cannot be assigned to the same member.",
+                            _("The Team Lead and the Team Manager must be two different people."),
                         )
                 # Early Charter Art. 14 check if give_manager_role() or Team Board places PM in Project Department
                 if isinstance(pm_ref_resolved, int) and is_tech:
@@ -3526,12 +3598,15 @@ class ProjectWizardService:
                         add_err(
                             assign_step_key,
                             "project_manager_ref",
-                            f"Charter Art. 14: '{pm_label}' belongs to Business & Innovation Department and "
-                            "cannot simultaneously receive a Project Department manager role.",
+                            _(
+                                "Charter, art. 14: %(member)s cannot be in the Project Department and in the "
+                                "Business & Innovation Department at the same time."
+                            )
+                            % {"member": pm_label},
                         )
 
             if len(explicit_pm_rows) == 1:
-                row_mref, _ = _resolve_member_ref(explicit_pm_rows[0].get("member_ref"))
+                row_mref, _unused = _resolve_member_ref(explicit_pm_rows[0].get("member_ref"))
                 if pm_ref_resolved is not None and row_mref is not None and row_mref != pm_ref_resolved:
                     add_err(
                         assign_step_key,
@@ -3605,17 +3680,20 @@ class ProjectWizardService:
                         add_err(
                             assign_step_key,
                             "subsystem_ref",
-                            f"Member '{_member_label(mref)}' must hold or be assigned an active Membership in "
-                            f"department '{dept_label}' to work on '{all_subsystems_by_ref[sref]['name']}'.",
+                            _("%(member)s must be a member of “%(unit)s” to work on “%(subsystem)s”.")
+                            % {
+                                "member": _member_label(mref),
+                                "unit": dept_label,
+                                "subsystem": all_subsystems_by_ref[sref]["name"],
+                            },
                             item_ref=iref,
                         )
                     elif MemberRoleType.MEMBER not in planned_member_dept_role_types.get((mref, sub_ou_ref), set()):
                         add_err(
                             assign_step_key,
                             "subsystem_ref",
-                            f"Only members (role_type='member') can be assigned to subsystem "
-                            f"'{all_subsystems_by_ref[sref]['name']}'; '{_member_label(mref)}' leads/oversees "
-                            f"the whole department '{dept_label}'.",
+                            _("%(member)s leads the whole department “%(unit)s”, so they are not assigned to a subsystem.")
+                            % {"member": _member_label(mref), "unit": dept_label},
                             item_ref=iref,
                         )
                     else:
@@ -3643,6 +3721,34 @@ class ProjectWizardService:
         # --------------------------------------------------------------
         # 6e. Mandatory End-of-Wizard Structural Completeness Verifications
         # --------------------------------------------------------------
+        if not actor_is_club_admin:
+            _check_creator_limits(
+                actor,
+                add_err=add_err,
+                is_tech=is_tech,
+                is_part=is_part_draft,
+                mode=mode,
+                owning_unit=owning_existing_org,
+                org_step=org_step,
+                roles_step=roles_step,
+                assignments=ma,
+                step_key=assign_step_key,
+                names_manager=raw_pm_ref not in (None, "") or bool(explicit_pm_rows),
+            )
+
+        # The people who already lead the existing departments count, whether or not the draft lists them.
+        for d_ref, holders in department_holders.items():
+            for ms in holders:
+                if ms.role.role_type in leading_types:
+                    existing_members_map.setdefault(ms.member_id, ms.member)
+                    _record_dept_role(
+                        d_ref,
+                        ms.member_id,
+                        ms.role.name,
+                        ms.role.role_type,
+                        can_be_pm=ms.role.can_be_project_manager,
+                    )
+
         dept_verification: dict[int | str, dict[str, bool]] = {}
         for d_ref in participating_dept_refs:
             d_name = org_meta_by_ref.get(d_ref, {}).get("name", str(d_ref))
@@ -3658,7 +3764,7 @@ class ProjectWizardService:
                     add_err(
                         assign_step_key,
                         "department_head",
-                        f"Department '{d_name}' must have a Team Lead (Project Manager) assigned.",
+                        _("“%(unit)s” needs its Team Lead.") % {"unit": d_name},
                         item_ref=str(d_ref),
                     )
                 continue
@@ -3666,23 +3772,46 @@ class ProjectWizardService:
             distinct_admin_refs = {
                 e["member_ref"] for e in heads_list if e.get("role_type") == MemberRoleType.ADMIN
             }
+            head_refs = {
+                e["member_ref"] for e in heads_list if e.get("role_type") == MemberRoleType.HEAD_OF_DEPARTMENT
+            }
             has_head = len(heads_list) > 0
             # Multi-member leadership/board departments (all roles are ADMIN, e.g. Team Board on a Part)
             # satisfy the member requirement once at least 2 distinct members are assigned.
             has_member = len(members_list) > 0 or len(distinct_admin_refs) >= 2
+            if not is_tech and not has_member:
+                has_member = any(
+                    ms.role.role_type == MemberRoleType.MEMBER for ms in department_holders.get(d_ref, [])
+                )
             dept_verification[d_ref] = {"has_head": has_head, "has_member": has_member}
-            if not has_head:
+
+            held_heads = {
+                ms.member_id
+                for ms in department_holders.get(d_ref, [])
+                if ms.role.role_type == MemberRoleType.HEAD_OF_DEPARTMENT
+            }
+            if is_tech and len(head_refs) > 1 and head_refs - held_heads:
                 add_err(
                     assign_step_key,
                     "department_head",
-                    f"Department '{d_name}' must have at least one Head of Department assigned.",
+                    _("“%(unit)s” can have only one head.") % {"unit": d_name},
+                    item_ref=str(d_ref),
+                )
+            # A department created with a Part (or a new club pole) comes complete; the rest can wait.
+            must_be_complete = isinstance(d_ref, str) and not is_program_draft
+            report = add_err if must_be_complete else add_warn
+            if not has_head:
+                report(
+                    assign_step_key,
+                    "department_head",
+                    _("“%(unit)s” has no head yet.") % {"unit": d_name},
                     item_ref=str(d_ref),
                 )
             if not has_member:
-                add_err(
+                report(
                     assign_step_key,
                     "department_member",
-                    f"Department '{d_name}' must have at least one Member assigned.",
+                    _("Nobody from “%(unit)s” is in the project team yet.") % {"unit": d_name},
                     item_ref=str(d_ref),
                 )
 
@@ -3717,10 +3846,11 @@ class ProjectWizardService:
                 "has_member": has_mem,
             }
             if not has_mem:
-                add_err(
+                add_warn(
                     assign_step_key,
                     "subsystem_members",
-                    f"Subsystem '{meta['name']}' ({d_name}) must have at least one member assigned.",
+                    _("Nobody works on “%(subsystem)s” (%(unit)s) yet.")
+                    % {"subsystem": meta["name"], "unit": d_name},
                     item_ref=sref,
                 )
 
@@ -3956,7 +4086,7 @@ class ProjectWizardService:
                     )
                 return draft.committed_project, dict(draft.commit_summary or {}), False
 
-            validation = cls.validate_draft(actor, draft)
+            validation = cls.validate_draft(actor, draft, target_status=target_status)
             if not validation["is_valid"]:
                 raise WizardValidationFailedError(validation)
 
@@ -4167,11 +4297,12 @@ class ProjectWizardService:
                         raw_pm_ref = oms.get("member_ref")
                         break
 
-            pm_member = resolve_member(raw_pm_ref)
-            affected_member_ids.add(pm_member.id)
+            pm_member = resolve_member(raw_pm_ref) if raw_pm_ref not in (None, "") else None
+            if pm_member is not None:
+                affected_member_ids.add(pm_member.id)
 
-            start_dt, _ = _parse_iso_date(basics.get("start_date"))
-            end_dt, _ = _parse_iso_date(basics.get("end_date"))
+            start_dt, _unused = _parse_iso_date(basics.get("start_date"))
+            end_dt, _unused = _parse_iso_date(basics.get("end_date"))
             raw_code = (basics.get("code") or "").strip()
             raw_key = (basics.get("key") or "").strip().upper()
 
@@ -4192,7 +4323,9 @@ class ProjectWizardService:
             }
             if raw_code:
                 proj_data["code"] = slugify(raw_code)
-            if _as_int(basics.get("season_id")) is not None:
+            if parent_project is not None:
+                proj_data["season"] = parent_project.season
+            elif _as_int(basics.get("season_id")) is not None:
                 proj_data["season"] = Season.objects.get(pk=_as_int(basics["season_id"]))
 
             project = ProjectService.create(
@@ -4300,7 +4433,7 @@ class ProjectWizardService:
                         sub_map[f"tmp-clone-sub-{sid}"] = csub
 
                 # 4c. Newly created subsystems (supports parent_subsystem_ref pointing to tmp-sub-* OR tmp-clone-sub-*)
-                ordered_new_subs, _ = _topological_sort_subsystems(
+                ordered_new_subs, _unused = _topological_sort_subsystems(
                     subs_step.get("new_subsystems") or []
                 )
                 for sspec in ordered_new_subs:
@@ -4342,7 +4475,7 @@ class ProjectWizardService:
             )
 
             # ----------------------------------------------------------
-            # C5: Create Staged Roles (resolves org_unit AND subsystem from sub_map!)
+            # C5: Create Staged Roles (each on the whole project or one department)
             # ----------------------------------------------------------
             created_role_ids: list[int] = []
             for rspec in roles_step.get("new_roles") or []:
@@ -4363,17 +4496,10 @@ class ProjectWizardService:
                     if "is_leadership" in rspec
                     else (rtype in (MemberRoleType.ADMIN, MemberRoleType.HEAD_OF_DEPARTMENT))
                 )
-                role_sub = (
-                    sub_map[rspec["subsystem_ref"].strip()]
-                    if (rspec.get("subsystem_ref") or "").strip()
-                    else None
-                )
-                role_ou = (
-                    resolve_org(rspec["org_unit_ref"])
-                    if rspec.get("org_unit_ref") is not None
-                    else (role_sub.org_unit if role_sub is not None else None)
-                )
+                role_ou = resolve_org(rspec["org_unit_ref"]) if rspec.get("org_unit_ref") is not None else None
                 is_proj_specific = bool(rspec.get("is_project_specific", True))
+                # A department belongs to the Program's unit, so its roles serve every Part.
+                role_project = parent_project if parent_project is not None and role_ou is not None else project
                 rdata: dict[str, Any] = {
                     "name": rspec["name"].strip(),
                     "scope": (
@@ -4383,14 +4509,13 @@ class ProjectWizardService:
                     "role_type": rtype,
                     "default_scope_level": (
                         rspec.get("default_scope_level")
-                        or (RoleScopeLevel.SUBSYSTEM if role_sub is not None else RoleScopeLevel.DEPARTMENT)
+                        or RoleScopeLevel.DEPARTMENT
                     ).strip(),
                     "permission_group": pg_obj,
                     "org_unit": role_ou,
-                    "subsystem": role_sub,
                     "is_leadership": is_leadership,
                     "grants_executive_bureau": bool(rspec.get("grants_executive_bureau", False)),
-                    "project": project if is_proj_specific else None,
+                    "project": role_project if is_proj_specific else None,
                 }
                 if "can_be_project_manager" in rspec:
                     rdata["can_be_project_manager"] = bool(rspec["can_be_project_manager"])
@@ -4487,9 +4612,13 @@ class ProjectWizardService:
             # C7: ProjectMembers (including subsystem-scoped!) & Subsystem Assignments
             # ----------------------------------------------------------
             project_member_ids: list[int] = []
-            synced_pm_row = ProjectMember.objects.filter(
-                project=project, member=pm_member, is_project_manager=True, is_active=True
-            ).first()
+            synced_pm_row = (
+                ProjectMember.objects.filter(
+                    project=project, member=pm_member, is_project_manager=True, is_active=True
+                ).first()
+                if pm_member is not None
+                else None
+            )
 
             pm_role_override = (
                 resolve_role(ma["project_manager_role_ref"])
@@ -4581,6 +4710,33 @@ class ProjectWizardService:
                     )
                 project_member_ids.append(synced_pm_row.id)
 
+            if parent_project is not None:
+                # The heads and admins of the chosen departments come with them, in the role they hold.
+                chosen_ids = [i for i in map(_as_int, child_depts_step.get("existing_org_unit_ids") or []) if i]
+                for ms in Membership.objects.filter(
+                    org_unit_id__in=chosen_ids,
+                    end_date__isnull=True,
+                    member__is_active=True,
+                    role__role_type__in=(MemberRoleType.HEAD_OF_DEPARTMENT, MemberRoleType.ADMIN),
+                ).select_related("member", "role", "org_unit"):
+                    if ProjectMember.objects.filter(
+                        project=project, member=ms.member, org_unit=ms.org_unit, is_active=True
+                    ).exists():
+                        continue
+                    added = ProjectMemberService.add_member(
+                        actor,
+                        project,
+                        {
+                            "member": ms.member,
+                            "role_ref": ms.role,
+                            "scope_type": ProjectMemberScope.DEPARTMENT,
+                            "org_unit": ms.org_unit,
+                        },
+                        notify=True,
+                    )
+                    project_member_ids.append(added.id)
+                    affected_member_ids.add(ms.member_id)
+
             subsystem_assignment_ids: list[int] = []
             if is_tech:
                 for sa in ma["subsystem_assignments"]:
@@ -4599,13 +4755,14 @@ class ProjectWizardService:
             # ----------------------------------------------------------
             # C8: Notifications, Final Dual-Lane Group Sync & Idempotent Summary
             # ----------------------------------------------------------
-            _notify_project_member(
-                recipient_id=pm_member.id,
-                actor=actor,
-                project=project,
-                event="project_manager_designated",
-                message=f"You have been designated Project Manager of {project.name}.",
-            )
+            if pm_member is not None:
+                _notify_project_member(
+                    recipient_id=pm_member.id,
+                    actor=actor,
+                    project=project,
+                    event="project_manager_designated",
+                    message=f"You have been designated Project Manager of {project.name}.",
+                )
             if project.status == ProjectStatus.ACTIVE:
                 for recipient_id in affected_member_ids:
                     if recipient_id != actor.id:

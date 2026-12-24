@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2, ChevronLeft, ChevronRight, FolderPlus, RefreshCw, Sparkles, Trash2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useParams } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Alert } from "@/components/ui/alert";
 import { BackLink } from "@/components/ui/back-link";
 import { Badge } from "@/components/ui/badge";
@@ -12,10 +12,9 @@ import { Button, buttonClassName } from "@/components/ui/button";
 import { Card, LinesPlaceholder } from "@/components/ui/card";
 import { LoadError } from "@/components/ui/load-error";
 import { PageHeader } from "@/components/ui/page-header";
-import { useMe } from "@/features/auth/use-me";
 import type { Member, OrgUnit } from "@/features/members/api";
 import { useMembers, useOrgUnits } from "@/features/members/use-members";
-import { refreshWork } from "@/features/work/queries";
+import { refreshWork, useProjectCreating } from "@/features/work/queries";
 import { Link, useRouter } from "@/i18n/navigation";
 import { ApiError } from "@/lib/api/errors";
 import { errorText } from "@/lib/error-text";
@@ -37,14 +36,21 @@ import {
   type WizardValidationResponse,
   type WizardWorkflowType,
 } from "./wizard-api";
+import { PendingInputProvider } from "./wizard/pending-input";
 import { StepBasics } from "./wizard/step-basics";
 import { StepDepartments } from "./wizard/step-departments";
 import { StepMembersAssignments } from "./wizard/step-members-assignments";
 import { StepOrgStructure } from "./wizard/step-org-structure";
+import { StepPartRoles } from "./wizard/step-part-roles";
+import { StepPartTeam } from "./wizard/step-part-team";
 import { StepReview } from "./wizard/step-review";
 import { StepRoles } from "./wizard/step-roles";
 import { StepSubsystems } from "./wizard/step-subsystems";
 import {
+  applyBasics,
+  applyDepartments,
+  applyRoles,
+  applySubsystems,
   asWizardStepKey,
   ensureProgramTeamBoardState,
   flattenOrgTree,
@@ -68,13 +74,21 @@ export function ProjectWizardHub() {
   const tErrors = useTranslations("Errors");
   const router = useRouter();
   const queryClient = useQueryClient();
-  const me = useMe();
-  const isClubAdmin = Boolean(me.data?.capabilities?.is_club_admin);
+  const creating = useProjectCreating();
+  const mayCreate = Boolean(creating.data?.can_create);
+  const [discarding, setDiscarding] = useState<string | null>(null);
 
+  const bootstrap = useQuery({
+    queryKey: wizardKeys.bootstrap,
+    queryFn: fetchWizardBootstrap,
+    enabled: mayCreate,
+    staleTime: 30_000,
+  });
+  const rights = bootstrap.data?.rights;
   const drafts = useQuery({
     queryKey: wizardKeys.drafts,
     queryFn: () => fetchWizardDrafts(),
-    enabled: isClubAdmin,
+    enabled: mayCreate,
   });
 
   const startDraft = useMutation({
@@ -87,7 +101,10 @@ export function ProjectWizardHub() {
 
   const removeDraft = useMutation({
     mutationFn: (draftId: string) => discardWizardDraft(draftId),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: wizardKeys.drafts }),
+    onSuccess: () => {
+      setDiscarding(null);
+      return queryClient.invalidateQueries({ queryKey: wizardKeys.drafts });
+    },
   });
 
   return (
@@ -95,43 +112,51 @@ export function ProjectWizardHub() {
       <BackLink href="/projects">{t("backToProjects")}</BackLink>
       <PageHeader eyebrow={tW("eyebrow")} title={tW("hubTitle")} description={tW("hubIntro")} />
 
-      {me.isLoading ? (
+      {creating.isError || bootstrap.isError ? (
+        <LoadError error={creating.error ?? bootstrap.error} />
+      ) : creating.data && !mayCreate ? (
+        <Alert tone="info">{tW("notAllowed")}</Alert>
+      ) : !rights ? (
         <Card>
           <LinesPlaceholder lines={4} />
         </Card>
-      ) : !isClubAdmin ? (
-        <Alert tone="info">{tW("notAllowed")}</Alert>
       ) : (
         <>
           <div className="grid gap-4 sm:grid-cols-2">
-            <Card>
-              <div className="space-y-3">
-                <Badge tone="neutral">{tW("workflowClub")}</Badge>
-                <p className="text-sm text-muted">{tW("hubClubCardDesc")}</p>
-                <Button
-                  type="button"
-                  loading={startDraft.isPending && startDraft.variables === "club"}
-                  onClick={() => startDraft.mutate("club")}
-                >
-                  <FolderPlus className="size-4" aria-hidden="true" />
-                  {tW("startClub")}
-                </Button>
-              </div>
-            </Card>
-            <Card>
-              <div className="space-y-3">
-                <Badge tone="strong">{tW("workflowTechnical")}</Badge>
-                <p className="text-sm text-muted">{tW("hubTechCardDesc")}</p>
-                <Button
-                  type="button"
-                  loading={startDraft.isPending && startDraft.variables === "technical"}
-                  onClick={() => startDraft.mutate("technical")}
-                >
-                  <Sparkles className="size-4" aria-hidden="true" />
-                  {tW("startTechnical")}
-                </Button>
-              </div>
-            </Card>
+            {rights.can_create_club_projects ? (
+              <Card>
+                <div className="space-y-3">
+                  <Badge tone="neutral">{tW("workflowClub")}</Badge>
+                  <p className="text-sm text-muted">{tW("hubClubCardDesc")}</p>
+                  <Button
+                    type="button"
+                    loading={startDraft.isPending && startDraft.variables === "club"}
+                    onClick={() => startDraft.mutate("club")}
+                  >
+                    <FolderPlus className="size-4" aria-hidden="true" />
+                    {tW("startClub")}
+                  </Button>
+                </div>
+              </Card>
+            ) : null}
+            {rights.can_create_programs || rights.can_create_parts ? (
+              <Card>
+                <div className="space-y-3">
+                  <Badge tone="strong">{tW("workflowTechnical")}</Badge>
+                  <p className="text-sm text-muted">
+                    {rights.can_create_programs ? tW("hubTechCardDesc") : tW("hubPartCardDesc")}
+                  </p>
+                  <Button
+                    type="button"
+                    loading={startDraft.isPending && startDraft.variables === "technical"}
+                    onClick={() => startDraft.mutate("technical")}
+                  >
+                    <Sparkles className="size-4" aria-hidden="true" />
+                    {tW("startTechnical")}
+                  </Button>
+                </div>
+              </Card>
+            ) : null}
           </div>
 
           {startDraft.isError ? <Alert tone="error">{errorText(startDraft.error, tErrors)}</Alert> : null}
@@ -189,7 +214,7 @@ export function ProjectWizardHub() {
                               variant="ghost"
                               size="sm"
                               disabled={removeDraft.isPending}
-                              onClick={() => removeDraft.mutate(draft.id)}
+                              onClick={() => setDiscarding(draft.id)}
                             >
                               <Trash2 className="size-4" aria-hidden="true" />
                               {tW("discard")}
@@ -197,6 +222,24 @@ export function ProjectWizardHub() {
                           </>
                         )}
                       </div>
+                      {discarding === draft.id ? (
+                        <Alert tone="warning" className="w-full">
+                          <p>{tW("discardConfirm", { name: title })}</p>
+                          <div className="mt-2 flex flex-wrap gap-2">
+                            <Button
+                              type="button"
+                              size="sm"
+                              loading={removeDraft.isPending}
+                              onClick={() => removeDraft.mutate(draft.id)}
+                            >
+                              {tW("discardConfirmAction")}
+                            </Button>
+                            <Button type="button" size="sm" variant="secondary" onClick={() => setDiscarding(null)}>
+                              {tW("discardCancel")}
+                            </Button>
+                          </div>
+                        </Alert>
+                      ) : null}
                     </li>
                   );
                 })}
@@ -214,24 +257,26 @@ export function ProjectWizardEditor() {
   const t = useTranslations("Projects");
   const tW = useTranslations("Projects.wizard");
   const { draftId } = useParams<{ draftId: string }>();
-  const me = useMe();
-  const isClubAdmin = Boolean(me.data?.capabilities?.is_club_admin);
+  const creating = useProjectCreating();
+  const mayCreate = Boolean(creating.data?.can_create);
 
   const bootstrap = useQuery({
     queryKey: wizardKeys.bootstrap,
     queryFn: fetchWizardBootstrap,
-    enabled: isClubAdmin,
+    enabled: mayCreate,
     staleTime: 30_000,
   });
   const draft = useQuery({
     queryKey: wizardKeys.draft(draftId),
     queryFn: () => fetchWizardDraft(draftId),
-    enabled: isClubAdmin && Boolean(draftId),
+    enabled: mayCreate && Boolean(draftId),
+    // The editor starts from the draft as the server has it now, never from an older copy.
+    gcTime: 0,
   });
-  const members = useMembers(isClubAdmin);
-  const orgUnits = useOrgUnits(isClubAdmin);
+  const members = useMembers(mayCreate);
+  const orgUnits = useOrgUnits(mayCreate);
 
-  if (me.isLoading) {
+  if (creating.isLoading) {
     return (
       <div className="mx-auto max-w-5xl">
         <Card>
@@ -240,7 +285,7 @@ export function ProjectWizardEditor() {
       </div>
     );
   }
-  if (!isClubAdmin) {
+  if (creating.data && !mayCreate) {
     return (
       <div className="mx-auto max-w-5xl space-y-4">
         <BackLink href="/projects">{t("backToProjects")}</BackLink>
@@ -248,11 +293,11 @@ export function ProjectWizardEditor() {
       </div>
     );
   }
-  if (bootstrap.isError || draft.isError || members.isError || orgUnits.isError) {
+  if (creating.isError || bootstrap.isError || draft.isError || members.isError || orgUnits.isError) {
     return (
       <div className="mx-auto max-w-5xl space-y-4">
         <BackLink href="/projects/wizard">{tW("hubTitle")}</BackLink>
-        <LoadError error={bootstrap.error ?? draft.error ?? members.error ?? orgUnits.error} />
+        <LoadError error={creating.error ?? bootstrap.error ?? draft.error ?? members.error ?? orgUnits.error} />
       </div>
     );
   }
@@ -278,6 +323,26 @@ export function ProjectWizardEditor() {
   );
 }
 
+type SaveAndGo = { stepKeys: WizardStepKey[]; target: WizardStepKey; onlyIfValid: boolean };
+type UnsentInput = { text: string; target: WizardStepKey; onlyIfValid: boolean };
+
+/** The steps whose content differs from the saved draft, and the visited step if it was never saved. */
+function unsavedSteps(
+  steps: WizardStepKey[],
+  draft: WizardDraft,
+  state: WizardState,
+  bootstrap: WizardBootstrap,
+  visited?: WizardStepKey,
+): WizardStepKey[] {
+  const isTech = draft.workflow_type === "technical";
+  const saved = hydrateWizardState(draft, bootstrap);
+  const payload = (draft.payload ?? {}) as Record<string, unknown>;
+  const text = (key: WizardStepKey, from: WizardState) => JSON.stringify(serializeStepPayload(key, from, isTech));
+  return steps.filter(
+    (key) => key !== "review" && ((key === visited && payload[key] == null) || text(key, state) !== text(key, saved)),
+  );
+}
+
 function WizardStepRunner({
   initialDraft,
   bootstrap,
@@ -297,6 +362,7 @@ function WizardStepRunner({
   const [state, setState] = useState<WizardState>(() => hydrateWizardState(initialDraft, bootstrap));
 
   const isTech = draft.workflow_type === "technical";
+  const isPart = isTech && state.basics.hierarchy_role === "part";
   const flatUnits = useMemo(() => flattenOrgTree(bootstrap.org_units), [bootstrap.org_units]);
 
   // Normalize allowed steps (handle legacy drafts cleanly)
@@ -317,6 +383,14 @@ function WizardStepRunner({
     return idx >= 0 ? idx : 0;
   });
   const [stepErrors, setStepErrors] = useState<WizardStepIssue[]>([]);
+  const [unsentInput, setUnsentInput] = useState<UnsentInput | null>(null);
+  const pendingInputs = useRef(new Map<string, string>());
+  const [pendingInputApi] = useState(() => ({
+    set: (key: string, text: string) => {
+      if (text) pendingInputs.current.set(key, text);
+      else pendingInputs.current.delete(key);
+    },
+  }));
   const [conflictVersion, setConflictVersion] = useState<number | null>(null);
   const [emailCheck, setEmailCheck] = useState<WizardCheckEmailsResponse | null>(null);
   const [validation, setValidation] = useState<WizardValidationResponse | null>(null);
@@ -325,7 +399,11 @@ function WizardStepRunner({
       ? { projectId: initialDraft.committed_project_id, name: initialDraft.committed_project_name ?? "" }
       : null,
   );
-  const [targetStatus, setTargetStatus] = useState<"active" | "planned">("active");
+  const { rights } = bootstrap;
+  // The Board names the manager of a club project; a team's leader names the manager of its Parts.
+  const canNameManager =
+    rights.can_create_units || (initialDraft.workflow_type === "technical" && rights.can_name_manager);
+  const [targetStatus, setTargetStatus] = useState<"active" | "planned">(canNameManager ? "active" : "planned");
   const [sendInvites, setSendInvites] = useState(true);
   const [idempotencyKey] = useState(() => `wiz-${initialDraft.id}-${Date.now()}`);
 
@@ -337,25 +415,35 @@ function WizardStepRunner({
   const allSubsystems = useMemo(() => getAllStagedSubsystems(state, bootstrap), [bootstrap, state]);
 
   const validateMutation = useMutation({
-    mutationFn: () => validateWizardDraft(draft.id),
+    mutationFn: (status: "active" | "planned") => validateWizardDraft(draft.id, status),
     onSuccess: (res) => setValidation(res),
   });
 
-  const saveStepMutation = useMutation({
-    mutationFn: ({ stepKey, data }: { stepKey: WizardStepKey; data: Record<string, unknown> }) =>
-      saveWizardStep(draft.id, stepKey, draft.version, data),
-    onSuccess: (res) => {
+  const saveMutation = useMutation({
+    mutationFn: async ({ stepKeys }: SaveAndGo) => {
+      let latest = draft;
+      let errors: WizardStepIssue[] = [];
+      for (const stepKey of stepKeys) {
+        const res = await saveWizardStep(
+          latest.id,
+          stepKey,
+          latest.version,
+          serializeStepPayload(stepKey, state, isTech),
+        );
+        latest = res.draft;
+        setDraft(latest);
+        errors = res.step_errors;
+      }
+      return { draft: latest, errors };
+    },
+    onSuccess: (res, { target, onlyIfValid }) => {
       setConflictVersion(null);
-      setDraft(res.draft);
-      // Re-hydrate state from server draft so any backend pruning stays 100% synced!
+      // Take the draft as the server keeps it: it drops what no longer fits (a removed department's roles, …).
       setState(hydrateWizardState(res.draft, bootstrap));
-      setStepErrors(res.step_errors);
-      if (res.step_errors.length === 0 && stepIndex + 1 < steps.length) {
-        const nextIdx = stepIndex + 1;
-        setStepIndex(nextIdx);
-        if (steps[nextIdx] === "review") {
-          validateMutation.mutate();
-        }
+      if (onlyIfValid && res.errors.length > 0) {
+        setStepErrors(res.errors);
+      } else {
+        showStep(target);
       }
     },
     onError: (err) => {
@@ -386,7 +474,12 @@ function WizardStepRunner({
     onSuccess: async (res) => {
       setCommitReceipt({ projectId: res.project.id, name: res.project.name });
       await refreshWork(queryClient);
-      await queryClient.invalidateQueries({ queryKey: wizardKeys.drafts });
+      // The new project, unit and people are choices for the next one.
+      await Promise.all(
+        [wizardKeys.drafts, wizardKeys.bootstrap, ["members"], ["org-units"]].map((queryKey) =>
+          queryClient.invalidateQueries({ queryKey }),
+        ),
+      );
     },
     onError: (err) => {
       if (
@@ -401,19 +494,95 @@ function WizardStepRunner({
     },
   });
 
-  function jumpToStep(targetKey: WizardStepKey) {
-    const idx = steps.indexOf(targetKey);
-    if (idx >= 0) {
-      setStepErrors([]);
-      setStepIndex(idx);
-      if (targetKey === "review") {
-        validateMutation.mutate();
-      }
+  function showStep(target: WizardStepKey) {
+    const idx = steps.indexOf(target);
+    if (idx < 0) return;
+    setStepErrors([]);
+    setUnsentInput(null);
+    setStepIndex(idx);
+    if (target === "review") {
+      validateMutation.mutate(targetStatus);
     }
   }
 
+  /** Leave the current step: what changed is saved first, and "Next" also needs the step to be right. */
+  function leaveStep(target: WizardStepKey, { onlyIfValid = false, dropInput = false } = {}) {
+    if (saveMutation.isPending) return;
+    const typed = [...pendingInputs.current.values()].filter(Boolean);
+    if (typed.length > 0 && !dropInput) {
+      setUnsentInput({ text: typed.join(", "), target, onlyIfValid });
+      return;
+    }
+    const stepKeys = unsavedSteps(steps, draft, state, bootstrap, currentStepKey);
+    // The answer to the last save carries the errors to show, so "Next" ends with the step on screen.
+    if (onlyIfValid && stepKeys.at(-1) !== currentStepKey) {
+      stepKeys.push(currentStepKey);
+    }
+    if (stepKeys.length === 0) {
+      showStep(target);
+    } else {
+      saveMutation.mutate({ stepKeys, target, onlyIfValid });
+    }
+  }
+
+  // Leaving the page through the menu saves too; closing the tab asks first.
+  const latest = useRef({ draft, state, currentStepKey, settled: false });
+  useEffect(() => {
+    latest.current = {
+      draft,
+      state,
+      currentStepKey,
+      settled: commitReceipt !== null || conflictVersion !== null || saveMutation.isPending,
+    };
+  });
+  useEffect(() => {
+    const inputs = pendingInputs.current;
+    const unsaved = () => {
+      const now = latest.current;
+      if (now.settled) return [];
+      return unsavedSteps(steps, now.draft, now.state, bootstrap);
+    };
+    const warn = (event: BeforeUnloadEvent) => {
+      if (unsaved().length > 0 || [...inputs.values()].some(Boolean)) {
+        event.preventDefault();
+      }
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => {
+      window.removeEventListener("beforeunload", warn);
+      const stepKeys = unsaved();
+      const { draft: last, state: lastState } = latest.current;
+      void (async () => {
+        let version = last.version;
+        for (const stepKey of stepKeys) {
+          const data = serializeStepPayload(stepKey, lastState, last.workflow_type === "technical");
+          version = (await saveWizardStep(last.id, stepKey, version, data)).draft.version;
+        }
+      })().catch(() => undefined);
+    };
+    // Only on leaving the page: the ref holds the latest draft.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const saving = saveMutation.isPending;
+
+  // A new step, or what is wrong with this one, starts at the top: the button that leads there is at the bottom.
+  const top = useRef<HTMLDivElement>(null);
+  const shown = useRef({ stepIndex, stepErrors, unsentInput });
+  useEffect(() => {
+    const before = shown.current;
+    shown.current = { stepIndex, stepErrors, unsentInput };
+    if (
+      before.stepIndex !== stepIndex ||
+      (stepErrors !== before.stepErrors && stepErrors.length > 0) ||
+      (unsentInput && !before.unsentInput)
+    ) {
+      top.current?.scrollIntoView?.({ block: "start" });
+    }
+  }, [stepIndex, stepErrors, unsentInput]);
+
   return (
-    <div className="mx-auto max-w-5xl space-y-6">
+    <div ref={top} className="mx-auto max-w-5xl scroll-mt-24 space-y-6">
       <BackLink href="/projects/wizard">{tW("hubTitle")}</BackLink>
       <PageHeader
         eyebrow={tW("eyebrow")}
@@ -430,7 +599,9 @@ function WizardStepRunner({
           <li key={sKey}>
             <button
               type="button"
-              onClick={() => jumpToStep(sKey)}
+              disabled={saving}
+              aria-current={idx === stepIndex ? "step" : undefined}
+              onClick={() => (idx === stepIndex ? undefined : leaveStep(sKey))}
               className={cn(
                 "rounded-md border px-3 py-1.5 text-xs font-semibold transition-colors",
                 idx === stepIndex
@@ -462,11 +633,31 @@ function WizardStepRunner({
         <Alert tone="error">
           <ul className="list-disc space-y-1 ps-5 text-xs">
             {stepErrors.map((err, i) => (
-              <li key={i}>
-                <strong>{err.field}:</strong> {err.message}
-              </li>
+              <li key={i}>{err.message}</li>
             ))}
           </ul>
+        </Alert>
+      ) : null}
+
+      {unsentInput ? (
+        <Alert tone="warning">
+          <p>{tW("unsentInput", { text: unsentInput.text })}</p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            <Button type="button" size="sm" variant="secondary" onClick={() => setUnsentInput(null)}>
+              {tW("unsentInputStay")}
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              onClick={() => {
+                setUnsentInput(null);
+                leaveStep(unsentInput.target, { onlyIfValid: unsentInput.onlyIfValid, dropInput: true });
+              }}
+            >
+              {tW("unsentInputLeave")}
+            </Button>
+          </div>
         </Alert>
       ) : null}
 
@@ -486,180 +677,170 @@ function WizardStepRunner({
         </Card>
       ) : (
         <Card title={tW(`steps.${currentStepKey}`)}>
-          {currentStepKey === "basics" ? (
-            <StepBasics
-              isTech={isTech}
-              basics={state.basics}
-              bootstrap={bootstrap}
-              onChange={(nextBasics) => {
-                // Immediately synchronize Technical Part (existing parent Program unit) vs Program (new technical team)
-                let nextOrg = state.org_structure;
-                let nextChildDepts = state.child_departments;
-                if (isTech && nextBasics.hierarchy_role === "part" && nextBasics.parent_project_id != null) {
-                  const prog = bootstrap.technical_programs.find((p) => p.id === nextBasics.parent_project_id);
-                  if (prog) {
-                    nextOrg = {
-                      ...state.org_structure,
-                      mode: "existing",
-                      existing_org_unit_id: prog.org_unit_id,
-                    };
+          <PendingInputProvider value={pendingInputApi}>
+            <fieldset disabled={saving} className="min-w-0">
+              {currentStepKey === "basics" ? (
+                <StepBasics
+                  isTech={isTech}
+                  basics={state.basics}
+                  bootstrap={bootstrap}
+                  onChange={(nextBasics) => setState(applyBasics(state, nextBasics, bootstrap))}
+                />
+              ) : null}
+
+              {currentStepKey === "org_structure" ? (
+                <StepOrgStructure
+                  isTech={isTech}
+                  basics={state.basics}
+                  orgStep={state.org_structure}
+                  bootstrap={bootstrap}
+                  flatUnits={flatUnits}
+                  onChange={(nextOrg) =>
+                    setState(
+                      ensureProgramTeamBoardState(
+                        {
+                          ...state,
+                          org_structure: nextOrg,
+                          // Immediately clear existing child departments in local state when switching to mode='new'
+                          child_departments:
+                            nextOrg.mode === "new"
+                              ? { ...state.child_departments, existing_org_unit_ids: [] }
+                              : state.child_departments,
+                        },
+                        bootstrap,
+                        isTech,
+                        false,
+                      ),
+                    )
                   }
-                } else if (isTech && nextBasics.hierarchy_role === "program") {
-                  nextOrg = {
-                    ...state.org_structure,
-                    mode: "new",
-                    existing_org_unit_id: null,
-                    new_org_unit: {
-                      ...state.org_structure.new_org_unit,
-                      temp_id: state.org_structure.new_org_unit.temp_id || "tmp-org-1",
-                      type: "technical_team",
-                      parent_id: bootstrap.defaults.project_department_id,
-                    },
-                  };
-                  nextChildDepts = { ...state.child_departments, existing_org_unit_ids: [] };
-                }
-                setState(
-                  ensureProgramTeamBoardState(
-                    { ...state, basics: nextBasics, org_structure: nextOrg, child_departments: nextChildDepts },
-                    bootstrap,
-                    isTech,
-                    isTech && nextBasics.hierarchy_role === "program" && state.basics.hierarchy_role !== "program",
-                  ),
-                );
-              }}
-            />
-          ) : null}
+                />
+              ) : null}
 
-          {currentStepKey === "org_structure" ? (
-            <StepOrgStructure
-              isTech={isTech}
-              basics={state.basics}
-              orgStep={state.org_structure}
-              bootstrap={bootstrap}
-              flatUnits={flatUnits}
-              onChange={(nextOrg) =>
-                setState(
-                  ensureProgramTeamBoardState(
-                    {
-                      ...state,
-                      org_structure: nextOrg,
-                      // Immediately clear existing child departments in local state when switching to mode='new'
-                      child_departments:
-                        nextOrg.mode === "new"
-                          ? { ...state.child_departments, existing_org_unit_ids: [] }
-                          : state.child_departments,
-                    },
-                    bootstrap,
-                    isTech,
-                    false,
-                  ),
-                )
-              }
-            />
-          ) : null}
+              {currentStepKey === "child_departments" ? (
+                <StepDepartments
+                  basics={state.basics}
+                  orgStep={state.org_structure}
+                  childDeptsStep={state.child_departments}
+                  bootstrap={bootstrap}
+                  flatUnits={flatUnits}
+                  onChange={(nextDepts) => setState(applyDepartments(state, nextDepts, bootstrap))}
+                />
+              ) : null}
 
-          {currentStepKey === "child_departments" ? (
-            <StepDepartments
-              basics={state.basics}
-              orgStep={state.org_structure}
-              childDeptsStep={state.child_departments}
-              bootstrap={bootstrap}
-              flatUnits={flatUnits}
-              onChange={(nextDepts) => setState({ ...state, child_departments: nextDepts })}
-            />
-          ) : null}
+              {currentStepKey === "subsystems" ? (
+                <StepSubsystems
+                  basics={state.basics}
+                  orgStep={state.org_structure}
+                  subsStep={state.subsystems}
+                  bootstrap={bootstrap}
+                  participatingDepts={participatingDepts}
+                  allSubsystems={allSubsystems}
+                  onChange={(nextSubs) => setState(applySubsystems(state, nextSubs))}
+                />
+              ) : null}
 
-          {currentStepKey === "subsystems" ? (
-            <StepSubsystems
-              basics={state.basics}
-              orgStep={state.org_structure}
-              subsStep={state.subsystems}
-              bootstrap={bootstrap}
-              participatingDepts={participatingDepts}
-              onChange={(nextSubs) => setState({ ...state, subsystems: nextSubs })}
-            />
-          ) : null}
+              {currentStepKey === "roles" && isPart ? (
+                <StepPartRoles
+                  rolesStep={state.roles}
+                  bootstrap={bootstrap}
+                  participatingDepts={participatingDepts}
+                  onChange={(nextRoles) => setState(applyRoles(state, nextRoles))}
+                />
+              ) : null}
 
-          {currentStepKey === "roles" ? (
-            <StepRoles
-              isTech={isTech}
-              basics={state.basics}
-              orgStep={state.org_structure}
-              rolesStep={state.roles}
-              bootstrap={bootstrap}
-              participatingDepts={participatingDepts}
-              allSubsystems={allSubsystems}
-              onChange={(nextRoles) => setState({ ...state, roles: nextRoles })}
-            />
-          ) : null}
+              {currentStepKey === "roles" && !isPart ? (
+                <StepRoles
+                  isTech={isTech}
+                  basics={state.basics}
+                  orgStep={state.org_structure}
+                  rolesStep={state.roles}
+                  bootstrap={bootstrap}
+                  participatingDepts={participatingDepts}
+                  onChange={(nextRoles) => setState(applyRoles(state, nextRoles))}
+                />
+              ) : null}
 
-          {currentStepKey === "members_assignments" ? (
-            <StepMembersAssignments
-              isTech={isTech}
-              state={state}
-              bootstrap={bootstrap}
-              allMembers={allMembers}
-              allOrgUnits={allOrgUnits}
-              participatingDepts={participatingDepts}
-              allSubsystems={allSubsystems}
-              emailCheck={emailCheck}
-              checkingEmails={emailCheckMutation.isPending}
-              onCheckEmails={(emails) => emailCheckMutation.mutate(emails)}
-              onChange={(nextMa) => setState({ ...state, members_assignments: nextMa })}
-            />
-          ) : null}
+              {currentStepKey === "members_assignments" && isPart ? (
+                <StepPartTeam
+                  state={state}
+                  bootstrap={bootstrap}
+                  allMembers={allMembers}
+                  canNameManager={canNameManager}
+                  participatingDepts={participatingDepts}
+                  allSubsystems={allSubsystems}
+                  emailCheck={emailCheck}
+                  checkingEmails={emailCheckMutation.isPending}
+                  onCheckEmails={(emails) => emailCheckMutation.mutate(emails)}
+                  onChange={(nextMa) => setState({ ...state, members_assignments: nextMa })}
+                />
+              ) : null}
 
-          {currentStepKey === "review" ? (
-            <StepReview
-              validation={validation}
-              validating={validateMutation.isPending}
-              targetStatus={targetStatus}
-              sendInvites={sendInvites}
-              committing={commitMutation.isPending}
-              commitError={commitMutation.error}
-              onValidate={() => validateMutation.mutate()}
-              onChangeTargetStatus={setTargetStatus}
-              onChangeSendInvites={setSendInvites}
-              onCommit={() => commitMutation.mutate()}
-              onJumpToStep={jumpToStep}
-            />
-          ) : null}
+              {currentStepKey === "members_assignments" && !isPart ? (
+                <StepMembersAssignments
+                  isTech={isTech}
+                  state={state}
+                  bootstrap={bootstrap}
+                  allMembers={allMembers}
+                  allOrgUnits={allOrgUnits}
+                  canNameManager={canNameManager}
+                  participatingDepts={participatingDepts}
+                  allSubsystems={allSubsystems}
+                  emailCheck={emailCheck}
+                  checkingEmails={emailCheckMutation.isPending}
+                  onCheckEmails={(emails) => emailCheckMutation.mutate(emails)}
+                  onChange={(nextMa) => setState({ ...state, members_assignments: nextMa })}
+                />
+              ) : null}
 
-          {saveStepMutation.isError && conflictVersion === null ? (
-            <div className="mt-4">
-              <Alert tone="error">{errorText(saveStepMutation.error, tErrors)}</Alert>
-            </div>
-          ) : null}
+              {currentStepKey === "review" ? (
+                <StepReview
+                  validation={validation}
+                  validating={validateMutation.isPending}
+                  targetStatus={targetStatus}
+                  sendInvites={sendInvites}
+                  committing={commitMutation.isPending}
+                  commitError={commitMutation.error}
+                  canLaunch={canNameManager}
+                  onValidate={() => validateMutation.mutate(targetStatus)}
+                  onChangeTargetStatus={(next) => {
+                    setTargetStatus(next);
+                    validateMutation.mutate(next);
+                  }}
+                  onChangeSendInvites={setSendInvites}
+                  onCommit={() => commitMutation.mutate()}
+                  onJumpToStep={(target) => leaveStep(target)}
+                />
+              ) : null}
 
-          <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
-            <Button
-              type="button"
-              variant="secondary"
-              disabled={stepIndex === 0}
-              onClick={() => {
-                setStepErrors([]);
-                setStepIndex(Math.max(0, stepIndex - 1));
-              }}
-            >
-              <ChevronLeft className="size-4" aria-hidden="true" />
-              {tW("previous")}
-            </Button>
-            {currentStepKey !== "review" ? (
-              <Button
-                type="button"
-                loading={saveStepMutation.isPending}
-                onClick={() =>
-                  saveStepMutation.mutate({
-                    stepKey: currentStepKey,
-                    data: serializeStepPayload(currentStepKey, state, isTech),
-                  })
-                }
-              >
-                {tW("saveAndNext")}
-                <ChevronRight className="size-4" aria-hidden="true" />
-              </Button>
-            ) : null}
-          </div>
+              {saveMutation.isError && conflictVersion === null ? (
+                <div className="mt-4">
+                  <Alert tone="error">{errorText(saveMutation.error, tErrors)}</Alert>
+                </div>
+              ) : null}
+
+              <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  disabled={stepIndex === 0}
+                  onClick={() => leaveStep(steps[Math.max(0, stepIndex - 1)])}
+                >
+                  <ChevronLeft className="size-4" aria-hidden="true" />
+                  {tW("previous")}
+                </Button>
+                {currentStepKey !== "review" ? (
+                  <Button
+                    type="button"
+                    loading={saveMutation.isPending}
+                    onClick={() => leaveStep(steps[stepIndex + 1], { onlyIfValid: true })}
+                  >
+                    {tW("saveAndNext")}
+                    <ChevronRight className="size-4" aria-hidden="true" />
+                  </Button>
+                ) : null}
+              </div>
+            </fieldset>
+          </PendingInputProvider>
         </Card>
       )}
     </div>

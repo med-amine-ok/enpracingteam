@@ -1,17 +1,6 @@
 "use client";
 
-import {
-  CheckCircle2,
-  Crown,
-  GitBranch,
-  MailCheck,
-  Plus,
-  Search,
-  Trash2,
-  UserPlus,
-  Users,
-  XCircle,
-} from "lucide-react";
+import { CheckCircle2, Crown, MailCheck, Plus, Search, Trash2, UserPlus, Users, XCircle } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useMemo, useState } from "react";
 import { Badge } from "@/components/ui/badge";
@@ -23,11 +12,14 @@ import { currentMemberships } from "@/features/members/memberships";
 import { deriveDirectoryOrgFilters, descendantUnitIds, memberMatches } from "@/features/members/search";
 import { clubToday } from "@/lib/dates";
 import type { WizardBootstrap, WizardCheckEmailsResponse } from "../wizard-api";
+import { usePendingInput } from "./pending-input";
 import {
-  buildDefaultAssignmentsForExistingMember,
+  addMemberWithHeldRoles,
   getDepartmentActiveRoster,
   isTeamBoardLeadRoleSpec,
+  giveDepartmentRole,
   isTeamBoardManagerRoleSpec,
+  replaceInviteWithMember,
   type ParticipatingDeptOption,
   type UnifiedSubsystemOption,
 } from "./wizard-state";
@@ -46,6 +38,7 @@ type StepMembersAssignmentsProps = {
   bootstrap: WizardBootstrap;
   allMembers: Member[];
   allOrgUnits: OrgUnit[];
+  canNameManager: boolean;
   participatingDepts: ParticipatingDeptOption[];
   allSubsystems: UnifiedSubsystemOption[];
   emailCheck: WizardCheckEmailsResponse | null;
@@ -69,6 +62,7 @@ export function StepMembersAssignments({
   bootstrap,
   allMembers,
   allOrgUnits,
+  canNameManager,
   participatingDepts,
   allSubsystems,
   emailCheck,
@@ -89,10 +83,6 @@ export function StepMembersAssignments({
       ),
     [participatingDepts],
   );
-  const chosenSourceSubIds = useMemo(
-    () => new Set(state.subsystems.selected_existing_subsystems.map((s) => s.source_subsystem_id)),
-    [state.subsystems.selected_existing_subsystems],
-  );
 
   const activeClubMembers = useMemo(() => allMembers.filter((m) => m.status !== "alumni"), [allMembers]);
   const memberById = useMemo(() => new Map(allMembers.map((m) => [m.id, m])), [allMembers]);
@@ -102,15 +92,7 @@ export function StepMembersAssignments({
   );
   const subNameByRef = useMemo(() => new Map(allSubsystems.map((s) => [s.ref, s.name])), [allSubsystems]);
 
-  const parentProgram = useMemo(
-    () =>
-      isTech && state.basics.hierarchy_role === "part" && state.basics.parent_project_id != null
-        ? bootstrap.technical_programs.find((p) => p.id === state.basics.parent_project_id)
-        : undefined,
-    [bootstrap.technical_programs, isTech, state.basics.hierarchy_role, state.basics.parent_project_id],
-  );
-
-  // Members currently belonging to chosen existing departments, chosen existing subsystems, or parent Program
+  // Members currently belonging to chosen existing departments
   const suggestedMemberIds = useMemo(() => {
     const ids = new Set<number>();
     for (const m of activeClubMembers) {
@@ -124,25 +106,8 @@ export function StepMembersAssignments({
         ids.add(row.member_id);
       }
     }
-    for (const srcSub of bootstrap.existing_subsystems ?? []) {
-      if (!chosenSourceSubIds.has(srcSub.id)) continue;
-      for (const am of srcSub.active_members) {
-        ids.add(am.member_id);
-      }
-    }
-    for (const mid of parentProgram?.member_ids ?? []) {
-      ids.add(mid);
-    }
     return ids;
-  }, [
-    activeClubMembers,
-    bootstrap.department_members,
-    bootstrap.existing_subsystems,
-    chosenExistingDeptIds,
-    chosenSourceSubIds,
-    parentProgram,
-    today,
-  ]);
+  }, [activeClubMembers, bootstrap.department_members, chosenExistingDeptIds, today]);
 
   // Search & cascading directory filters across ALL ENP Racing Team members
   const dirFilters = useMemo(
@@ -164,6 +129,7 @@ export function StepMembersAssignments({
   const [invFirst, setInvFirst] = useState("");
   const [invLast, setInvLast] = useState("");
   const [invEmail, setInvEmail] = useState("");
+  usePendingInput([invFirst, invLast, invEmail].filter((text) => text.trim()).join(" "));
 
   // Per-member inline role/subsystem assignment editor state
   const [editingMemberRef, setEditingMemberRef] = useState<string | null>(null);
@@ -322,203 +288,27 @@ export function StepMembersAssignments({
     today,
   ]);
 
-  // Add an existing member with automatic default role & subsystem assignments!
+  // Add an existing member with the roles they already hold in the chosen departments.
   function addExistingMember(m: Member) {
     if (ma.existing_member_ids.includes(m.id)) return;
-    const defaults = buildDefaultAssignmentsForExistingMember(m, state, bootstrap, isTech);
-
-    const nextOrgMs = [...ma.org_memberships];
-    for (const item of defaults.org_memberships) {
-      const dup = nextOrgMs.some(
-        (x) =>
-          x.member_ref === item.member_ref &&
-          String(x.org_unit_ref) === String(item.org_unit_ref) &&
-          String(x.role_ref) === String(item.role_ref),
-      );
-      if (!dup) nextOrgMs.push(item);
-    }
-
-    const nextPm = [...ma.project_members];
-    for (const item of defaults.project_members) {
-      const dup = nextPm.some(
-        (x) =>
-          x.member_ref === item.member_ref &&
-          String(x.org_unit_ref ?? "") === String(item.org_unit_ref ?? "") &&
-          String(x.role_ref ?? "") === String(item.role_ref ?? "") &&
-          (x.subsystem_ref ?? null) === (item.subsystem_ref ?? null),
-      );
-      if (!dup) nextPm.push(item);
-    }
-
-    const nextSubs = [...ma.subsystem_assignments];
-    for (const item of defaults.subsystem_assignments) {
-      const dup = nextSubs.some((x) => x.member_ref === item.member_ref && x.subsystem_ref === item.subsystem_ref);
-      if (!dup) nextSubs.push(item);
-    }
-
-    onChange({
-      ...ma,
-      existing_member_ids: [...ma.existing_member_ids, m.id],
-      org_memberships: nextOrgMs,
-      project_members: nextPm,
-      subsystem_assignments: nextSubs,
-    });
+    onChange(addMemberWithHeldRoles(ma, m, participatingDepts, bootstrap));
   }
 
-  // 1-click load all existing members (head / board / members) AND their exact roles for a chosen existing department.
-  // Merges missing dept roles & subsystem assignments even for members already present in the project roster!
+  // Load all members of an existing department with their exact roles, also those already in the project.
   function loadExistingDepartmentTeam(deptId: number) {
-    const deptRoster = getDepartmentActiveRoster(deptId, bootstrap, activeClubMembers, today);
-    if (deptRoster.length === 0) return;
-
-    const existingIdSet = new Set(ma.existing_member_ids);
-    const newlyAddedIds: number[] = [];
-    const nextOrgMs = [...ma.org_memberships];
-    const nextPm = [...ma.project_members];
-    const nextSubs = [...ma.subsystem_assignments];
-
-    const pushOrgMs = (memberId: number, orgUnitId: number, roleId: number, level: "main" | "junior" | null) => {
-      if (
-        !nextOrgMs.some(
-          (x) =>
-            x.member_ref === memberId &&
-            String(x.org_unit_ref) === String(orgUnitId) &&
-            String(x.role_ref) === String(roleId),
-        )
-      ) {
-        nextOrgMs.push({
-          member_ref: memberId,
-          org_unit_ref: orgUnitId,
-          role_ref: roleId,
-          member_level: level,
-        });
-      }
-      if (
-        !nextPm.some(
-          (x) =>
-            x.member_ref === memberId &&
-            String(x.org_unit_ref ?? "") === String(orgUnitId) &&
-            String(x.role_ref ?? "") === String(roleId) &&
-            (x.subsystem_ref ?? null) === null,
-        )
-      ) {
-        nextPm.push({
-          member_ref: memberId,
-          role_ref: roleId,
-          scope_type: "department",
-          org_unit_ref: orgUnitId,
-          subsystem_ref: null,
-        });
-      }
-    };
-
-    const existingSubById = isTech ? new Map(bootstrap.existing_subsystems.map((s) => [s.id, s])) : null;
-    const processedMemberIds = new Set<number>();
-
-    for (const entry of deptRoster) {
-      if (!existingIdSet.has(entry.member_id)) {
-        existingIdSet.add(entry.member_id);
-        newlyAddedIds.push(entry.member_id);
-      }
-      pushOrgMs(entry.member_id, deptId, entry.role_id, entry.member_level);
-
-      // Also merge any active assignments for this member in other chosen depts & chosen subsystems
-      if (!processedMemberIds.has(entry.member_id)) {
-        processedMemberIds.add(entry.member_id);
-        const fullMember = memberById.get(entry.member_id);
-        if (fullMember) {
-          const defaults = buildDefaultAssignmentsForExistingMember(fullMember, state, bootstrap, isTech, [deptId]);
-          for (const item of defaults.org_memberships) {
-            if (typeof item.org_unit_ref === "number" && typeof item.role_ref === "number") {
-              pushOrgMs(entry.member_id, item.org_unit_ref, item.role_ref, item.member_level ?? null);
-            }
-          }
-          for (const item of defaults.subsystem_assignments) {
-            if (!nextSubs.some((x) => x.member_ref === item.member_ref && x.subsystem_ref === item.subsystem_ref)) {
-              nextSubs.push(item);
-            }
-          }
-        } else if (isTech && existingSubById) {
-          for (const sel of state.subsystems.selected_existing_subsystems) {
-            if (sel.org_unit_ref !== deptId) continue;
-            const src = existingSubById.get(sel.source_subsystem_id);
-            const hit = src?.active_members.find((am) => am.member_id === entry.member_id);
-            if (!hit) continue;
-            const lvl: "main" | "junior" = hit.member_level === "junior" ? "junior" : "main";
-            if (!nextSubs.some((x) => x.member_ref === entry.member_id && x.subsystem_ref === sel.clone_ref)) {
-              nextSubs.push({ member_ref: entry.member_id, subsystem_ref: sel.clone_ref, member_level: lvl });
-            }
-          }
-        }
-      }
-    }
-
-    onChange({
-      ...ma,
-      // Prepend newly added department members so they appear immediately at the top of the roster list!
-      existing_member_ids: [...newlyAddedIds, ...ma.existing_member_ids],
-      org_memberships: nextOrgMs,
-      project_members: nextPm,
-      subsystem_assignments: nextSubs,
-    });
-  }
-
-  // 1-click load all active members from the parent Technical Program into a child Part
-  function loadParentProgramTeam() {
-    if (!parentProgram || parentProgram.member_ids.length === 0) return;
-    const existingIdSet = new Set(ma.existing_member_ids);
-    const newlyAddedIds: number[] = [];
-    const nextOrgMs = [...ma.org_memberships];
-    const nextPm = [...ma.project_members];
-    const nextSubs = [...ma.subsystem_assignments];
-
-    for (const mid of parentProgram.member_ids) {
-      if (!existingIdSet.has(mid)) {
-        existingIdSet.add(mid);
-        newlyAddedIds.push(mid);
-      }
-      const fullMember = memberById.get(mid);
-      if (!fullMember) continue;
-      const defaults = buildDefaultAssignmentsForExistingMember(fullMember, state, bootstrap, isTech);
-      for (const item of defaults.org_memberships) {
-        if (
-          !nextOrgMs.some(
-            (x) =>
-              x.member_ref === item.member_ref &&
-              String(x.org_unit_ref) === String(item.org_unit_ref) &&
-              String(x.role_ref) === String(item.role_ref),
-          )
-        ) {
-          nextOrgMs.push(item);
-        }
-      }
-      for (const item of defaults.project_members) {
-        if (
-          !nextPm.some(
-            (x) =>
-              x.member_ref === item.member_ref &&
-              String(x.org_unit_ref ?? "") === String(item.org_unit_ref ?? "") &&
-              String(x.role_ref ?? "") === String(item.role_ref ?? "") &&
-              (x.subsystem_ref ?? null) === (item.subsystem_ref ?? null),
-          )
-        ) {
-          nextPm.push(item);
-        }
-      }
-      for (const item of defaults.subsystem_assignments) {
-        if (!nextSubs.some((x) => x.member_ref === item.member_ref && x.subsystem_ref === item.subsystem_ref)) {
-          nextSubs.push(item);
-        }
-      }
-    }
-
-    onChange({
-      ...ma,
-      existing_member_ids: [...newlyAddedIds, ...ma.existing_member_ids],
-      org_memberships: nextOrgMs,
-      project_members: nextPm,
-      subsystem_assignments: nextSubs,
-    });
+    const roster = getDepartmentActiveRoster(deptId, bootstrap, activeClubMembers, today);
+    onChange(
+      roster.reduce(
+        (next, entry) =>
+          giveDepartmentRole(next, {
+            member_ref: entry.member_id,
+            org_unit_ref: deptId,
+            role_ref: entry.role_id,
+            member_level: entry.member_level,
+          }),
+        ma,
+      ),
+    );
   }
 
   function removeMemberFromProject(memberRef: MemberRef) {
@@ -674,9 +464,7 @@ export function StepMembersAssignments({
     if (!programTeamBoardDept || !programTeamManagerRole) return null;
     const boardKey = String(programTeamBoardDept.ref);
     const mgrKey = String(programTeamManagerRole.temp_id);
-    const match = ma.org_memberships.find(
-      (x) => String(x.org_unit_ref) === boardKey && String(x.role_ref) === mgrKey,
-    );
+    const match = ma.org_memberships.find((x) => String(x.org_unit_ref) === boardKey && String(x.role_ref) === mgrKey);
     return match ? match.member_ref : null;
   }, [ma.org_memberships, programTeamBoardDept, programTeamManagerRole]);
 
@@ -795,14 +583,22 @@ export function StepMembersAssignments({
       if (isNewTechProgram && dept.is_team_board) {
         const hasLead = Boolean(
           ma.project_manager_ref != null ||
-            (programTeamLeadRole &&
-              deptAssignments.some((x) => String(x.role_ref) === String(programTeamLeadRole.temp_id))),
+          (programTeamLeadRole &&
+            deptAssignments.some((x) => String(x.role_ref) === String(programTeamLeadRole.temp_id))),
         );
         return { dept, hasHead: hasLead, hasMember: hasLead, isProgramBoard: true };
       }
       const distinctAdminRefs = new Set<string>();
       let hasHead = false;
       let hasRegularMember = false;
+      // Whoever already leads or belongs to an existing department counts, loaded into the project or not.
+      if (!dept.is_new && typeof dept.ref === "number") {
+        for (const entry of getDepartmentActiveRoster(dept.ref, bootstrap, activeClubMembers, today)) {
+          if (entry.role_type === "member") hasRegularMember = true;
+          else hasHead = true;
+          if (entry.role_type === "admin") distinctAdminRefs.add(String(entry.member_id));
+        }
+      }
       for (const x of deptAssignments) {
         const rtype = roleNameAndType.get(String(x.role_ref))?.role_type;
         if (rtype === "head_of_department" || rtype === "admin") {
@@ -822,7 +618,9 @@ export function StepMembersAssignments({
       return { dept, hasHead, hasMember, isProgramBoard: false };
     });
   }, [
+    activeClubMembers,
     allSubsystems,
+    bootstrap,
     isNewTechProgram,
     ma.org_memberships,
     ma.project_manager_ref,
@@ -830,6 +628,7 @@ export function StepMembersAssignments({
     participatingDepts,
     programTeamLeadRole,
     roleNameAndType,
+    today,
   ]);
 
   // Live (loaded / total) count for each existing department quick-load button
@@ -909,61 +708,63 @@ export function StepMembersAssignments({
     <div className="space-y-6">
       {/* 1. Mandatory Project Manager (Team Lead on Programs) + Optional Team Manager + Live Coverage */}
       <div className="grid gap-4 lg:grid-cols-2">
-        <div className="space-y-3 rounded-lg border border-line bg-canvas/50 p-4">
-          <SelectField
-            label={
-              isNewTechProgram && programTeamLeadRole
-                ? tW("mandatoryTeamLead", { role: programTeamLeadRole.name })
-                : tW("mandatoryPm")
-            }
-            required
-            value={ma.project_manager_ref != null ? String(ma.project_manager_ref) : ""}
-            onChange={(e) => {
-              const val = e.target.value;
-              const parsed: MemberRef | null = val ? (/^\d+$/.test(val) ? Number(val) : val) : null;
-              if (isNewTechProgram) {
-                assignProgramTeamLead(parsed);
-              } else {
-                onChange({
-                  ...ma,
-                  project_manager_ref: parsed,
-                });
-              }
-            }}
-          >
-            <option value="">
-              {isNewTechProgram && programTeamLeadRole
-                ? tW("chooseTeamLead", { role: programTeamLeadRole.name })
-                : tW("choosePm")}
-            </option>
-            {candidatePmChoices.map((c) => (
-              <option key={c.ref} value={c.ref}>
-                {c.label}
-              </option>
-            ))}
-          </SelectField>
-
-          {isNewTechProgram && programTeamManagerRole ? (
+        {canNameManager ? (
+          <div className="space-y-3 rounded-lg border border-line bg-canvas/50 p-4">
             <SelectField
-              label={tW("optionalTeamManager", { role: programTeamManagerRole.name })}
-              value={currentTeamManagerRef != null ? String(currentTeamManagerRef) : ""}
+              label={
+                isNewTechProgram && programTeamLeadRole
+                  ? tW("mandatoryTeamLead", { role: programTeamLeadRole.name })
+                  : tW("mandatoryPm")
+              }
+              required={isNewTechProgram}
+              value={ma.project_manager_ref != null ? String(ma.project_manager_ref) : ""}
               onChange={(e) => {
                 const val = e.target.value;
                 const parsed: MemberRef | null = val ? (/^\d+$/.test(val) ? Number(val) : val) : null;
-                assignProgramTeamManager(parsed);
+                if (isNewTechProgram) {
+                  assignProgramTeamLead(parsed);
+                } else {
+                  onChange({
+                    ...ma,
+                    project_manager_ref: parsed,
+                  });
+                }
               }}
             >
-              <option value="">{tW("chooseOptionalTeamManager")}</option>
-              {candidatePmChoices
-                .filter((c) => c.ref !== String(ma.project_manager_ref ?? ""))
-                .map((c) => (
-                  <option key={c.ref} value={c.ref}>
-                    {c.label}
-                  </option>
-                ))}
+              <option value="">
+                {isNewTechProgram && programTeamLeadRole
+                  ? tW("chooseTeamLead", { role: programTeamLeadRole.name })
+                  : tW("choosePm")}
+              </option>
+              {candidatePmChoices.map((c) => (
+                <option key={c.ref} value={c.ref}>
+                  {c.label}
+                </option>
+              ))}
             </SelectField>
-          ) : null}
-        </div>
+
+            {isNewTechProgram && programTeamManagerRole ? (
+              <SelectField
+                label={tW("optionalTeamManager", { role: programTeamManagerRole.name })}
+                value={currentTeamManagerRef != null ? String(currentTeamManagerRef) : ""}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  const parsed: MemberRef | null = val ? (/^\d+$/.test(val) ? Number(val) : val) : null;
+                  assignProgramTeamManager(parsed);
+                }}
+              >
+                <option value="">{tW("chooseOptionalTeamManager")}</option>
+                {candidatePmChoices
+                  .filter((c) => c.ref !== String(ma.project_manager_ref ?? ""))
+                  .map((c) => (
+                    <option key={c.ref} value={c.ref}>
+                      {c.label}
+                    </option>
+                  ))}
+              </SelectField>
+            ) : null}
+          </div>
+        ) : null}
 
         <div className="space-y-2 rounded-lg border border-line bg-canvas/50 p-4">
           <p className="text-xs font-semibold tracking-wider text-muted uppercase">{tW("liveCoverageTitle")}</p>
@@ -991,7 +792,7 @@ export function StepMembersAssignments({
                       ? hasHead
                         ? `${leadLabel} ✓`
                         : `${leadLabel} ✗`
-                      : `${hasHead ? "Head ✓" : "Head ✗"} · ${hasMember ? "Member ✓" : "Member ✗"}`}
+                      : `${tW("coverageHead")} ${hasHead ? "✓" : "✗"} · ${tW("coverageMember")} ${hasMember ? "✓" : "✗"}`}
                   </span>
                 </span>
               );
@@ -1055,19 +856,9 @@ export function StepMembersAssignments({
         </div>
 
         {/* Quick 1-click load existing department head + members & parent Program team */}
-        {chosenExistingDeptIds.size > 0 || (parentProgram && parentProgram.member_ids.length > 0) ? (
+        {chosenExistingDeptIds.size > 0 ? (
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-2xs font-semibold text-muted uppercase">{tW("quickLoadDeptTeam")}:</span>
-            {parentProgram && parentProgram.member_ids.length > 0 ? (
-              <Button type="button" variant="secondary" size="sm" onClick={loadParentProgramTeam}>
-                <GitBranch className="size-3.5 text-racing" aria-hidden="true" />
-                <span>{tW("loadParentProgramTeam", { program: parentProgram.name })}</span>
-                <span className="text-2xs opacity-75">
-                  ({parentProgram.member_ids.filter((id) => ma.existing_member_ids.includes(id)).length}/
-                  {parentProgram.member_ids.length})
-                </span>
-              </Button>
-            ) : null}
             {participatingDepts
               .filter((d) => !d.is_new && typeof d.ref === "number")
               .map((dept) => {
@@ -1150,16 +941,16 @@ export function StepMembersAssignments({
                           type="button"
                           size="sm"
                           variant="secondary"
-                          onClick={() => {
-                            addExistingMember(matchedMember);
-                            onChange({
-                              ...ma,
-                              existing_member_ids: ma.existing_member_ids.includes(matchedMember.id)
-                                ? ma.existing_member_ids
-                                : [...ma.existing_member_ids, matchedMember.id],
-                              new_members: ma.new_members.filter((nm) => nm.email !== hit.email),
-                            });
-                          }}
+                          onClick={() =>
+                            onChange(
+                              addMemberWithHeldRoles(
+                                replaceInviteWithMember(ma, hit.email, matchedMember.id),
+                                matchedMember,
+                                participatingDepts,
+                                bootstrap,
+                              ),
+                            )
+                          }
                         >
                           {tW("useExistingMemberInstead")}
                         </Button>
@@ -1330,7 +1121,7 @@ export function StepMembersAssignments({
                       {card.subtitle ? <p className="text-xs text-muted">{card.subtitle}</p> : null}
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
-                      {!isPm ? (
+                      {!isPm && canNameManager ? (
                         <Button
                           type="button"
                           size="sm"
@@ -1379,7 +1170,7 @@ export function StepMembersAssignments({
                         >
                           <span className="font-medium">{rinfo?.name ?? String(oms.role_ref)}</span>
                           <span className="text-muted">· {deptName}</span>
-                          {oms.member_level ? <Badge tone="neutral">{oms.member_level}</Badge> : null}
+                          {oms.member_level ? <Badge tone="neutral">{tMem(`levels.${oms.member_level}`)}</Badge> : null}
                           <button
                             type="button"
                             aria-label={tW("removeItem")}
@@ -1422,7 +1213,7 @@ export function StepMembersAssignments({
                           className="inline-flex items-center gap-1.5 rounded-md border border-navy/30 bg-navy/5 px-2.5 py-1 text-xs text-navy"
                         >
                           <span className="font-medium">{sname}</span>
-                          <span className="text-2xs opacity-80">({sa.member_level})</span>
+                          <span className="text-2xs opacity-80">({tMem(`levels.${sa.member_level}`)})</span>
                           <button
                             type="button"
                             aria-label={tW("removeItem")}
@@ -1484,7 +1275,7 @@ export function StepMembersAssignments({
                             )
                             .map((r, rIdx) => (
                               <option key={`${String(r.ref)}-${rIdx}`} value={String(r.ref)}>
-                                {r.name} ({r.role_type})
+                                {r.name} ({tMem(`roleTypes.${r.role_type as RoleType}`)})
                               </option>
                             ))}
                         </SelectField>

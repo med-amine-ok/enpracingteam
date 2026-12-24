@@ -5462,3 +5462,290 @@ msgstr "Vous ne pouvez pas supprimer votre propre compte."
 
 msgid "Only a superuser deletes a superuser."
 msgstr "Seul un superutilisateur supprime un superutilisateur."
+
+#: .\apps\projects\services\wizard_service.py
+msgid "A role belongs to a department, never to a subsystem."
+msgstr "Un rôle appartient à un département, jamais à un sous-système."
+
+#: .\apps\projects\services\wizard_service.py
+msgid "Only the club admins create Programs."
+msgstr "Seuls les administrateurs du club créent des Programmes."
+
+#: .\apps\projects\services\wizard_service.py
+msgid "Only the club admins create a new unit for a project."
+msgstr ""
+"Seuls les administrateurs du club créent une nouvelle unité pour un projet."
+
+#: .\apps\projects\services\wizard_service.py
+msgid "Only the club admins create new roles."
+msgstr "Seuls les administrateurs du club créent de nouveaux rôles."
+
+#: .\apps\projects\services\wizard_service.py
+msgid "You may only add members to a unit you lead."
+msgstr ""
+"Vous ne pouvez ajouter des membres que dans une unité que vous dirigez."
+
+#: .\apps\projects\services\wizard_service.py
+msgid "You may not give this role."
+msgstr "Vous ne pouvez pas attribuer ce rôle."
+
+#: .\apps\projects\services\wizard_service.py
+msgid "Give the project a name."
+msgstr "Donnez un nom au projet."
+
+#: .\apps\projects\services\wizard_service.py
+msgid "Cannot discard a draft that has already been committed."
+msgstr ""
+"Ce brouillon a déjà servi à créer un projet, il ne peut plus être abandonné."
+
+#: .\apps\projects\services\wizard_service.py
+msgid "The code needs letters or digits."
+msgstr "Le code doit contenir des lettres ou des chiffres."
+
+#: .\apps\projects\services\wizard_service.py
+msgid "Choose the Program this Part belongs to."
+msgstr "Choisissez le Programme auquel appartient ce Volet."
+
+#: .\apps\projects\services\wizard_service.py
+msgid "The chosen season does not exist."
+msgstr "La saison choisie n'existe pas."
+
+#: .\apps\projects\services\wizard_service.py
+msgid "Give the unit a name."
+msgstr "Donnez un nom à l'unité."
+
+#: .\apps\projects\services\wizard_service.py
+msgid "Choose the unit in charge of the project."
+msgstr "Choisissez l'unité responsable du projet."
+
+#: .\apps\projects\services\wizard_service.py
+msgid "No department yet. You can add them after the launch."
+msgstr ""
+"Aucun département pour l'instant. Vous pourrez les ajouter après le "
+"lancement."
+
+#: .\apps\projects\services\wizard_service.py
+msgid "Give the role a name."
+msgstr "Donnez un nom au rôle."
+
+#: .\apps\projects\services\wizard_service.py
+msgid "Give an email address."
+msgstr "Donnez une adresse e-mail."
+
+#: .\apps\projects\services\wizard_service.py
+msgid "Give a first name."
+msgstr "Donnez un prénom."
+
+#: .\apps\projects\services\wizard_service.py
+msgid "Give a last name."
+msgstr "Donnez un nom de famille."
+
+#: .\apps\projects\services\wizard_service.py
+#, python-format
+msgid "“%(member)s” keeps their role in “%(unit)s”: %(role)s."
+msgstr "« %(member)s » garde son rôle dans « %(unit)s » : %(role)s."
+
+#: .\apps\projects\services\wizard_service.py
+msgid "The Team Board can have only one Team Lead."
+msgstr "Le bureau d'équipe ne peut avoir qu'un seul Team Lead."
+
+#: .\apps\projects\services\wizard_service.py
+msgid "The Team Lead and the Team Manager must be two different people."
+msgstr ""
+"Le Team Lead et le Team Manager doivent être deux personnes différentes."
+
+#: .\apps\projects\services\wizard_service.py
+msgid "Choose the Team Lead: every Program needs one."
+msgstr "Choisissez le Team Lead : chaque Programme en a besoin."
+
+#: .\apps\projects\services\wizard_service.py
+msgid "P followed by digits is reserved for projects without a key."
+msgstr "P suivi de chiffres est réservé aux projets sans préfixe."
+
+#: .\apps\projects\services\project_service.py
+#: .\apps\projects\services\wizard_service.py
+msgid "A Part has the same season as its Program."
+msgstr "Un Volet a la même saison que son Programme."
+
+#: .\apps\projects\services\wizard_service.py
+msgid "Give the subsystem a name."
+msgstr "Donnez un nom au sous-système."
+
+#: .\apps\projects\services\wizard_service.py
+msgid "Choose one of the project's departments for this subsystem."
+msgstr "Choisissez un des départements du projet pour ce sous-système."
+
+#: .\apps\projects\services\wizard_service.py
+msgid "The parent subsystem must be in the same department."
+msgstr "Le sous-système parent doit être dans le même département."
+
+#: .\apps\projects\services\wizard_service.py
+#: .\apps\subsystems\services\subsystem_service.py
+#, python-format
+msgid ""
+"This project already has a subsystem named “%(name)s” in this department."
+msgstr ""
+"Ce projet a déjà un sous-système nommé « %(name)s » dans ce département."
+
+#: .\apps\projects\services\wizard_service.py
+#, python-format
+msgid ""
+"“%(email)s” is already the address of %(name)s. Choose the existing member "
+"instead."
+msgstr ""
+"« %(email)s » est déjà l'adresse de %(name)s. Choisissez plutôt le membre "
+"existant."
+
+#: .\apps\projects\services\wizard_service.py
+#, python-format
+msgid "The head and the admins of “%(unit)s” cannot be changed from a Part."
+msgstr ""
+"Le chef et les administrateurs de « %(unit)s » ne peuvent pas être changés "
+"depuis un Volet."
+
+#: .\apps\projects\services\wizard_service.py
+msgid ""
+"Heads and admins cover the whole department, so they are not assigned to a "
+"subsystem."
+msgstr ""
+"Les chefs et les administrateurs couvrent tout le département : ils ne sont "
+"pas affectés à un sous-système."
+
+#: .\apps\projects\services\wizard_service.py
+msgid ""
+"An active project needs a project manager. Choose one, or create the project"
+" as planned."
+msgstr ""
+"Un projet actif a besoin d'un chef de projet. Choisissez-en un, ou créez le "
+"projet comme planifié."
+
+#: .\apps\projects\services\wizard_service.py
+msgid ""
+"No project manager yet. The project needs one before it becomes active."
+msgstr ""
+"Pas encore de chef de projet. Il en faudra un avant que le projet devienne "
+"actif."
+
+#: .\apps\projects\services\wizard_service.py
+#, python-format
+msgid "“%(unit)s” can have only one head."
+msgstr "« %(unit)s » ne peut avoir qu'un seul chef."
+
+#: .\apps\projects\services\wizard_service.py
+#, python-format
+msgid "“%(unit)s” has no head yet."
+msgstr "« %(unit)s » n'a pas encore de chef."
+
+#: .\apps\projects\services\wizard_service.py
+#, python-format
+msgid "Nobody from “%(unit)s” is in the project team yet."
+msgstr "Personne de « %(unit)s » n'est encore dans l'équipe du projet."
+
+#: .\apps\projects\services\wizard_service.py
+#, python-format
+msgid "Nobody works on “%(subsystem)s” (%(unit)s) yet."
+msgstr "Personne ne travaille encore sur « %(subsystem)s » (%(unit)s)."
+
+#: .\apps\projects\services\wizard_service.py
+#, python-format
+msgid "The code “%(code)s” is already used."
+msgstr "Le code « %(code)s » est déjà utilisé."
+
+#: .\apps\projects\services\wizard_service.py
+msgid "Choose a Program that exists."
+msgstr "Choisissez un Programme qui existe."
+
+#: .\apps\projects\services\wizard_service.py
+#, python-format
+msgid "The name “%(name)s” is used twice."
+msgstr "Le nom « %(name)s » est utilisé deux fois."
+
+#: .\apps\projects\services\wizard_service.py
+msgid "Give the step a name."
+msgstr "Donnez un nom à l'étape."
+
+#: .\apps\projects\services\wizard_service.py
+msgid "Choose or add at least one lifecycle step."
+msgstr "Choisissez ou ajoutez au moins une étape du cycle de vie."
+
+#: .\apps\projects\services\wizard_service.py
+#, python-format
+msgid ""
+"Charter, art. 13: %(member)s is in the preparatory classes and may only join"
+" the Media department."
+msgstr ""
+"Charte, art. 13 : %(member)s est en classes préparatoires et ne peut "
+"rejoindre que le département Média."
+
+#: .\apps\projects\services\wizard_service.py
+#, python-format
+msgid ""
+"Charter, art. 14: %(member)s cannot be in the Project Department and in the "
+"Business & Innovation Department at the same time."
+msgstr ""
+"Charte, art. 14 : %(member)s ne peut pas être à la fois au Département "
+"Projet et au Département Business & Innovation."
+
+#: .\apps\projects\services\wizard_service.py
+#, python-format
+msgid "%(member)s keeps their current main unit."
+msgstr "%(member)s garde son unité principale actuelle."
+
+#: .\apps\projects\services\wizard_service.py
+#, python-format
+msgid "“%(unit)s” needs its Team Lead."
+msgstr "« %(unit)s » a besoin de son Team Lead."
+
+#: .\apps\projects\services\wizard_service.py
+#, python-format
+msgid "The prefix “%(key)s” is already used."
+msgstr "Le préfixe « %(key)s » est déjà utilisé."
+
+#: .\apps\projects\services\wizard_service.py
+#, python-format
+msgid "“%(name)s” already exists here. Choose it, or give another name."
+msgstr "« %(name)s » existe déjà ici. Choisissez-le, ou donnez un autre nom."
+
+#: .\apps\projects\services\wizard_service.py
+#, python-format
+msgid "“%(email)s” is not a valid email address."
+msgstr "« %(email)s » n'est pas une adresse e-mail valide."
+
+#: .\apps\projects\services\wizard_service.py
+#, python-format
+msgid "The address “%(email)s” is used twice."
+msgstr "L'adresse « %(email)s » est utilisée deux fois."
+
+#: .\apps\projects\services\wizard_service.py
+#, python-format
+msgid "%(member)s must be a member of “%(unit)s” to work on “%(subsystem)s”."
+msgstr ""
+"%(member)s doit être membre de « %(unit)s » pour travailler sur « "
+"%(subsystem)s »."
+
+#: .\apps\projects\services\wizard_service.py
+#, python-format
+msgid ""
+"%(member)s leads the whole department “%(unit)s”, so they are not assigned "
+"to a subsystem."
+msgstr ""
+"%(member)s dirige tout le département « %(unit)s », sans affectation à un "
+"sous-système."
+
+#: .\apps\projects\services\wizard_service.py
+msgid "A Program always has its own new unit, under the Project Department."
+msgstr ""
+"Un Programme a toujours sa propre nouvelle unité, sous le Département "
+"Projet."
+
+#: .\apps\projects\services\project_service.py
+msgid ""
+"This unit already has its Program. Create a Part in that Program, or a new "
+"Program with its own unit."
+msgstr ""
+"Cette unité a déjà son Programme. Créez un Volet dans ce Programme, ou un "
+"nouveau Programme avec sa propre unité."
+
+#: .\apps\projects\permissions.py
+msgid "You can only open your own drafts."
+msgstr "Vous ne pouvez ouvrir que vos propres brouillons."

@@ -17,6 +17,7 @@ export type WizardStepIssue = Schemas["WizardStepIssue"];
 export type WizardStepUpdateResponse = Schemas["WizardStepUpdateResponse"];
 export type WizardCheckEmailsResponse = Schemas["WizardCheckEmailsResponse"];
 export type WizardValidationResponse = Schemas["WizardValidationResponse"];
+export type WizardRights = Schemas["WizardRights"];
 export type WizardCommitInput = Schemas["WizardCommitInputRequest"];
 export type WizardCommitResponse = Schemas["WizardCommitResponse"];
 
@@ -80,11 +81,12 @@ export async function checkWizardEmails(draftId: string, emails?: string[]) {
   );
 }
 
-export async function validateWizardDraft(draftId: string) {
+export async function validateWizardDraft(draftId: string, targetStatus: "active" | "planned" = "active") {
   return dataOf(
     await call(() =>
       api.POST("/api/projects/wizard/drafts/{draft_id}/validate/", {
         params: { path: { draft_id: draftId } },
+        body: { target_status: targetStatus },
       }),
     ),
   );

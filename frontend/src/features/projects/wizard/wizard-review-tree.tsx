@@ -116,6 +116,11 @@ export function WizardReviewTree({ tree }: { tree: WizardPreviewTree }) {
   );
 }
 
+function useLevelName() {
+  const tMem = useTranslations("Member");
+  return (level: string) => (level === "main" || level === "junior" ? tMem(`levels.${level}`) : level);
+}
+
 function DepartmentTreeBranch({
   dept,
   collapsed,
@@ -126,6 +131,7 @@ function DepartmentTreeBranch({
   onToggle: () => void;
 }) {
   const tW = useTranslations("Projects.wizard");
+  const levelName = useLevelName();
   const ok = dept.has_head && dept.has_member;
 
   return (
@@ -148,7 +154,7 @@ function DepartmentTreeBranch({
         <div className="flex flex-wrap items-center gap-1.5 text-2xs">
           <span
             className={`inline-flex items-center gap-1 rounded px-2 py-0.5 font-medium ${
-              dept.has_head ? "bg-emerald-50 text-emerald-800" : "bg-red-50 text-red-700"
+              dept.has_head ? "bg-emerald-50 text-emerald-800" : "bg-amber-50 text-amber-900"
             }`}
           >
             {dept.has_head ? <CheckCircle2 className="size-3" /> : <XCircle className="size-3" />}
@@ -156,13 +162,13 @@ function DepartmentTreeBranch({
           </span>
           <span
             className={`inline-flex items-center gap-1 rounded px-2 py-0.5 font-medium ${
-              dept.has_member ? "bg-emerald-50 text-emerald-800" : "bg-red-50 text-red-700"
+              dept.has_member ? "bg-emerald-50 text-emerald-800" : "bg-amber-50 text-amber-900"
             }`}
           >
             {dept.has_member ? <CheckCircle2 className="size-3" /> : <XCircle className="size-3" />}
             {tW("treeMembersCount", { count: String(dept.members.length) })}
           </span>
-          {ok ? null : <Badge tone="danger">{tW("incompleteBadge")}</Badge>}
+          {ok ? null : <Badge tone="warning">{tW("incompleteBadge")}</Badge>}
         </div>
       </div>
 
@@ -173,7 +179,7 @@ function DepartmentTreeBranch({
             <div>
               <p className="text-2xs font-semibold text-muted uppercase">{tW("treeHeadsHeading")}</p>
               {dept.heads.length === 0 ? (
-                <p className="text-racing">{tW("treeNoneAssigned")}</p>
+                <p className="text-muted">{tW("treeNoneAssigned")}</p>
               ) : (
                 <ul className="mt-1 space-y-0.5">
                   {dept.heads.map((h, i) => (
@@ -188,13 +194,13 @@ function DepartmentTreeBranch({
             <div>
               <p className="text-2xs font-semibold text-muted uppercase">{tW("treeMembersHeading")}</p>
               {dept.members.length === 0 ? (
-                <p className="text-racing">{tW("treeNoneAssigned")}</p>
+                <p className="text-muted">{tW("treeNoneAssigned")}</p>
               ) : (
                 <ul className="mt-1 space-y-0.5">
                   {dept.members.map((m, i) => (
                     <li key={i} className="text-ink">
                       {m.name} {m.role_name ? `· ${m.role_name}` : ""}
-                      {m.member_level ? ` (${m.member_level})` : ""}
+                      {m.member_level ? ` (${levelName(m.member_level)})` : ""}
                       {m.is_new_member ? ` (${tW("newInviteBadge")})` : ""}
                     </li>
                   ))}
@@ -223,15 +229,14 @@ function DepartmentTreeBranch({
 
 function SubsystemTreeBranch({ sub }: { sub: PreviewSubsystemNode }) {
   const tW = useTranslations("Projects.wizard");
+  const levelName = useLevelName();
   return (
     <div className="space-y-2 rounded-md border border-line bg-canvas/60 p-2.5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-1.5">
           <span className="font-semibold text-ink">{sub.name}</span>
           <Badge tone={sub.source === "new" ? "strong" : "info"}>
-            {sub.source === "new"
-              ? tW("newBadge")
-              : tW("existingBlueprintFrom", { project: sub.source_project_name ?? "" })}
+            {sub.source === "new" ? tW("newBadge") : tW("copiedFrom", { project: sub.source_project_name ?? "" })}
           </Badge>
           <span className="text-2xs text-muted">
             {tW("lifecycleStepsCount", { count: String(sub.lifecycle_steps.length) })}
@@ -239,7 +244,7 @@ function SubsystemTreeBranch({ sub }: { sub: PreviewSubsystemNode }) {
         </div>
         <span
           className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-2xs font-medium ${
-            sub.has_member ? "bg-emerald-50 text-emerald-800" : "bg-red-50 text-red-700"
+            sub.has_member ? "bg-emerald-50 text-emerald-800" : "bg-amber-50 text-amber-900"
           }`}
         >
           {sub.has_member ? <CheckCircle2 className="size-3" /> : <XCircle className="size-3" />}
@@ -270,7 +275,8 @@ function SubsystemTreeBranch({ sub }: { sub: PreviewSubsystemNode }) {
         <div className="flex flex-wrap gap-1.5">
           {sub.members.map((m, idx) => (
             <span key={idx} className="rounded border border-line bg-surface px-2 py-0.5 text-2xs text-ink">
-              {m.name} ({m.member_level})
+              {m.name}
+              {m.member_level ? ` (${levelName(m.member_level)})` : ""}
             </span>
           ))}
         </div>
