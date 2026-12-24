@@ -2119,6 +2119,9 @@ figcaption small {
   aspect-ratio: 21 / 9;
   margin-bottom: 34px;
 }
+.board-head > :last-child {
+  text-align: right;
+}
 .car-results {
   margin-top: 28px;
 }
@@ -2162,12 +2165,11 @@ figcaption small {
   height: 104px;
   padding: 18px;
   border: 1px solid var(--line);
-  background: rgba(10, 17, 34, 0.82);
-  transition: border-color 0.2s, background-color 0.2s;
+  background: #fff;
+  transition: box-shadow 0.2s;
 }
 .logo-wall li:hover {
-  border-color: var(--accent, var(--red));
-  background: var(--carbon-2);
+  box-shadow: 0 0 0 3px var(--accent, var(--red));
 }
 .logo-wall img {
   width: 100%;

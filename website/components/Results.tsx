@@ -26,7 +26,7 @@ export default function Results({ scrutineering = false }: { scrutineering?: boo
         <li className="board-total">
           <span className="board-pos-n">FS</span>
           <span className="board-key">{overall.key}</span>
-          <Rank {...overall} />
+          <Rank rank={overall.rank} of={overall.of} />
         </li>
         {scrutineering && (
           <>
@@ -51,7 +51,7 @@ export default function Results({ scrutineering = false }: { scrutineering?: boo
           <li key={r.key}>
             <span className="board-pos-n">{String(i + 1).padStart(2, "0")}</span>
             <span className="board-key">{r.key}</span>
-            <Rank {...r} />
+            <Rank rank={r.rank} of={r.of} />
           </li>
         ))}
       </ul>

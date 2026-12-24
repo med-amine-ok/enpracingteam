@@ -358,10 +358,11 @@ export const FS_DEPARTMENTS: Unit[] = [
 // ---------------------------------------------------------------- PARTNERS
 /**
  * "They trusted us" | from the team's "Thanks to our sponsors" posts (Instagram @enp.rt, Aug 2026).
- * Gold partners have their own logo card; silver and bronze partners are shown on the official boards.
- * To add/replace a logo: drop it in /public/partners/ and edit this list.
+ * Logos are the originals in full colour, from the team's Drive folder (V3 = gold, V2 = silver, V1 = bronze).
+ * To add/replace a logo: drop it in /public/partners/logos/ and edit this list.
  */
-export type Partner = { name: string; logo: string };
+/** `tile`: background for the few logos drawn for a coloured or dark ground (default white). */
+export type Partner = { name: string; logo: string; tile?: string };
 export const PARTNERS: {
   packs: {
     id: "gold" | "silver" | "bronze";
@@ -380,18 +381,18 @@ export const PARTNERS: {
       perks:
         "Logo on the bodywork · website & social media · event invitations",
       partners: [
-        { name: "VMS", logo: "/partners/logos/vms.png" },
-        { name: "Cosider", logo: "/partners/logos/cosider.png" },
-        { name: "Djezzy Student Campuce", logo: "/partners/logos/djezzy.png" },
-        { name: "Air Algérie", logo: "/partners/logos/air-algerie.png" },
-        { name: "Trans Baouchi", logo: "/partners/logos/trans-baouchi.png" },
+        { name: "VMS", logo: "/partners/logos/vms.webp" },
+        { name: "Cosider", logo: "/partners/logos/cosider.webp" },
+        { name: "Djezzy Student Campuce", logo: "/partners/logos/djezzy.webp" },
+        { name: "Air Algérie", logo: "/partners/logos/air-algerie.webp" },
+        { name: "Trans Baouchi", logo: "/partners/logos/trans-baouchi.webp" },
         {
           name: "Mondial Industrie",
-          logo: "/partners/logos/mondial-industrie.png",
+          logo: "/partners/logos/mondial-industrie.webp",
         },
-        { name: "OXY", logo: "/partners/logos/oxy.png" },
-        { name: "SANP", logo: "/partners/logos/sanp.png" },
-        { name: "Diar Dzair", logo: "/partners/logos/diar-dzair.png" },
+        { name: "OXY", logo: "/partners/logos/oxy.webp" },
+        { name: "SANP", logo: "/partners/logos/sanp.webp" },
+        { name: "Diar Dzair", logo: "/partners/logos/diar-dzair.webp" },
       ],
     },
     {
@@ -400,40 +401,41 @@ export const PARTNERS: {
       accent: "#c3c8d2",
       perks: "Logo on the wing or chassis · listed on the website",
       partners: [
-        { name: "PAC", logo: "/partners/logos/pac.png" },
+        { name: "PAC", logo: "/partners/logos/pac.webp" },
         {
           name: "Merbah Industry",
-          logo: "/partners/logos/merbah-industry.png",
+          logo: "/partners/logos/merbah-industry.webp", tile: "#222222",
         },
-        { name: "Promosalons", logo: "/partners/logos/promosalons.png" },
-        { name: "SLB", logo: "/partners/logos/slb.png" },
-        { name: "Purepox", logo: "/partners/logos/purepox.png" },
-        { name: "MathWorks", logo: "/partners/logos/mathworks.png" },
-        { name: "Ansys", logo: "/partners/logos/ansys.png" },
-        { name: "Technonum", logo: "/partners/logos/technonum.png" },
-        { name: "SKF", logo: "/partners/logos/skf.png" },
-        { name: "El-Maarifa", logo: "/partners/logos/el-maarifa.png" },
-        { name: "ENP Incubator", logo: "/partners/logos/enp-incubator.png" },
-        { name: "AGB", logo: "/partners/logos/agb.png" },
-        { name: "MAN", logo: "/partners/logos/man.png" },
-        { name: "FASM", logo: "/partners/logos/fasm.png" },
-        { name: "IPG", logo: "/partners/logos/ipg.png" },
-        { name: "BK Fire", logo: "/partners/logos/bk-fire.png" },
+        { name: "Promosalons", logo: "/partners/logos/promosalons.webp" },
+        { name: "SLB", logo: "/partners/logos/slb.webp" },
+        { name: "Purepox", logo: "/partners/logos/purepox.webp" },
+        { name: "MathWorks", logo: "/partners/logos/mathworks.webp", tile: "#0a1122" },
+        { name: "Ansys", logo: "/partners/logos/ansys.webp" },
+        { name: "Technonum", logo: "/partners/logos/technonum.webp", tile: "#282f5b" },
+        { name: "SKF", logo: "/partners/logos/skf.webp" },
+        { name: "El-Maarifa", logo: "/partners/logos/el-maarifa.webp" },
+        { name: "ENP Incubator", logo: "/partners/logos/enp-incubator.webp" },
+        { name: "AGB", logo: "/partners/logos/agb.webp" },
+        { name: "MAN", logo: "/partners/logos/man.webp" },
+        { name: "FASM", logo: "/partners/logos/fasm.webp", tile: "#dfdfdf" },
+        { name: "IPG", logo: "/partners/logos/ipg.webp" },
+        { name: "BK Fire", logo: "/partners/logos/bk-fire.webp" },
         {
           name: "Qammac Industry",
-          logo: "/partners/logos/qammac-industry.png",
+          logo: "/partners/logos/qammac-industry.webp",
         },
-        { name: "ALMITech", logo: "/partners/logos/almitech.png" },
-        { name: "Bettam", logo: "/partners/logos/bettam.png" },
-        { name: "Rhodius", logo: "/partners/logos/rhodius.png" },
-        { name: "SimScale", logo: "/partners/logos/simscale.png" },
-        { name: "CRTI", logo: "/partners/logos/crti.png" },
+        { name: "ALMITech", logo: "/partners/logos/almitech.webp" },
+        { name: "Bettam", logo: "/partners/logos/bettam.webp" },
+        { name: "Rhodius", logo: "/partners/logos/rhodius.webp" },
+        { name: "SimScale", logo: "/partners/logos/simscale.webp" },
+        { name: "CRTI", logo: "/partners/logos/crti.webp" },
         {
           name: "Dassault Systèmes",
-          logo: "/partners/logos/dassault-systemes.png",
+          logo: "/partners/logos/dassault-systemes.webp",
         },
-        { name: "ENP", logo: "/partners/logos/enp.png" },
-        { name: "Rapid Harness", logo: "/partners/logos/rapid-harness.png" },
+        { name: "ENP", logo: "/partners/logos/enp.webp" },
+        { name: "Rapid Harness", logo: "/partners/logos/rapid-harness.webp" },
+        { name: "PIM Algérie", logo: "/partners/logos/pim-algerie.webp" },
       ],
     },
     {
@@ -442,22 +444,21 @@ export const PARTNERS: {
       accent: "#c48455",
       perks: "Listed on the website and partner boards",
       partners: [
-        { name: "Fluidex", logo: "/partners/logos/fluidex.png" },
-        { name: "AB Precision", logo: "/partners/logos/ab-precision.png" },
-        { name: "HK Industrie", logo: "/partners/logos/hk-industrie.png" },
+        { name: "Fluidex", logo: "/partners/logos/fluidex.webp" },
+        { name: "AB Precision", logo: "/partners/logos/ab-precision.webp" },
+        { name: "HK Industrie", logo: "/partners/logos/hk-industrie.webp" },
         {
           name: "Euro Protection",
-          logo: "/partners/logos/euro-protection.png",
+          logo: "/partners/logos/euro-protection.webp",
         },
-        { name: "Ide-Net", logo: "/partners/logos/ide-net.png" },
+        { name: "Ide-Net", logo: "/partners/logos/ide-net.webp" },
         {
           name: "Découpe Laser Hammdi",
-          logo: "/partners/logos/decoupe-laser-hammdi.png",
+          logo: "/partners/logos/decoupe-laser-hammdi.webp",
         },
-        { name: "NG Brakes", logo: "/partners/logos/ng-brakes.png" },
-        { name: "Technomotiv", logo: "/partners/logos/technomotiv.png" },
-        { name: "Motor 9", logo: "/partners/logos/motor-9.png" },
-        { name: "PIM Algérie", logo: "/partners/logos/pim-algerie.png" },
+        { name: "NG Brakes", logo: "/partners/logos/ng-brakes.webp" },
+        { name: "Technomotiv", logo: "/partners/logos/technomotiv.webp" },
+        { name: "Motor 9", logo: "/partners/logos/motor-9.webp" },
       ],
     },
   ],
