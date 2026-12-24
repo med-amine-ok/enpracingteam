@@ -312,7 +312,7 @@ function DeliverableForm({
   const subsystems = useSubsystemsList(
     {
       org_unit: order.department.id,
-      ...(order.project?.id ? { project: order.project.id } : {}),
+      ...(order.project?.id ? { project: order.project.id, direct_only: true } : {}),
     },
     isTechDept,
   );

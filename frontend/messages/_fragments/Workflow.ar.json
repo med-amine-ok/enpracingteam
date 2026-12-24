@@ -27,7 +27,7 @@
   },
   "deliverableStatus": {
     "draft": "مسودة",
-    "ready": "جاهز",
+    "ready": "جاهز للبدء",
     "in_progress": "قيد التنفيذ",
     "submitted": "مُقدَّم",
     "revision_requested": "مطلوب مراجعة",
