@@ -7,12 +7,16 @@ const UNITS: UnitInTree[] = [
   { id: 3, code: "media-photo", parent: 2 }, // added later by an admin
   { id: 4, code: "media-photo-drones", parent: 3 },
   { id: 5, code: "executive-bureau", parent: 1 },
+  { id: 6, code: "dept-projet", parent: 1 },
+  { id: 7, code: "fs-team", parent: 6 },
+  { id: 8, code: "fs-electronics", parent: 7 },
 ];
 
 describe("liveryKeyOfUnit", () => {
-  it("gives a department its team, and the Formula Student units the Project's", () => {
+  it("gives a department its team, and climbs the tree dynamically for technical teams and departments", () => {
     expect(liveryKeyOfUnit("dept-media")).toBe("medias");
-    expect(liveryKeyOfUnit("fs-electronics")).toBe("projet");
+    expect(liveryKeyOfUnit("fs-electronics", UNITS)).toBe("projet");
+    expect(liveryKeyOfUnit("fs-team", UNITS)).toBe("projet");
     expect(liveryKeyOfUnit("executive-bureau")).toBe("team");
     expect(liveryKeyOfUnit(null)).toBe("team");
   });

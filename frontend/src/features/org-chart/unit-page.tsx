@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Card, LinesPlaceholder } from "@/components/ui/card";
 import { LoadError } from "@/components/ui/load-error";
 import { useMe } from "@/features/auth/use-me";
+import { useFollowedMembers, useLeads } from "@/features/engagement/queries";
 import type { Member, OrgUnit } from "@/features/members/api";
 import { useMembers, useOrgUnits, useUnitLivery } from "@/features/members/use-members";
 import { progressOf } from "@/features/projects/project-roadmap";
@@ -87,7 +88,7 @@ export function UnitPage() {
   const techTeamIds = caps?.technical_team_admin_org_ids ?? [];
   const canEdit =
     isClubAdmin ||
-    ((node.unit.type === "technical_department" || node.unit.type === "fs_department") &&
+    (node.unit.type === "technical_department" &&
       node.unit.parent != null &&
       techTeamIds.includes(node.unit.parent));
   const ids = new Set(unitIds(node));
@@ -126,10 +127,16 @@ function UnitContent({
 }) {
   const t = useTranslations("OrgChart");
   const unitLivery = useUnitLivery();
+  const me = useMe();
+  const leads = useLeads();
+  const followed = useFollowedMembers(leads && !isClubAdmin);
+  const followedIds = new Set((followed.data ?? []).map((m) => m.id));
+  const canOpenSheet = (memberId: number) =>
+    isClubAdmin || me.data?.id === memberId || followedIds.has(memberId);
   const [editing, setEditing] = useState(false);
   const colours = unitLivery(node.unit.code);
   const isProjectDept = node.unit.code === "dept-projet";
-  const isTechnicalTeam = node.unit.type === "fs_team" || node.unit.type === "technical_team";
+  const isTechnicalTeam = node.unit.type === "technical_team";
   const isProjectHierarchyUnit = isProjectDept || isTechnicalTeam;
   // Every distinct individual in this unit and all descendant units without exception.
   const people = node.allPeople;
@@ -207,12 +214,9 @@ function UnitContent({
           {heads.length > 0 ? (
             <Card title={t("headsTitle")}>
               <ul className="grid gap-3 sm:grid-cols-2">
-                {heads.map(({ member, membership }) => (
-                  <li key={member.id}>
-                    <Link
-                      href={`/members/${member.id}`}
-                      className="flex items-center gap-3 rounded-lg border border-line p-3 transition-colors hover:border-navy/40"
-                    >
+                {heads.map(({ member, membership }) => {
+                  const content = (
+                    <>
                       <Avatar firstName={member.first_name} lastName={member.last_name} seed={member.id} />
                       <span className="min-w-0">
                         <span className="block truncate font-semibold text-navy">
@@ -220,9 +224,23 @@ function UnitContent({
                         </span>
                         <bdi className="block truncate text-xs text-muted">{membership.role.name}</bdi>
                       </span>
-                    </Link>
-                  </li>
-                ))}
+                    </>
+                  );
+                  return (
+                    <li key={member.id}>
+                      {canOpenSheet(member.id) ? (
+                        <Link
+                          href={`/members/${member.id}`}
+                          className="flex items-center gap-3 rounded-lg border border-line p-3 transition-colors hover:border-navy/40"
+                        >
+                          {content}
+                        </Link>
+                      ) : (
+                        <div className="flex items-center gap-3 rounded-lg border border-line p-3">{content}</div>
+                      )}
+                    </li>
+                  );
+                })}
               </ul>
             </Card>
           ) : null}
@@ -240,12 +258,9 @@ function UnitContent({
                         {t(`level.${group.key}`)} · {group.people.length}
                       </h3>
                       <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                        {group.people.map(({ member, membership }) => (
-                          <li key={member.id}>
-                            <Link
-                              href={`/members/${member.id}`}
-                              className="flex items-center gap-3 rounded-lg border border-line p-3 transition-colors hover:border-navy/40"
-                            >
+                        {group.people.map(({ member, membership }) => {
+                          const content = (
+                            <>
                               <Avatar
                                 firstName={member.first_name}
                                 lastName={member.last_name}
@@ -266,9 +281,25 @@ function UnitContent({
                                   ) : null}
                                 </span>
                               </span>
-                            </Link>
-                          </li>
-                        ))}
+                            </>
+                          );
+                          return (
+                            <li key={member.id}>
+                              {canOpenSheet(member.id) ? (
+                                <Link
+                                  href={`/members/${member.id}`}
+                                  className="flex items-center gap-3 rounded-lg border border-line p-3 transition-colors hover:border-navy/40"
+                                >
+                                  {content}
+                                </Link>
+                              ) : (
+                                <div className="flex items-center gap-3 rounded-lg border border-line p-3">
+                                  {content}
+                                </div>
+                              )}
+                            </li>
+                          );
+                        })}
                       </ul>
                     </section>
                   ))}

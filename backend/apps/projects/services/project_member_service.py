@@ -3,6 +3,7 @@ from __future__ import annotations
 from datetime import date
 
 from django.db import IntegrityError, transaction
+from django.db.models import Q
 from django.utils import timezone
 from django.utils.translation import gettext as _
 from rest_framework.exceptions import PermissionDenied, ValidationError
@@ -52,10 +53,11 @@ class ProjectMemberService:
 
     @staticmethod
     def _resolve_pm_role_for_member(member_id: int, org_unit_id: int) -> Role | None:
+        # Prefer active PM-eligible role directly on the team or on its child Team Board first.
         m = (
             Membership.objects.filter(
+                Q(org_unit_id=org_unit_id) | Q(org_unit__parent_id=org_unit_id),
                 member_id=member_id,
-                org_unit_id=org_unit_id,
                 role__can_be_project_manager=True,
                 end_date__isnull=True,
             )
@@ -74,10 +76,17 @@ class ProjectMemberService:
         return m.role if m is not None else None
 
     @classmethod
-    def sync_pm_row_for_project(cls, project: Project, *, actor=None) -> ProjectMember | None:
+    def sync_pm_row_for_project(
+        cls,
+        project: Project,
+        *,
+        actor=None,
+        preferred_role: Role | None = None,
+        preferred_org_unit: OrgUnit | None = None,
+    ) -> ProjectMember | None:
         """
         Ensure `ProjectMember(is_project_manager=True, is_active=True)` accurately mirrors
-        `project.project_manager_id` (used by ProjectService & seed_projects).
+        `project.project_manager_id` (used by ProjectService & seed_projects) without duplicate rows.
         """
         if project.project_manager_id is None:
             ProjectMember.objects.filter(
@@ -102,8 +111,13 @@ class ProjectMemberService:
                 .order_by("-is_project_manager", "id")
                 .first()
             )
-            pm_role = cls._resolve_pm_role_for_member(
+            pm_role = preferred_role or cls._resolve_pm_role_for_member(
                 project.project_manager_id, project.org_unit_id
+            )
+            target_scope = (
+                ProjectMemberScope.DEPARTMENT
+                if preferred_org_unit is not None
+                else ProjectMemberScope.PROJECT
             )
 
             if existing is not None:
@@ -111,15 +125,23 @@ class ProjectMemberService:
                 if not existing.is_project_manager:
                     existing.is_project_manager = True
                     update_fields.append("is_project_manager")
-                if existing.role_ref_id is None and pm_role is not None:
+                if preferred_role is not None and existing.role_ref_id != preferred_role.id:
+                    existing.role_ref = preferred_role
+                    existing.role = preferred_role.name
+                    update_fields.extend(["role_ref", "role"])
+                elif existing.role_ref_id is None and pm_role is not None:
                     existing.role_ref = pm_role
                     existing.role = pm_role.name
                     update_fields.extend(["role_ref", "role"])
                 elif not existing.role:
                     existing.role = pm_role.name if pm_role else "Project Manager"
                     update_fields.append("role")
+                if preferred_org_unit is not None and existing.org_unit_id != preferred_org_unit.id:
+                    existing.org_unit = preferred_org_unit
+                    existing.scope_type = ProjectMemberScope.DEPARTMENT
+                    update_fields.extend(["org_unit", "scope_type"])
                 if update_fields:
-                    existing.save(update_fields=update_fields + ["updated_at"])
+                    existing.save(update_fields=list(dict.fromkeys(update_fields)) + ["updated_at"])
                 return existing
 
             return ProjectMember.objects.create(
@@ -127,7 +149,8 @@ class ProjectMemberService:
                 member_id=project.project_manager_id,
                 role_ref=pm_role,
                 role=pm_role.name if pm_role else "Project Manager",
-                scope_type=ProjectMemberScope.PROJECT,
+                scope_type=target_scope,
+                org_unit=preferred_org_unit,
                 is_project_manager=True,
                 assigned_by=actor if getattr(actor, "is_authenticated", False) else None,
                 start_date=timezone.localdate(),
@@ -210,6 +233,22 @@ class ProjectMemberService:
             errors["end_date"] = _("The end date cannot be before the start date.")
 
         if role_ref is not None:
+            from apps.members.access import is_club_system_admin, is_ranking_role
+
+            # SEC-C01: Confidential Ranking Governance roles can NEVER be assigned via ProjectMember.
+            if is_ranking_role(role_ref):
+                raise PermissionDenied(_("Confidential ranking roles cannot be assigned on project rosters."))
+            # SEC-C01: Only Club System Admins (or owning Tech Team Admin for own project's technical roles)
+            # may assign leadership/admin roles on project rosters — never a regular Project Manager!
+            if (
+                role_ref.role_type in (MemberRoleType.ADMIN, MemberRoleType.HEAD_OF_DEPARTMENT)
+                and actor is not None
+                and not is_club_system_admin(actor)
+                and not can_designate_project_manager(actor, project)
+            ):
+                raise PermissionDenied(
+                    _("Only a club administrator or owning technical team admin may assign leadership roles.")
+                )
             role_text = role_ref.name
             if role_ref.project_id is not None and role_ref.project_id not in {
                 project.id,
@@ -379,6 +418,20 @@ class ProjectMemberService:
         errors: dict[str, str] = {}
         if new_start and new_end and new_end < new_start:
             errors["end_date"] = _("The end date cannot be before the start date.")
+        if new_role_ref is not None:
+            from apps.members.access import is_club_system_admin, is_ranking_role
+
+            if is_ranking_role(new_role_ref):
+                raise PermissionDenied(_("Confidential ranking roles cannot be assigned on project rosters."))
+            if (
+                new_role_ref.role_type in (MemberRoleType.ADMIN, MemberRoleType.HEAD_OF_DEPARTMENT)
+                and actor is not None
+                and not is_club_system_admin(actor)
+                and not can_designate_project_manager(actor, project)
+            ):
+                raise PermissionDenied(
+                    _("Only a club administrator or owning technical team admin may assign leadership roles.")
+                )
         if new_role_ref is not None and new_role_ref.project_id is not None and new_role_ref.project_id not in {
             project.id,
             project.parent_project_id,

@@ -18,28 +18,32 @@ export const rankingKeys = {
   contributions: (filters: ContributionFilters = {}) => ["contributions", filters] as const,
 };
 
-export function useRankingRights() {
-  return useQuery({ queryKey: rankingKeys.rights, queryFn: fetchRankingRights, staleTime: 5 * 60_000 });
+export function useRankingRights(enabled = true) {
+  return useQuery({ queryKey: rankingKeys.rights, queryFn: fetchRankingRights, staleTime: 5 * 60_000, enabled });
 }
 
-export function useMyRanking(month?: string) {
-  return useQuery({ queryKey: rankingKeys.mine(month), queryFn: () => fetchMyRanking(month) });
+export function useMyRanking(month?: string, enabled = true) {
+  return useQuery({ queryKey: rankingKeys.mine(month), queryFn: () => fetchMyRanking(month), enabled });
 }
 
 export function useMonthTable(month: string, enabled = true) {
   return useQuery({ queryKey: rankingKeys.month(month), queryFn: () => fetchMonthTable(month), enabled });
 }
 
-export function useMemberMonth(id: number, month: string) {
+export function useMemberMonth(id: number, month: string, enabled = true) {
   return useQuery({
     queryKey: rankingKeys.member(id, month),
     queryFn: () => fetchMemberMonth(id, month),
-    enabled: id > 0,
+    enabled: enabled && id > 0,
   });
 }
 
-export function useContributions(filters: ContributionFilters = {}) {
-  return useQuery({ queryKey: rankingKeys.contributions(filters), queryFn: () => fetchContributions(filters) });
+export function useContributions(filters: ContributionFilters = {}, enabled = true) {
+  return useQuery({
+    queryKey: rankingKeys.contributions(filters),
+    queryFn: () => fetchContributions(filters),
+    enabled,
+  });
 }
 
 /** After a change: the scores and the points are fetched again when next shown. */

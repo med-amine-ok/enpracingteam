@@ -3,7 +3,7 @@ import type { Blocker, Deliverable, DependencyLink, WorkDashboard, WorkMe } from
 
 export const LINA = { id: 1, first_name: "Lina", last_name: "Demo" };
 export const RAYAN = { id: 2, first_name: "Rayan", last_name: "Demo" };
-const UNIT = { id: 10, code: "PT", name: "Powertrain", type: "fs_department" as const };
+const UNIT = { id: 10, code: "PT", name: "Powertrain", type: "technical_department" as const };
 
 export function workMe(overrides: Partial<WorkMe> = {}): WorkMe {
   return {

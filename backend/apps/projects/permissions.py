@@ -29,6 +29,7 @@ def is_project_manager_of(
         member_id=user.pk,
         is_project_manager=True,
         is_active=True,
+        end_date__isnull=True,
     ).exists()
 
 

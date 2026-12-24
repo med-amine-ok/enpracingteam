@@ -25,6 +25,8 @@ import { SelectField } from "@/components/ui/select-field";
 import { TextField } from "@/components/ui/text-field";
 import { FinanceTabs, useMoney } from "@/features/finance/finance-parts";
 import { useFinanceSummary } from "@/features/finance/queries";
+import { useMe } from "@/features/auth/use-me";
+import { ApiError } from "@/lib/api/errors";
 import { errorText } from "@/lib/error-text";
 import { cn } from "@/lib/utils";
 import {
@@ -69,9 +71,11 @@ export function BudgetPlanPage() {
   const tErrors = useTranslations("Errors");
   const queryClient = useQueryClient();
 
+  const me = useMe();
+  const canAccessPlan = Boolean(me.data?.capabilities?.can_access_finance);
   const financeSummary = useFinanceSummary();
-  const planSummaryQuery = usePlanSummary();
-  const blocksQuery = usePlanBlocks();
+  const planSummaryQuery = usePlanSummary(canAccessPlan);
+  const blocksQuery = usePlanBlocks(canAccessPlan);
 
   const [blockFilter, setBlockFilter] = useState("");
   const [subBlockFilter, setSubBlockFilter] = useState<BudgetSubBlock | "">("");
@@ -91,11 +95,14 @@ export function BudgetPlanPage() {
     ...(statusFilter ? { status: statusFilter } : {}),
     ...(deferredSearch ? { search: deferredSearch } : {}),
   };
-  const itemsQuery = usePlanItems(filters);
+  const itemsQuery = usePlanItems(filters, canAccessPlan);
 
   const summary: BudgetPlanSummary | undefined = itemsQuery.data?.summary ?? planSummaryQuery.data;
   const canEdit = summary?.can_edit ?? false;
   const blocks = blocksQuery.data?.results ?? [];
+  const isForbidden =
+    (me.isFetched && !canAccessPlan) ||
+    (planSummaryQuery.error instanceof ApiError && planSummaryQuery.error.status === 403);
 
   const removeMutation = useMutation({
     mutationFn: (id: number) => deletePlanItem(id),
@@ -131,7 +138,9 @@ export function BudgetPlanPage() {
       </PageHeader>
       <FinanceTabs current="plan" summary={financeSummary.data} />
 
-      {planSummaryQuery.isError ? (
+      {isForbidden ? (
+        <Alert tone="info">{errorText(new ApiError(403, ""), tErrors)}</Alert>
+      ) : planSummaryQuery.isError ? (
         <div className="space-y-3">
           <Alert tone="error">{errorText(planSummaryQuery.error, tErrors)}</Alert>
           <Button variant="secondary" onClick={() => planSummaryQuery.refetch()}>

@@ -136,7 +136,9 @@ class MonthlyMemberSerializer(serializers.Serializer):
     units = serializers.ListField(child=serializers.CharField())
     status = serializers.ChoiceField(choices=MEMBER_STATUSES)
     validated = serializers.IntegerField()
-    delivered_points = serializers.FloatField(help_text="Σ points × quality mark ÷ 5 of the tasks validated.")
+    delivered_points = serializers.FloatField(
+        allow_null=True, help_text="Σ points × quality mark ÷ 5 of the tasks validated (null unless authorized)."
+    )
     presence = serializers.FloatField(allow_null=True)
     open_tasks = serializers.IntegerField()
 
@@ -144,7 +146,7 @@ class MonthlyMemberSerializer(serializers.Serializer):
 class MonthlyDepartmentSerializer(serializers.Serializer):
     unit = UnitRefSerializer()
     validated = serializers.IntegerField()
-    delivered_points = serializers.FloatField()
+    delivered_points = serializers.FloatField(allow_null=True)
     overdue = serializers.IntegerField()
     attendance_rate = serializers.FloatField(allow_null=True)
 

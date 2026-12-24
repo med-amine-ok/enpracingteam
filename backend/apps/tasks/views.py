@@ -267,6 +267,16 @@ class TaskViewSet(
             # validated task for its current assignees.
             if reassigned and task.status in (TaskStatus.SUBMITTED, TaskStatus.VALIDATED) and not access.is_admin:
                 raise ValidationError({"assignee_ids": [_("The assignees of a submitted or validated task are kept.")]})
+            # SEC-H13: non-admins cannot mutate substantive task fields once SUBMITTED or VALIDATED.
+            locked_fields = {"title", "description", "deliverable", "success_criteria", "subsystem", "department"}
+            if (
+                task.status in (TaskStatus.SUBMITTED, TaskStatus.VALIDATED)
+                and not access.is_admin
+                and any(f in data and data[f] != getattr(task, f) for f in locked_fields)
+            ):
+                raise ValidationError(
+                    {"detail": [_("A submitted or validated task cannot be edited by non-administrators.")]}
+                )
             if estimated:
                 if task.status != TaskStatus.PLANNED:
                     raise ValidationError(

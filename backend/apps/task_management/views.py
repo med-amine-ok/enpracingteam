@@ -105,7 +105,8 @@ def _del_detail_serializer(access, deliverable):
 
 
 def _season_serializer(access):
-    return s.SeasonSerializer if (access.is_head or access.has_any_scoring_role) else s.SeasonMemberSerializer
+    # Option B Strict Confidentiality: only users with scoring/ranking access see `scoring_cutoff_at`.
+    return s.SeasonSerializer if access.can_access_scoring_workspace else s.SeasonMemberSerializer
 
 
 class Base(viewsets.GenericViewSet):
@@ -157,12 +158,22 @@ class SeasonViewSet(Base, mixins.ListModelMixin, mixins.RetrieveModelMixin, mixi
         if not self.access.is_admin:
             raise PermissionDenied("Only the club admins manage the seasons.")
 
+    def _check_scoring_cutoff_write(self, serializer):
+        # SEC-M07 / Option B: only Ranking Config Admins (or Superuser) may set or alter `scoring_cutoff_at`.
+        if "scoring_cutoff_at" in serializer.validated_data:
+            new_val = serializer.validated_data["scoring_cutoff_at"]
+            old_val = getattr(serializer.instance, "scoring_cutoff_at", None) if serializer.instance is not None else None
+            if new_val != old_val and not self.access.is_scoring_config_admin:
+                raise PermissionDenied("Only a Ranking Configuration Administrator may modify scoring_cutoff_at.")
+
     def perform_create(self, serializer):
         self.check_admin()
+        self._check_scoring_cutoff_write(serializer)
         serializer.save()
 
     def perform_update(self, serializer):
         self.check_admin()
+        self._check_scoring_cutoff_write(serializer)
         serializer.save()
 
     @extend_schema(responses=s.SeasonOverviewSerializer, summary="A season's progress: the plain average of its executable projects, each with its departments")
@@ -465,8 +476,19 @@ class WorkOrderViewSet(Base, mixins.ListModelMixin, mixins.RetrieveModelMixin):
     @action(detail=True)
     def activity(self, request, pk=None):
         work_order = self.get_object()
-        rows = visible_activity(self.access, ActivityLog.objects.filter(work_order=work_order).select_related(
-            "actor", "work_order"))
+        rows = visible_activity(
+            self.access,
+            ActivityLog.objects.filter(work_order=work_order).select_related("actor", "work_order", "deliverable__work_order"),
+        )
+        # SEC-H12: Hide unapproved Deliverable proposal activity inside WorkOrder activity feed.
+        if not self.access.is_admin:
+            rows = rows.filter(
+                Q(deliverable__isnull=True)
+                | Q(deliverable__proposal_status__isnull=True)
+                | Q(deliverable__proposal_status=ProposalStatus.APPROVED)
+                | Q(deliverable__proposed_by=self.request.user)
+                | Q(deliverable__work_order__department_id__in=self.access.led_unit_ids)
+            )
         page = self.paginate_queryset(rows)
         return self.get_paginated_response(s.ActivitySerializer(page, many=True, context=self.get_serializer_context()).data)
 
@@ -917,15 +939,18 @@ class DependencyViewSet(Base, mixins.ListModelMixin, mixins.RetrieveModelMixin):
         data = serializer.validated_data
         if not data.get("prerequisite") or not data.get("dependent"):
             raise ValidationError({"prerequisite": ["Choose both prerequisite and dependent Deliverables."]})
-        if not dependencies.involved_heads(self.access, data["prerequisite"], data["dependent"]):
-            raise PermissionDenied("Only a Head of an involved department creates a dependency; propose it instead.")
+        # SEC-H14: Require Head of the DEPENDENT department (prevents foreign dept unilaterally blocking another team).
+        dep_dept_id = data["dependent"].work_order.department_id
+        if not self.access.heads(dep_dept_id):
+            raise PermissionDenied("Only a Head of the dependent department creates a blocking dependency; propose it instead.")
         link = dependencies.create(request.user, data["prerequisite"], data["dependent"], data["link_type"],
                                    data["release_condition"], data.get("release_milestone"), data["reason"])
         return self.done(link, code=status.HTTP_201_CREATED)
 
     def involved(self, link):
-        if not self.access.heads_any(link.prerequisite.work_order.department_id, link.dependent.work_order.department_id):
-            raise PermissionDenied("Only a Head of an involved department may do this.")
+        # SEC-H14: Canceling or manually releasing a dependency requires Head of the dependent department.
+        if not self.access.heads(link.dependent.work_order.department_id):
+            raise PermissionDenied("Only a Head of the dependent department may do this.")
 
     @extend_schema(request=s.WorkReasonSerializer, responses=s.DependencyLinkSerializer, summary="Cancel the link")
     @action(detail=True, methods=["post"])
@@ -1026,6 +1051,12 @@ class ReliefViewSet(Base):
         interval = self.get_object()
         self.access.require_head(interval.deliverable.work_order.department_id,
                                  "Only the Head of Department approves deadline relief.")
+        # SEC-M05 Separation of Duties: a Head assigned to the Deliverable or who claimed the relief cannot self-approve.
+        if not request.user.is_superuser and (
+            interval.claimed_by_id == request.user.pk
+            or self.access.is_assigned(interval.deliverable)
+        ):
+            raise PermissionDenied("You cannot decide deadline relief on a Deliverable you are assigned to or claimed.")
         serializer = s.ReliefDecisionSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
@@ -1041,11 +1072,23 @@ class ReliefViewSet(Base):
 
 
 class BlockerViewSet(Base, mixins.ListModelMixin, mixins.RetrieveModelMixin):
+    queryset = Blocker.objects.all()
     serializer_class = s.WorkBlockerSerializer
     detail_serializer = s.WorkBlockerSerializer
 
     def get_queryset(self):
-        return blockers_queryset()
+        qs = blockers_queryset()
+        if getattr(self, "swagger_fake_view", False):
+            return qs.none()
+        if self.access.is_admin:
+            return qs
+        # SEC-H12: Hide blockers attached to private unapproved proposals of other users.
+        visible_wos = self.access.visible_work_orders(WorkOrder.objects.all()).values("pk")
+        visible_dels = self.access.visible_deliverables(Deliverable.objects.all()).values("pk")
+        return qs.filter(
+            (Q(deliverable__isnull=True) | Q(deliverable_id__in=visible_dels))
+            & (Q(work_order__isnull=True) | Q(work_order_id__in=visible_wos))
+        )
 
     @extend_schema(parameters=BLOCKER_FILTERS, summary="Blockers (filters: status, deliverable, work_order, department, mine=1)")
     def list(self, request, *args, **kwargs):
@@ -1066,15 +1109,22 @@ class BlockerViewSet(Base, mixins.ListModelMixin, mixins.RetrieveModelMixin):
         page = self.paginate_queryset(queryset)
         return self.get_paginated_response(self.get_serializer(page, many=True).data)
 
-    @extend_schema(request=s.WorkBlockerWriteSerializer, responses=s.WorkBlockerSerializer, summary="Report a blocker (anybody)")
+    @extend_schema(request=s.WorkBlockerWriteSerializer, responses=s.WorkBlockerSerializer, summary="Report a blocker (assigned members or department Head)")
     def create(self, request):
         serializer = s.WorkBlockerWriteSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = {key: value for key, value in serializer.validated_data.items() if value is not None}
-        target = data.get("deliverable") or data.get("work_order")
-        visible = self.access.sees_deliverable(target) if data.get("deliverable") else self.access.sees_work_order(target)
-        if not visible:
-            raise PermissionDenied()
+        if data.get("deliverable") is not None:
+            target = data["deliverable"]
+            # SEC-H14: Only assigned members or the department Head may report a blocker that alters execution state.
+            if not self.access.works_on(target):
+                raise PermissionDenied("Only assigned members or the department Head may report a blocker on this Deliverable.")
+        elif data.get("work_order") is not None:
+            wo = data["work_order"]
+            if not (self.access.heads(wo.department_id) or wo.coordinator_id == request.user.pk or wo.proposed_by_id == request.user.pk):
+                raise PermissionDenied("Only the department Head or Work Order coordinator may report a Work Order blocker.")
+        else:
+            raise ValidationError({"deliverable": ["Choose a Deliverable or Work Order."]})
         return self.done(blockers.report(request.user, data), code=status.HTTP_201_CREATED)
 
     def department(self, blocker):
@@ -1115,6 +1165,12 @@ class BlockerViewSet(Base, mixins.ListModelMixin, mixins.RetrieveModelMixin):
     def validate_impact(self, request, pk=None):
         blocker = self.get_object()
         self.access.require_head(self.department(blocker))
+        # SEC-M05 Separation of Duties: a Head who reported the blocker or is assigned to the Deliverable cannot self-validate impact.
+        if not request.user.is_superuser and (
+            blocker.reported_by_id == request.user.pk
+            or (blocker.deliverable_id is not None and self.access.is_assigned(blocker.deliverable))
+        ):
+            raise PermissionDenied("You cannot validate the impact of a blocker you reported or on your own Deliverable.")
         serializer = s.ImpactSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
@@ -1390,7 +1446,14 @@ class SearchView(APIView):
             Deliverable.objects.filter(Q(title__icontains=words) | Q(code__icontains=words)).select_related("work_order")
         )
         milestones = Milestone.objects.filter(title__icontains=words, is_cancelled=False).select_related("deliverable__work_order")
-        found_blockers = Blocker.objects.filter(description__icontains=words).select_related("deliverable", "work_order")
+        found_blockers = Blocker.objects.filter(description__icontains=words).select_related(
+            "deliverable__work_order", "work_order"
+        )
+        visible_found_blockers = [
+            b for b in found_blockers
+            if (b.deliverable is not None and access.sees_deliverable(b.deliverable))
+            or (b.deliverable is None and b.work_order is not None and access.sees_work_order(b.work_order))
+        ]
         return Response({
             "work_orders": [{"id": wo.pk, "code": wo.code, "title": wo.title, "status": wo.status} for wo in work_orders_[:10]],
             "deliverables": [{"id": d.pk, "code": d.code, "title": d.title, "status": d.status} for d in deliverables_[:10]],
@@ -1401,7 +1464,7 @@ class SearchView(APIView):
             "blockers": [
                 {"id": b.pk, "description": b.description[:120], "status": b.status,
                  "deliverable": b.deliverable_id, "work_order": b.work_order_id}
-                for b in found_blockers[:10]
+                for b in visible_found_blockers[:10]
             ],
         })
 
@@ -1414,15 +1477,24 @@ class GlobalActivityView(Base, mixins.ListModelMixin):
     def get_queryset(self):
         if getattr(self, "swagger_fake_view", False):
             return ActivityLog.objects.none()
-        qs = visible_activity(self.access, ActivityLog.objects.select_related("actor", "work_order"))
-        # Hide activity belonging to private unapproved proposals of other users
+        qs = visible_activity(self.access, ActivityLog.objects.select_related("actor", "work_order", "deliverable__work_order"))
+        # SEC-H12: Hide activity belonging to private unapproved WO OR Deliverable proposals of other users.
         if not self.access.is_admin:
             qs = qs.filter(
-                Q(work_order__isnull=True)
-                | Q(work_order__proposal_status__isnull=True)
-                | Q(work_order__proposal_status=ProposalStatus.APPROVED)
-                | Q(work_order__proposed_by=self.request.user)
-                | Q(work_order__department_id__in=self.access.led_unit_ids)
+                (
+                    Q(work_order__isnull=True)
+                    | Q(work_order__proposal_status__isnull=True)
+                    | Q(work_order__proposal_status=ProposalStatus.APPROVED)
+                    | Q(work_order__proposed_by=self.request.user)
+                    | Q(work_order__department_id__in=self.access.led_unit_ids)
+                )
+                & (
+                    Q(deliverable__isnull=True)
+                    | Q(deliverable__proposal_status__isnull=True)
+                    | Q(deliverable__proposal_status=ProposalStatus.APPROVED)
+                    | Q(deliverable__proposed_by=self.request.user)
+                    | Q(deliverable__work_order__department_id__in=self.access.led_unit_ids)
+                )
             )
         return qs
 

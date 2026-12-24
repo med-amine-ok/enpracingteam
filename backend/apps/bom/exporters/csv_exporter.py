@@ -9,6 +9,23 @@ from io import StringIO
 
 from apps.bom.models import BomDocument
 
+_FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
+
+
+def _safe_csv_cell(value):
+    """SEC-H11: Neutralize Excel/Calc spreadsheet formula injection in exported CSV cells."""
+    if isinstance(value, str) and value and value[0] in _FORMULA_PREFIXES:
+        return "'" + value
+    return value
+
+
+class _SafeCsvWriter:
+    def __init__(self, writer):
+        self._writer = writer
+
+    def writerow(self, row):
+        self._writer.writerow([_safe_csv_cell(cell) for cell in row])
+
 
 class BomCsvExporter:
     """Flattened BOM CSV exporter."""
@@ -44,7 +61,7 @@ class BomCsvExporter:
     @classmethod
     def render(cls, bom: BomDocument) -> bytes:
         buf = StringIO()
-        writer = csv.writer(buf)
+        writer = _SafeCsvWriter(csv.writer(buf))
         writer.writerow(cls.HEADERS)
 
         for sec in bom.sections.all():

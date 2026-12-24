@@ -2,7 +2,7 @@
 Shared subsystem & lifecycle-step validation and auto-activation helpers for `apps.task_management`.
 
 Enforces:
-  - Subsystems and lifecycle steps can only be linked to technical departments (`TECHNICAL_DEPT_TYPES`).
+  - Subsystems and lifecycle steps can only be linked to technical departments (`technical_department`).
   - Subsystem `org_unit` must match `WorkOrder.department` and `project` must match `WorkOrder.project`
     (auto-deriving `WorkOrder.project` when omitted).
   - `LifecycleStep` must belong to the linked subsystem's or project's lifecycle.
@@ -18,7 +18,7 @@ from collections.abc import Iterable
 
 from rest_framework.exceptions import ValidationError
 
-from apps.members.models import TECHNICAL_DEPT_TYPES, OrgUnit
+from apps.members.models import OrgUnit, OrgUnitType
 from apps.projects.models import Project
 from apps.subsystems.models import LifecycleStep, Subsystem
 from apps.subsystems.services import LifecycleService, MemberSubsystemService, SubsystemService
@@ -43,7 +43,7 @@ def validate_subsystem_for_department(
     if subsystem_id is None:
         return None, project_id
 
-    if department.type not in TECHNICAL_DEPT_TYPES:
+    if department.type != OrgUnitType.TECHNICAL_DEPARTMENT:
         raise ValidationError({"subsystem": ["Subsystems can only be linked to technical departments."]})
 
     sub = Subsystem.objects.select_related("project", "org_unit").filter(pk=subsystem_id).first()
@@ -71,7 +71,7 @@ def validate_lifecycle_step_for_deliverable(
     if step_id is None:
         return None
 
-    if department.type not in TECHNICAL_DEPT_TYPES:
+    if department.type != OrgUnitType.TECHNICAL_DEPARTMENT:
         raise ValidationError(
             {"lifecycle_step": ["Lifecycle steps can only be linked to technical department deliverables."]}
         )
@@ -111,7 +111,7 @@ def resolve_mandatory_subsystem_for_member(
       - == 1 active incomplete subsystem -> auto-default to that subsystem
       - == 0 active incomplete subsystems -> None (optional)
     """
-    if department.type not in TECHNICAL_DEPT_TYPES:
+    if department.type != OrgUnitType.TECHNICAL_DEPARTMENT:
         return None
 
     assignments = MemberSubsystemService.get_active_incomplete_subsystems(member_id)

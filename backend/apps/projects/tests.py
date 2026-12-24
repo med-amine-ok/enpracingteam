@@ -61,7 +61,7 @@ class SeedDemoTests(TestCase):
         # Subsystems belong to technical (fs_department) units only.
         self.assertFalse(
             Subsystem.objects.filter(code__startswith="demo-")
-            .exclude(org_unit__type=OrgUnitType.FS_DEPARTMENT).exists()
+            .exclude(org_unit__type=OrgUnitType.TECHNICAL_DEPARTMENT).exists()
         )
         for task in demo_tasks():
             task.full_clean()  # e.g. a subtask belongs to the same project as its parent
@@ -224,7 +224,7 @@ class ProjectApiTests(APITestCase):
             (ev["tasks_total"], ev["tasks_done"], ev["tasks_blocked"], ev["subsystems_count"]), (3, 1, 1, 1)
         )
         self.assertEqual(ev["org_unit"], {"id": self.t.fs_team.id, "code": "t-fs-team", "name": "FS Team",
-                                          "type": "fs_team"})
+                                          "type": "technical_team"})
         # The manager is shown by name only: never contact details.
         self.assertEqual(
             ev["project_manager"], {"id": self.t.manager.id, "first_name": "Manager", "last_name": "Test"}
@@ -240,13 +240,30 @@ class ProjectApiTests(APITestCase):
 
     def test_says_what_each_person_may_do(self):
         expected = {
-            self.t.admin: {"edit": True, "create_task": True, "estimate_tasks": True},
-            self.t.manager: {"edit": True, "create_task": True, "estimate_tasks": True},
-            self.t.teammate: {"edit": False, "create_task": True, "estimate_tasks": False},  # in the project's team
-            self.t.engineer: {"edit": False, "create_task": True, "estimate_tasks": False},  # in one of its subsystems
-            # Leads the unit of one of its subsystems: estimates the tasks of that subsystem only (its permissions).
-            self.t.lead: {"edit": False, "create_task": True, "estimate_tasks": False},
-            self.t.outsider: {"edit": False, "create_task": False, "estimate_tasks": False},
+            self.t.admin: {
+                "edit": True, "create_task": True, "estimate_tasks": True,
+                "clone_blueprint": True, "can_designate_pm": True,
+            },
+            self.t.manager: {
+                "edit": True, "create_task": True, "estimate_tasks": True,
+                "clone_blueprint": False, "can_designate_pm": False,
+            },
+            self.t.teammate: {
+                "edit": False, "create_task": True, "estimate_tasks": False,
+                "clone_blueprint": False, "can_designate_pm": False,
+            },
+            self.t.engineer: {
+                "edit": False, "create_task": True, "estimate_tasks": False,
+                "clone_blueprint": False, "can_designate_pm": False,
+            },
+            self.t.lead: {
+                "edit": False, "create_task": True, "estimate_tasks": False,
+                "clone_blueprint": False, "can_designate_pm": False,
+            },
+            self.t.outsider: {
+                "edit": False, "create_task": False, "estimate_tasks": False,
+                "clone_blueprint": False, "can_designate_pm": False,
+            },
         }
         for member, permissions in expected.items():
             self.as_member(member)
@@ -271,8 +288,8 @@ class ProjectApiTests(APITestCase):
         data = {"name": "Club Test", "project_type": "club", "status": "planned", "org_unit_id": self.t.office.id}
         self.as_member(self.t.engineer)  # no leadership role
         self.assertEqual(self.client.post("/api/projects/", data).status_code, 403)
-        self.as_member(self.t.lead)  # leads Electronics, not the Projects Office
-        self.assertEqual(self.client.post("/api/projects/", data).status_code, 400)
+        self.as_member(self.t.lead)  # Technical Dept Head cannot create projects (Group 3 RBAC)
+        self.assertEqual(self.client.post("/api/projects/", data).status_code, 403)
         self.as_member(self.t.admin)
         response = self.client.post("/api/projects/", data)
         self.assertEqual(response.status_code, 201)
@@ -299,13 +316,14 @@ class ProjectApiTests(APITestCase):
         response = self.client.patch(url, {"start_date": "2026-10-01", "end_date": "2026-09-01"})
         self.assertEqual(response.status_code, 400)
         self.assertIn("end_date", response.json())
-        # The Board names the project managers (charter art. 2 and 6): one without a role that allows it gets the
-        # Project Manager role, in the Project Department for the cars' projects (decision D-025).
+        # SEC-C02: Naming a PM updates project.project_manager WITHOUT creating an unintended
+        # `dept-projet` Head of Department membership (which would leak authority over all technical teams).
         department = OrgUnit.objects.create(
             code="dept-projet", name="Project Department", type=OrgUnitType.CLUB_DEPARTMENT
         )
         self.assertEqual(self.client.patch(url, {"project_manager_id": self.t.engineer.id}).status_code, 200)
-        given = Membership.objects.get(member=self.t.engineer, org_unit=department, end_date__isnull=True)
-        self.assertEqual((given.role.can_be_project_manager, given.is_primary), (True, False))
+        self.assertFalse(
+            Membership.objects.filter(member=self.t.engineer, org_unit=department, end_date__isnull=True).exists()
+        )
         self.assertEqual(self.client.patch(url, {"project_manager_id": self.t.manager.id}).status_code, 200)
         self.assertEqual(Membership.objects.filter(member=self.t.manager, org_unit=department).count(), 0)  # had one

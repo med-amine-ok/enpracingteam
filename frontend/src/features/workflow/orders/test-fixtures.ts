@@ -18,7 +18,7 @@ export function workOrder(id: number, title: string, overrides: Partial<WorkOrde
     code: `WO-${id}`,
     title,
     season: 3,
-    department: { id: 10, code: "MEC", name: "Mécanique", type: "fs_department" },
+    department: { id: 10, code: "MEC", name: "Mécanique", type: "technical_department" },
     project: { id: 1, name: "[DEMO] EV 2027" },
     subsystem: null,
     status: "active",

@@ -21,37 +21,38 @@ serializers and the Django admin, so they can be changed in one spot.
 
 from django.db.models import Q
 
+from .authorization import (
+    ADMINS_GROUP,
+    BOARD_UNIT,
+    BUREAU_MEMBER_ROLE,
+    BUREAU_UNIT,
+    DEPARTMENT_HEADS_GROUP,
+    INFORMATION_SYSTEMS_LEAD_ROLE,
+    RANKING_GROUP_NAMES,
+    RANKING_ROLE_CODES,
+    TEAM_MANAGER_ROLE,
+    AccessContext,
+    access_context_for,
+    is_ranking_role,
+    is_team_board_unit,
+    role_capabilities,
+)
 from .models import (
-    TECHNICAL_DEPT_TYPES,
-    TECHNICAL_TEAM_TYPES,
     MemberRoleType,
     Membership,
     OrgUnit,
     OrgUnitType,
     Role,
+    RoleCapability,
     RoleScope,
 )
 
-ADMINS_GROUP = "Admins"
-DEPARTMENT_HEADS_GROUP = "Department Heads"
 CONTACT_FIELDS = ("phone", "facebook_url")
-RANKING_ROLE_CODES: frozenset[str] = frozenset(
-    {"ranking-admin", "ranking-config-admin", "ranking-publish-admin"}
-)
-RANKING_GROUP_NAMES: frozenset[str] = frozenset(
-    {"Ranking Admins", "Ranking Config Admins", "Ranking Publish Admins"}
-)
 
-# Codes of the governing units and of the Team Manager's role (seed_org_units, seed_roles).
-BOARD_UNIT = "board"
-BUREAU_UNIT = "executive-bureau"
-TEAM_MANAGER_ROLE = "team-manager"
-# The Information Systems Lead runs the ERP: a club admin too (decided with the user, 2026-12).
-INFORMATION_SYSTEMS_LEAD_ROLE = "information-systems-lead"
-# The roles that make a club admin wherever they are held (besides the Board's memberships).
-ADMIN_ROLES = (TEAM_MANAGER_ROLE, INFORMATION_SYSTEMS_LEAD_ROLE)
-# The positions in the club, by unit (decision D-025): the roles a member holds in the Board or the Bureau. Not
-# "Executive Bureau Member": every leader holds it, kept up to date by services.sync_executive_bureau.
+# Decision 1 (2026-12-24): `team-manager` is strictly a Technical Team Board role (Group 4B),
+# NEVER an implicit Club System Administrator. Only Board ADMIN roles, IS Lead, and explicit
+# `RoleCapability.SYSTEM_ADMIN` roles confer Club System Admin rights.
+ADMIN_ROLES = (INFORMATION_SYSTEMS_LEAD_ROLE,)
 POSITIONS = {
     BOARD_UNIT: ("president", "vice-president", "board-member"),
     BUREAU_UNIT: ("treasurer",),
@@ -59,28 +60,62 @@ POSITIONS = {
 
 
 def governing(prefix=""):
-    """The active memberships (behind `prefix`, e.g. "memberships__") that give the club admin's rights: in the
-    Board of Directors, or as Team Manager (decision D-025) or Information Systems Lead."""
-    return Q(**{f"{prefix}end_date__isnull": True}) & (
-        Q(**{f"{prefix}org_unit__code": BOARD_UNIT}) | Q(**{f"{prefix}role__code__in": ADMIN_ROLES})
+    """Active memberships (behind `prefix`, e.g. 'memberships__') that confer Club System Admin rights:
+    - Active membership on an active unit with `RoleCapability.SYSTEM_ADMIN` (excluding ranking/bureau-member), OR
+    - Active `role_type=ADMIN` membership in the Board of Directors (SEC-C05: never MEMBER/ranking/treasurer), OR
+    - Active Information Systems Lead membership.
+    Never matches `team-manager` (Decision 1) or `executive-bureau-member` (SEC-C03)."""
+    return (
+        Q(**{f"{prefix}end_date__isnull": True, f"{prefix}org_unit__is_active": True})
+        & ~Q(**{f"{prefix}role__code": BUREAU_MEMBER_ROLE})
+        & ~Q(**{f"{prefix}role__code": TEAM_MANAGER_ROLE})
+        & ~Q(**{f"{prefix}role__code__in": RANKING_ROLE_CODES})
+        & ~Q(**{f"{prefix}role__permission_group__name__in": RANKING_GROUP_NAMES})
+        & (
+            (
+                Q(**{f"{prefix}role__capabilities__contains": [RoleCapability.SYSTEM_ADMIN]})
+                & (
+                    (
+                        ~Q(**{f"{prefix}role__default_scope_level": "global"})
+                        & ~Q(**{f"{prefix}role__role_type": MemberRoleType.ADMIN})
+                    )
+                    | Q(**{f"{prefix}org_unit__type__in": (OrgUnitType.GOVERNING_BODY, OrgUnitType.ROOT)})
+                )
+            )
+            | (
+                Q(**{f"{prefix}org_unit__code": BOARD_UNIT, f"{prefix}role__role_type": MemberRoleType.ADMIN})
+                & ~Q(**{f"{prefix}role__code": "treasurer"})
+            )
+            | Q(**{f"{prefix}role__code__in": ADMIN_ROLES})
+        )
     )
 
 
-# The membership every leader gets in the Executive Bureau (services.sync_executive_bureau): not a position.
-BUREAU_MEMBER_ROLE = "executive-bureau-member"
-
-
 def bureau_positions(prefix=""):
-    """The active memberships (behind `prefix`) of a position given in the Executive Bureau, such as the Treasurer:
-    not the membership every leader gets there (decision D-025). They see the whole team's dashboard and ranking."""
-    return Q(**{f"{prefix}end_date__isnull": True, f"{prefix}org_unit__code": BUREAU_UNIT}) & ~Q(
-        **{f"{prefix}role__code": BUREAU_MEMBER_ROLE}
+    """Explicit officer positions in the Executive Bureau (e.g. Treasurer), never auto-synced
+    `executive-bureau-member`."""
+    return (
+        Q(
+            **{
+                f"{prefix}end_date__isnull": True,
+                f"{prefix}org_unit__is_active": True,
+                f"{prefix}org_unit__code": BUREAU_UNIT,
+            }
+        )
+        & ~Q(**{f"{prefix}role__code": BUREAU_MEMBER_ROLE})
     )
 
 
 def club_admins_filter():
-    """The members who are club admins, as a filter on Member (with .distinct())."""
-    return Q(is_superuser=True) | Q(groups__name=ADMINS_GROUP) | governing("memberships__")
+    """The members who are club admins, as a filter on Member (with .distinct()).
+    Uses a subquery on Membership so negated predicates inside `governing()` apply to the
+    same Membership row rather than excluding members who also hold an auto-synced
+    `executive-bureau-member` membership."""
+    return (
+        Q(is_superuser=True)
+        | Q(groups__name=ADMINS_GROUP)
+        | Q(pk__in=Membership.objects.filter(governing()).values("member_id"))
+    )
 
 
 def is_club_admin(user):
@@ -96,32 +131,36 @@ is_club_system_admin = is_club_admin
 
 
 def technical_team_admin_unit_ids(user) -> set[int]:
-    """IDs of technical team root OrgUnits (`fs_team` / `technical_team`) where `user` holds an explicit active
-    ADMIN role directly on the team or on a child team board / technical department (e.g. `fs-team-board`),
-    excluding auto-synced `executive-bureau-member`."""
+    """IDs of active technical team root OrgUnits (`technical_team`) where `user` holds an explicit active
+    ADMIN role directly on the team or on a child team board / technical department,
+    excluding auto-synced `executive-bureau-member` and ranking roles."""
     if not getattr(user, "is_authenticated", False):
         return set()
     rows = (
         Membership.objects.filter(
             member=user,
             end_date__isnull=True,
+            org_unit__is_active=True,
         )
         .filter(
-            Q(org_unit__type__in=TECHNICAL_TEAM_TYPES)
+            Q(org_unit__type=OrgUnitType.TECHNICAL_TEAM)
             | Q(
-                org_unit__type__in=(OrgUnitType.GOVERNING_BODY, *TECHNICAL_DEPT_TYPES),
-                org_unit__parent__type__in=TECHNICAL_TEAM_TYPES,
+                org_unit__type__in=(OrgUnitType.GOVERNING_BODY, OrgUnitType.TECHNICAL_DEPARTMENT),
+                org_unit__parent__type=OrgUnitType.TECHNICAL_TEAM,
+                org_unit__parent__is_active=True,
             )
         )
         .filter(
             Q(role__role_type=MemberRoleType.ADMIN) | Q(role__permission_group__name=ADMINS_GROUP)
         )
         .exclude(role__code=BUREAU_MEMBER_ROLE)
+        .exclude(role__code__in=RANKING_ROLE_CODES)
+        .exclude(role__permission_group__name__in=RANKING_GROUP_NAMES)
         .values_list("org_unit_id", "org_unit__type", "org_unit__parent_id")
     )
     team_ids: set[int] = set()
     for uid, utype, pid in rows:
-        if utype in TECHNICAL_TEAM_TYPES:
+        if utype == OrgUnitType.TECHNICAL_TEAM:
             team_ids.add(uid)
         elif pid is not None:
             team_ids.add(pid)
@@ -136,7 +175,7 @@ def is_technical_team_admin(user, org_unit: OrgUnit | None) -> bool:
     if is_club_admin(user):
         return True
     team = org_unit.owning_technical_team()
-    if team is None:
+    if team is None or not team.is_active:
         return False
     return team.pk in technical_team_admin_unit_ids(user)
 
@@ -145,18 +184,20 @@ def is_technical_team_admin_for_org(user, org_unit_id: int | None) -> bool:
     """Convenience wrapper accepting an OrgUnit primary key."""
     if not org_unit_id:
         return False
-    unit = OrgUnit.objects.filter(pk=org_unit_id).first()
+    unit = OrgUnit.objects.filter(pk=org_unit_id, is_active=True).first()
     return is_technical_team_admin(user, unit)
 
 
 def has_ranking_role(user) -> bool:
-    """True if `user` is a superuser or holds any active confidential Ranking role."""
+    """True if `user` is a superuser or holds any active confidential Lane-2 Ranking Governance role."""
     if not getattr(user, "is_authenticated", False):
         return False
     if user.is_superuser:
         return True
+    if user.groups.filter(name__in=RANKING_GROUP_NAMES).exists():
+        return True
     return (
-        Membership.objects.filter(member=user, end_date__isnull=True)
+        Membership.objects.filter(member=user, end_date__isnull=True, org_unit__is_active=True)
         .filter(
             Q(role__code__in=RANKING_ROLE_CODES)
             | Q(role__permission_group__name__in=RANKING_GROUP_NAMES)
@@ -165,24 +206,16 @@ def has_ranking_role(user) -> bool:
     )
 
 
-def is_ranking_role(role: Role | None) -> bool:
-    """True if `role` is a confidential ranking role (by code or permission group)."""
-    if role is None:
-        return False
-    if (role.code or "") in RANKING_ROLE_CODES:
-        return True
-    if role.permission_group_id and role.permission_group is not None:
-        return role.permission_group.name in RANKING_GROUP_NAMES
-    return False
-
-
 def headed_unit_ids(user):
-    """Ids of the org units this user currently heads (active head-of-department memberships)."""
+    """Ids of active org units this user currently heads (active head-of-department memberships)."""
     if not getattr(user, "is_authenticated", False):
         return set()
     return set(
         Membership.objects.filter(
-            member=user, end_date__isnull=True, role__role_type=MemberRoleType.HEAD_OF_DEPARTMENT
+            member=user,
+            end_date__isnull=True,
+            org_unit__is_active=True,
+            role__role_type=MemberRoleType.HEAD_OF_DEPARTMENT,
         ).values_list("org_unit_id", flat=True)
     )
 
@@ -190,14 +223,15 @@ def headed_unit_ids(user):
 class ContactAccess:
     """Per-request answer to "may this viewer see that member's contact details?".
 
-    Computes the viewer's admin status and headed units once, then answers for each member
-    from their (ideally prefetched) memberships, so a list of N members costs no extra queries.
+    Allows: self, Club System Admins, Club Dept Heads (own dept + child poles),
+    Technical Dept Heads (own tech dept), and Team Board Members (entire own technical team subtree).
     """
 
     def __init__(self, viewer):
         self.viewer = viewer
-        self.is_admin = is_club_admin(viewer)
-        self.headed_units = headed_unit_ids(viewer) if not self.is_admin else set()
+        self.ctx = AccessContext(viewer)
+        self.is_admin = self.ctx.is_system_admin
+        self.headed_units = self.ctx.operational_led_unit_ids if not self.is_admin else set()
 
     def can_view(self, member):
         if not getattr(self.viewer, "is_authenticated", False):
@@ -213,87 +247,104 @@ class ContactAccess:
 
 
 def scope_of(unit):
-    """Primary role scope of a unit: FS_TEAM for Formula Student units (including Team Board),
-    TECHNICAL_PROJECT for other technical teams/departments (e.g. MATE ROV), CLUB otherwise."""
-    if unit.type in (OrgUnitType.FS_TEAM, OrgUnitType.FS_DEPARTMENT):
-        return RoleScope.FS_TEAM
+    """Primary role scope of a unit: TECHNICAL for any technical team, technical department, or
+    governing body nested under a technical team; CLUB otherwise."""
     if unit.type in (OrgUnitType.TECHNICAL_TEAM, OrgUnitType.TECHNICAL_DEPARTMENT):
-        return RoleScope.TECHNICAL_PROJECT
+        return RoleScope.TECHNICAL
     if unit.type == OrgUnitType.GOVERNING_BODY and unit.parent_id is not None:
-        owning_team = unit.owning_technical_team()
-        if owning_team is not None:
-            if owning_team.type == OrgUnitType.FS_TEAM:
-                return RoleScope.FS_TEAM
-            return RoleScope.TECHNICAL_PROJECT
+        if unit.owning_technical_team() is not None:
+            return RoleScope.TECHNICAL
     return RoleScope.CLUB
 
 
 def allowed_scopes_for(unit) -> set[str]:
-    """Role scopes accepted for memberships in `unit`. Technical teams/departments accept both
-    `technical_project` roles and generic `club` roles (e.g. Member / Project Manager)."""
-    if unit.type in (OrgUnitType.FS_TEAM, OrgUnitType.FS_DEPARTMENT):
-        return {RoleScope.FS_TEAM}
-    if unit.type in (OrgUnitType.TECHNICAL_TEAM, OrgUnitType.TECHNICAL_DEPARTMENT):
-        return {RoleScope.TECHNICAL_PROJECT, RoleScope.CLUB}
-    if unit.type == OrgUnitType.GOVERNING_BODY and unit.parent_id is not None:
-        owning_team = unit.owning_technical_team()
-        if owning_team is not None:
-            if owning_team.type == OrgUnitType.FS_TEAM:
-                return {RoleScope.FS_TEAM}
-            return {RoleScope.TECHNICAL_PROJECT, RoleScope.CLUB}
-    return {RoleScope.CLUB}
+    """Role scopes accepted for memberships in `unit` (strict 1-to-1 with `scope_of(unit)`)."""
+    return {scope_of(unit)}
 
 
 class MemberAdding:
-    """Where this viewer may add members from the web app, and with which roles (decision D-024)."""
+    """Where this viewer may add/edit members from the web app, and with which roles (decision D-024 + Team Board)."""
 
     def __init__(self, viewer):
         self.viewer = viewer
-        self.is_admin = is_club_admin(viewer)
+        self.ctx = AccessContext(viewer)
+        self.is_admin = self.ctx.is_system_admin
+        self.is_team_board = self.ctx.is_team_board_member and not self.is_admin
         active = OrgUnit.objects.filter(is_active=True)
         if self.is_admin:
             self.unit_ids = set(active.values_list("pk", flat=True))
         else:
-            below = set()
-            for unit in OrgUnit.objects.filter(pk__in=headed_unit_ids(viewer)):
-                below.update(unit.descendant_ids())
-            self.unit_ids = set(active.filter(pk__in=below).values_list("pk", flat=True))
+            # Strict scoping:
+            # - Club Dept Heads: own dept + child Club Poles ONLY (stops before TECHNICAL_TEAM!)
+            # - Technical Dept Heads: own Technical Department ONLY
+            # - Team Board Members (4A/4B/4C): entire own TECHNICAL_TEAM subtree ONLY!
+            self.unit_ids = set(
+                active.filter(pk__in=self.ctx.operational_led_unit_ids).values_list("pk", flat=True)
+            )
 
     @property
     def can_add(self):
         return bool(self.unit_ids)
 
     def can_edit(self, member):
-        """May change this member from the web app: a superuser anyone; a non-superuser club admin anyone except a
-        superuser (preventing e-mail takeover); a department head the regular members of the units they head (and
-        below), never another leader or club admin."""
+        """May change this member from the web app:
+        - Superuser: anyone.
+        - Non-superuser System Admin: anyone except a Superuser (SEC-02).
+        - Team Board Member: non-System-Admin members strictly inside their technical team subtree
+          (excluding other Team Board admins unless System Admin).
+        - Department Head: non-leadership regular members strictly inside their headed dept subtree."""
         if member.is_superuser and not getattr(self.viewer, "is_superuser", False):
             return False
         if self.is_admin:
             return True
         if not self.unit_ids or is_club_admin(member):
             return False
-        current = list(member.memberships.filter(end_date__isnull=True).select_related("role"))
+        current = list(member.memberships.filter(end_date__isnull=True, org_unit__is_active=True).select_related("role", "org_unit"))
+        if self.is_team_board:
+            # Team Board can manage regular members & dept heads inside their own team (not other Team Board admins)
+            if any(
+                m.role.role_type == MemberRoleType.ADMIN
+                and m.role.code != BUREAU_MEMBER_ROLE
+                and not is_ranking_role(m.role)
+                for m in current
+            ):
+                return False
+            return any(m.org_unit_id in self.ctx.team_admin_unit_ids for m in current)
         if any(m.role.is_leadership for m in current):
             return False
         return any(m.org_unit_id in self.unit_ids for m in current)
 
     def can_end(self, membership):
-        """May end this membership: a club admin any; a head a non-leadership one in the units they may add to."""
+        """May end this membership:
+        - Never allows non-superusers to end a confidential Ranking membership (SEC-H03).
+        - Club System Admin: any non-ranking membership (Superuser: any).
+        - Team Board: non-admin, non-ranking memberships strictly inside own technical team subtree.
+        - Department Head: non-leadership, non-ranking memberships strictly inside headed units."""
+        if is_ranking_role(membership.role):
+            return bool(getattr(self.viewer, "is_superuser", False))
         if self.is_admin:
             return True
+        if self.is_team_board and membership.org_unit_id in self.ctx.team_admin_unit_ids:
+            return membership.role.role_type != MemberRoleType.ADMIN
         return membership.org_unit_id in self.unit_ids and not membership.role.is_leadership
 
     def roles(self):
         roles = Role.objects.select_related("permission_group").order_by("scope", "-is_leadership", "name")
-        if self.is_admin:
+        if getattr(self.viewer, "is_superuser", False):
             return roles
-        return roles.filter(is_leadership=False).exclude(
+        # Non-superusers (even Club System Admins) never assign confidential ranking roles via web UI (SEC-C09).
+        roles = roles.exclude(
             Q(code__in=RANKING_ROLE_CODES) | Q(permission_group__name__in=RANKING_GROUP_NAMES)
         )
+        if self.is_admin:
+            return roles
+        if self.is_team_board:
+            # Team Board may assign non-ADMIN technical roles inside their technical team (members + tech dept heads).
+            return roles.filter(scope=RoleScope.TECHNICAL).exclude(role_type=MemberRoleType.ADMIN)
+        return roles.filter(is_leadership=False)
 
     def positions(self):
-        """The positions in the club the viewer may give, as (unit, role): the club admins only (decision D-025)."""
+        """The positions in the club the viewer may give, as (unit, role): System Admins only (decision D-025)."""
         if not self.is_admin:
             return []
         units = {unit.code: unit for unit in OrgUnit.objects.filter(code__in=POSITIONS, is_active=True)}
@@ -306,18 +357,23 @@ class MemberAdding:
         ]
 
     def projects(self):
-        """The projects under way or planned the viewer may put the member in: any for a club admin; for a head,
-        those of the units they may add to and of the units above them (an FS department's lead, the FS team's)."""
-        from apps.projects.models import Project, ProjectStatus  # the projects app builds on this one
+        """Open projects the viewer may put a member in:
+        - System Admin: any open project.
+        - Team Board / Tech Dept Head: projects owned by their owning technical team or headed units
+          (STOPS at `TECHNICAL_TEAM` — never climbs to `dept-projet` or `ROOT`!).
+        - Club Dept Head: projects owned strictly by `club_headed_unit_ids`."""
+        from apps.projects.models import Project, ProjectStatus
 
         projects = Project.objects.filter(status__in=(ProjectStatus.PLANNED, ProjectStatus.ACTIVE)).order_by("name")
         if self.is_admin:
             return projects
         units = set(self.unit_ids)
-        for unit in OrgUnit.objects.filter(pk__in=self.unit_ids).select_related("parent"):
-            while unit.parent_id is not None:
-                unit = unit.parent
-                units.add(unit.pk)
+        # Technical dept heads may also place engineers into their own owning TECHNICAL_TEAM's projects
+        # (e.g. Electronics Head adding engineer to FS EV/IC projects), stopping strictly at TECHNICAL_TEAM!
+        for uid in self.ctx.tech_headed_unit_ids:
+            team_id = self.ctx.owning_technical_team_id(uid)
+            if team_id is not None:
+                units.add(team_id)
         return projects.filter(org_unit_id__in=units)
 
 

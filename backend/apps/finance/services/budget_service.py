@@ -77,13 +77,16 @@ class BudgetCalculationService:
     """Live server-side rollup engine replicating every total in the 2027 budget sheet."""
 
     @staticmethod
-    def compute_summary() -> dict:
-        blocks = list(BudgetBlock.objects.select_related("project").order_by("position", "id"))
-        items = list(
-            BudgetItem.objects.select_related("block", "project").order_by(
-                "block__position", "position", "id"
-            )
+    def compute_summary(allowed_block_ids: set[int] | None = None) -> dict:
+        blocks_qs = BudgetBlock.objects.select_related("project").order_by("position", "id")
+        items_qs = BudgetItem.objects.select_related("block", "project").order_by(
+            "block__position", "position", "id"
         )
+        if allowed_block_ids is not None:
+            blocks_qs = blocks_qs.filter(pk__in=allowed_block_ids)
+            items_qs = items_qs.filter(block_id__in=allowed_block_ids)
+        blocks = list(blocks_qs)
+        items = list(items_qs)
 
         items_by_block: dict[int, list[BudgetItem]] = defaultdict(list)
         proj_totals: dict[str, Decimal] = defaultdict(lambda: ZERO)

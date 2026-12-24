@@ -4,7 +4,7 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 from django.db.models import Count, Q
 
-from apps.members.models import TECHNICAL_TEAM_TYPES, Member, MemberRoleType, Membership, OrgUnit, Role
+from apps.members.models import Member, MemberRoleType, Membership, OrgUnit, OrgUnitType, Role
 
 SEEDS = [
     "seed_org_units",
@@ -154,7 +154,7 @@ class Command(BaseCommand):
 
         # 6. Technical team hierarchy & PM eligibility invariants.
         misplaced_teams = OrgUnit.objects.filter(
-            is_active=True, type__in=TECHNICAL_TEAM_TYPES
+            is_active=True, type=OrgUnitType.TECHNICAL_TEAM
         ).exclude(parent__code="dept-projet")
         if misplaced_teams.exists():
             problems.append(
@@ -179,12 +179,10 @@ class Command(BaseCommand):
                 "Canonical program project 'fs-2027' must exist with project_type='technical' and hierarchy_role='program'"
             )
         else:
-            from apps.members.models import OrgUnitType
-
             fs_board = OrgUnit.objects.filter(code="fs-team-board", is_active=True).first()
-            if fs_board is None or fs_board.type != OrgUnitType.FS_DEPARTMENT:
+            if fs_board is None or fs_board.type != OrgUnitType.TECHNICAL_DEPARTMENT:
                 problems.append(
-                    "Canonical OrgUnit 'fs-team-board' (Team Board) must exist as an active 'fs_department'"
+                    "Canonical OrgUnit 'fs-team-board' (Team Board) must exist as an active 'technical_department'"
                 )
             for child_code, expected_depts in (("ic-2027", 6), ("ev-2027", 2)):
                 child = Project.objects.filter(code=child_code).first()

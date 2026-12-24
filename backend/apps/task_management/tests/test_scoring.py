@@ -38,16 +38,15 @@ class ConfidentialityTests(Api, APITestCase):
         self.assertEqual(self.scoring(self.t.engineer, "runs/", "post", {"season": self.t.season.pk}).status_code, 404)
 
     def test_a_head_and_club_admin_isolation(self):
-        """Policy D-3: Scoring belongs strictly to the 3 Ranking roles + superuser. Bare Club Admins meet 404
-        everywhere; active Heads meet 404 on scoring admin routes and see only own-department quality-inputs."""
+        """Option B Strict Club-Wide Confidentiality: Bare Club Admins and Department Heads meet 404
+        everywhere in /api/scoring/* (including /quality-inputs/). Only Superusers, Group 6E Ranking
+        Governance, Team Leads (4A), and Team Managers (4B) may access scoring."""
         for url in SCORING:
             self.assertEqual(self.scoring(self.t.club_admin, url).status_code, 404, f"club_admin:{url}")
-        for url in SCORING_ADMIN_ONLY:
             self.assertEqual(self.scoring(self.t.lead, url).status_code, 404, f"head:{url}")
         self.assertEqual(
             self.scoring(self.t.lead, f"dashboards/department/{self.t.electronics.pk}/").status_code, 404
         )
-        self.assertEqual(self.scoring(self.t.lead, "quality-inputs/").status_code, 200)
         for url in SCORING:
             self.assertEqual(self.scoring(self.t.scorer, url).status_code, 200, f"scorer:{url}")
         self.assertEqual(
@@ -77,19 +76,19 @@ class ConfidentialityTests(Api, APITestCase):
         url = f"deliverables/{self.item['id']}/"
         self.call(self.t.engineer, "post", url + "start/", None, 200)
         detail = self.call(self.t.engineer, "post", url + "submit/", {"evidence": EVIDENCE}, 201).json()
-        self.assertFalse(detail["rights"]["enter_quality"])
+        # Option B: enter_quality key is structurally omitted from rights for non-ranking users
+        self.assertNotIn("enter_quality", detail["rights"])
         self.call(self.t.lead, "post", f"submissions/{detail['submissions'][0]['id']}/review/",
                   {"decision": "validated"}, 201)
-        # Another department's Head and a bare Club Admin get 404.
-        self.assertEqual(self.scoring(self.t.aero_lead, f"quality-inputs/{self.item['id']}/", "put",
-                                      {"raw_quality": "4.5", "data_status": "complete"}).status_code, 404)
-        self.assertEqual(self.scoring(self.t.club_admin, f"quality-inputs/{self.item['id']}/", "put",
-                                      {"raw_quality": "4.5", "data_status": "complete"}).status_code, 404)
-        # Own department Head (D-3) can enter quality for own department.
-        head_resp = self.scoring(self.t.lead, f"quality-inputs/{self.item['id']}/", "put",
-                                 {"raw_quality": "4.2", "data_status": "complete"})
-        self.assertEqual((head_resp.status_code, head_resp.json()["raw_quality"]), (200, "4.2"))
-        # Ranking Admin can enter/update quality for any department.
+        # Department Heads (own or foreign) and bare Club Admins get 404 under Option B.
+        for denied in (self.t.lead, self.t.aero_lead, self.t.club_admin):
+            self.assertEqual(
+                self.scoring(denied, f"quality-inputs/{self.item['id']}/", "put",
+                             {"raw_quality": "4.5", "data_status": "complete"}).status_code,
+                404,
+                denied.email,
+            )
+        # Ranking Admin / Superuser enters/updates quality.
         response = self.scoring(self.t.scorer, f"quality-inputs/{self.item['id']}/", "put",
                                 {"raw_quality": "4.5", "data_status": "complete"})
         self.assertEqual((response.status_code, response.json()["raw_quality"]), (200, "4.5"))

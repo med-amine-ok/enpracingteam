@@ -418,9 +418,13 @@ class TaskWorkflowTests(APITestCase):
         response = self.act(self.t.lead, "validate", quality_mark=4)
         self.assertEqual(response.status_code, 200, response.content)
         task = response.json()
+        # Option B: quality_mark is stored in DB and visible to authorized ranking viewers (admin),
+        # while masked (None) in responses to non-ranking Department Heads.
         self.assertEqual(
-            (task["status"], task["quality_mark"], task["validated_by"]["id"]), ("validated", 4, self.t.lead.id)
+            (task["status"], task["quality_mark"], task["validated_by"]["id"]), ("validated", None, self.t.lead.id)
         )
+        self.as_member(self.t.admin)
+        self.assertEqual(self.client.get(f"/api/tasks/{self.task.id}/").json()["quality_mark"], 4)
         self.assertEqual(self.told(NotificationKind.TASK_VALIDATED), {"Engineer"})
         self.assertEqual(self.act(self.t.lead, "validate", quality_mark=5).status_code, 400)  # already validated
 

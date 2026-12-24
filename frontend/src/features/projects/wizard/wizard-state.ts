@@ -22,12 +22,152 @@ import type {
   WizardStepKey,
 } from "./wizard-types";
 
+export const PROGRAM_TEAM_BOARD_TEMP_ID = "tmp-org-team-board";
+export const PROGRAM_TEAM_LEAD_ROLE_TEMP_ID = "tmp-role-team-lead";
+export const PROGRAM_TEAM_MANAGER_ROLE_TEMP_ID = "tmp-role-team-manager";
+
 export const GROUP_NAME_TO_ROLE_TYPE: Record<string, "admin" | "head_of_department" | "member"> = {
   Admins: "admin",
   "Department Heads": "head_of_department",
   "Project Managers": "head_of_department",
   Members: "member",
 };
+
+export function isTeamBoardDepartmentSpec(d: { temp_id?: string; is_team_board?: boolean }): boolean {
+  return Boolean(d.is_team_board || d.temp_id === PROGRAM_TEAM_BOARD_TEMP_ID);
+}
+
+export function isTeamBoardLeadRoleSpec(r: { temp_id?: string; is_team_board_lead?: boolean }): boolean {
+  return Boolean(r.is_team_board_lead || r.temp_id === PROGRAM_TEAM_LEAD_ROLE_TEMP_ID);
+}
+
+export function isTeamBoardManagerRoleSpec(r: { temp_id?: string; is_team_board_manager?: boolean }): boolean {
+  return Boolean(r.is_team_board_manager || r.temp_id === PROGRAM_TEAM_MANAGER_ROLE_TEMP_ID);
+}
+
+/**
+ * Dynamically enforce mandatory Team Board department & predefined Team Lead / optional Team Manager
+ * roles on Technical Programs using backend-provided `bootstrap.program_team_board_defaults`.
+ */
+export function ensureProgramTeamBoardState(
+  state: WizardState,
+  bootstrap: WizardBootstrap,
+  isTech: boolean,
+  seedOptionalTeamManager = false,
+): WizardState {
+  if (!isTech) {
+    return state;
+  }
+  const isProgram = state.basics.hierarchy_role === "program";
+  if (!isProgram) {
+    const nextNewDepts = state.child_departments.new_departments.filter((d) => !isTeamBoardDepartmentSpec(d));
+    const nextNewRoles = state.roles.new_roles.filter(
+      (r) => !isTeamBoardLeadRoleSpec(r) && !isTeamBoardManagerRoleSpec(r),
+    );
+    if (
+      nextNewDepts.length === state.child_departments.new_departments.length &&
+      nextNewRoles.length === state.roles.new_roles.length
+    ) {
+      return state;
+    }
+    return {
+      ...state,
+      child_departments: { ...state.child_departments, new_departments: nextNewDepts },
+      roles: { ...state.roles, new_roles: nextNewRoles },
+    };
+  }
+
+  const defaults = bootstrap.program_team_board_defaults;
+  const deptName = defaults?.department.name || "Team Board";
+  const deptShort = defaults?.department.short_name || "TB";
+  const adminsGroup = bootstrap.permission_groups.find((g) => g.name === "Admins") ?? bootstrap.permission_groups[0];
+  const leadCfg = defaults?.team_lead_role;
+  const mgrCfg = defaults?.team_manager_role;
+
+  let nextNewDepts = [...state.child_departments.new_departments];
+  let boardSpec = nextNewDepts.find((d) => isTeamBoardDepartmentSpec(d));
+  if (!boardSpec) {
+    boardSpec = {
+      temp_id: PROGRAM_TEAM_BOARD_TEMP_ID,
+      name: deptName,
+      short_name: deptShort,
+      is_team_board: true,
+    };
+    nextNewDepts = [boardSpec, ...nextNewDepts];
+  } else if (!boardSpec.is_team_board) {
+    nextNewDepts = nextNewDepts.map((d) =>
+      d.temp_id === boardSpec!.temp_id ? { ...d, is_team_board: true } : d,
+    );
+  }
+  const boardRef = boardSpec.temp_id;
+
+  let nextNewRoles = [...state.roles.new_roles];
+  const rolesWereEmpty = nextNewRoles.length === 0 && state.roles.selected_roles.length === 0;
+  const hasLead = nextNewRoles.some((r) => isTeamBoardLeadRoleSpec(r));
+  if (!hasLead) {
+    nextNewRoles = [
+      {
+        temp_id: PROGRAM_TEAM_LEAD_ROLE_TEMP_ID,
+        name: leadCfg?.name || "Team Lead",
+        role_type: "admin",
+        permission_group_id: leadCfg?.permission_group_id ?? adminsGroup?.id ?? 0,
+        org_unit_ref: boardRef,
+        subsystem_ref: null,
+        can_be_project_manager: true,
+        is_leadership: true,
+        is_project_specific: true,
+        is_team_board_lead: true,
+      },
+      ...nextNewRoles,
+    ];
+  } else {
+    nextNewRoles = nextNewRoles.map((r) =>
+      isTeamBoardLeadRoleSpec(r)
+        ? {
+            ...r,
+            org_unit_ref: boardRef,
+            subsystem_ref: null,
+            role_type: "admin",
+            can_be_project_manager: true,
+            is_leadership: true,
+            is_team_board_lead: true,
+          }
+        : r,
+    );
+  }
+
+  if (seedOptionalTeamManager || rolesWereEmpty) {
+    const hasMgr = nextNewRoles.some((r) => isTeamBoardManagerRoleSpec(r));
+    if (!hasMgr) {
+      const mgrRole: NewRoleSpec = {
+        temp_id: PROGRAM_TEAM_MANAGER_ROLE_TEMP_ID,
+        name: mgrCfg?.name || "Team Manager",
+        role_type: "admin",
+        permission_group_id: mgrCfg?.permission_group_id ?? adminsGroup?.id ?? 0,
+        org_unit_ref: boardRef,
+        subsystem_ref: null,
+        can_be_project_manager: false,
+        is_leadership: true,
+        is_project_specific: true,
+        is_team_board_manager: true,
+      };
+      nextNewRoles = [nextNewRoles[0], mgrRole, ...nextNewRoles.slice(1)];
+    }
+  }
+
+  return {
+    ...state,
+    child_departments: {
+      ...state.child_departments,
+      existing_org_unit_ids: state.org_structure.mode === "new" ? [] : state.child_departments.existing_org_unit_ids,
+      new_departments: nextNewDepts,
+    },
+    roles: {
+      selected_roles: state.org_structure.mode === "new" ? [] : state.roles.selected_roles,
+      new_roles: nextNewRoles,
+    },
+  };
+}
 
 export function asWizardStepKey(key: string): WizardStepKey {
   if (key === "roster" || key === "assignments") {
@@ -133,8 +273,15 @@ export function hydrateWizardState(draft: WizardDraft, bootstrap: WizardBootstra
   };
 
   const rawNewOrg = (rawOrg.new_org_unit as Record<string, unknown> | null | undefined) ?? {};
+  const isTechProgram = isTech && basics.hierarchy_role === "program";
   const orgMode: "existing" | "new" =
-    isTech && basics.hierarchy_role === "part" ? "existing" : rawOrg.mode === "new" ? "new" : "existing";
+    isTech && basics.hierarchy_role === "part"
+      ? "existing"
+      : isTechProgram
+        ? "new"
+        : rawOrg.mode === "new"
+          ? "new"
+          : "existing";
 
   const org_structure: OrgStructureState = {
     mode: orgMode,
@@ -216,6 +363,12 @@ export function hydrateWizardState(draft: WizardDraft, bootstrap: WizardBootstra
               ? r.is_leadership
               : roleType === "admin" || roleType === "head_of_department",
           is_project_specific: r.is_project_specific !== false,
+          ...(r.is_team_board_lead || String(r.temp_id ?? "") === PROGRAM_TEAM_LEAD_ROLE_TEMP_ID
+            ? { is_team_board_lead: true }
+            : {}),
+          ...(r.is_team_board_manager || String(r.temp_id ?? "") === PROGRAM_TEAM_MANAGER_ROLE_TEMP_ID
+            ? { is_team_board_manager: true }
+            : {}),
         };
       })
     : [];
@@ -246,7 +399,7 @@ export function hydrateWizardState(draft: WizardDraft, bootstrap: WizardBootstra
       : [],
   };
 
-  return {
+  const hydrated: WizardState = {
     basics,
     org_structure,
     child_departments,
@@ -254,6 +407,7 @@ export function hydrateWizardState(draft: WizardDraft, bootstrap: WizardBootstra
     roles,
     members_assignments,
   };
+  return ensureProgramTeamBoardState(hydrated, bootstrap, isTech, false);
 }
 
 /** Serialize one wizard step into the exact backend payload shape. */
@@ -277,8 +431,9 @@ export function serializeStepPayload(
         end_date: state.basics.end_date || null,
         description: state.basics.description.trim(),
       };
-    case "org_structure":
-      return state.org_structure.mode === "new"
+    case "org_structure": {
+      const effectiveMode = isTech && state.basics.hierarchy_role === "program" ? "new" : state.org_structure.mode;
+      return effectiveMode === "new"
         ? {
             mode: "new",
             existing_org_unit_id: null,
@@ -296,6 +451,7 @@ export function serializeStepPayload(
             new_org_unit: null,
             participating_org_unit_ids: isTech ? [] : state.org_structure.participating_org_unit_ids,
           };
+    }
     case "child_departments":
       return {
         existing_org_unit_ids: state.org_structure.mode === "new" ? [] : state.child_departments.existing_org_unit_ids,
@@ -322,7 +478,10 @@ export function serializeStepPayload(
       };
     case "roles":
       return {
-        selected_roles: state.roles.selected_roles,
+        selected_roles:
+          isTech && state.basics.hierarchy_role === "program" && state.org_structure.mode === "new"
+            ? []
+            : state.roles.selected_roles,
         new_roles: state.roles.new_roles,
       };
     case "members_assignments":
@@ -345,6 +504,7 @@ export type ParticipatingDeptOption = {
   name: string;
   is_new: boolean;
   type: string;
+  is_team_board?: boolean;
 };
 
 /** Resolve all active participating departments for the current wizard state. */
@@ -361,7 +521,13 @@ export function getParticipatingDepartments(
       if (u) out.push({ ref: id, name: u.name, is_new: false, type: u.type });
     }
     for (const d of state.child_departments.new_departments) {
-      out.push({ ref: d.temp_id, name: d.name, is_new: true, type: "technical_department" });
+      out.push({
+        ref: d.temp_id,
+        name: d.name,
+        is_new: true,
+        type: "technical_department",
+        is_team_board: isTeamBoardDepartmentSpec(d),
+      });
     }
     return out;
   }

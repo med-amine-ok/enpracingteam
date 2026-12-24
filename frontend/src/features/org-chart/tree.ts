@@ -24,8 +24,6 @@ const TYPE_ORDER: UnitType[] = [
   "governing_body",
   "club_department",
   "club_pole",
-  "fs_team",
-  "fs_department",
   "technical_team",
   "technical_department",
 ];

@@ -146,7 +146,7 @@ export function TeamsView({ tasks, onOpen }: { tasks: Task[]; onOpen: (unit: Uni
   return (
     <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
       {byUnit(tasks).map(({ unit, tasks: own }) => {
-        const colours = unitLivery(unit.code);
+        const colours = unitLivery(unit.code, unit.type);
         const numbers = figures(own);
         return (
           <li

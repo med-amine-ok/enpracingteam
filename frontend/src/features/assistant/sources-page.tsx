@@ -11,9 +11,19 @@ import { Card, LinesPlaceholder } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
 import { SelectField } from "@/components/ui/select-field";
 import { TextField } from "@/components/ui/text-field";
+import { useOrgUnits } from "@/features/members/use-members";
 import { clubToday } from "@/lib/dates";
 import { errorText } from "@/lib/error-text";
-import { ACCEPTED_SOURCES, addSource, deleteSource, rereadSource, type Source, type SourceStatus } from "./api";
+import {
+  ACCEPTED_SOURCES,
+  SOURCE_VISIBILITIES,
+  addSource,
+  deleteSource,
+  rereadSource,
+  type Source,
+  type SourceStatus,
+  type SourceVisibility,
+} from "./api";
 import { AssistantTabs, seasonName } from "./assistant-page";
 import { refreshAssistant, useAssistantRights, useSources } from "./queries";
 
@@ -67,14 +77,28 @@ function AddSource() {
   const today = clubToday(new Date());
   const [year, month] = today.split("-").map(Number);
   const current = month >= 9 ? year : year - 1;
+  const units = useOrgUnits();
   const [title, setTitle] = useState("");
   const [season, setSeason] = useState(String(current));
+  const [visibility, setVisibility] = useState<SourceVisibility>("public");
+  const [orgUnitId, setOrgUnitId] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [inputKey, setInputKey] = useState(0);
+  const activeUnits = (units.data ?? []).filter((u) => u.is_active && u.type !== "root" && u.type !== "governing_body");
+  const needsUnit = visibility === "team";
   const add = useMutation({
-    mutationFn: () => addSource({ title: title.trim(), season: Number(season), file: file! }),
+    mutationFn: () =>
+      addSource({
+        title: title.trim(),
+        season: Number(season),
+        visibility,
+        org_unit_id: needsUnit && orgUnitId ? Number(orgUnitId) : null,
+        file: file!,
+      }),
     onSuccess: async () => {
       setTitle("");
+      setVisibility("public");
+      setOrgUnitId("");
       setFile(null);
       setInputKey((key) => key + 1);
       await refreshAssistant(queryClient);
@@ -87,7 +111,7 @@ function AddSource() {
         className="space-y-4"
         onSubmit={(event: FormEvent) => {
           event.preventDefault();
-          if (title.trim() && file) {
+          if (title.trim() && file && (!needsUnit || orgUnitId)) {
             add.mutate();
           }
         }}
@@ -109,6 +133,39 @@ function AddSource() {
             ))}
           </SelectField>
         </div>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <SelectField
+            label={t("visibilityLabel")}
+            value={visibility}
+            onChange={(event) => {
+              const next = event.target.value as SourceVisibility;
+              setVisibility(next);
+              if (next !== "team") {
+                setOrgUnitId("");
+              }
+            }}
+          >
+            {SOURCE_VISIBILITIES.map((value) => (
+              <option key={value} value={value}>
+                {t(`visibility.${value}`)}
+              </option>
+            ))}
+          </SelectField>
+          {needsUnit ? (
+            <SelectField
+              label={t("orgUnitLabel")}
+              value={orgUnitId}
+              onChange={(event) => setOrgUnitId(event.target.value)}
+            >
+              <option value="">{t("chooseOrgUnit")}</option>
+              {activeUnits.map((unit) => (
+                <option key={unit.id} value={unit.id}>
+                  {unit.name}
+                </option>
+              ))}
+            </SelectField>
+          ) : null}
+        </div>
         <div className="space-y-1.5">
           <label htmlFor={fileId} className="block text-xs font-semibold tracking-widest text-muted uppercase">
             {t("fileLabel")}
@@ -124,7 +181,7 @@ function AddSource() {
           />
           <p className="text-xs text-muted">{t("fileHint")}</p>
         </div>
-        <Button type="submit" loading={add.isPending} disabled={!title.trim() || !file}>
+        <Button type="submit" loading={add.isPending} disabled={!title.trim() || !file || (needsUnit && !orgUnitId)}>
           <FileUp className="size-4" aria-hidden="true" />
           {t("addSource")}
         </Button>
@@ -161,6 +218,10 @@ function SourceRow({ source }: { source: Source }) {
           {source.title}
         </span>
         <Badge tone="neutral">{seasonName(source.season)}</Badge>
+        <Badge tone={source.visibility === "public" ? "neutral" : "info"}>
+          {t(`visibility.${source.visibility}`)}
+          {source.org_unit ? ` · ${source.org_unit.name}` : ""}
+        </Badge>
         <Badge tone={TONES[source.status]}>{t(`status.${source.status}`)}</Badge>
       </div>
       <p className="text-xs text-muted">

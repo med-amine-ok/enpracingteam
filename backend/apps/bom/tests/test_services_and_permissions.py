@@ -42,13 +42,13 @@ class BomServiceAndPermissionsTests(TestCase):
             code="dept-projet", name="Project Department", type=OrgUnitType.CLUB_DEPARTMENT, parent=cls.root
         )
         cls.fs_team = OrgUnit.objects.create(
-            code="fs-team", name="Formula Student Team", type=OrgUnitType.FS_TEAM, parent=cls.dept_proj
+            code="fs-team", name="Formula Student Team", type=OrgUnitType.TECHNICAL_TEAM, parent=cls.dept_proj
         )
         cls.fs_powertrain = OrgUnit.objects.create(
-            code="fs-powertrain", name="Powertrain", type=OrgUnitType.FS_DEPARTMENT, parent=cls.fs_team
+            code="fs-powertrain", name="Powertrain", type=OrgUnitType.TECHNICAL_DEPARTMENT, parent=cls.fs_team
         )
         cls.fs_suspension = OrgUnit.objects.create(
-            code="fs-suspension", name="Suspension", type=OrgUnitType.FS_DEPARTMENT, parent=cls.fs_team
+            code="fs-suspension", name="Suspension", type=OrgUnitType.TECHNICAL_DEPARTMENT, parent=cls.fs_team
         )
         cls.rov_team = OrgUnit.objects.create(
             code="rov-team", name="ROV Team", type=OrgUnitType.TECHNICAL_TEAM, parent=cls.dept_proj
@@ -62,16 +62,16 @@ class BomServiceAndPermissionsTests(TestCase):
             code="president", name="President", role_type=MemberRoleType.ADMIN, scope=RoleScope.CLUB
         )
         cls.r_fs_admin = Role.objects.create(
-            code="team-lead", name="Team Lead", role_type=MemberRoleType.ADMIN, scope=RoleScope.FS_TEAM
+            code="team-lead", name="Team Lead", role_type=MemberRoleType.ADMIN, scope=RoleScope.TECHNICAL
         )
         cls.r_rov_admin = Role.objects.create(
-            code="rov-lead", name="ROV Lead", role_type=MemberRoleType.ADMIN, scope=RoleScope.TECHNICAL_PROJECT
+            code="rov-lead", name="ROV Lead", role_type=MemberRoleType.ADMIN, scope=RoleScope.TECHNICAL
         )
         cls.r_fs_head = Role.objects.create(
-            code="fs-dept-head", name="FS Dept Head", role_type=MemberRoleType.HEAD_OF_DEPARTMENT, scope=RoleScope.FS_TEAM
+            code="fs-dept-head", name="FS Dept Head", role_type=MemberRoleType.HEAD_OF_DEPARTMENT, scope=RoleScope.TECHNICAL
         )
         cls.r_member = Role.objects.create(
-            code="fs-eng", name="FS Engineer", role_type=MemberRoleType.MEMBER, scope=RoleScope.FS_TEAM
+            code="fs-eng", name="FS Engineer", role_type=MemberRoleType.MEMBER, scope=RoleScope.TECHNICAL
         )
 
         # Members

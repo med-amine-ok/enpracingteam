@@ -287,7 +287,7 @@ class MemberSheetSerializer(serializers.Serializer):
     objectives = GoalSerializer(many=True)
     tasks = SheetTasksSerializer()
     presence = SheetPresenceSerializer()
-    contributions = SheetContributionsSerializer()
+    contributions = SheetContributionsSerializer(allow_null=True)
     warnings = SheetWarningSerializer(many=True)
     trainings = TrainingSerializer(many=True)
     volunteering = SheetVolunteeringSerializer()

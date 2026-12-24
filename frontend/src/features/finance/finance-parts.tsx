@@ -18,6 +18,7 @@ import { useFormatter, useTranslations } from "next-intl";
 import { Badge } from "@/components/ui/badge";
 import { PageTabs } from "@/components/ui/page-tabs";
 import { SelectField } from "@/components/ui/select-field";
+import { useMe } from "@/features/auth/use-me";
 import { cn } from "@/lib/utils";
 import type { Budget, ExpenseCategory, FinanceSummary } from "./api";
 
@@ -31,15 +32,17 @@ const TABS = [
   { key: "plan", href: "/finance/plan", icon: ClipboardList, right: "plan" },
 ] as const;
 
-/** The pages of the finance module, under its title: those the viewer may see (all while unknown). */
+/** The pages of the finance module, under its title: those the viewer may see. */
 export function FinanceTabs({ current, summary }: { current: (typeof TABS)[number]["key"]; summary?: FinanceSummary }) {
   const t = useTranslations("Finance");
+  const me = useMe();
+  const canAccessPlan = Boolean(me.data?.capabilities?.can_access_finance);
   const shown = TABS.filter(
-    ({ right }) =>
-      right === "plan" ||
-      !summary ||
-      (right === "budgets" ? summary.can_see_budgets : summary.can_see_sponsors) ||
-      right === current,
+    ({ key, right }) =>
+      key === current ||
+      (right === "plan"
+        ? canAccessPlan
+        : !summary || (right === "budgets" ? summary.can_see_budgets : summary.can_see_sponsors)),
   );
   return (
     <PageTabs

@@ -9,16 +9,16 @@ export const planKeys = {
   items: (filters: BudgetPlanItemFilters = {}) => ["finance-plan-items", filters] as const,
 };
 
-export function usePlanSummary() {
-  return useQuery({ queryKey: planKeys.summary, queryFn: fetchPlanSummary });
+export function usePlanSummary(enabled = true) {
+  return useQuery({ queryKey: planKeys.summary, queryFn: fetchPlanSummary, enabled });
 }
 
-export function usePlanBlocks() {
-  return useQuery({ queryKey: planKeys.blocks, queryFn: fetchPlanBlocks });
+export function usePlanBlocks(enabled = true) {
+  return useQuery({ queryKey: planKeys.blocks, queryFn: fetchPlanBlocks, enabled });
 }
 
-export function usePlanItems(filters: BudgetPlanItemFilters = {}) {
-  return useQuery({ queryKey: planKeys.items(filters), queryFn: () => fetchPlanItems(filters) });
+export function usePlanItems(filters: BudgetPlanItemFilters = {}, enabled = true) {
+  return useQuery({ queryKey: planKeys.items(filters), queryFn: () => fetchPlanItems(filters), enabled });
 }
 
 export function refreshPlan(queryClient: QueryClient) {

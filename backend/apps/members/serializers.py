@@ -18,11 +18,9 @@ from .access import (
     is_club_admin,
     is_ranking_role,
 )
+from .authorization import access_context_for
 from .models import (
     ALWAYS_EMAILED,
-    TECHNICAL_DEPT_TYPES,
-    TECHNICAL_ROLE_SCOPES,
-    TECHNICAL_TEAM_TYPES,
     AlumniProfile,
     EmailTopic,
     Member,
@@ -32,13 +30,15 @@ from .models import (
     Membership,
     OrgUnit,
     OrgUnitType,
+    PREPARATORY_LEVELS,
     Role,
+    RoleCapability,
     RoleScope,
     RoleScopeLevel,
     StudyLevel,
 )
 from .rules import charter_problems
-from .services import MemberService, RANKING_GROUPS
+from .services import GroupSyncService, MemberService, RANKING_GROUPS
 
 
 def _viewer_can_see_ranking_memberships(request, target_member_id: int) -> bool:
@@ -138,11 +138,12 @@ class OrgUnitSerializer(serializers.ModelSerializer):
             "head_member",
             "head_member_id",
             "member_count",
+            "is_team_board",
             "is_temporary",
             "is_active",
             "is_system_seeded",
         ]
-        read_only_fields = ["id", "is_system_seeded"]
+        read_only_fields = ["id", "is_team_board", "is_system_seeded"]
 
     @extend_schema_field(MemberSummarySerializer(allow_null=True))
     def get_head_member(self, obj):
@@ -298,6 +299,11 @@ class RoleSerializer(serializers.ModelSerializer):
     is_leadership = serializers.BooleanField(required=False)
     grants_executive_bureau = serializers.BooleanField(required=False)
     can_be_project_manager = serializers.BooleanField(required=False)
+    capabilities = serializers.ListField(
+        child=serializers.ChoiceField(choices=RoleCapability.choices),
+        required=False,
+        read_only=True,
+    )
 
     class Meta:
         model = Role
@@ -315,6 +321,7 @@ class RoleSerializer(serializers.ModelSerializer):
             "is_leadership",
             "grants_executive_bureau",
             "can_be_project_manager",
+            "capabilities",
             "is_system_seeded",
         ]
         read_only_fields = ["id", "is_system_seeded"]
@@ -363,6 +370,10 @@ class OrgRoleWriteSerializer(serializers.ModelSerializer):
     is_leadership = serializers.BooleanField(required=False)
     grants_executive_bureau = serializers.BooleanField(required=False)
     can_be_project_manager = serializers.BooleanField(required=False)
+    capabilities = serializers.ListField(
+        child=serializers.ChoiceField(choices=RoleCapability.choices),
+        required=False,
+    )
 
     class Meta:
         model = Role
@@ -379,6 +390,7 @@ class OrgRoleWriteSerializer(serializers.ModelSerializer):
             "is_leadership",
             "grants_executive_bureau",
             "can_be_project_manager",
+            "capabilities",
         ]
 
 
@@ -585,10 +597,13 @@ class MemberDetailSerializer(MemberSerializer):
 
 
 class RankingCapabilitiesSerializer(serializers.Serializer):
+    can_access_monthly = serializers.BooleanField()
+    can_publish_monthly = serializers.BooleanField()
     can_manage_quality_inputs = serializers.BooleanField()
     is_ranking_admin = serializers.BooleanField()
     is_ranking_config_admin = serializers.BooleanField()
     is_ranking_publish_admin = serializers.BooleanField()
+    team_ranking_unit_ids = serializers.ListField(child=serializers.IntegerField())
 
 
 class CapabilitiesSerializer(serializers.Serializer):
@@ -599,26 +614,32 @@ class CapabilitiesSerializer(serializers.Serializer):
     can_manage_memberships = serializers.BooleanField()
     headed_department_ids = serializers.ListField(child=serializers.IntegerField())
     headed_club_department_ids = serializers.ListField(child=serializers.IntegerField())
-    headed_fs_department_ids = serializers.ListField(child=serializers.IntegerField())
     headed_technical_department_ids = serializers.ListField(child=serializers.IntegerField())
     technical_team_admin_org_ids = serializers.ListField(child=serializers.IntegerField())
     managed_project_ids = serializers.ListField(child=serializers.IntegerField())
     is_department_head = serializers.BooleanField()
     is_club_department_head = serializers.BooleanField()
-    is_fs_department_head = serializers.BooleanField()
-    is_fs_team_admin = serializers.BooleanField()
+    is_team_board_member = serializers.BooleanField()
     can_manage_subsystems = serializers.BooleanField()
     can_create_projects = serializers.BooleanField()
+    can_access_finance = serializers.BooleanField()
+    can_manage_finance_accounting = serializers.BooleanField()
+    can_manage_sponsorships = serializers.BooleanField()
+    can_manage_inventory = serializers.BooleanField()
+    can_manage_equipment = serializers.BooleanField()
+    can_certify_equipment = serializers.BooleanField()
+    can_manage_assistant_sources = serializers.BooleanField()
     ranking = RankingCapabilitiesSerializer(required=False, allow_null=True)
 
 
 class MeSerializer(MemberDetailSerializer):
     """The logged-in member: profile, memberships, language, e-mail preferences, and precomputed capabilities."""
 
-    muted_email_topics = serializers.ListField(
-        child=serializers.ChoiceField(choices=EmailTopic.choices),
-        read_only=True,
+    muted_email_topics = serializers.SerializerMethodField(
         help_text="The subjects of the e-mails the member turned off (the warnings are always e-mailed).",
+    )
+    available_email_topics = serializers.SerializerMethodField(
+        help_text="E-mail topics available to this member (omits ranking unless authorized under Option B).",
     )
     capabilities = serializers.SerializerMethodField()
 
@@ -626,76 +647,40 @@ class MeSerializer(MemberDetailSerializer):
         fields = MemberDetailSerializer.Meta.fields + [
             "language",
             "muted_email_topics",
+            "available_email_topics",
             "is_staff",
             "is_superuser",
             "capabilities",
         ]
 
+    @extend_schema_field(serializers.ListField(child=serializers.ChoiceField(choices=EmailTopic.choices)))
+    def get_muted_email_topics(self, obj):
+        ctx = access_context_for(obj)
+        allowed = set(ctx.available_email_topics())
+        return [t for t in (obj.muted_email_topics or []) if t in allowed]
+
+    @extend_schema_field(serializers.ListField(child=serializers.ChoiceField(choices=EmailTopic.choices)))
+    def get_available_email_topics(self, obj):
+        return access_context_for(obj).available_email_topics()
+
     @extend_schema_field(CapabilitiesSerializer)
     def get_capabilities(self, obj):
-        active = [m for m in obj.memberships.all() if m.end_date is None]
-        headed_dept_ids = sorted(
-            {m.org_unit_id for m in active if m.role.role_type == MemberRoleType.HEAD_OF_DEPARTMENT}
-        )
-        headed_club_dept_ids = sorted(
-            {
-                m.org_unit_id
-                for m in active
-                if m.role.role_type == MemberRoleType.HEAD_OF_DEPARTMENT
-                and m.role.scope == RoleScope.CLUB
-            }
-        )
-        headed_fs_dept_ids = sorted(
-            {
-                m.org_unit_id
-                for m in active
-                if m.role.role_type == MemberRoleType.HEAD_OF_DEPARTMENT
-                and m.role.scope == RoleScope.FS_TEAM
-            }
-        )
-        headed_technical_dept_ids = sorted(
-            {
-                m.org_unit_id
-                for m in active
-                if m.role.role_type == MemberRoleType.HEAD_OF_DEPARTMENT
-                and m.role.scope in TECHNICAL_ROLE_SCOPES
-                and m.org_unit.type in TECHNICAL_DEPT_TYPES
-            }
-        )
-        def _admin_team_root(m):
-            if m.role.code == BUREAU_MEMBER_ROLE:
-                return None
-            is_admin_role = m.role.role_type == MemberRoleType.ADMIN or (
-                m.role.permission_group_id
-                and m.role.permission_group is not None
-                and m.role.permission_group.name == "Admins"
-            )
-            if not is_admin_role:
-                return None
-            if m.org_unit.type in TECHNICAL_TEAM_TYPES:
-                return m.org_unit
-            if (
-                m.org_unit.type in (OrgUnitType.GOVERNING_BODY, *TECHNICAL_DEPT_TYPES)
-                and m.org_unit.parent_id is not None
-                and m.org_unit.parent is not None
-                and m.org_unit.parent.type in TECHNICAL_TEAM_TYPES
-            ):
-                return m.org_unit.parent
-            return None
+        ctx = access_context_for(obj)
+        club_admin = ctx.is_system_admin
+        headed_dept_ids = sorted(ctx.headed_department_ids)
+        headed_club_dept_ids = sorted(ctx.club_headed_direct_ids)
+        headed_technical_dept_ids = sorted(ctx.tech_headed_unit_ids)
+        technical_team_admin_org_ids = sorted(ctx.team_admin_root_ids)
+        managed_project_ids = sorted(ctx.managed_project_ids)
 
-        admin_team_roots = [root for m in active if (root := _admin_team_root(m)) is not None]
-        technical_team_admin_org_ids = sorted({root.id for root in admin_team_roots})
-        club_admin = is_club_admin(obj)
-        is_fs_team_admin = bool(
-            club_admin or any(root.type == OrgUnitType.FS_TEAM for root in admin_team_roots)
+        can_access_finance = bool(
+            club_admin
+            or ctx.can_view_all_finances
+            or ctx.can_manage_sponsorships
+            or ctx.can_fulfill_purchases
+            or ctx.operational_led_unit_ids
+            or ctx.managed_project_ids
         )
-        managed_project_ids = sorted({p.id for p in obj.managed_projects.all()})
-        role_codes = {m.role.code for m in active if m.role.code}
-        role_group_names = {
-            m.role.permission_group.name
-            for m in active
-            if m.role.permission_group_id and m.role.permission_group is not None
-        }
 
         caps = {
             "is_club_admin": club_admin,
@@ -705,47 +690,42 @@ class MeSerializer(MemberDetailSerializer):
             "can_manage_memberships": club_admin,
             "headed_department_ids": headed_dept_ids,
             "headed_club_department_ids": headed_club_dept_ids,
-            "headed_fs_department_ids": headed_fs_dept_ids,
             "headed_technical_department_ids": headed_technical_dept_ids,
             "technical_team_admin_org_ids": technical_team_admin_org_ids,
             "managed_project_ids": managed_project_ids,
             "is_department_head": bool(headed_dept_ids),
             "is_club_department_head": bool(headed_club_dept_ids),
-            "is_fs_department_head": bool(headed_fs_dept_ids),
-            "is_fs_team_admin": is_fs_team_admin,
+            "is_team_board_member": ctx.is_team_board_member,
             "can_manage_subsystems": bool(
                 club_admin
-                or is_fs_team_admin
                 or technical_team_admin_org_ids
-                or headed_fs_dept_ids
                 or headed_technical_dept_ids
             ),
-            "can_create_projects": bool(club_admin or headed_dept_ids or technical_team_admin_org_ids),
+            "can_create_projects": bool(
+                club_admin
+                or headed_club_dept_ids
+                or technical_team_admin_org_ids
+            ),
+            "can_access_finance": can_access_finance,
+            "can_manage_finance_accounting": ctx.can_manage_finance_accounting,
+            "can_manage_sponsorships": ctx.can_manage_sponsorships,
+            "can_manage_inventory": ctx.can_manage_inventory,
+            "can_manage_equipment": ctx.can_manage_equipment,
+            "can_certify_equipment": ctx.can_certify_equipment,
+            "can_manage_assistant_sources": ctx.can_manage_assistant_sources,
         }
 
-        is_rk_admin = bool(
-            obj.is_superuser
-            or "ranking-admin" in role_codes
-            or "Ranking Admins" in role_group_names
-        )
-        is_rk_config = bool(
-            obj.is_superuser
-            or "ranking-config-admin" in role_codes
-            or "Ranking Config Admins" in role_group_names
-        )
-        is_rk_publish = bool(
-            obj.is_superuser
-            or "ranking-publish-admin" in role_codes
-            or "Ranking Publish Admins" in role_group_names
-        )
-        can_quality = bool(is_rk_admin or headed_dept_ids)
-
-        if can_quality or is_rk_admin or is_rk_config or is_rk_publish:
+        # Option B Strict Confidentiality: ONLY emit `ranking` capability block for Superusers,
+        # Group 6E Ranking Governance roles, Team Leads (4A), and Assigned Team Managers (4B).
+        if ctx.can_access_ranking:
             caps["ranking"] = {
-                "can_manage_quality_inputs": can_quality,
-                "is_ranking_admin": is_rk_admin,
-                "is_ranking_config_admin": is_rk_config,
-                "is_ranking_publish_admin": is_rk_publish,
+                "can_access_monthly": ctx.can_access_monthly_ranking,
+                "can_publish_monthly": ctx.can_publish_monthly_ranking,
+                "can_manage_quality_inputs": ctx.can_access_quality_inputs,
+                "is_ranking_admin": ctx.ranking_governance.is_admin,
+                "is_ranking_config_admin": ctx.ranking_governance.is_config_admin,
+                "is_ranking_publish_admin": ctx.ranking_governance.is_publish_admin,
+                "team_ranking_unit_ids": sorted(ctx.ranking_team_root_ids),
             }
         return caps
 
@@ -768,7 +748,25 @@ class MemberPreferencesSerializer(serializers.ModelSerializer):
     def validate_muted_email_topics(self, topics):
         if any(topic in ALWAYS_EMAILED for topic in topics):
             raise serializers.ValidationError(_("The warnings and exclusions are always e-mailed (charter)."))
+        if self.instance is not None:
+            allowed = set(access_context_for(self.instance).available_email_topics())
+            if any(topic not in allowed for topic in topics):
+                raise serializers.ValidationError(_("One or more email topics are not valid."))
         return sorted(set(topics))
+
+    def validate_study_level(self, level):
+        # Charter Art. 13: prevent self-bypassing preparatory-class unit restriction.
+        if (
+            self.instance is not None
+            and level
+            and self.instance.study_level in PREPARATORY_LEVELS
+            and level not in PREPARATORY_LEVELS
+            and not is_club_admin(self.instance)
+        ):
+            raise serializers.ValidationError(
+                _("Contact a club administrator to update a preparatory-class study level.")
+            )
+        return level
 
     def validate_race_number(self, number):
         taken = (
@@ -853,13 +851,19 @@ def join_projects(member, projects):
             to_create.append(ProjectMember(project=project, member=member, start_date=today))
         else:
             pm.is_active = True
+            pm.is_project_manager = False
+            pm.role_ref = None
             pm.start_date = today
             pm.end_date = None
             to_reactivate.append(pm)
     if to_create:
         ProjectMember.objects.bulk_create(to_create)
     if to_reactivate:
-        ProjectMember.objects.bulk_update(to_reactivate, ["is_active", "start_date", "end_date"])
+        ProjectMember.objects.bulk_update(
+            to_reactivate, ["is_active", "is_project_manager", "role_ref", "start_date", "end_date"]
+        )
+    if to_create or to_reactivate:
+        GroupSyncService.sync_member(member.pk, sync_staff=True)
 
 
 def _open_projects():
@@ -955,10 +959,16 @@ def membership_attrs(attrs, adding):
         raise serializers.ValidationError({"org_unit_id": _("You cannot add members to this unit.")})
     if role.scope not in allowed_scopes_for(unit):
         raise serializers.ValidationError({"role_id": _("This role is not one of this unit's.")})
+    if is_ranking_role(role) and not getattr(adding.viewer, "is_superuser", False):
+        raise serializers.ValidationError({"role_id": _("Only a superuser assigns a ranking role.")})
     if role.is_leadership and not adding.is_admin:
-        raise serializers.ValidationError({"role_id": _("Only a club admin gives a leadership role.")})
-    if is_ranking_role(role) and not adding.is_admin:
-        raise serializers.ValidationError({"role_id": _("Only a club admin assigns a ranking role.")})
+        # Team Board admins may assign non-ADMIN leadership (e.g. Technical Dept Head) strictly inside their own team.
+        if not (
+            adding.is_team_board
+            and unit.pk in adding.ctx.team_admin_unit_ids
+            and role.role_type != MemberRoleType.ADMIN
+        ):
+            raise serializers.ValidationError({"role_id": _("Only a club admin gives a leadership role.")})
     if role.is_leadership or is_ranking_role(role):
         attrs["member_level"] = None
     elif not attrs.get("member_level"):
@@ -975,8 +985,10 @@ def set_projects(member, projects, within=None):
     ).exclude(project_id__in=wanted)
     if within is not None:
         ending = ending.filter(project_id__in=within)
-    ending.update(is_active=False, is_project_manager=False, end_date=timezone.localdate())
+    ended_count = ending.update(is_active=False, is_project_manager=False, end_date=timezone.localdate())
     join_projects(member, projects)
+    if ended_count:
+        GroupSyncService.sync_member(member.pk, sync_staff=True)
 
 
 class MemberManageSerializer(serializers.ModelSerializer):
@@ -1050,8 +1062,13 @@ class MemberManageSerializer(serializers.ModelSerializer):
     def get_memberships(self, member):
         current = member.memberships.filter(end_date__isnull=True).select_related(
             "org_unit", "role", "role__permission_group", "subsystem"
-        )
-        return MembershipSerializer(current.order_by("-is_primary", "org_unit__name"), many=True).data
+        ).order_by("-is_primary", "org_unit__name")
+        request = self.context.get("request")
+        viewer = getattr(request, "user", None) if request else None
+        # SEC-H03 / Option B: strip confidential ranking memberships unless Superuser.
+        if not (viewer and getattr(viewer, "is_superuser", False)):
+            current = [m for m in current if not is_ranking_role(m.role)]
+        return MembershipSerializer(current, many=True).data
 
     @extend_schema_field(serializers.ListField(child=serializers.IntegerField()))
     def get_projects(self, member):

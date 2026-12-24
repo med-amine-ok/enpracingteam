@@ -66,7 +66,7 @@ const DASHBOARD: Dashboard = {
   ],
   departments: [
     {
-      unit: { id: 3, name: "Electronics", type: "fs_department" },
+      unit: { id: 3, name: "Electronics", type: "technical_department" },
       members: 4,
       validated: 2,
       in_progress: 6,

@@ -26,7 +26,6 @@ class WizardDefaultsSerializer(serializers.Serializer):
     root_org_unit_id = serializers.IntegerField(allow_null=True)
     project_department_id = serializers.IntegerField(allow_null=True)
     default_technical_parent_id = serializers.IntegerField(allow_null=True)
-    fs_team_id = serializers.IntegerField(allow_null=True)
 
 
 class WizardTechnicalProgramSerializer(serializers.Serializer):
@@ -114,10 +113,35 @@ class WizardDepartmentMemberSerializer(serializers.Serializer):
     member_level = serializers.CharField(allow_null=True)
 
 
+class WizardTeamBoardDepartmentDefaultSerializer(serializers.Serializer):
+    name = serializers.CharField()
+    short_name = serializers.CharField()
+    type = serializers.CharField()
+
+
+class WizardTeamBoardRoleDefaultSerializer(serializers.Serializer):
+    name = serializers.CharField()
+    role_type = serializers.CharField()
+    scope = serializers.CharField()
+    permission_group_id = serializers.IntegerField()
+    permission_group_name = serializers.CharField()
+    default_scope_level = serializers.CharField()
+    can_be_project_manager = serializers.BooleanField()
+    is_leadership = serializers.BooleanField()
+    mandatory = serializers.BooleanField()
+
+
+class WizardProgramTeamBoardDefaultsSerializer(serializers.Serializer):
+    department = WizardTeamBoardDepartmentDefaultSerializer()
+    team_lead_role = WizardTeamBoardRoleDefaultSerializer()
+    team_manager_role = WizardTeamBoardRoleDefaultSerializer()
+
+
 class WizardBootstrapResponseSerializer(serializers.Serializer):
     seasons = WizardSeasonSerializer(many=True)
     org_units = serializers.ListField(child=serializers.DictField())
     defaults = WizardDefaultsSerializer()
+    program_team_board_defaults = WizardProgramTeamBoardDefaultsSerializer()
     programs = WizardTechnicalProgramSerializer(many=True)
     technical_programs = WizardTechnicalProgramSerializer(many=True)
     technical_projects = WizardTechnicalProjectOptionSerializer(many=True)

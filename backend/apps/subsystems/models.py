@@ -38,7 +38,7 @@ class Subsystem(models.Model):
     project = models.ForeignKey(
         "projects.Project", on_delete=models.PROTECT, related_name="subsystems", verbose_name=_("project")
     )
-    # Technical org unit (fs_department or technical_department) that owns it. Enforced in services.
+    # Technical org unit (technical_department) that owns it. Enforced in services.
     org_unit = models.ForeignKey(
         "members.OrgUnit",
         on_delete=models.PROTECT,

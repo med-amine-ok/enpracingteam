@@ -18,7 +18,8 @@ class ExclusionTwoPeopleTests(DisciplineTestCase):
                             status=201)
         url = f"/api/discipline/exclusions/{exclusion['id']}/confirm/"
         self.assertEqual(self.send(t.chair, "post", url).status_code, 403)
-        self.ok(t.tm, "post", url)  # another member of the Bureau
+        self.assertEqual(self.send(t.tm, "post", url).status_code, 403)  # Decision 1: team-manager is not SysAdmin
+        self.ok(t.admin, "post", url)  # System Admin confirms
         t.outsider.refresh_from_db()
         self.assertFalse(t.outsider.is_active)
 
@@ -36,7 +37,7 @@ class ExclusionTwoPeopleTests(DisciplineTestCase):
         type(t.lead).objects.filter(pk=t.lead.pk).update(is_staff=True)
         exclusion = self.ok(t.chair, "post", "/api/discipline/exclusions/", {"member_id": t.lead.id, **THEFT},
                             status=201)
-        self.ok(t.tm, "post", f"/api/discipline/exclusions/{exclusion['id']}/confirm/")
+        self.ok(t.admin, "post", f"/api/discipline/exclusions/{exclusion['id']}/confirm/")
         t.lead.refresh_from_db()
         self.assertFalse(t.lead.is_staff)
         self.assertFalse(t.lead.groups.filter(name=DEPARTMENT_HEADS_GROUP).exists())

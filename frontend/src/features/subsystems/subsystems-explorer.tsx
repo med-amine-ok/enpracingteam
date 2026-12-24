@@ -63,15 +63,34 @@ export function SubsystemsExplorer() {
   const mineQuery = useMySubsystems(includeCompleteMine, tab === "mine");
 
   const techProjects = (projects.data ?? []).filter((p) => p.project_type === "technical");
-  const techUnits = (orgUnits.data ?? []).filter(
-    (u) => u.is_active && (u.type === "fs_department" || u.type === "technical_department"),
-  );
+  const techUnits = (orgUnits.data ?? []).filter((u) => u.is_active && u.type === "technical_department");
 
   const caps = me.data?.capabilities;
-  const canCreate = Boolean(caps?.is_club_admin || caps?.is_system_admin || caps?.can_manage_subsystems);
-  const canClone = Boolean(
-    caps?.is_club_admin || caps?.is_system_admin || (caps?.technical_team_admin_org_ids?.length ?? 0) > 0,
+  const isSysAdmin = Boolean(caps?.is_club_admin || caps?.is_system_admin);
+  const canCreate = Boolean(isSysAdmin || caps?.can_manage_subsystems);
+  const canClone = Boolean(isSysAdmin || (caps?.technical_team_admin_org_ids?.length ?? 0) > 0);
+  const ledDeptIds = new Set(
+    (me.data?.memberships ?? [])
+      .filter((m) => m.end_date === null && (m.role.is_leadership || m.role.role_type === "head_of_department"))
+      .map((m) => m.org_unit.id),
   );
+  const adminTeamIds = new Set(caps?.technical_team_admin_org_ids ?? []);
+  const creatableUnits = isSysAdmin
+    ? techUnits
+    : techUnits.filter(
+        (u) => ledDeptIds.has(u.id) || (u.parent != null && adminTeamIds.has(u.parent)),
+      );
+  const creatableTeamIds = new Set(
+    creatableUnits.map((u) => u.parent).filter((pid): pid is number => pid != null),
+  );
+  const creatableProjects = isSysAdmin
+    ? techProjects
+    : techProjects.filter(
+        (p) =>
+          p.permissions.edit ||
+          adminTeamIds.has(p.org_unit.id) ||
+          creatableTeamIds.has(p.org_unit.id),
+      );
 
   // Inline create form state
   const [newName, setNewName] = useState("");
@@ -183,7 +202,7 @@ export function SubsystemsExplorer() {
                 className="h-10 w-full rounded-lg border border-line bg-surface px-3 text-sm text-ink focus:border-navy focus:outline-none"
               >
                 <option value="">{t("selectProject")}</option>
-                {techProjects.map((p) => (
+                {creatableProjects.map((p) => (
                   <option key={p.id} value={p.id}>
                     {p.name}
                   </option>
@@ -201,7 +220,7 @@ export function SubsystemsExplorer() {
                 className="h-10 w-full rounded-lg border border-line bg-surface px-3 text-sm text-ink focus:border-navy focus:outline-none"
               >
                 <option value="">{t("selectDepartment")}</option>
-                {techUnits.map((u) => (
+                {creatableUnits.map((u) => (
                   <option key={u.id} value={u.id}>
                     {u.name}
                   </option>

@@ -12,9 +12,11 @@ from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema
 from rest_framework import mixins, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
+from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
 from apps.members.models import Member
+from apps.members.permissions import RankingStealthPermission
 
 from . import scoring, workflow
 from .access import ranking_access_for
@@ -73,11 +75,18 @@ def member_month(request, member, month):
     contributions = ContributionPoint.objects.filter(
         member=member, occurred_on__gte=month.first, occurred_on__lte=month.last
     ).select_related("member", "proposed_by", "decided_by")
+    # SEC-M08: Never expose an assessor's private note back to the assessed member themselves.
+    assessment = None
+    if not access.is_viewer(member.pk):
+        assessment = (
+            MonthlyAssessment.objects.filter(member=member, month=month.first)
+            .select_related("assessed_by")
+            .first()
+        )
     data = {
         "member": member, "department": row["department"], "month": month.key, "published": published,
         "score": score_of(row, month, published),
-        "assessment": MonthlyAssessment.objects.filter(member=member, month=month.first)
-        .select_related("assessed_by").first(),
+        "assessment": assessment,
         "contributions": contributions,
         "permissions": {"assess": access.can_assess(member)},
     }
@@ -85,16 +94,25 @@ def member_month(request, member, month):
 
 
 class RankingViewSet(viewsets.ViewSet):
+    permission_classes = [IsAuthenticated, RankingStealthPermission]
+
+    def _require_monthly_access(self, request):
+        access = ranking_access_for(request)
+        if not access.can_access_module:
+            raise NotFound(_("Not found."))
+        return access
+
     @extend_schema(summary="What the viewer may see and do in the ranking", responses=RankingRightsSerializer)
     @action(detail=False, methods=["get"])
     def rights(self, request):
-        access = ranking_access_for(request)
+        access = self._require_monthly_access(request)
         return Response(RankingRightsSerializer({"team": access.sees_a_team(), "publish": access.can_publish()}).data)
 
     @extend_schema(summary="The viewer's score of a month (provisional until published) and published history",
                    parameters=[MONTH_QUERY], responses=MyRankingSerializer)
     @action(detail=False, methods=["get"])
     def me(self, request):
+        self._require_monthly_access(request)
         month = requested_month(request)
         row = scoring.member_row(month, request.user.pk)
         if row is None:
@@ -121,8 +139,9 @@ class RankingViewSet(viewsets.ViewSet):
         return Response(self.table(request, month_from(month)))
 
     def table(self, request, month):
-        access = ranking_access_for(request)
-        require(access.sees_a_team(), _("Only the department heads, the Board, the Team Manager and the Bureau's positions see a team's table."))
+        access = self._require_monthly_access(request)
+        if not access.sees_a_team():
+            raise NotFound(_("Not found."))
         publication = RankingPublication.objects.filter(month=month.first).select_related("published_by").first()
         rows = scoring.month_rows(month, access.scope())
         current = scoring.month_of(timezone.localdate())
@@ -135,31 +154,35 @@ class RankingViewSet(viewsets.ViewSet):
         }
         return MonthTableSerializer(data).data
 
-    @extend_schema(summary="Publish a month once it is over (the Team Manager): the members with a score are told",
+    @extend_schema(summary="Publish a month once it is over",
                    parameters=[MONTH_PATH], request=None, responses=MonthTableSerializer)
     @action(detail=False, methods=["post"], url_path=r"months/(?P<month>\d{4}-\d{2})/publish")
     def publish(self, request, month=None):
+        access = self._require_monthly_access(request)
+        if not access.can_publish():
+            raise NotFound(_("Not found."))
         month = month_from(month)
-        require(ranking_access_for(request).can_publish(), _("Only the Team Manager publishes the ranking."))
         workflow.publish(month, request.user)
         return Response(self.table(request, month))
 
-    @extend_schema(summary="A member's month: score, details, the department head's marks, contribution points",
+    @extend_schema(summary="A member's month: score, details, assessment, contribution points",
                    parameters=[MEMBER, MONTH_QUERY], responses=MemberMonthSerializer)
     @action(detail=False, methods=["get"], url_path=r"members/(?P<member_id>\d+)")
     def member(self, request, member_id=None):
+        access = self._require_monthly_access(request)
         member = get_object_or_404(Member, pk=member_id)
-        require(ranking_access_for(request).can_see(member), _("Only the member, their department heads and the "
-                                                               "Team Manager see this score."))
+        if not access.can_see(member):
+            raise NotFound(_("Not found."))
         return Response(member_month(request, member, requested_month(request)))
 
-    @extend_schema(summary="Give or correct a member's marks of a month (their department head, the Team Manager)",
+    @extend_schema(summary="Give or correct a member's marks of a month",
                    parameters=[MEMBER], request=AssessmentWriteSerializer, responses=MemberMonthSerializer)
     @action(detail=False, methods=["put"], url_path=r"members/(?P<member_id>\d+)/assessment")
     def assessment(self, request, member_id=None):
+        access = self._require_monthly_access(request)
         member = get_object_or_404(Member, pk=member_id)
-        require(ranking_access_for(request).can_assess(member),
-                _("Only the member's department heads and the Team Manager assess them, never themself."))
+        if not access.can_assess(member):
+            raise NotFound(_("Not found."))
         serializer = AssessmentWriteSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = dict(serializer.validated_data)
@@ -171,22 +194,25 @@ class RankingViewSet(viewsets.ViewSet):
 
 @extend_schema_view(
     list=extend_schema(
-        summary="The contribution points the viewer sees: theirs, those they proposed, those they decide",
+        summary="The contribution points the viewer sees",
         parameters=[
             OpenApiParameter("status", enum=ContributionStatus.values),
             OpenApiParameter("member", int),
             OpenApiParameter("month", str, description="YYYY-MM"),
         ],
     ),
-    create=extend_schema(summary="Propose contribution points (validated at once when entered by who decides them)",
+    create=extend_schema(summary="Propose contribution points",
                          request=ContributionCreateSerializer, responses={201: ContributionSerializer}),
 )
 class ContributionViewSet(mixins.ListModelMixin, mixins.CreateModelMixin, viewsets.GenericViewSet):
+    permission_classes = [IsAuthenticated, RankingStealthPermission]
     serializer_class = ContributionSerializer
     lookup_value_regex = r"\d+"
 
     def get_queryset(self):
         access = ranking_access_for(self.request)
+        if not access.can_access_module:
+            raise NotFound(_("Not found."))
         points = ContributionPoint.objects.select_related("member", "proposed_by", "decided_by")
         viewer = self.request.user
         if not access.sees_team():
@@ -204,11 +230,16 @@ class ContributionViewSet(mixins.ListModelMixin, mixins.CreateModelMixin, viewse
         return points
 
     def create(self, request, *args, **kwargs):
+        access = ranking_access_for(request)
+        if not access.can_access_module:
+            raise NotFound(_("Not found."))
         serializer = ContributionCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
         member = data["member_id"]
-        decides = ranking_access_for(request).can_assess(member)
+        if not access.can_see(member):
+            raise NotFound(_("Not found."))
+        decides = access.can_assess(member)
         with transaction.atomic():
             point = workflow.add_contribution(
                 member, data["points"], data["description"], data["occurred_on"], request.user, decides
@@ -216,10 +247,13 @@ class ContributionViewSet(mixins.ListModelMixin, mixins.CreateModelMixin, viewse
         return Response(ContributionSerializer(point, context=self.get_serializer_context()).data, status=201)
 
     def decide(self, request, pk, approve, note=""):
+        access = ranking_access_for(request)
+        if not access.can_access_module:
+            raise NotFound(_("Not found."))
         with transaction.atomic():
             seen = get_object_or_404(self.get_queryset(), pk=pk)
-            require(ranking_access_for(request).can_assess(seen.member),
-                    _("Only the member's department heads and the Team Manager decide their points."))
+            if not access.can_assess(seen.member):
+                raise NotFound(_("Not found."))
             point = ContributionPoint.objects.select_for_update(of=("self",)).select_related("member").get(pk=seen.pk)
             workflow.decide(point, request.user, approve, note)
         fresh = self.get_queryset().get(pk=point.pk)

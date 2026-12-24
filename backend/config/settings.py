@@ -41,6 +41,7 @@ def api_throttle_rates(environment=os.environ):
     return {
         "anon": environment.get("API_THROTTLE_ANON", "60/minute"),
         "user": environment.get("API_THROTTLE_USER", "120/minute"),
+        "assistant_ask": environment.get("API_THROTTLE_ASSISTANT_ASK", "15/minute"),
     }
 
 
@@ -121,9 +122,8 @@ SPECTACULAR_SETTINGS = {
     ),
     "VERSION": "0.1.0",
     "SERVE_INCLUDE_SCHEMA": False,  # do not list /api/schema/ itself
-    # The docs list every endpoint: staff only. The Django admin session works too,
-    # so being logged into /admin/ is enough to open /api/docs/.
-    "SERVE_PERMISSIONS": ["rest_framework.permissions.IsAdminUser"],
+    # The docs list every endpoint: Club System Administrators ONLY (Decision 3 — never bare is_staff).
+    "SERVE_PERMISSIONS": ["apps.members.permissions.IsClubSystemAdmin"],
     "SERVE_AUTHENTICATION": [
         "rest_framework.authentication.SessionAuthentication",
         "apps.members.authentication.CookieJWTAuthentication",
@@ -136,7 +136,7 @@ SPECTACULAR_SETTINGS = {
         # A list of choices without a field of its own name (the e-mails a member turned off).
         "EmailTopicEnum": "apps.members.models.EmailTopic",
         "PermissionGroupCategoryEnum": "apps.members.serializers.PERMISSION_GROUP_CATEGORIES",
-        "RoleScopeEnum": "apps.members.models.RoleScope",
+        # RoleScope and ProjectType share the unified ("club", "technical") choice set (ProjectTypeEnum).
         "RoleScopeLevelEnum": "apps.members.models.RoleScopeLevel",
         # The work module (documentation/documentation_Tasks).
         "WorkOrderStatusEnum": "apps.task_management.models.WorkOrderStatus",
@@ -193,6 +193,7 @@ SPECTACULAR_SETTINGS = {
         "VolunteeringStatusEnum": "apps.engagement.models.VolunteeringStatus",
         "StudyLevelEnum": "apps.members.models.StudyLevel",
         "SourceStatusEnum": "apps.assistant.models.SourceStatus",
+        "SourceVisibilityEnum": "apps.assistant.models.SourceVisibility",
         "ProjectHealthEnum": "apps.projects.health.ProjectHealth",
         "TaskHealthEnum": "apps.tasks.followup.Health",
         "MessageRoleEnum": "apps.assistant.models.MessageRole",

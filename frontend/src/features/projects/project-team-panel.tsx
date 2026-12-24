@@ -10,7 +10,6 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { SelectField } from "@/components/ui/select-field";
 import { TextField } from "@/components/ui/text-field";
-import { useMe } from "@/features/auth/use-me";
 import { useMembers, useOrgUnits, useRoles } from "@/features/members/use-members";
 import {
   PROJECT_MEMBER_SCOPES,
@@ -29,7 +28,6 @@ export function ProjectTeamPanel({ project }: { project: ProjectDetail }) {
   const tWork = useTranslations("Work");
   const tErrors = useTranslations("Errors");
   const queryClient = useQueryClient();
-  const me = useMe();
   const members = useMembers(project.can_manage_team);
   const units = useOrgUnits(project.can_manage_team);
   const roles = useRoles(project.can_manage_team);
@@ -43,10 +41,7 @@ export function ProjectTeamPanel({ project }: { project: ProjectDetail }) {
   const [isPm, setIsPm] = useState(false);
   const [replacePm, setReplacePm] = useState(false);
 
-  const canDesignatePm = Boolean(
-    me.data?.capabilities?.is_club_admin ||
-    (project.org_unit && me.data?.capabilities?.technical_team_admin_org_ids?.includes(project.org_unit.id)),
-  );
+  const canDesignatePm = Boolean(project.permissions.can_designate_pm);
 
   const addMutation = useMutation({
     mutationFn: () =>

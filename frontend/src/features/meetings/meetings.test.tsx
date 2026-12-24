@@ -245,7 +245,7 @@ describe("Online meetings and other departments", () => {
     show(
       meetingDetail(5, "Point électronique", {
         meeting_link: "https://meet.google.com/abc-defg-hij",
-        invited_units: [{ id: 4, code: null, name: "Aerodynamics", type: "fs_department" }],
+        invited_units: [{ id: 4, code: null, name: "Aerodynamics", type: "technical_department" }],
       }),
     );
     const join = await screen.findByRole("link", { name: "Rejoindre la réunion" });

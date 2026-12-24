@@ -478,7 +478,7 @@ function ProjectSubsystems({ project }: { project: ProjectDetail }) {
   if (!subsystems.data) {
     return <LinesPlaceholder lines={4} />;
   }
-  const canCloneInto = project.project_type === "technical" && project.permissions.edit;
+  const canCloneInto = Boolean(project.permissions.clone_blueprint);
   const names = new Map(subsystems.data.map((subsystem) => [subsystem.id, subsystem.name]));
   return (
     <div className="space-y-4">

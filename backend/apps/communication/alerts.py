@@ -215,9 +215,33 @@ def run_deliverable_alerts(*, today: date | None = None, dry_run: bool = False) 
                     with transaction.atomic():
                         enqueue_email_for_notification(
                             existing_in_app,
-                            cc=head_ids if is_late else None,
+                            cc=None,
                             dedupe_key=dedupe_key,
                         )
+                        if is_late and head_ids:
+                            head_dedupe = f"{dedupe_key}:head:m{member.pk}"
+                            for head_notif in Notification.objects.filter(
+                                member_id__in=[hid for hid in head_ids if hid != member.pk],
+                                kind=kind,
+                                related_entity_type="deliverable",
+                                related_entity_id=deliverable.id,
+                                data__dedupe_key=head_dedupe,
+                            ).select_related("member"):
+                                if not head_notif.member.email or not wants_email(head_notif.member, kind):
+                                    continue
+                                if not NotificationLog.objects.filter(
+                                    event_type=kind,
+                                    object_type="deliverable",
+                                    object_id=deliverable.id,
+                                    recipient=head_notif.member,
+                                    dedupe_key=head_dedupe,
+                                    status=NotificationLogStatus.SENT,
+                                ).exists():
+                                    enqueue_email_for_notification(
+                                        head_notif,
+                                        cc=None,
+                                        dedupe_key=head_dedupe,
+                                    )
                 stats["email_retries_queued"] += 1
                 if is_reminder:
                     stats["reminders_queued"] += 1
@@ -232,14 +256,39 @@ def run_deliverable_alerts(*, today: date | None = None, dry_run: bool = False) 
 
             if not dry_run:
                 with transaction.atomic():
+                    # SEC-H15: Never expose department heads' e-mail addresses via CC: on member alerts;
+                    # send member notification directly and notify active department heads separately.
                     notify(
                         kind,
                         [member],
                         target=("deliverable", deliverable.id),
                         data=payload,
-                        cc=head_ids if is_late else None,
+                        cc=None,
                         dedupe_key=dedupe_key,
                     )
+                    if is_late and head_ids:
+                        separate_heads = [hid for hid in head_ids if hid != member.pk]
+                        if separate_heads:
+                            head_dedupe = f"{dedupe_key}:head:m{member.pk}"
+                            existing_head_notifs = set(
+                                Notification.objects.filter(
+                                    member_id__in=separate_heads,
+                                    kind=kind,
+                                    related_entity_type="deliverable",
+                                    related_entity_id=deliverable.id,
+                                    data__dedupe_key=head_dedupe,
+                                ).values_list("member_id", flat=True)
+                            )
+                            to_notify_heads = [hid for hid in separate_heads if hid not in existing_head_notifs]
+                            if to_notify_heads:
+                                notify(
+                                    kind,
+                                    to_notify_heads,
+                                    target=("deliverable", deliverable.id),
+                                    data={**payload, "dedupe_key": head_dedupe},
+                                    cc=None,
+                                    dedupe_key=head_dedupe,
+                                )
             if is_reminder:
                 stats["reminders_queued"] += 1
             else:

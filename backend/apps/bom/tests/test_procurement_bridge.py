@@ -40,13 +40,13 @@ class BomProcurementBridgeTests(APITestCase):
             code="dept-projet", name="Project Department", type=OrgUnitType.CLUB_DEPARTMENT, parent=root
         )
         fs_team = OrgUnit.objects.create(
-            code="fs-team", name="FS Team", type=OrgUnitType.FS_TEAM, parent=dept
+            code="fs-team", name="FS Team", type=OrgUnitType.TECHNICAL_TEAM, parent=dept
         )
         r_admin = Role.objects.create(
-            code="team-lead", name="Team Lead", role_type=MemberRoleType.ADMIN, scope=RoleScope.FS_TEAM
+            code="team-lead", name="Team Lead", role_type=MemberRoleType.ADMIN, scope=RoleScope.TECHNICAL
         )
         r_mem = Role.objects.create(
-            code="fs-member", name="FS Member", role_type=MemberRoleType.MEMBER, scope=RoleScope.FS_TEAM
+            code="fs-member", name="FS Member", role_type=MemberRoleType.MEMBER, scope=RoleScope.TECHNICAL
         )
         cls.admin = Member.objects.create_user(email="lead@enp.dz", first_name="L", last_name="Lead")
         cls.plain = Member.objects.create_user(email="plain@enp.dz", first_name="P", last_name="Plain")
@@ -124,6 +124,21 @@ class BomProcurementBridgeTests(APITestCase):
         mat_row = items[("cost_item", mat.id)]
         self.assertEqual(Decimal(mat_row["required_qty"]), Decimal("3"))
         self.assertEqual(mat_row["recommended_order_qty"], 3)
+
+        # SEC-M05: Draft BOM cannot generate purchase requests until approved
+        draft_blocked = self.client.post(
+            f"/api/bom/{bom.id}/generate-purchase-requests/",
+            {"selections": [{"source_type": "line", "source_id": bought.id}]},
+            format="json",
+        )
+        self.assertEqual(draft_blocked.status_code, 400)
+
+        # Approve BOM (using second approver per SEC-M05 SoD) before generating purchase requests
+        self.assertEqual(self.client.post(f"/api/bom/{bom.id}/submit/", {}, format="json").status_code, 200)
+        approver = Member.objects.create_superuser(email="bridge-approver@enp.dz", first_name="Sys", last_name="Approver")
+        self.client.force_authenticate(user=approver)
+        self.assertEqual(self.client.post(f"/api/bom/{bom.id}/approve/", {}, format="json").status_code, 200)
+        self.client.force_authenticate(user=self.admin)
 
         # Generate PRs; Process item rejected
         bad = self.client.post(

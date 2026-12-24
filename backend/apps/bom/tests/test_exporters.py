@@ -35,7 +35,7 @@ class BomExporterTests(APITestCase):
             code="dept-projet", name="Project Department", type=OrgUnitType.CLUB_DEPARTMENT, parent=cls.root
         )
         cls.fs_team = OrgUnit.objects.create(
-            code="fs-team", name="Formula Student Team", type=OrgUnitType.FS_TEAM, parent=cls.dept_proj
+            code="fs-team", name="Formula Student Team", type=OrgUnitType.TECHNICAL_TEAM, parent=cls.dept_proj
         )
         cls.rov_team = OrgUnit.objects.create(
             code="rov-team", name="ROV Team", type=OrgUnitType.TECHNICAL_TEAM, parent=cls.dept_proj

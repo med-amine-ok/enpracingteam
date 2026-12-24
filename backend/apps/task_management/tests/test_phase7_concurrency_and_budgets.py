@@ -484,9 +484,8 @@ class RankingThreeTierRbacTests(Api, APITestCase):
                 404,
             )
 
-        # 4. Department Head: quality-inputs strictly filtered to own department; 404 on other department!
-        elec_rows = self.scoring(self.t.lead, "quality-inputs/").json()
-        self.assertEqual([r["deliverable"]["id"] for r in elec_rows], [self.del_elec["id"]])
+        # 4. Option B: Department Heads receive 404 on ALL /api/scoring/quality-inputs/ routes!
+        self.assertEqual(self.scoring(self.t.lead, "quality-inputs/").status_code, 404)
         self.assertEqual(
             self.scoring(self.t.lead, f"quality-inputs/{self.del_aero['id']}/", "put",
                          {"raw_quality": "4.0", "data_status": "complete"}).status_code,
@@ -494,6 +493,12 @@ class RankingThreeTierRbacTests(Api, APITestCase):
         )
         self.assertEqual(
             self.scoring(self.t.lead, f"quality-inputs/{self.del_elec['id']}/", "put",
+                         {"raw_quality": "4.0", "data_status": "complete"}).status_code,
+            404,
+        )
+        # Ranking Admin sees all quality-inputs and can record quality.
+        self.assertEqual(
+            self.scoring(self.rk_admin, f"quality-inputs/{self.del_elec['id']}/", "put",
                          {"raw_quality": "4.0", "data_status": "complete"}).status_code,
             200,
         )
@@ -545,10 +550,13 @@ class Phase7FeaturesAndConstraintsTests(Api, APITestCase):
             201,
         )
 
-        # Submission 3 -> validated + quality 4.5
+        # Submission 3 -> Department Head validates operationally (cannot submit raw_quality under Option B);
+        # Ranking Admin / Superuser records quality 4.5.
         s3 = self.call(self.t.engineer, "post", f"deliverables/{item['id']}/submit/", {"evidence": EVIDENCE}, 201).json()
         sub3_id = s3["submissions"][2]["id"]
-        self.call(self.t.lead, "post", f"submissions/{sub3_id}/review/", {"decision": "validated", "raw_quality": "4.5"}, 201)
+        self.call(self.t.lead, "post", f"submissions/{sub3_id}/review/", {"decision": "validated", "raw_quality": "4.5"}, 403)
+        self.call(self.t.lead, "post", f"submissions/{sub3_id}/review/", {"decision": "validated"}, 201)
+        self.scoring(self.t.scorer, f"quality-inputs/{item['id']}/", "put", {"raw_quality": "4.5", "data_status": "complete"})
 
         run = self.scoring(self.t.scorer, "runs/", "post", {"season": self.t.season.pk}, expect=201)
         snap = ScoreSnapshot.objects.filter(calculation_run_id=run["id"], deliverable_id=item["id"]).first()

@@ -113,7 +113,7 @@ function detail(
       code: "WO-3",
       title: "Structure",
       status: "active",
-      department: { id: 1, code: "MEC", name: "Mécanique", type: "fs_department" },
+      department: { id: 1, code: "MEC", name: "Mécanique", type: "technical_department" },
       project: { id: 1, name: "Voiture 2027" },
       season: 1,
     },

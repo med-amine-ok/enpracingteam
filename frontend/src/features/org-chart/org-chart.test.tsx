@@ -16,7 +16,7 @@ vi.mock("@/features/members/api", () => ({
 }));
 
 const team = unit(1, "ENP Racing Team", { type: "root" });
-const aero = unit(2, "Aerodynamics", { type: "fs_department", parent: 1 });
+const aero = unit(2, "Aerodynamics", { type: "technical_department", parent: 1 });
 const board = unit(3, "Board of Directors", { type: "governing_body", parent: 1 });
 const lead = role(1, "Aerodynamics Lead Engineer", { is_leadership: true });
 const engineer = role(2, "Aerodynamics Engineer");
@@ -37,7 +37,7 @@ describe("OrgChart", () => {
   it("shows each unit with its type, its size and its leaders", async () => {
     renderWithProviders(<OrgChart />);
     expect(await screen.findByRole("heading", { name: "Aerodynamics" })).toBeInTheDocument();
-    expect(screen.getByText("Département Formula Student")).toBeInTheDocument();
+    expect(screen.getByText("Département de projet technique")).toBeInTheDocument();
     expect(screen.getByText("3 membres")).toBeInTheDocument(); // the whole team
     expect(screen.getByText("2 membres")).toBeInTheDocument(); // aerodynamics
     expect(screen.getAllByRole("list", { name: "Responsables" })[1]).toHaveTextContent("Amel Demo");

@@ -3,6 +3,7 @@ from django.utils.translation import gettext as _
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
+from apps.members.authorization import access_context_for
 from apps.members.models import Member, OrgUnit
 from apps.members.serializers import MemberSummarySerializer, OrgUnitSummarySerializer
 from apps.projects.access import work_access_for
@@ -92,6 +93,15 @@ class TaskSerializer(serializers.ModelSerializer):
             "health", "current_phase", "next_step", "permissions",
         ]
         read_only_fields = fields  # output only: every field is always present
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        request = self.context.get("request")
+        # Option B Strict Confidentiality: hide `quality_mark` from users without ranking access.
+        if request is None or not access_context_for(request).can_access_ranking:
+            if "quality_mark" in data:
+                data["quality_mark"] = None
+        return data
 
     @extend_schema_field(serializers.BooleanField(help_text="Past its due date, not submitted, not frozen."))
     def get_is_overdue(self, task):

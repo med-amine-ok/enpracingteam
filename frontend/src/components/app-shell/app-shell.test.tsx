@@ -127,12 +127,41 @@ describe("AppShell", () => {
     expect(queryClient.getQueryData(["tasks"])).toBeUndefined();
   });
 
-  it("hides Season FCSS scoring from ordinary members and routes config-only admins directly to /scoring/formulas", async () => {
+  it("hides ranking, scoring, and finance from ordinary members under Option B, and routes config-only admins to /scoring/formulas", async () => {
     const { unmount } = renderShell();
-    expect(await screen.findByRole("link", { name: "Évaluation mensuelle" })).toHaveAttribute("href", "/fr/ranking");
+    await screen.findByRole("link", { name: "Réunions" });
+    // Option B & SEC-C08: ordinary members never see Ranking, Scoring, or Finance links in the sidebar.
+    expect(screen.queryByRole("link", { name: "Évaluation mensuelle" })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Notation saison (FCSS)" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Finance" })).not.toBeInTheDocument();
     unmount();
 
+    // Visiting /ranking directly as an ordinary member masks the top breadcrumb as Home (Option B stealth).
+    address.page = "/ranking";
+    const { unmount: unmountStealth } = renderShell();
+    await screen.findByRole("link", { name: "Réunions" });
+    expect(screen.getByRole("banner")).not.toHaveTextContent(/Évaluation mensuelle|Classement|Ranking/i);
+    unmountStealth();
+    address.page = "/";
+
+    // Authorized Team Manager / Ranking Config admin sees their respective workspaces.
+    vi.mocked(fetchMe).mockResolvedValue(
+      me({
+        capabilities: {
+          ...me().capabilities,
+          can_access_finance: true,
+          ranking: {
+            can_access_monthly: true,
+            can_publish_monthly: true,
+            can_manage_quality_inputs: true,
+            is_ranking_admin: false,
+            is_ranking_config_admin: true,
+            is_ranking_publish_admin: false,
+            team_ranking_unit_ids: [10],
+          },
+        },
+      }),
+    );
     vi.mocked(fetchWorkMe).mockResolvedValue({
       is_head: false,
       headed_department_ids: [],
@@ -141,6 +170,8 @@ describe("AppShell", () => {
       current_season: null,
     });
     renderShell();
+    expect(await screen.findByRole("link", { name: "Évaluation mensuelle" })).toHaveAttribute("href", "/fr/ranking");
+    expect(screen.getByRole("link", { name: "Finance" })).toHaveAttribute("href", "/fr/finance");
     expect(await screen.findByRole("link", { name: "Notation saison (FCSS)" })).toHaveAttribute(
       "href",
       "/fr/scoring/formulas",

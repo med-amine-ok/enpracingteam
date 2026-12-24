@@ -7,9 +7,9 @@ const TODAY = "2026-10-18";
 const team = unit(1, "ENP Racing Team", { type: "root" });
 const projects = unit(2, "Project Department", { parent: 1 });
 const bureau = unit(3, "Executive Bureau", { type: "governing_body", parent: 1 });
-const fsTeam = unit(4, "Formula Student Team", { type: "fs_team", parent: 2 });
-const aero = unit(5, "Aerodynamics", { type: "fs_department", parent: 4 });
-const chassis = unit(6, "Chassis & Ergonomics", { type: "fs_department", parent: 4 });
+const fsTeam = unit(4, "Formula Student Team", { type: "technical_team", parent: 2 });
+const aero = unit(5, "Aerodynamics", { type: "technical_department", parent: 4 });
+const chassis = unit(6, "Chassis & Ergonomics", { type: "technical_department", parent: 4 });
 const closed = unit(7, "Old Pole", { type: "club_pole", parent: 1, is_active: false });
 const orphan = unit(8, "Temporary Cell", { parent: 99 });
 

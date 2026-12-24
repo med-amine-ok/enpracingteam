@@ -66,11 +66,17 @@ class AdminsGroupTests(APITestCase):
         cls.board, cls.bureau, cls.roles = governing_bodies()
 
     def test_changing_the_team_managers_role_takes_their_admin_rights_away(self):
+        # Decision 1: team-manager is Group 4B (Department Heads, is_staff=False, NEVER Admins).
         tm = person("tm")
         membership = Membership.objects.create(member=tm, org_unit=self.t.fs_team, role=self.roles["team-manager"])
-        self.assertTrue(tm.groups.filter(name=ADMINS_GROUP).exists())
+        tm.refresh_from_db()
+        self.assertFalse(tm.groups.filter(name=ADMINS_GROUP).exists())
+        self.assertTrue(tm.groups.filter(name=DEPARTMENT_HEADS_GROUP).exists())
+        self.assertFalse(tm.is_staff)
         membership.role = Role.objects.get(code="t-engineer")
         membership.save()
+        tm.refresh_from_db()
+        self.assertFalse(tm.groups.filter(name=DEPARTMENT_HEADS_GROUP).exists())
         self.assertFalse(tm.groups.filter(name=ADMINS_GROUP).exists())
 
     def test_moving_a_board_membership_to_a_department_takes_their_admin_rights_away(self):

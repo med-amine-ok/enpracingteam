@@ -4,15 +4,13 @@ import { useTranslations } from "next-intl";
 import type { OrgUnit } from "@/features/members/api";
 
 const DEPARTMENT_TYPES = new Set([
-  "fs_department",
   "club_department",
   "club_pole",
-  "fs_team",
   "technical_team",
   "technical_department",
 ]);
 
-/** The units that may take part in a project: the departments and poles of the club and of the FS team. */
+/** The units that may take part in a project: club departments/poles and technical teams/departments. */
 export function departmentChoices(units: OrgUnit[], ownerId?: number | null) {
   return units
     .filter((unit) => unit.is_active !== false && DEPARTMENT_TYPES.has(unit.type) && unit.id !== ownerId)

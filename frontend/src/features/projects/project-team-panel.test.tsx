@@ -63,7 +63,7 @@ const baseProject: ProjectDetail = {
       role: "Electronics Engineer",
       role_ref: null,
       scope_type: "department",
-      org_unit: { id: 3, code: "fs-electronics", name: "Electronics", type: "fs_department" },
+      org_unit: { id: 3, code: "fs-electronics", name: "Electronics", type: "technical_department" },
       subsystem: null,
       is_project_manager: false,
       assigned_by: null,
@@ -98,7 +98,7 @@ describe("ProjectTeamPanel", () => {
       member(2, "Rayan", "Demo"),
       member(3, "Sara", "Demo"),
     ]);
-    vi.mocked(fetchOrgUnits).mockResolvedValue([unit(3, "Electronics", { type: "fs_department" })]);
+    vi.mocked(fetchOrgUnits).mockResolvedValue([unit(3, "Electronics", { type: "technical_department" })]);
     vi.mocked(fetchRoles).mockResolvedValue([role(5, "Engineer")]);
     vi.mocked(addProjectMember).mockResolvedValue(baseProject.team[1]);
     vi.mocked(updateProjectMember).mockResolvedValue({ ...baseProject.team[1], is_project_manager: true });

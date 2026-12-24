@@ -1,30 +1,34 @@
 """
-Who may do what in the workshop (decision D-016, knowledge base: PROJECTS/ERP/workshop_design.md):
+Who may do what in the workshop (decision D-016 + Global RBAC Hardening):
 
-- every member sees the equipment, its coming reservations, its certified members and its maintenance (the
-  cost to the managers only); reserves a free slot; asks to borrow what may leave the workshop;
-- on a machine marked "certification required", only the certified members reserve or borrow it;
-- the managers, as for the stock (Operations, the Manufacturing & Workshop Lead, the admins): add and change the
-  equipment, its status, record the maintenance, hand the loans out or refuse them, receive them back, cancel
-  any reservation;
-- the Manufacturing & Workshop Lead and the admins certify the members, and revoke a certification;
-- a member sees their own loans, the managers all of them.
+- Every member sees equipment, reservations, certifications, and maintenance (cost restricted to managers);
+  reserves free slots and requests loans on loanable items (subject to certification).
+- Equipment managers (`RoleCapability.EQUIPMENT_MANAGE` / `stock_managers()` + System Admins): add/edit
+  equipment, maintenance, decide loans (with SoD: never self-approve unless System Admin), cancel reservations.
+- Workshop certifiers (`RoleCapability.EQUIPMENT_CERTIFY` / Manufacturing & Workshop Lead + System Admins):
+  grant/revoke machine certifications (with SoD: never self-certify unless System Admin).
 """
 
 from django.db.models import Q
 
 from apps.inventory.access import WORKSHOP_ROLE, stock_managers
-from apps.members.access import is_club_admin
-from apps.members.models import Member, Membership
+from apps.members.authorization import access_context_for
+from apps.members.models import Member, Membership, RoleCapability
 
 
 def equipment_managers(prefix=""):
-    """The active memberships (behind `prefix`) that make an equipment manager: those of the stock managers."""
-    return stock_managers(prefix)
+    """Active memberships (behind `prefix`) granting workshop equipment management."""
+    active = Q(**{f"{prefix}end_date__isnull": True, f"{prefix}org_unit__is_active": True})
+    by_cap = active & Q(**{f"{prefix}role__capabilities__contains": [RoleCapability.EQUIPMENT_MANAGE]})
+    return by_cap | stock_managers(prefix)
 
 
 def workshop_leads(prefix=""):
-    return Q(**{f"{prefix}end_date__isnull": True, f"{prefix}role__code": WORKSHOP_ROLE})
+    active = Q(**{f"{prefix}end_date__isnull": True, f"{prefix}org_unit__is_active": True})
+    return active & (
+        Q(**{f"{prefix}role__capabilities__contains": [RoleCapability.EQUIPMENT_CERTIFY]})
+        | Q(**{f"{prefix}role__code": WORKSHOP_ROLE})
+    )
 
 
 def managers():
@@ -33,12 +37,13 @@ def managers():
 
 
 class EquipmentAccess:
-    """Per-request answers to "may this viewer…?" about the workshop, computed once."""
+    """Per-request answers to "may this viewer…?" about the workshop, backed by centralized `AccessContext`."""
 
     def __init__(self, request):
-        self.viewer = getattr(request, "user", None)
-        self.authenticated = bool(getattr(self.viewer, "is_authenticated", False))
-        self.is_admin = is_club_admin(self.viewer)
+        self.ctx = access_context_for(request)
+        self.viewer = self.ctx.user
+        self.authenticated = self.ctx.is_authenticated
+        self.is_admin = self.ctx.is_system_admin
         self._roles = None
         self._certified = None
 
@@ -47,8 +52,17 @@ class EquipmentAccess:
             if not self.authenticated:
                 self._roles = (False, False)
             else:
-                mine = Membership.objects.filter(member=self.viewer)
-                self._roles = (mine.filter(equipment_managers()).exists(), mine.filter(workshop_leads()).exists())
+                can_mgr = (
+                    self.ctx.has_explicit_capability(RoleCapability.EQUIPMENT_MANAGE)
+                    or self.ctx.has_explicit_capability(RoleCapability.INVENTORY_MANAGE)
+                    or self.ctx.has_explicit_capability(RoleCapability.PROCUREMENT_FULFILL)
+                )
+                can_cert = self.ctx.has_explicit_capability(RoleCapability.EQUIPMENT_CERTIFY)
+                if not (can_mgr and can_cert):
+                    mine = Membership.objects.filter(member=self.viewer)
+                    can_mgr = can_mgr or mine.filter(equipment_managers()).exists()
+                    can_cert = can_cert or mine.filter(workshop_leads()).exists()
+                self._roles = (can_mgr, can_cert)
         return self._roles
 
     def is_viewer(self, member_id):

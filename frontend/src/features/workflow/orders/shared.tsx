@@ -84,7 +84,7 @@ export function TextArea({
 }
 
 /** The units a Work Order may belong to: the departments and poles (not the board nor the team itself). */
-const DEPARTMENT_TYPES = ["club_department", "fs_department", "technical_department", "club_pole"];
+const DEPARTMENT_TYPES = ["club_department", "technical_department", "club_pole"];
 
 export function useDepartments() {
   const units = useOrgUnits();

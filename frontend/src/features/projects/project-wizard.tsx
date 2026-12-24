@@ -46,6 +46,7 @@ import { StepRoles } from "./wizard/step-roles";
 import { StepSubsystems } from "./wizard/step-subsystems";
 import {
   asWizardStepKey,
+  ensureProgramTeamBoardState,
   flattenOrgTree,
   getAllStagedSubsystems,
   getParticipatingDepartments,
@@ -491,8 +492,9 @@ function WizardStepRunner({
               basics={state.basics}
               bootstrap={bootstrap}
               onChange={(nextBasics) => {
-                // Immediately mirror Technical Part's parent Program org_unit in local state too
+                // Immediately synchronize Technical Part (existing parent Program unit) vs Program (new technical team)
                 let nextOrg = state.org_structure;
+                let nextChildDepts = state.child_departments;
                 if (isTech && nextBasics.hierarchy_role === "part" && nextBasics.parent_project_id != null) {
                   const prog = bootstrap.technical_programs.find((p) => p.id === nextBasics.parent_project_id);
                   if (prog) {
@@ -502,8 +504,28 @@ function WizardStepRunner({
                       existing_org_unit_id: prog.org_unit_id,
                     };
                   }
+                } else if (isTech && nextBasics.hierarchy_role === "program") {
+                  nextOrg = {
+                    ...state.org_structure,
+                    mode: "new",
+                    existing_org_unit_id: null,
+                    new_org_unit: {
+                      ...state.org_structure.new_org_unit,
+                      temp_id: state.org_structure.new_org_unit.temp_id || "tmp-org-1",
+                      type: "technical_team",
+                      parent_id: bootstrap.defaults.project_department_id,
+                    },
+                  };
+                  nextChildDepts = { ...state.child_departments, existing_org_unit_ids: [] };
                 }
-                setState({ ...state, basics: nextBasics, org_structure: nextOrg });
+                setState(
+                  ensureProgramTeamBoardState(
+                    { ...state, basics: nextBasics, org_structure: nextOrg, child_departments: nextChildDepts },
+                    bootstrap,
+                    isTech,
+                    isTech && nextBasics.hierarchy_role === "program" && state.basics.hierarchy_role !== "program",
+                  ),
+                );
               }}
             />
           ) : null}
@@ -516,15 +538,22 @@ function WizardStepRunner({
               bootstrap={bootstrap}
               flatUnits={flatUnits}
               onChange={(nextOrg) =>
-                setState({
-                  ...state,
-                  org_structure: nextOrg,
-                  // Immediately clear existing child departments in local state when switching to mode='new'
-                  child_departments:
-                    nextOrg.mode === "new"
-                      ? { ...state.child_departments, existing_org_unit_ids: [] }
-                      : state.child_departments,
-                })
+                setState(
+                  ensureProgramTeamBoardState(
+                    {
+                      ...state,
+                      org_structure: nextOrg,
+                      // Immediately clear existing child departments in local state when switching to mode='new'
+                      child_departments:
+                        nextOrg.mode === "new"
+                          ? { ...state.child_departments, existing_org_unit_ids: [] }
+                          : state.child_departments,
+                    },
+                    bootstrap,
+                    isTech,
+                    false,
+                  ),
+                )
               }
             />
           ) : null}

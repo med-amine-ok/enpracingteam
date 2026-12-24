@@ -117,11 +117,13 @@ describe("ProfileView", () => {
     const workshop = await screen.findByRole("checkbox", { name: "Atelier : prêts et réservations" });
     expect(workshop).toBeChecked();
     expect(screen.getByRole("checkbox", { name: /Avertissements et exclusions/ })).toBeDisabled();
+    // Option B: ordinary members never see the "Classement du mois" email topic.
+    expect(screen.queryByRole("checkbox", { name: "Classement du mois" })).not.toBeInTheDocument();
     await user.click(workshop);
-    await user.click(screen.getByRole("checkbox", { name: "Classement du mois" }));
+    await user.click(screen.getByRole("checkbox", { name: "Rappels de bénévolat" }));
     await user.click(screen.getByRole("button", { name: "Enregistrer mes choix" }));
     expect(await screen.findByText("Vos choix d'e-mails sont enregistrés.")).toBeInTheDocument();
-    expect(updateMutedEmailTopics).toHaveBeenCalledWith(["workshop", "ranking"]);
+    expect(updateMutedEmailTopics).toHaveBeenCalledWith(["workshop", "volunteering"]);
   });
 
   it("refuses a number outside 1 to 99 without asking the API", async () => {

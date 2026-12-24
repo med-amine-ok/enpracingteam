@@ -548,8 +548,11 @@ class SubsystemViewSet(
         return subsystems
 
     def get_serializer_context(self):
+        ctx = super().get_serializer_context()
+        if getattr(self, "swagger_fake_view", False):
+            return ctx
         return {
-            **super().get_serializer_context(),
+            **ctx,
             "lifecycle_steps": list(
                 LifecycleStep.objects.filter(project__isnull=True).order_by("step_order", "id")
             ),
@@ -656,8 +659,9 @@ class SubsystemViewSet(
         access = work_access_for(request)
         is_mgr = can_manage_subsystem_dept(request.user, subsystem.org_unit_id)
         if is_val:
-            allowed = is_mgr or access.can_validate(subsystem)
-            if not allowed:
+            # SEC-M12: Align legacy step validation strictly with canonical `can_manage_subsystem_dept`
+            # (removes legacy Club Project Dept Head override over isolated technical teams).
+            if not is_mgr:
                 raise PermissionDenied(_("Only a leader of the subsystem's unit can validate this step."))
         else:
             allowed = (

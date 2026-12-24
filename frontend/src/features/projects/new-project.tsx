@@ -318,6 +318,7 @@ function NewProjectForm({
             <div className="sm:col-span-2">
               <SelectField
                 label={t("newManager")}
+                required={projectType === "technical" && hierarchyRole === "program"}
                 value={managerId}
                 onChange={(event) => setManagerId(event.target.value)}
               >

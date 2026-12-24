@@ -17,7 +17,7 @@ vi.mock("@/lib/csv", async (importOriginal) => ({
   downloadFile: vi.fn(),
 }));
 
-const ELECTRONICS = { id: 3, code: "fs-electronics", name: "Electronics", type: "fs_department" } as const;
+const ELECTRONICS = { id: 3, code: "fs-electronics", name: "Electronics", type: "technical_department" } as const;
 const MEDIA = { id: 4, code: "dept-media", name: "Media", type: "club_department" } as const;
 const RAYAN = { id: 2, first_name: "Rayan", last_name: "Demo" };
 const NOUR = { id: 5, first_name: "Nour", last_name: "Demo" };

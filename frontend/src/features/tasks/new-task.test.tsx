@@ -46,7 +46,9 @@ describe("NewTask", () => {
       .mockReset()
       .mockResolvedValue([
         project(1, "[DEMO] EV 2027"),
-        project(2, "[DEMO] IC 2027", { permissions: { edit: false, create_task: false, estimate_tasks: false } }),
+        project(2, "[DEMO] IC 2027", {
+          permissions: { edit: false, create_task: false, estimate_tasks: false, clone_blueprint: false, can_designate_pm: false },
+        }),
       ]);
   });
 

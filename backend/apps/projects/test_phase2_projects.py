@@ -360,7 +360,7 @@ class Phase2ScopedProjectMemberTests(APITestCase):
             code="t-rov-admin",
             name="ROV Admin",
             role_type=MemberRoleType.ADMIN,
-            scope=RoleScope.TECHNICAL_PROJECT,
+            scope=RoleScope.TECHNICAL,
             is_leadership=True,
             can_be_project_manager=True,
         )
@@ -879,14 +879,14 @@ class Phase2ProjectWizardTests(APITestCase):
                         {
                             "temp_id": "tmp-role-head",
                             "name": "Avionics Lead",
-                            "scope": RoleScope.TECHNICAL_PROJECT,
+                            "scope": RoleScope.TECHNICAL,
                             "permission_group_id": self.heads_group.id,
                             "org_unit_ref": "tmp-org-av",
                         },
                         {
                             "temp_id": "tmp-role-eng",
                             "name": "Avionics Engineer",
-                            "scope": RoleScope.TECHNICAL_PROJECT,
+                            "scope": RoleScope.TECHNICAL,
                             "permission_group_id": self.members_group.id,
                             "org_unit_ref": "tmp-org-av",
                             "subsystem_ref": "tmp-sub-2",
@@ -1212,8 +1212,8 @@ class Phase2ProjectWizardTests(APITestCase):
         self.assertIn("Charter Art. 14", err_msgs)
         self.assertIn("Head of Department", err_msgs)
         self.assertIn("Robotic Arm", err_msgs)
-        # Preview tree reflects the new team, new department, custom 2-step lifecycle, and missing-member flags!
-        tree_dept = val_tech["preview_tree"]["departments"][0]
+        # Preview tree reflects the automatic Team Board + new Robotics department, custom 2-step lifecycle, and missing-member flags!
+        tree_dept = next(d for d in val_tech["preview_tree"]["departments"] if d["ref"] == "tmp-org-d1")
         self.assertTrue(tree_dept["is_new"])
         self.assertFalse(tree_dept["has_head"])
         self.assertEqual(len(tree_dept["subsystems"][0]["lifecycle_steps"]), 2)
@@ -1409,13 +1409,13 @@ class Phase2ProjectWizardTests(APITestCase):
         board_dept = OrgUnit.objects.create(
             code="fs-team-board-wiz",
             name="Team Board",
-            type=OrgUnitType.FS_DEPARTMENT,
+            type=OrgUnitType.TECHNICAL_DEPARTMENT,
             parent=self.t.fs_team,
         )
         r_tl = Role.objects.create(
             code="wiz-team-lead",
             name="Team Lead",
-            scope=RoleScope.FS_TEAM,
+            scope=RoleScope.TECHNICAL,
             role_type=MemberRoleType.ADMIN,
             is_leadership=True,
             can_be_project_manager=True,
@@ -1423,14 +1423,14 @@ class Phase2ProjectWizardTests(APITestCase):
         r_ce = Role.objects.create(
             code="wiz-chief-eng",
             name="Chief Engineer",
-            scope=RoleScope.FS_TEAM,
+            scope=RoleScope.TECHNICAL,
             role_type=MemberRoleType.ADMIN,
             is_leadership=True,
         )
         r_mwl = Role.objects.create(
             code="wiz-workshop-lead",
             name="Manufacturing & Workshop Lead",
-            scope=RoleScope.FS_TEAM,
+            scope=RoleScope.TECHNICAL,
             role_type=MemberRoleType.ADMIN,
             is_leadership=True,
         )
@@ -1455,7 +1455,7 @@ class Phase2ProjectWizardTests(APITestCase):
 
         r1 = self.client.patch(
             f"/api/projects/wizard/drafts/{did}/steps/basics/",
-            {"version": v, "data": {"name": "FS Board Car", "code": "fs-board-car", "project_type": "technical", "hierarchy_role": "program"}},
+            {"version": v, "data": {"name": "FS Board Car", "code": "fs-board-car", "project_type": "technical", "hierarchy_role": "program", "season_id": self.season.id}},
             format="json",
         )
         v = r1.json()["draft"]["version"]
@@ -1472,7 +1472,7 @@ class Phase2ProjectWizardTests(APITestCase):
         )
         v = r3.json()["draft"]["version"]
 
-        # Only 1 ADMIN assigned -> still fails has_member (cannot have a 1-person board department!)
+        # Program Team Board with ONLY its mandatory Team Lead (no Team Manager / 2nd member) -> VALID!
         r6_one = self.client.patch(
             f"/api/projects/wizard/drafts/{did}/steps/members_assignments/",
             {
@@ -1487,8 +1487,7 @@ class Phase2ProjectWizardTests(APITestCase):
         )
         v = r6_one.json()["draft"]["version"]
         val_one = self.client.post(f"/api/projects/wizard/drafts/{did}/validate/").json()
-        self.assertFalse(val_one["is_valid"])
-        self.assertIn("must have at least one Member", " ".join(e["message"] for e in val_one["errors"]))
+        self.assertTrue(val_one["is_valid"], val_one["errors"])
 
         # Loading all 3 distinct ADMIN board members -> passes validation AND splits Team Lead into heads + others into members!
         r6_all = self.client.patch(
@@ -1562,7 +1561,7 @@ class Phase2ProjectWizardTests(APITestCase):
             "/api/roles/",
             {
                 "name": "Bad Head Sub Role",
-                "scope": RoleScope.FS_TEAM,
+                "scope": RoleScope.TECHNICAL,
                 "role_type": MemberRoleType.HEAD_OF_DEPARTMENT,
                 "permission_group_id": self.heads_group.id,
                 "org_unit_id": self.t.electronics.id,
@@ -1576,7 +1575,7 @@ class Phase2ProjectWizardTests(APITestCase):
         draft = self.client.post("/api/projects/wizard/drafts/", {"workflow_type": "technical"}, format="json").json()
         did, v = draft["id"], draft["version"]
         for step_key, data in (
-            ("basics", {"name": "FS Guard", "project_type": "technical", "hierarchy_role": "program"}),
+            ("basics", {"name": "FS Guard", "project_type": "technical", "hierarchy_role": "program", "season_id": self.season.id}),
             ("org_structure", {"mode": "existing", "existing_org_unit_id": self.t.fs_team.id}),
             ("child_departments", {"existing_org_unit_ids": [self.t.electronics.id], "new_departments": []}),
             (
@@ -1661,7 +1660,7 @@ class CanonicalSeedProjectsAndDemoCoexistenceTests(APITestCase):
         self.assertEqual(ProjectDepartment.objects.filter(project=ic).count(), 6)
         self.assertEqual(ProjectDepartment.objects.filter(project=ev).count(), 2)
         team_board = OrgUnit.objects.get(code="fs-team-board")
-        self.assertEqual(team_board.type, OrgUnitType.FS_DEPARTMENT)
+        self.assertEqual(team_board.type, OrgUnitType.TECHNICAL_DEPARTMENT)
         self.assertTrue(ProjectDepartment.objects.filter(project=ic, org_unit=team_board).exists())
         self.assertTrue(ProjectDepartment.objects.filter(project=ev, org_unit=team_board).exists())
         self.assertTrue(ic.departments.filter(pk=team_board.pk).exists())
@@ -1871,7 +1870,7 @@ class ProjectClassificationProgramPartContainmentTests(APITestCase):
         )
         prog_role = Role.objects.create(
             name="FS Program Specialist",
-            scope=RoleScope.FS_TEAM,
+            scope=RoleScope.TECHNICAL,
             role_type=MemberRoleType.MEMBER,
             project=self.fs_prog,
         )
@@ -1972,22 +1971,41 @@ class ProjectClassificationProgramPartContainmentTests(APITestCase):
 
         from apps.projects.services import ProjectService
 
-        # Same technical_team + same season -> rejected by ProjectService
-        with self.assertRaises(DRFValidationError) as ctx:
-            ProjectService.create(
-                self.t.admin,
-                {
-                    "name": "Duplicate ROV 2027 Program",
-                    "project_type": ProjectType.TECHNICAL,
-                    "hierarchy_role": ProjectHierarchyRole.PROGRAM,
-                    "org_unit": self.rov_team,
-                    "season": self.season_27,
-                    "status": ProjectStatus.PLANNED,
-                },
-            )
-        self.assertIn("org_unit_id", ctx.exception.detail)
+        # Same technical_team + same season -> rejected uniformly for BOTH MATE ROV and Formula Student!
+        for team_unit, dup_name in (
+            (self.rov_team, "Duplicate ROV 2027 Program"),
+            (self.t.fs_team, "Duplicate FS 2027 Program"),
+        ):
+            with self.assertRaises(DRFValidationError) as ctx:
+                ProjectService.create(
+                    self.t.admin,
+                    {
+                        "name": dup_name,
+                        "project_type": ProjectType.TECHNICAL,
+                        "hierarchy_role": ProjectHierarchyRole.PROGRAM,
+                        "org_unit": team_unit,
+                        "season": self.season_27,
+                        "project_manager": self.t.manager,
+                        "status": ProjectStatus.PLANNED,
+                    },
+                )
+            self.assertIn("org_unit_id", ctx.exception.detail)
 
-        # Different season on same technical_team -> allowed!
+        # Different season on same technical_team -> allowed for BOTH MATE ROV and Formula Student!
+        fs_28 = ProjectService.create(
+            self.t.admin,
+            {
+                "name": "Formula Student 2028 Program",
+                "project_type": ProjectType.TECHNICAL,
+                "hierarchy_role": ProjectHierarchyRole.PROGRAM,
+                "org_unit": self.t.fs_team,
+                "season": self.season_28,
+                "project_manager": self.t.manager,
+                "status": ProjectStatus.PLANNED,
+            },
+        )
+        self.assertEqual(fs_28.hierarchy_role, ProjectHierarchyRole.PROGRAM)
+
         rov_28 = ProjectService.create(
             self.t.admin,
             {
@@ -1996,6 +2014,7 @@ class ProjectClassificationProgramPartContainmentTests(APITestCase):
                 "hierarchy_role": ProjectHierarchyRole.PROGRAM,
                 "org_unit": self.rov_team,
                 "season": self.season_28,
+                "project_manager": self.t.manager,
                 "status": ProjectStatus.PLANNED,
             },
         )
@@ -2038,3 +2057,395 @@ class ProjectClassificationProgramPartContainmentTests(APITestCase):
         self.assertIsNone(club_d.payload["basics"]["hierarchy_role"])
         self.assertIsNone(club_d.payload["basics"]["parent_project_id"])
         self.assertEqual(tech_d.payload["basics"]["hierarchy_role"], "program")
+
+
+class ProgramTeamBoardGovernanceTests(APITestCase):
+    """
+    Exhaustive tests for mandatory Program Team Board, canonical Team Lead = Project Manager,
+    optional distinct Team Manager, removal of external catalog roles on new Programs,
+    zero redundancy, team RBAC isolation, and backward compatibility.
+    """
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.t = build_team()
+        cls.dept_projet = OrgUnit.objects.create(
+            code="dept-projet",
+            name="Project Department",
+            type=OrgUnitType.CLUB_DEPARTMENT,
+        )
+        cls.t.fs_team.parent = cls.dept_projet
+        cls.t.fs_team.save(update_fields=["parent"])
+        cls.admins_group, _ = Group.objects.get_or_create(name="Admins")
+        cls.heads_group, _ = Group.objects.get_or_create(name="Department Heads")
+        cls.members_group, _ = Group.objects.get_or_create(name="Members")
+        cls.season = Season.objects.create(
+            code="s2027-tb", year=2027, label="2026-2027", is_active=True
+        )
+        cls.lead_template = Role.objects.create(
+            code="team-lead",
+            name="Team Lead",
+            scope=RoleScope.TECHNICAL,
+            role_type=MemberRoleType.ADMIN,
+            permission_group=cls.admins_group,
+            can_be_project_manager=True,
+            is_leadership=True,
+            is_system_seeded=True,
+        )
+        cls.mgr_template = Role.objects.create(
+            code="team-manager",
+            name="Team Manager",
+            scope=RoleScope.TECHNICAL,
+            role_type=MemberRoleType.ADMIN,
+            permission_group=cls.admins_group,
+            can_be_project_manager=False,
+            is_leadership=True,
+            is_system_seeded=True,
+        )
+
+    def test_direct_program_creation_enforces_team_board_and_mandatory_team_lead_without_redundancy(self):
+        from rest_framework.exceptions import ValidationError as DRFValidationError
+
+        from apps.members.access import is_club_admin, is_technical_team_admin
+        from apps.projects.services import ProjectService
+
+        drone_team = OrgUnit.objects.create(
+            code="drone-team",
+            name="Solar Drone Team",
+            type=OrgUnitType.TECHNICAL_TEAM,
+            parent=self.dept_projet,
+        )
+        lead_user = person("drone_lead")
+        mgr_user = person("drone_mgr")
+
+        # 1. Program WITHOUT Team Lead (even when planned) -> rejected
+        with self.assertRaises(DRFValidationError) as ctx:
+            ProjectService.create(
+                self.t.admin,
+                {
+                    "name": "Solar Drone 2027",
+                    "project_type": ProjectType.TECHNICAL,
+                    "hierarchy_role": ProjectHierarchyRole.PROGRAM,
+                    "org_unit": drone_team,
+                    "season": self.season,
+                    "status": ProjectStatus.PLANNED,
+                },
+            )
+        self.assertIn("project_manager_id", ctx.exception.detail)
+
+        # 2. Same person for Team Lead and Team Manager -> rejected
+        with self.assertRaises(DRFValidationError) as ctx_dup:
+            ProjectService.create(
+                self.t.admin,
+                {
+                    "name": "Solar Drone 2027 Dup",
+                    "project_type": ProjectType.TECHNICAL,
+                    "hierarchy_role": ProjectHierarchyRole.PROGRAM,
+                    "org_unit": drone_team,
+                    "season": self.season,
+                    "project_manager": lead_user,
+                    "team_manager": lead_user,
+                    "status": ProjectStatus.PLANNED,
+                },
+            )
+        self.assertIn("team_manager_id", ctx_dup.exception.detail)
+
+        # 3. Valid Program with Team Lead ONLY (Team Manager omitted / optional)
+        prog = ProjectService.create(
+            self.t.admin,
+            {
+                "name": "Solar Drone 2027",
+                "project_type": ProjectType.TECHNICAL,
+                "hierarchy_role": ProjectHierarchyRole.PROGRAM,
+                "org_unit": drone_team,
+                "season": self.season,
+                "project_manager": lead_user,
+                "status": ProjectStatus.ACTIVE,
+            },
+        )
+        board = ProjectService.find_team_board(drone_team)
+        self.assertIsNotNone(board)
+        self.assertEqual(board.parent_id, drone_team.id)
+        self.assertEqual(board.type, OrgUnitType.TECHNICAL_DEPARTMENT)
+        self.assertTrue(prog.departments.filter(pk=board.id).exists())
+        self.assertTrue(ProjectDepartment.objects.filter(project=prog, org_unit=board).exists())
+
+        # Canonical Team Lead membership on Team Board — ZERO duplicate Project Manager membership on dept-projet!
+        lead_memberships = list(
+            Membership.objects.filter(member=lead_user, end_date__isnull=True).select_related("org_unit", "role")
+        )
+        self.assertEqual(len(lead_memberships), 1)
+        self.assertEqual(lead_memberships[0].org_unit_id, board.id)
+        self.assertEqual(lead_memberships[0].role.name, "Team Lead")
+        self.assertTrue(lead_memberships[0].role.can_be_project_manager)
+        self.assertEqual(lead_memberships[0].role.project_id, prog.id)
+
+        # Single canonical ProjectMember row (no duplicate PM + Team Lead rows!)
+        pm_rows = list(ProjectMember.objects.filter(project=prog, member=lead_user, is_active=True))
+        self.assertEqual(len(pm_rows), 1)
+        self.assertTrue(pm_rows[0].is_project_manager)
+        self.assertEqual(pm_rows[0].role_ref_id, lead_memberships[0].role_id)
+        self.assertEqual(pm_rows[0].org_unit_id, board.id)
+
+        # Team Manager role exists on Team Board as optional, with 0 auto-assigned members and isolated code!
+        mgr_role = Role.objects.filter(
+            project=prog, org_unit=board, role_type=MemberRoleType.ADMIN, can_be_project_manager=False
+        ).first()
+        self.assertIsNotNone(mgr_role)
+        self.assertNotEqual(mgr_role.code, "team-manager")
+        self.assertEqual(Membership.objects.filter(role=mgr_role).count(), 0)
+
+        # RBAC isolation: assigning optional mgr_user grants technical_team admin ONLY on drone_team, NEVER club admin!
+        Membership.objects.create(member=mgr_user, org_unit=board, role=mgr_role, is_primary=True)
+        self.assertTrue(is_technical_team_admin(mgr_user, drone_team))
+        self.assertFalse(is_club_admin(mgr_user))
+        self.assertFalse(is_technical_team_admin(mgr_user, self.t.fs_team))
+
+    def test_wizard_program_auto_team_board_blocks_external_catalog_roles_and_commits_cleanly(self):
+        self.client.force_authenticate(self.t.admin)
+        boot = self.client.get("/api/projects/wizard/bootstrap/").json()
+        self.assertIn("program_team_board_defaults", boot)
+        self.assertEqual(boot["program_team_board_defaults"]["team_lead_role"]["name"], "Team Lead")
+        self.assertEqual(boot["program_team_board_defaults"]["team_manager_role"]["name"], "Team Manager")
+        self.assertTrue(boot["program_team_board_defaults"]["team_lead_role"]["mandatory"])
+        self.assertFalse(boot["program_team_board_defaults"]["team_manager_role"]["mandatory"])
+
+        # 1. Creating a Technical draft auto-initializes Team Board + Team Lead (mandatory) + Team Manager (optional)
+        draft_resp = self.client.post("/api/projects/wizard/drafts/", {"workflow_type": "technical"}, format="json")
+        self.assertEqual(draft_resp.status_code, 201)
+        draft = draft_resp.json()
+        did, v = draft["id"], draft["version"]
+        self.assertTrue(
+            any(d.get("is_team_board") for d in draft["payload"]["child_departments"]["new_departments"])
+        )
+        role_tids = [r["temp_id"] for r in draft["payload"]["roles"]["new_roles"]]
+        self.assertIn("tmp-role-team-lead", role_tids)
+        self.assertIn("tmp-role-team-manager", role_tids)
+
+        # 2. Save basics + mode='new' org + operational department 'Avionics' (even if client omits Team Board, backend preserves it!)
+        r1 = self.client.patch(
+            f"/api/projects/wizard/drafts/{did}/steps/basics/",
+            {
+                "version": v,
+                "data": {
+                    "name": "Baja SAE 2027",
+                    "code": "baja-2027",
+                    "key": "BAJA27",
+                    "project_type": "technical",
+                    "hierarchy_role": "program",
+                    "season_id": self.season.id,
+                },
+            },
+            format="json",
+        )
+        v = r1.json()["draft"]["version"]
+        r2 = self.client.patch(
+            f"/api/projects/wizard/drafts/{did}/steps/org_structure/",
+            {
+                "version": v,
+                "data": {
+                    "mode": "new",
+                    "new_org_unit": {
+                        "temp_id": "tmp-org-1",
+                        "name": "Baja SAE Team",
+                        "short_name": "BAJA",
+                        "type": "technical_team",
+                        "parent_id": self.dept_projet.id,
+                    },
+                },
+            },
+            format="json",
+        )
+        v = r2.json()["draft"]["version"]
+        r3 = self.client.patch(
+            f"/api/projects/wizard/drafts/{did}/steps/child_departments/",
+            {
+                "version": v,
+                "data": {
+                    "existing_org_unit_ids": [],
+                    "new_departments": [{"temp_id": "tmp-org-dept-1", "name": "Suspension"}],
+                },
+            },
+            format="json",
+        )
+        v = r3.json()["draft"]["version"]
+        # Backend automatically restored mandatory Team Board!
+        self.assertTrue(
+            any(d.get("is_team_board") for d in r3.json()["draft"]["payload"]["child_departments"]["new_departments"])
+        )
+
+        # 3. Attempting to select external catalog roles on a new Technical Program -> rejected!
+        r_bad_roles = self.client.patch(
+            f"/api/projects/wizard/drafts/{did}/steps/roles/",
+            {
+                "version": v,
+                "data": {
+                    "selected_roles": [{"role_id": self.lead_template.id, "org_unit_ref": None, "subsystem_ref": None}],
+                    "new_roles": [],
+                },
+            },
+            format="json",
+        )
+        v = r_bad_roles.json()["draft"]["version"]
+        self.assertTrue(any(e["field"] == "selected_roles" for e in r_bad_roles.json()["step_errors"]))
+
+        # Save clean Program-specific roles (mandatory Team Lead preserved + optional Team Manager + Suspension roles)
+        r_roles = self.client.patch(
+            f"/api/projects/wizard/drafts/{did}/steps/roles/",
+            {
+                "version": v,
+                "data": {
+                    "selected_roles": [],
+                    "new_roles": [
+                        {
+                            "temp_id": "tmp-role-team-lead",
+                            "name": "Team Lead",
+                            "permission_group_id": self.admins_group.id,
+                            "org_unit_ref": "tmp-org-team-board",
+                            "can_be_project_manager": True,
+                            "is_team_board_lead": True,
+                        },
+                        {
+                            "temp_id": "tmp-role-team-manager",
+                            "name": "Team Manager",
+                            "permission_group_id": self.admins_group.id,
+                            "org_unit_ref": "tmp-org-team-board",
+                            "can_be_project_manager": False,
+                            "is_team_board_manager": True,
+                        },
+                        {
+                            "temp_id": "tmp-role-susp-head",
+                            "name": "Suspension Lead",
+                            "permission_group_id": self.heads_group.id,
+                            "org_unit_ref": "tmp-org-dept-1",
+                        },
+                        {
+                            "temp_id": "tmp-role-susp-mem",
+                            "name": "Suspension Engineer",
+                            "permission_group_id": self.members_group.id,
+                            "org_unit_ref": "tmp-org-dept-1",
+                        },
+                    ],
+                },
+            },
+            format="json",
+        )
+        v = r_roles.json()["draft"]["version"]
+        self.assertEqual(r_roles.json()["step_errors"], [])
+
+        baja_lead = person("baja_lead")
+        susp_head = person("susp_head")
+        susp_eng = person("susp_eng")
+
+        # 4a. Assigning same person to BOTH Team Lead and Team Manager -> rejected!
+        r_same = self.client.patch(
+            f"/api/projects/wizard/drafts/{did}/steps/members_assignments/",
+            {
+                "version": v,
+                "data": {
+                    "existing_member_ids": [baja_lead.id, susp_head.id, susp_eng.id],
+                    "new_members": [],
+                    "project_manager_ref": baja_lead.id,
+                    "project_manager_role_ref": "tmp-role-team-lead",
+                    "org_memberships": [
+                        {"member_ref": baja_lead.id, "org_unit_ref": "tmp-org-team-board", "role_ref": "tmp-role-team-lead"},
+                        {"member_ref": baja_lead.id, "org_unit_ref": "tmp-org-team-board", "role_ref": "tmp-role-team-manager"},
+                        {"member_ref": susp_head.id, "org_unit_ref": "tmp-org-dept-1", "role_ref": "tmp-role-susp-head"},
+                        {"member_ref": susp_eng.id, "org_unit_ref": "tmp-org-dept-1", "role_ref": "tmp-role-susp-mem", "member_level": "main"},
+                    ],
+                    "project_members": [],
+                    "subsystem_assignments": [],
+                },
+            },
+            format="json",
+        )
+        v = r_same.json()["draft"]["version"]
+        self.assertTrue(any("distinct" in e["message"].lower() for e in r_same.json()["step_errors"]))
+
+        # 4b. Assigning conflicting PM != Team Lead -> rejected!
+        r_conflict = self.client.patch(
+            f"/api/projects/wizard/drafts/{did}/steps/members_assignments/",
+            {
+                "version": v,
+                "data": {
+                    "existing_member_ids": [baja_lead.id, susp_head.id, susp_eng.id],
+                    "new_members": [],
+                    "project_manager_ref": susp_head.id,
+                    "org_memberships": [
+                        {"member_ref": baja_lead.id, "org_unit_ref": "tmp-org-team-board", "role_ref": "tmp-role-team-lead"},
+                        {"member_ref": susp_head.id, "org_unit_ref": "tmp-org-dept-1", "role_ref": "tmp-role-susp-head"},
+                        {"member_ref": susp_eng.id, "org_unit_ref": "tmp-org-dept-1", "role_ref": "tmp-role-susp-mem", "member_level": "main"},
+                    ],
+                    "project_members": [],
+                    "subsystem_assignments": [],
+                },
+            },
+            format="json",
+        )
+        v = r_conflict.json()["draft"]["version"]
+        self.assertTrue(any(e["field"] == "project_manager_ref" for e in r_conflict.json()["step_errors"]))
+
+        # 4c. Valid: ONLY Team Lead on Team Board (Team Manager omitted / optional!) -> passes & commits!
+        r_ok = self.client.patch(
+            f"/api/projects/wizard/drafts/{did}/steps/members_assignments/",
+            {
+                "version": v,
+                "data": {
+                    "existing_member_ids": [baja_lead.id, susp_head.id, susp_eng.id],
+                    "new_members": [],
+                    "project_manager_ref": baja_lead.id,
+                    "project_manager_role_ref": "tmp-role-team-lead",
+                    "org_memberships": [
+                        {"member_ref": baja_lead.id, "org_unit_ref": "tmp-org-team-board", "role_ref": "tmp-role-team-lead"},
+                        {"member_ref": susp_head.id, "org_unit_ref": "tmp-org-dept-1", "role_ref": "tmp-role-susp-head"},
+                        {"member_ref": susp_eng.id, "org_unit_ref": "tmp-org-dept-1", "role_ref": "tmp-role-susp-mem", "member_level": "main"},
+                    ],
+                    "project_members": [
+                        {
+                            "member_ref": baja_lead.id,
+                            "role_ref": "tmp-role-team-lead",
+                            "scope_type": "department",
+                            "org_unit_ref": "tmp-org-team-board",
+                            "is_project_manager": True,
+                        }
+                    ],
+                    "subsystem_assignments": [],
+                },
+            },
+            format="json",
+        )
+        self.assertEqual(r_ok.json()["step_errors"], [])
+
+        commit = self.client.post(
+            f"/api/projects/wizard/drafts/{did}/commit/",
+            {"target_status": "active", "send_invitation_emails": False},
+            HTTP_IDEMPOTENCY_KEY="baja-tb-commit-1",
+            format="json",
+        )
+        self.assertEqual(commit.status_code, 201, commit.content[:400])
+        proj = Project.objects.get(pk=commit.json()["project"]["id"])
+
+        # Verify Team Board, single Team Lead membership, single canonical ProjectMember row, and 0 Team Managers
+        from apps.projects.services import ProjectService
+
+        board = ProjectService.find_team_board(proj.org_unit)
+        self.assertIsNotNone(board)
+        self.assertTrue(proj.departments.filter(pk=board.id).exists())
+        self.assertEqual(proj.project_manager_id, baja_lead.id)
+        self.assertEqual(Membership.objects.filter(member=baja_lead, end_date__isnull=True).count(), 1)
+        lead_ms = Membership.objects.get(member=baja_lead, end_date__isnull=True)
+        self.assertEqual(lead_ms.org_unit_id, board.id)
+        self.assertEqual(lead_ms.role.name, "Team Lead")
+        pm_rows = list(ProjectMember.objects.filter(project=proj, member=baja_lead, is_active=True))
+        self.assertEqual(len(pm_rows), 1)
+        self.assertTrue(pm_rows[0].is_project_manager)
+        self.assertEqual(pm_rows[0].role_ref_id, lead_ms.role_id)
+        self.assertEqual(pm_rows[0].org_unit_id, board.id)
+
+        # Org Chart hierarchy reflects Team Lead as PM + Team Board dynamically!
+        hier = self.client.get("/api/org-units/dept-projet/structure/").json()
+        baja_prog = next((p for p in hier["programs"] if p["id"] == proj.id), None)
+        self.assertIsNotNone(baja_prog)
+        self.assertEqual(baja_prog["project_manager"]["id"], baja_lead.id)
+        self.assertEqual(baja_prog["project_manager"]["role_name"], "Team Lead")
+        self.assertEqual([m["id"] for m in baja_prog["team_board"]], [baja_lead.id])

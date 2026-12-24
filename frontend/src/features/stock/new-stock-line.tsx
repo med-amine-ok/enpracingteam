@@ -6,6 +6,7 @@ import { useId, useState, type FormEvent } from "react";
 import { Alert } from "@/components/ui/alert";
 import { BackLink } from "@/components/ui/back-link";
 import { Button } from "@/components/ui/button";
+import { Card, LinesPlaceholder } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
 import { Segmented } from "@/components/ui/segmented";
 import { SelectField } from "@/components/ui/select-field";
@@ -13,9 +14,10 @@ import { TextField } from "@/components/ui/text-field";
 import { PART_CATEGORIES, type Part, type PartCategory } from "@/features/purchasing/api";
 import { KnownPart } from "@/features/purchasing/purchase-form";
 import { useRouter } from "@/i18n/navigation";
+import { ApiError } from "@/lib/api/errors";
 import { errorText } from "@/lib/error-text";
 import { createStockLine, type StockLineCreate } from "./api";
-import { refreshStock } from "./queries";
+import { refreshStock, useStockSummary } from "./queries";
 
 /** A new stock line (managers): a part, its place, its threshold and how many are already there. */
 export function NewStockLine() {
@@ -25,6 +27,7 @@ export function NewStockLine() {
   const tErrors = useTranslations("Errors");
   const router = useRouter();
   const queryClient = useQueryClient();
+  const summary = useStockSummary();
   const [mode, setMode] = useState<"known" | "new">("known");
   const [part, setPart] = useState<Part | null>(null);
   const [name, setName] = useState("");
@@ -69,6 +72,24 @@ export function NewStockLine() {
   }
 
   const message = problem || (save.isError ? errorText(save.error, tErrors) : "");
+  if (summary.isPending) {
+    return (
+      <div className="mx-auto max-w-3xl space-y-6">
+        <BackLink href="/stock">{t("title")}</BackLink>
+        <Card>
+          <LinesPlaceholder lines={4} />
+        </Card>
+      </div>
+    );
+  }
+  if (summary.data && !summary.data.can_manage) {
+    return (
+      <div className="mx-auto max-w-3xl space-y-6">
+        <BackLink href="/stock">{t("title")}</BackLink>
+        <Alert tone="info">{errorText(new ApiError(403, ""), tErrors)}</Alert>
+      </div>
+    );
+  }
   return (
     <div className="mx-auto max-w-3xl space-y-6">
       <BackLink href="/stock">{t("title")}</BackLink>

@@ -1,44 +1,62 @@
 """
-Who sees the Team Manager's dashboard and the reports (decisions D-014, D-025): the club admins (the Board of
-Directors and the Team Manager among them) and the positions given in the Executive Bureau (the Treasurer...) see
-the whole team and its reports; a leader sees the departments they lead (the membership every leader gets in the
-Bureau does not count).
+Who sees the leadership dashboard and the reports (decisions D-014, D-025 + Global RBAC Hardening):
+
+- System Administrators and explicit Executive Bureau financial/oversight roles (`finance.view_all`)
+  see the whole club dashboard and club-wide reports (`scope() == None`).
+- Team Board Members (4A/4B/4C) see their OWN technical team's dashboard and team-scoped reports
+  (`scope() == team_admin_unit_ids`). Never rival teams or Club departments.
+- Club & Technical Department Heads see ONLY their own department dashboard (`scope() == led_unit_ids`),
+  never club-wide reports.
+- Option B confidentiality: `include_ranking_in_reports()` is True ONLY for Superusers, Ranking Governance (6E),
+  Team Leads (4A), and Team Managers (4B). Group 4C Team Board and non-ranking viewers get `quality_mark=None`
+  and `delivered_points=None` in reports!
 """
 
-from apps.meetings.access import meeting_access_for
-from apps.members.models import OrgUnit
+from apps.members.authorization import access_context_for
+from apps.members.models import OrgUnit, RoleCapability
 
 from .health import DEPARTMENT_TYPES
 
 
 class ReportingAccess:
     def __init__(self, request):
-        self.meetings = meeting_access_for(request)
-        self.work = self.meetings.work
+        self.ctx = access_context_for(request)
         self._departments = None
 
-    def sees_team(self):
-        """The club admins (the Board of Directors, the Team Manager) and the Bureau's positions (decision D-025)."""
-        return self.work.is_admin or self.meetings.has_bureau_position
+    def sees_team(self) -> bool:
+        """Club-wide dashboard & reports: System Administrators or explicit Executive Bureau oversight."""
+        return self.ctx.is_system_admin or self.ctx.has_explicit_capability(RoleCapability.FINANCE_VIEW_ALL)
+
+    def sees_reports(self) -> bool:
+        """May generate weekly/monthly reports (club-wide for System Admins, team-scoped for Team Board)."""
+        return self.sees_team() or self.ctx.is_team_board_member
 
     def led_departments(self):
-        """The departments the viewer leads (directly, or below a unit they lead)."""
+        """The active departments the viewer operationally leads."""
         if self._departments is None:
-            led = self.work.led_unit_ids
-            self._departments = list(OrgUnit.objects.filter(pk__in=led, type__in=DEPARTMENT_TYPES).order_by("name"))
+            led = self.ctx.operational_led_unit_ids
+            self._departments = list(
+                OrgUnit.objects.filter(pk__in=led, type__in=DEPARTMENT_TYPES, is_active=True).order_by("name")
+            )
         return self._departments
 
     def scope(self):
-        """None: the whole team; else the ids of the units of the viewer's departments (empty: no access)."""
+        """None: whole club; else unit IDs of the viewer's managed scope (team or department)."""
         if self.sees_team():
             return None
+        if self.ctx.is_team_board_member:
+            return set(self.ctx.team_admin_unit_ids)
         ids = set()
         for unit in self.led_departments():
             ids.update(unit.descendant_ids())
         return ids
 
-    def sees_dashboard(self):
-        return self.sees_team() or bool(self.led_departments())
+    def sees_dashboard(self) -> bool:
+        return self.sees_team() or self.ctx.is_team_board_member or bool(self.led_departments())
+
+    def include_ranking_in_reports(self) -> bool:
+        """Option B: only authorized ranking viewers see quality_mark & quality-weighted delivered_points."""
+        return self.ctx.can_access_ranking
 
 
 def reporting_access_for(request):

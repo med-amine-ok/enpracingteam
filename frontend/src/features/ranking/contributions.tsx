@@ -23,7 +23,7 @@ import {
   type ContributionStatus,
 } from "./api";
 import { refreshRanking, useContributions } from "./queries";
-import { RankingTabs, textareaClass } from "./ranking-parts";
+import { RankingGate, RankingNotFound, RankingTabs, isRankingNotFound, textareaClass } from "./ranking-parts";
 
 const STATUS_TONES: Record<ContributionStatus, BadgeTone> = {
   proposed: "warning",
@@ -31,12 +31,23 @@ const STATUS_TONES: Record<ContributionStatus, BadgeTone> = {
   rejected: "danger",
 };
 
-/** Propose contribution points (for oneself, or for a member who helped); decide them (the department heads). */
+/** Propose/decide contribution points: strictly gated under Option B confidentiality. */
 export function ContributionsPage() {
+  return (
+    <RankingGate>
+      <ContributionsContent />
+    </RankingGate>
+  );
+}
+
+function ContributionsContent() {
   const t = useTranslations("Ranking");
   const tShell = useTranslations("Shell");
   const tErrors = useTranslations("Errors");
   const points = useContributions();
+  if (points.isError && isRankingNotFound(points.error)) {
+    return <RankingNotFound />;
+  }
   const toDecide = points.data?.filter((point) => point.permissions.decide) ?? [];
   const others = points.data?.filter((point) => !point.permissions.decide) ?? [];
 

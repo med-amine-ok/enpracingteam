@@ -153,7 +153,7 @@ class NotificationEventsTests(APITestCase):
         t = self.t
         team_lead = person("teamlead")
         role = Role.objects.create(
-            code="t-team-lead", name="Team Lead", role_type=MemberRoleType.HEAD_OF_DEPARTMENT, scope=RoleScope.FS_TEAM,
+            code="t-team-lead", name="Team Lead", role_type=MemberRoleType.HEAD_OF_DEPARTMENT, scope=RoleScope.TECHNICAL,
             is_leadership=True,
         )
         Membership.objects.create(member=team_lead, org_unit=t.fs_team, role=role)

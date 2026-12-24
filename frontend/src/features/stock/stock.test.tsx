@@ -295,11 +295,15 @@ describe("JournalPage and TaskStock", () => {
 });
 
 describe("NewStockLine", () => {
+  beforeEach(() => {
+    vi.mocked(fetchStockSummary).mockResolvedValue({ lines: 1, low: 0, can_manage: true });
+  });
+
   it("creates a line for a new part with the stock already there", async () => {
     const user = userEvent.setup();
     vi.mocked(createStockLine).mockResolvedValue(stockItem(4, "Colliers de serrage"));
     renderWithProviders(<NewStockLine />);
-    await user.click(screen.getByRole("button", { name: "Nouvelle pièce" }));
+    await user.click(await screen.findByRole("button", { name: "Nouvelle pièce" }));
     await user.type(screen.getByRole("textbox", { name: "Nom de la pièce" }), "Colliers de serrage");
     await user.selectOptions(screen.getByRole("combobox", { name: "Catégorie" }), "workshop");
     await user.type(screen.getByRole("textbox", { name: "Emplacement" }), "Atelier — bac A1");
@@ -322,7 +326,7 @@ describe("NewStockLine", () => {
     const user = userEvent.setup();
     vi.mocked(createStockLine).mockClear();
     renderWithProviders(<NewStockLine />);
-    await user.click(screen.getByRole("button", { name: "Créer la ligne" }));
+    await user.click(await screen.findByRole("button", { name: "Créer la ligne" }));
     expect(screen.getByRole("alert")).toHaveTextContent("Choisissez une pièce déjà connue");
     expect(createStockLine).not.toHaveBeenCalled();
   });

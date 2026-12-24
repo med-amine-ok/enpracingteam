@@ -306,7 +306,7 @@ function DeliverableForm({
   const queryClient = useQueryClient();
   const official = mode === "official";
   const locked = isLocked(order.status);
-  const isTechDept = order.department.type === "fs_department" || order.department.type === "technical_department";
+  const isTechDept = order.department.type === "technical_department";
   const [subsystem, setSubsystem] = useState(order.subsystem?.id ? String(order.subsystem.id) : "");
   const [lifecycleStep, setLifecycleStep] = useState("");
   const subsystems = useSubsystemsList(

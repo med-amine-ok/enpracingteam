@@ -8,7 +8,6 @@ from django.utils.translation import gettext as _
 from rest_framework.exceptions import ValidationError
 
 from apps.members.models import (
-    TECHNICAL_TEAM_TYPES,
     MemberLevel,
     MemberRoleType,
     MemberStatus,
@@ -24,7 +23,6 @@ CREATABLE_ORG_UNIT_TYPES: frozenset[str] = frozenset(
         OrgUnitType.CLUB_POLE,
         OrgUnitType.TECHNICAL_TEAM,
         OrgUnitType.TECHNICAL_DEPARTMENT,
-        OrgUnitType.FS_DEPARTMENT,
     }
 )
 
@@ -32,7 +30,6 @@ RESERVED_ORG_UNIT_TYPES: frozenset[str] = frozenset(
     {
         OrgUnitType.ROOT,
         OrgUnitType.GOVERNING_BODY,
-        OrgUnitType.FS_TEAM,
     }
 )
 
@@ -42,8 +39,7 @@ ALLOWED_PARENT_TYPES: dict[str, frozenset[str]] = {
     OrgUnitType.CLUB_DEPARTMENT: frozenset({OrgUnitType.ROOT}),
     OrgUnitType.CLUB_POLE: frozenset({OrgUnitType.CLUB_DEPARTMENT, OrgUnitType.CLUB_POLE}),
     OrgUnitType.TECHNICAL_TEAM: frozenset({OrgUnitType.CLUB_DEPARTMENT}),
-    OrgUnitType.TECHNICAL_DEPARTMENT: frozenset({OrgUnitType.TECHNICAL_TEAM, OrgUnitType.FS_TEAM}),
-    OrgUnitType.FS_DEPARTMENT: frozenset({OrgUnitType.FS_TEAM}),
+    OrgUnitType.TECHNICAL_DEPARTMENT: frozenset({OrgUnitType.TECHNICAL_TEAM}),
 }
 
 
@@ -248,6 +244,8 @@ class OrgUnitService:
             cls._check_duplicate_active_name(name, new_parent, exclude_pk=instance.pk)
 
         if "code" in payload:
+            if instance.is_system_seeded and payload["code"] != instance.code:
+                raise ValidationError({"code": _("Cannot change the code of a system-seeded organizational unit.")})
             payload["code"] = cls._generate_unique_code(
                 name, payload["code"], exclude_pk=instance.pk
             )
@@ -347,7 +345,7 @@ class OrgUnitService:
         hierarchy in O(1) SQL queries (zero hardcoded unit codes, names, or IDs):
           - `root`: the top-level organization unit (acts as "All units").
           - `club_departments`: all active `club_department` units (with any non-team child units).
-          - `project_teams`: all active technical/project teams (`fs_team`, `technical_team`),
+          - `project_teams`: all active technical/project teams (`technical_team`),
             each exposing `has_sub_unit_filter=True` and all of its active direct child units.
         """
         units = list(OrgUnit.objects.filter(is_active=True).order_by("id"))
@@ -376,14 +374,14 @@ class OrgUnitService:
             key=lambda u: (u.name.lower(), u.id),
         )
         project_teams = sorted(
-            (u for u in units if u.type in TECHNICAL_TEAM_TYPES),
+            (u for u in units if u.type == OrgUnitType.TECHNICAL_TEAM),
             key=lambda u: (u.name.lower(), u.id),
         )
 
         serialized_departments = []
         for dept in club_departments:
             dept_children = sorted(
-                (c for c in children_by_parent.get(dept.id, ()) if c.type not in TECHNICAL_TEAM_TYPES),
+                (c for c in children_by_parent.get(dept.id, ()) if c.type != OrgUnitType.TECHNICAL_TEAM),
                 key=lambda c: (c.name.lower(), c.id),
             )
             serialized_departments.append(
@@ -473,16 +471,20 @@ class OrgUnitService:
         for u in units:
             children_by_parent[u.parent_id].append(u)
 
-        memberships = list(
-            Membership.objects.filter(
+        from apps.members.access import is_ranking_role
+
+        memberships = [
+            ms
+            for ms in Membership.objects.filter(
                 org_unit_id__in=list(unit_by_id),
                 end_date__isnull=True,
                 member__is_active=True,
                 member__status=MemberStatus.ACTIVE,
             )
-            .select_related("member", "role", "org_unit")
+            .select_related("member", "role", "role__permission_group", "org_unit")
             .order_by("id")
-        )
+            if not is_ranking_role(ms.role)
+        ]
         memberships_by_unit: dict[int, list[Membership]] = defaultdict(list)
         memberships_by_member: dict[int, list[Membership]] = defaultdict(list)
         for ms in memberships:
@@ -566,7 +568,8 @@ class OrgUnitService:
         def _team_board_units(team_unit_id: int) -> list[OrgUnit]:
             return [
                 u for u in children_by_parent.get(team_unit_id, [])
-                if u.type == OrgUnitType.GOVERNING_BODY
+                if u.is_team_board
+                or u.type == OrgUnitType.GOVERNING_BODY
                 or any(
                     ms.role.role_type == MemberRoleType.ADMIN
                     for ms in memberships_by_unit.get(u.id, [])
@@ -575,13 +578,8 @@ class OrgUnitService:
 
         def _team_board_for(team_unit_id: int) -> list[dict]:
             board_units = _team_board_units(team_unit_id)
-            # Order Team Board naturally: Team Lead first, then Chief Engineer, Manufacturing Lead, Team Manager, others.
-            priority = {
-                "team-lead": 0,
-                "chief-engineer": 1,
-                "manufacturing-workshop-lead": 2,
-                "team-manager": 3,
-            }
+            # Dynamically order Team Board: Team Lead (can_be_project_manager=True) first,
+            # then other executive board leadership roles, then Team Manager / others.
             board_entries: list[tuple[int, int, dict]] = []
             seen: set[int] = set()
             for bu in board_units:
@@ -591,7 +589,13 @@ class OrgUnitService:
                     seen.add(ms.member_id)
                     rc = ms.role.code or ""
                     rn = ms.role.name
-                    board_entries.append((priority.get(rc, 99), ms.id, _person(ms.member, rc, rn)))
+                    if ms.role.can_be_project_manager:
+                        rank = 0
+                    elif "manager" in rn.lower() or "manager" in rc.lower():
+                        rank = 2
+                    else:
+                        rank = 1
+                    board_entries.append((rank, ms.id, _person(ms.member, rc, rn)))
             board_entries.sort(key=lambda item: (item[0], item[1]))
             return [entry[2] for entry in board_entries]
 

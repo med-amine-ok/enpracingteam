@@ -102,7 +102,7 @@ def build_finance():
     t.operations = OrgUnit.objects.create(
         code=OPERATIONS_UNIT, name="Operations & Partnerships", type=OrgUnitType.CLUB_DEPARTMENT
     )
-    t.chassis = OrgUnit.objects.create(code="t-chassis", name="Chassis", type=OrgUnitType.FS_DEPARTMENT, parent=t.fs_team)
+    t.chassis = OrgUnit.objects.create(code="t-chassis", name="Chassis", type=OrgUnitType.TECHNICAL_DEPARTMENT, parent=t.fs_team)
 
     def role(code, name, role_type, leadership=False):
         return Role.objects.create(code=code, name=name, role_type=role_type, scope=RoleScope.CLUB, is_leadership=leadership)
@@ -428,7 +428,10 @@ class ManualExpenseTests(FinanceApiTestCase):
                          (200, "1200.00", "accommodation"))
         self.assertEqual(self.send(self.t.lead, "delete", url).status_code, 403)
         self.assertEqual(self.send(self.t.admin, "delete", url).status_code, 204)
-        self.assertFalse(Expense.objects.filter(pk=created["id"]).exists())
+        # Soft-voided (audit trail preserved), excluded from API and budget spend
+        expense = Expense.objects.get(pk=created["id"])
+        self.assertTrue(expense.is_voided)
+        self.assertEqual(self.expenses(self.t.treasurer), [])
 
     def test_the_expense_of_an_order_follows_its_order(self):
         purchase = ordered(self.t, self.t.electronics)

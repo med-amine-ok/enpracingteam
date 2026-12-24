@@ -8,6 +8,7 @@ import {
   fetchMemberScores,
   fetchQualityInputs,
   fetchRun,
+  fetchRunFormulaOptions,
   fetchRunRankings,
   fetchRuns,
   fetchScoringConfig,
@@ -32,6 +33,7 @@ export const scoringKeys = {
   rankings: (id: number, department?: number | null) => ["scoring", "rankings", id, department ?? 0] as const,
   member: (id: number, run?: number | null) => ["scoring", "member", id, run ?? 0] as const,
   formulas: ["scoring", "formulas"] as const,
+  formulaOptions: ["scoring", "formula-options"] as const,
   config: ["scoring", "config"] as const,
   audit: (filters: AuditFilters = {}) => ["scoring", "audit", filters] as const,
   quality: (season?: number | null) => ["scoring", "quality", season ?? 0] as const,
@@ -85,6 +87,10 @@ export function useMemberScores(id: number, run?: number | null) {
 
 export function useFormulaVersions() {
   return useQuery({ queryKey: scoringKeys.formulas, queryFn: fetchFormulaVersions });
+}
+
+export function useRunFormulaOptions() {
+  return useQuery({ queryKey: scoringKeys.formulaOptions, queryFn: fetchRunFormulaOptions });
 }
 
 export function useScoringConfig() {

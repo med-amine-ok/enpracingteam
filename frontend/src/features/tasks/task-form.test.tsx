@@ -23,7 +23,7 @@ const adam = member(12, "Adam", "Demo");
 const former = member(13, "Ancien", "Demo", { status: "alumni" });
 
 const created = taskDetail(40, "Câbler le BMS");
-const NO_ESTIMATE = { edit: false, create_task: true, estimate_tasks: false };
+const NO_ESTIMATE = { edit: false, create_task: true, estimate_tasks: false, clone_blueprint: false, can_designate_pm: false };
 
 /** A date field: the browser's own date picker, filled with the date as the API writes it. */
 function setDate(label: string, value: string) {

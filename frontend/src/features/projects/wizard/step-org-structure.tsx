@@ -24,11 +24,13 @@ export function StepOrgStructure({ isTech, basics, orgStep, bootstrap, flatUnits
 
   const clubUnits = flatUnits.filter((u) => u.type === "club_department" || u.type === "club_pole");
   const clubDepartments = flatUnits.filter((u) => u.type === "club_department");
-  const techTeamUnits = flatUnits.filter((u) => u.type === "fs_team" || u.type === "technical_team");
   const projectDept = flatUnits.find((u) => u.id === bootstrap.defaults.project_department_id);
 
   // Technical Part is strictly locked to its parent Program's owning technical team.
   const isLockedPart = isTech && basics.hierarchy_role === "part";
+  // Technical Program always creates a new technical_team under Project Department (no "Use existing org unit" option).
+  const isTechProgram = isTech && basics.hierarchy_role === "program";
+  const effectiveMode: "existing" | "new" = isTechProgram ? "new" : orgStep.mode;
   const parentProgram = isLockedPart
     ? bootstrap.technical_programs.find((p) => p.id === basics.parent_project_id)
     : undefined;
@@ -71,45 +73,47 @@ export function StepOrgStructure({ isTech, basics, orgStep, bootstrap, flatUnits
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap gap-3">
-        <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-line bg-canvas/60 px-3.5 py-2 text-sm hover:border-navy">
-          <input
-            type="radio"
-            name="org_mode"
-            checked={orgStep.mode === "existing"}
-            onChange={() =>
-              onChange({
-                ...orgStep,
-                mode: "existing",
-              })
-            }
-          />
-          <span className="font-medium text-ink">{tW("orgModeExisting")}</span>
-        </label>
-        <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-line bg-canvas/60 px-3.5 py-2 text-sm hover:border-navy">
-          <input
-            type="radio"
-            name="org_mode"
-            checked={orgStep.mode === "new"}
-            onChange={() =>
-              onChange({
-                ...orgStep,
-                mode: "new",
-                existing_org_unit_id: null,
-                new_org_unit: {
-                  ...orgStep.new_org_unit,
-                  temp_id: orgStep.new_org_unit.temp_id || "tmp-org-1",
-                  type: isTech ? "technical_team" : "club_pole",
-                  parent_id: orgStep.new_org_unit.parent_id ?? bootstrap.defaults.project_department_id,
-                },
-              })
-            }
-          />
-          <span className="font-medium text-ink">{isTech ? tW("orgModeNew") : tW("orgModeNewClub")}</span>
-        </label>
-      </div>
+      {!isTechProgram ? (
+        <div className="flex flex-wrap gap-3">
+          <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-line bg-canvas/60 px-3.5 py-2 text-sm hover:border-navy">
+            <input
+              type="radio"
+              name="org_mode"
+              checked={effectiveMode === "existing"}
+              onChange={() =>
+                onChange({
+                  ...orgStep,
+                  mode: "existing",
+                })
+              }
+            />
+            <span className="font-medium text-ink">{tW("orgModeExisting")}</span>
+          </label>
+          <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-line bg-canvas/60 px-3.5 py-2 text-sm hover:border-navy">
+            <input
+              type="radio"
+              name="org_mode"
+              checked={effectiveMode === "new"}
+              onChange={() =>
+                onChange({
+                  ...orgStep,
+                  mode: "new",
+                  existing_org_unit_id: null,
+                  new_org_unit: {
+                    ...orgStep.new_org_unit,
+                    temp_id: orgStep.new_org_unit.temp_id || "tmp-org-1",
+                    type: isTech ? "technical_team" : "club_pole",
+                    parent_id: orgStep.new_org_unit.parent_id ?? bootstrap.defaults.project_department_id,
+                  },
+                })
+              }
+            />
+            <span className="font-medium text-ink">{isTech ? tW("orgModeNew") : tW("orgModeNewClub")}</span>
+          </label>
+        </div>
+      ) : null}
 
-      {orgStep.mode === "existing" ? (
+      {effectiveMode === "existing" ? (
         <div className="space-y-4">
           <SelectField
             label={t("newUnit")}
@@ -123,7 +127,7 @@ export function StepOrgStructure({ isTech, basics, orgStep, bootstrap, flatUnits
             }
           >
             <option value="">{t("newChooseUnit")}</option>
-            {(isTech ? techTeamUnits : clubUnits).map((u) => (
+            {clubUnits.map((u) => (
               <option key={u.id} value={u.id}>
                 {u.name}
               </option>
@@ -132,6 +136,9 @@ export function StepOrgStructure({ isTech, basics, orgStep, bootstrap, flatUnits
         </div>
       ) : (
         <div className="space-y-4 rounded-lg border border-line bg-canvas/40 p-4">
+          {isTechProgram ? (
+            <p className="text-sm font-semibold text-ink">{tW("orgModeNew")}</p>
+          ) : null}
           <p className="text-xs text-muted">
             {isTech
               ? tW("newTechTeamParentInfo", { parent: projectDept?.name ?? "Project Department" })
@@ -145,6 +152,7 @@ export function StepOrgStructure({ isTech, basics, orgStep, bootstrap, flatUnits
               onChange={(e) =>
                 onChange({
                   ...orgStep,
+                  mode: "new",
                   existing_org_unit_id: null,
                   new_org_unit: {
                     ...orgStep.new_org_unit,
@@ -164,6 +172,7 @@ export function StepOrgStructure({ isTech, basics, orgStep, bootstrap, flatUnits
               onChange={(e) =>
                 onChange({
                   ...orgStep,
+                  mode: "new",
                   existing_org_unit_id: null,
                   new_org_unit: {
                     ...orgStep.new_org_unit,

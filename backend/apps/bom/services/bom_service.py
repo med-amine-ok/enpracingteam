@@ -134,9 +134,9 @@ class BomService:
             raise BomValidationError(f"OrgUnit '{org_unit.name}' is inactive.")
         proj_team = project.org_unit.owning_technical_team() if project.org_unit_id else None
         unit_team = org_unit.owning_technical_team()
-        if proj_team is not None and unit_team is not None and proj_team.id != unit_team.id:
+        if proj_team is not None and (unit_team is None or proj_team.id != unit_team.id):
             raise BomValidationError(
-                f"OrgUnit '{org_unit.name}' belongs to '{unit_team.name}', not project team '{proj_team.name}'."
+                f"OrgUnit '{org_unit.name}' does not belong to project team '{proj_team.name}'."
             )
 
     @staticmethod

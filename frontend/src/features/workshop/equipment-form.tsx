@@ -6,11 +6,12 @@ import { useId, useState, type FormEvent } from "react";
 import { Alert } from "@/components/ui/alert";
 import { BackLink } from "@/components/ui/back-link";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
+import { Card, LinesPlaceholder } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
 import { SelectField } from "@/components/ui/select-field";
 import { TextField } from "@/components/ui/text-field";
 import { useRouter } from "@/i18n/navigation";
+import { ApiError } from "@/lib/api/errors";
 import { errorText } from "@/lib/error-text";
 import {
   CATEGORIES,
@@ -21,7 +22,7 @@ import {
   type EquipmentDetail,
   type SettableStatus,
 } from "./api";
-import { refreshWorkshop } from "./queries";
+import { refreshWorkshop, useWorkshopRights } from "./queries";
 import { textareaClass } from "./workshop-parts";
 
 type EquipmentFormProps = {
@@ -174,13 +175,21 @@ export function EquipmentForm({ equipment, onSaved, onCancel }: EquipmentFormPro
 export function NewEquipment() {
   const t = useTranslations("Workshop");
   const tShell = useTranslations("Shell");
+  const tErrors = useTranslations("Errors");
   const router = useRouter();
+  const rights = useWorkshopRights();
   return (
     <div className="mx-auto max-w-3xl space-y-6">
       <BackLink href="/workshop">{t("title")}</BackLink>
       <PageHeader eyebrow={tShell("groups.logistics")} title={t("newTitle")} description={t("newIntro")} />
       <Card>
-        <EquipmentForm onSaved={(saved) => router.replace(`/workshop/${saved.id}`)} />
+        {rights.isPending ? (
+          <LinesPlaceholder lines={4} />
+        ) : rights.data && !rights.data.manage ? (
+          <Alert tone="info">{errorText(new ApiError(403, ""), tErrors)}</Alert>
+        ) : (
+          <EquipmentForm onSaved={(saved) => router.replace(`/workshop/${saved.id}`)} />
+        )}
       </Card>
     </div>
   );

@@ -8,7 +8,7 @@ from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 from rest_framework.exceptions import PermissionDenied
 
-from apps.members.models import Member, OrgUnit, Role
+from apps.members.models import Member, OrgUnit, OrgUnitType, Role
 from apps.members.serializers import (
     MemberSummarySerializer,
     OrgUnitSummarySerializer,
@@ -68,6 +68,12 @@ class ProjectPermissionsSerializer(serializers.Serializer):
     create_task = serializers.BooleanField(help_text="May create tasks in this project.")
     estimate_tasks = serializers.BooleanField(
         help_text="Sets the points and dates of its tasks outside a subsystem (see the subsystem's permissions)."
+    )
+    clone_blueprint = serializers.BooleanField(
+        help_text="May clone another technical project's subsystem blueprint into this project."
+    )
+    can_designate_pm = serializers.BooleanField(
+        help_text="May designate, swap, or demote this project's Project Manager."
     )
 
 
@@ -271,6 +277,7 @@ class ProjectSerializer(serializers.ModelSerializer):
     def save(self, **kwargs):
         request = self.context.get("request")
         actor = getattr(request, "user", None)
+        is_create = self.instance is None
         prev_pm_id = getattr(self.instance, "project_manager_id", None) if self.instance is not None else None
         prev_status = getattr(self.instance, "status", None) if self.instance is not None else None
         departments_provided = "departments" in self.validated_data
@@ -280,9 +287,23 @@ class ProjectSerializer(serializers.ModelSerializer):
                 project = super().save(**kwargs)
                 if departments_provided and departments is not None:
                     ProjectService.sync_departments(project, departments)
-                if "project_manager" in self.validated_data:
-                    give_manager_role(project)
-                    ProjectMemberService.sync_pm_row_for_project(project, actor=actor)
+                is_team_program = (
+                    project.project_type == ProjectType.TECHNICAL
+                    and project.hierarchy_role == ProjectHierarchyRole.PROGRAM
+                    and project.org_unit.type == OrgUnitType.TECHNICAL_TEAM
+                )
+                if is_create and is_team_program:
+                    ProjectService.ensure_program_team_board(actor, project)
+                elif "project_manager" in self.validated_data:
+                    if (
+                        is_team_program
+                        and project.project_manager_id is not None
+                        and ProjectService.find_team_board(project.org_unit) is not None
+                    ):
+                        ProjectService.ensure_program_team_board(actor, project)
+                    else:
+                        give_manager_role(project)
+                        ProjectMemberService.sync_pm_row_for_project(project, actor=actor)
                 affected = {mid for mid in (prev_pm_id, project.project_manager_id) if mid is not None}
                 if affected and (prev_pm_id != project.project_manager_id or prev_status != project.status):
                     GroupSyncService.sync_members(affected, sync_staff=True)
@@ -324,11 +345,25 @@ class ProjectSerializer(serializers.ModelSerializer):
 
     @extend_schema_field(ProjectPermissionsSerializer)
     def get_permissions(self, project):
-        access = work_access_for(self.context["request"])
+        from apps.members.access import is_club_system_admin, is_technical_team_admin
+        from apps.projects.permissions import can_designate_project_manager
+
+        request = self.context["request"]
+        access = work_access_for(request)
+        user = request.user
+        can_clone = bool(
+            project.project_type == ProjectType.TECHNICAL
+            and (
+                is_club_system_admin(user)
+                or (project.org_unit_id is not None and is_technical_team_admin(user, project.org_unit))
+            )
+        )
         return {
             "edit": access.can_edit_project(project),
             "create_task": access.can_create_task(project),
             "estimate_tasks": access.validates(project),
+            "clone_blueprint": can_clone,
+            "can_designate_pm": can_designate_project_manager(user, project),
         }
 
     def get_can_delete(self, project) -> bool:
@@ -339,18 +374,27 @@ class ProjectSerializer(serializers.ModelSerializer):
 
     def validate(self, attrs):
         access = work_access_for(self.context["request"])
-        if self.instance is not None and not access.is_admin and {"org_unit", "project_manager"} & attrs.keys():
-            raise PermissionDenied(_("Only club admins can change the owning unit or the project manager."))
+        if self.instance is not None and not access.is_admin:
+            if "org_unit" in attrs:
+                raise PermissionDenied(_("Only club admins can change the owning unit or the project manager."))
+            if "project_manager" in attrs and not (
+                self.instance.org_unit_id is not None
+                and self.instance.org_unit_id in access.ctx.team_admin_unit_ids
+            ):
+                raise PermissionDenied(_("Only club admins can change the owning unit or the project manager."))
         if self.instance is None and not access.is_admin:
-            # A leader creates a project for a unit they lead; the Board names project managers (charter art. 6).
+            # A leader creates a project for a unit they lead; System Admins (and Technical Team Board
+            # admins within their own technical team) name project managers.
             if attrs.get("org_unit") is not None and attrs["org_unit"].pk not in access.project_unit_ids():
                 raise serializers.ValidationError(
                     {"org_unit_id": _("You may only create projects for a unit you lead.")}
                 )
             if attrs.get("project_manager") is not None:
-                raise serializers.ValidationError(
-                    {"project_manager_id": _("Only club admins name a project manager.")}
-                )
+                unit = attrs.get("org_unit")
+                if unit is None or unit.pk not in access.ctx.team_admin_unit_ids:
+                    raise serializers.ValidationError(
+                        {"project_manager_id": _("Only club admins name a project manager.")}
+                    )
 
         start = attrs.get("start_date", getattr(self.instance, "start_date", None))
         end = attrs.get("end_date", getattr(self.instance, "end_date", None))
@@ -409,6 +453,22 @@ class ProjectSerializer(serializers.ModelSerializer):
         if parent_project is not None and org_unit is not None and org_unit.pk != parent_project.org_unit_id:
             raise serializers.ValidationError(
                 {"org_unit_id": _("A Part project must share its parent Program's owning org_unit.")}
+            )
+
+        if (
+            self.instance is None
+            and project_type == ProjectType.TECHNICAL
+            and hierarchy_role == ProjectHierarchyRole.PROGRAM
+            and org_unit is not None
+            and org_unit.type == OrgUnitType.TECHNICAL_TEAM
+            and attrs.get("project_manager") is None
+        ):
+            raise serializers.ValidationError(
+                {
+                    "project_manager_id": _(
+                        "A Technical Program requires a Team Lead (Project Manager) assigned to its Team Board."
+                    )
+                }
             )
 
         return attrs

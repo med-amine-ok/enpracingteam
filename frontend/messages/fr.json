@@ -319,8 +319,6 @@
       "governing_body": "Instance dirigeante",
       "club_department": "Département du club",
       "club_pole": "Pôle du club",
-      "fs_team": "Équipe Formula Student",
-      "fs_department": "Département Formula Student",
       "technical_team": "Équipe de projet technique",
       "technical_department": "Département de projet technique"
     },
@@ -794,6 +792,19 @@
       "quickRolesForNewDeptsHint": "Chaque département doit comporter au moins un chef de département et un membre.",
       "quickAddHeadAndMemberRoles": "Ajouter Chef + Membre pour {dept}",
       "catalogRolesTitle": "Rôles réutilisables du catalogue",
+      "teamBoardAutomaticBadge": "Automatique · Obligatoire",
+      "teamBoardAutoCreatedDesc": "« {board} » est créé automatiquement pour chaque Programme technique. Il regroupe le {lead} (Chef de projet) obligatoire et le {manager} facultatif ou d'autres rôles du bureau d'équipe.",
+      "teamBoardPredefinedRolesTitle": "Rôles prédéfinis — {board}",
+      "teamBoardPredefinedRolesHint": "Les nouveaux Programmes techniques définissent leurs propres rôles de direction et de départements au lieu de réutiliser le catalogue externe.",
+      "mandatoryPmRoleBadge": "Obligatoire · Chef de projet",
+      "optionalRoleBadge": "Facultatif",
+      "includeOptionalRole": "Inclure ce rôle",
+      "mandatoryTeamLead": "{role} — Chef de projet (obligatoire)",
+      "chooseTeamLead": "Choisir {role}",
+      "optionalTeamManager": "{role} (facultatif)",
+      "chooseOptionalTeamManager": "Aucun (facultatif)",
+      "setAsTeamLeadPm": "Nommer {role} (CP)",
+      "teamLeadBadge": "{role} (CP)",
       "createScopedRoleTitle": "Créer un nouveau rôle pour un département ou sous-système",
       "roleTargetDept": "Affecter le rôle au département",
       "roleWholeProjectScope": "Tout le projet",
@@ -2699,6 +2710,16 @@
     "sourceTitle": "Titre",
     "sourceTitlePlaceholder": "Rules book FS 2027, charte de l'équipe…",
     "season": "Saison",
+    "visibilityLabel": "Visibilité",
+    "orgUnitLabel": "Unité / équipe",
+    "chooseOrgUnit": "Choisir une unité…",
+    "visibility": {
+      "public": "Tous les membres",
+      "leaders": "Chefs de département et admins",
+      "finance": "Finances et trésorerie",
+      "team": "Unité / équipe spécifique",
+      "system_admin": "Administrateurs système uniquement"
+    },
     "fileLabel": "Fichier",
     "fileHint": "PDF (avec texte ou scanné), Word (DOCX), texte, images ; 50 Mo au plus.",
     "addSource": "Déposer et lire",
@@ -3951,8 +3972,7 @@
     },
     "scopes": {
       "club": "Club",
-      "fs_team": "Formula Student",
-      "technical_project": "Projet technique"
+      "technical": "Technique"
     },
     "roleTypes": {
       "member": "Membre",

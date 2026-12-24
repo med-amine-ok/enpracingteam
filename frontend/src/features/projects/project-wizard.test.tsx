@@ -53,11 +53,11 @@ vi.mock("./wizard-api", async (importOriginal) => ({
 const rootUnit = unit(1, "ENP Racing Team", { code: "enp-racing-team", type: "root", parent: null });
 const deptProjet = unit(4, "Project Department", { code: "dept-projet", type: "club_department", parent: 1 });
 const deptMedia = unit(6, "Media Department", { code: "dept-media", type: "club_department", parent: 1 });
-const fsTeam = unit(10, "Formula Student Team", { code: "fs-team", type: "fs_team", parent: 4 });
-const fsElec = unit(15, "Electronics", { code: "fs-electronics", type: "fs_department", parent: 10, member_count: 8 });
+const fsTeam = unit(10, "Formula Student Team", { code: "fs-team", type: "technical_team", parent: 4 });
+const fsElec = unit(15, "Electronics", { code: "fs-electronics", type: "technical_department", parent: 10, member_count: 8 });
 const fsTeamBoard = unit(17, "Team Board", {
   code: "fs-team-board",
-  type: "fs_department",
+  type: "technical_department",
   parent: 10,
   member_count: 4,
 });
@@ -65,22 +65,22 @@ const rovTeam = unit(16, "MATE ROV Team", { code: "rov-team", type: "technical_t
 
 const elecLeadRole = role(27, "Electronics Lead Engineer", {
   role_type: "head_of_department",
-  scope: "fs_team",
+  scope: "technical",
   is_leadership: true,
 });
 const elecEngRole = role(32, "Electronics Engineer", {
   role_type: "member",
-  scope: "fs_team",
+  scope: "technical",
 });
 const teamLeadRole = role(19, "Team Lead", {
   role_type: "admin",
-  scope: "fs_team",
+  scope: "technical",
   is_leadership: true,
   can_be_project_manager: true,
 });
 const chiefEngRole = role(20, "Chief Engineer", {
   role_type: "admin",
-  scope: "fs_team",
+  scope: "technical",
   is_leadership: true,
 });
 const mediaMemberRole = role(14, "Producer", {
@@ -144,14 +144,14 @@ const sampleBootstrap: WizardBootstrap = {
               id: 10,
               code: "fs-team",
               name: "Formula Student Team",
-              type: "fs_team",
+              type: "technical_team",
               parent: 4,
               children: [
                 {
                   id: 15,
                   code: "fs-electronics",
                   name: "Electronics",
-                  type: "fs_department",
+                  type: "technical_department",
                   parent: 10,
                   member_count: 8,
                   children: [],
@@ -160,7 +160,7 @@ const sampleBootstrap: WizardBootstrap = {
                   id: 17,
                   code: "fs-team-board",
                   name: "Team Board",
-                  type: "fs_department",
+                  type: "technical_department",
                   parent: 10,
                   member_count: 4,
                   children: [],
@@ -192,7 +192,31 @@ const sampleBootstrap: WizardBootstrap = {
     root_org_unit_id: 1,
     project_department_id: 4,
     default_technical_parent_id: 4,
-    fs_team_id: 10,
+  },
+  program_team_board_defaults: {
+    department: { name: "Team Board", short_name: "TB", type: "technical_department" },
+    team_lead_role: {
+      name: "Team Lead",
+      role_type: "admin",
+      scope: "technical",
+      permission_group_id: 1,
+      permission_group_name: "Admins",
+      default_scope_level: "branch",
+      can_be_project_manager: true,
+      is_leadership: true,
+      mandatory: true,
+    },
+    team_manager_role: {
+      name: "Team Manager",
+      role_type: "admin",
+      scope: "technical",
+      permission_group_id: 1,
+      permission_group_name: "Admins",
+      default_scope_level: "branch",
+      can_be_project_manager: false,
+      is_leadership: true,
+      mandatory: false,
+    },
   },
   programs: [
     {
@@ -660,8 +684,16 @@ describe("ProjectWizard", () => {
     vi.mocked(fetchWizardDraft).mockResolvedValue(newOrgDraft);
 
     renderWithProviders(<ProjectWizardEditor />);
-    await user.click(await screen.findByRole("button", { name: /3\. Départements/ }));
-    // No existing FS department checkboxes shown; guides creating new departments under Drone Team!
+    // Step 2 Org Structure on a Technical Program: "Use existing org unit" option is removed; shows Create New Team directly
+    await user.click(await screen.findByRole("button", { name: /2\. Structure/ }));
+    expect(screen.queryByText("Utiliser une unité existante")).not.toBeInTheDocument();
+    expect(screen.getByText("Créer une nouvelle unité sous le Département Projet")).toBeInTheDocument();
+    expect(screen.getByLabelText("Nom de la nouvelle unité")).toHaveValue("Drone Team");
+
+    await user.click(screen.getByRole("button", { name: /3\. Départements/ }));
+    // Automatic mandatory Team Board is displayed and locked; no existing FS departments shown
+    expect(screen.getByText("Team Board")).toBeInTheDocument();
+    expect(screen.getByText("Automatique · Obligatoire")).toBeInTheDocument();
     expect(screen.queryByText("Electronics")).not.toBeInTheDocument();
     expect(screen.getByText(/Comme « Drone Team » est une nouvelle équipe technique/)).toBeInTheDocument();
 
@@ -678,6 +710,30 @@ describe("ProjectWizard", () => {
     await user.selectOptions(screen.getByLabelText("Département"), "tmp-org-dept-1");
     await user.click(screen.getByRole("button", { name: "Ajouter un sous-système" }));
     expect(screen.getByText("Flight Controller", { selector: "span" })).toBeInTheDocument();
+
+    // Step 5 Roles on a new Technical Program:
+    // - "Reusable club & team catalog roles" section is REMOVED
+    // - Only predefined Team Board roles appear: Team Lead (mandatory/locked) + Team Manager (optional)
+    // - Quick-add only targets operational departments (Avionics), never Team Board!
+    await user.click(screen.getByRole("button", { name: /5\. Rôles/ }));
+    expect(screen.queryByText("Rôles réutilisables du catalogue")).not.toBeInTheDocument();
+    expect(screen.getByText("Rôles prédéfinis — Team Board")).toBeInTheDocument();
+    expect(screen.getAllByText("Team Lead").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Obligatoire · Chef de projet").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Team Manager").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Facultatif").length).toBeGreaterThan(0);
+    expect(screen.getByRole("button", { name: /Ajouter Chef \+ Membre pour Avionics/ })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Ajouter Chef \+ Membre pour Team Board/ })).not.toBeInTheDocument();
+
+    // Step 6 Members & Assignments: Team Lead = Project Manager (mandatory), Team Manager = optional (distinct from Team Lead!)
+    await user.click(screen.getByRole("button", { name: /6\. Membres & Affectations/ }));
+    const leadSelect = await screen.findByLabelText("Team Lead — Chef de projet (obligatoire)");
+    const mgrSelect = screen.getByLabelText("Team Manager (facultatif)");
+    expect(mgrSelect).not.toBeRequired();
+    await user.selectOptions(leadSelect, "6");
+    // Youcef (id=6) is now Team Lead (PM) -> excluded from Team Manager dropdown and satisfies Team Board coverage alone!
+    expect(within(mgrSelect).queryByRole("option", { name: "Youcef Bengoumida" })).not.toBeInTheDocument();
+    expect(screen.getByText("Team Lead ✓")).toBeInTheDocument();
   });
 
   it("loads all Team Board members and their exact roles on 1-click even if one was already in the roster and updates live coverage", async () => {

@@ -53,8 +53,11 @@ function progressColour(value: number) {
 /** The home page, as the Figma's dashboard: the command centre, key figures, my tasks, sessions, projects. */
 export function HomeDashboard() {
   const t = useTranslations("Home");
+  const me = useMe();
   const tasks = useTasks({ assignee: "me" });
   const projects = useProjects();
+  const canAccessRanking = Boolean(me.data?.capabilities?.ranking?.can_access_monthly);
+  const canAccessFinance = Boolean(me.data?.capabilities?.can_access_finance);
   const open = tasks.data?.filter((task) => OPEN_STATUSES.includes(task.status)) ?? [];
   const active = projects.data?.filter((project) => project.status === "active") ?? [];
   const average = active.length
@@ -154,7 +157,9 @@ export function HomeDashboard() {
             text={t("shortcutDocumentsText")}
           />
           <Shortcut href="/workshop" icon={<Wrench />} title={t("shortcutWorkshop")} text={t("shortcutWorkshopText")} />
-          <Shortcut href="/ranking" icon={<Trophy />} title={t("shortcutRanking")} text={t("shortcutRankingText")} />
+          {canAccessRanking ? (
+            <Shortcut href="/ranking" icon={<Trophy />} title={t("shortcutRanking")} text={t("shortcutRankingText")} />
+          ) : null}
           <Shortcut
             href="/discipline"
             icon={<ShieldAlert />}
@@ -175,7 +180,9 @@ export function HomeDashboard() {
             text={t("shortcutPurchasingText")}
           />
           <Shortcut href="/stock" icon={<Boxes />} title={t("shortcutStock")} text={t("shortcutStockText")} />
-          <Shortcut href="/finance" icon={<Wallet />} title={t("shortcutFinance")} text={t("shortcutFinanceText")} />
+          {canAccessFinance ? (
+            <Shortcut href="/finance" icon={<Wallet />} title={t("shortcutFinance")} text={t("shortcutFinanceText")} />
+          ) : null}
           <Shortcut
             href="/notifications"
             icon={<Bell />}

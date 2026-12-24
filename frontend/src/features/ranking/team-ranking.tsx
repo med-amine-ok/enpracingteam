@@ -16,7 +16,10 @@ import { rankingKeys, refreshRanking, useMonthTable, useRankingRights } from "./
 import {
   CategoryBadge,
   MonthSelect,
+  RankingGate,
+  RankingNotFound,
   RankingTabs,
+  isRankingNotFound,
   lastMonths,
   monthKey,
   previousMonth,
@@ -24,8 +27,16 @@ import {
   useScore,
 } from "./ranking-parts";
 
-/** A month's table for the department heads (their departments), the Team Manager and the bureau (everyone). */
+/** A month's table: strictly gated under Option B confidentiality. */
 export function TeamRanking() {
+  return (
+    <RankingGate>
+      <TeamRankingContent />
+    </RankingGate>
+  );
+}
+
+function TeamRankingContent() {
   const t = useTranslations("Ranking");
   const tShell = useTranslations("Shell");
   const tErrors = useTranslations("Errors");
@@ -47,6 +58,14 @@ export function TeamRanking() {
       await refreshRanking(queryClient);
     },
   });
+
+  if (
+    (rights.isError && isRankingNotFound(rights.error)) ||
+    (table.isError && isRankingNotFound(table.error)) ||
+    (rights.data && !rights.data.team)
+  ) {
+    return <RankingNotFound />;
+  }
   const data = table.data;
 
   return (

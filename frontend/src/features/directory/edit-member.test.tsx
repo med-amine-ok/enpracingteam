@@ -29,10 +29,10 @@ vi.mock("@/features/members/api", async (importOriginal) => ({
   endMembership: vi.fn(),
 }));
 
-const electronics = unit(2, "Electronics", { type: "fs_department" });
-const aero = unit(3, "Aerodynamics", { type: "fs_department" });
+const electronics = unit(2, "Electronics", { type: "technical_department" });
+const aero = unit(3, "Aerodynamics", { type: "technical_department" });
 const board = unit(5, "Board of Directors", { code: "board", type: "governing_body" });
-const engineer = role(10, "Engineer", { scope: "fs_team" });
+const engineer = role(10, "Engineer", { scope: "technical" });
 const president = role(30, "President", { is_leadership: true, role_type: "admin" });
 const mainMembership = membership(electronics, engineer, { id: 101, is_primary: true, member_level: "main" });
 

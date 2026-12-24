@@ -20,7 +20,7 @@ class MemberAddTests(APITestCase):
         )
         # A unit below Electronics, which its head may also add to.
         cls.bms = OrgUnit.objects.create(
-            code="t-bms", name="BMS cell", type=OrgUnitType.FS_DEPARTMENT, parent=cls.t.electronics
+            code="t-bms", name="BMS cell", type=OrgUnitType.TECHNICAL_DEPARTMENT, parent=cls.t.electronics
         )
 
     def add(self, member, **data):

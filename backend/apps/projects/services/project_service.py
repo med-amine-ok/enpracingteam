@@ -1,22 +1,25 @@
 from __future__ import annotations
 
+from django.contrib.auth.models import Group
 from django.db import transaction
 from django.utils import timezone
 from django.utils.translation import gettext as _
 from rest_framework.exceptions import ValidationError
 
-from apps.members.access import scope_of
+from apps.members.access import TEAM_MANAGER_ROLE, scope_of
 from apps.members.models import (
     CLUB_UNIT_TYPES,
-    TECHNICAL_TEAM_TYPES,
+    MemberRoleType,
     Membership,
     OrgUnit,
     OrgUnitType,
     Role,
+    RoleCapability,
     RoleScope,
+    RoleScopeLevel,
 )
 from apps.members.rules import charter_problems
-from apps.members.services import GroupSyncService, OrgUnitService
+from apps.members.services import GroupSyncService, OrgUnitService, RoleService
 from apps.projects.models import Project, ProjectHierarchyRole, ProjectStatus, ProjectType
 
 LAUNCHED_STATUSES = frozenset(
@@ -29,36 +32,10 @@ PROJECT_DEPARTMENT = "dept-projet"
 
 
 def give_manager_role(project: Project) -> None:
-    """The Board names project managers (charter art. 2 and 6, decision D-025): one whose roles do not allow
-    it yet gets the Project Manager role, in the project's unit or the nearest one above it taking the club's roles
-    (the Project Department for the cars), with Charter Art. 13/14 checks enforced."""
-    manager = project.project_manager
-    if manager is None or Membership.objects.filter(
-        member=manager, end_date__isnull=True, role__can_be_project_manager=True
-    ).exists():
-        return
-    role = (
-        Role.objects.filter(code=PROJECT_MANAGER_ROLE).first()
-        or Role.objects.filter(can_be_project_manager=True, scope=RoleScope.CLUB).order_by("pk").first()
-    )
-    unit = project.org_unit
-    while role is not None and unit is not None and scope_of(unit) != role.scope:
-        unit = unit.parent
-    unit = unit or OrgUnit.objects.filter(code=PROJECT_DEPARTMENT).first()
-    if role is None or unit is None:
-        raise ValidationError(
-            {"project_manager_id": _("This member cannot be a project manager: none of their roles allows it.")}
-        )
-    membership = Membership.objects.create(
-        member=manager,
-        org_unit=unit,
-        role=role,
-        start_date=timezone.localdate(),
-        is_primary=False,
-    )
-    problems = charter_problems(membership)
-    if problems:  # the save's atomic transaction rolls back the project too
-        raise ValidationError({"project_manager_id": problems})
+    """SEC-C02 fix: Project Manager authority derives strictly from `Project.project_manager`
+    and `ProjectMember(is_project_manager=True)` — never auto-creates a `dept-projet`
+    HEAD_OF_DEPARTMENT membership that would pierce cross-team (FS <-> MATE ROV) isolation."""
+    return None
 
 
 class ProjectDeleteBlockedError(ValidationError):
@@ -209,12 +186,12 @@ class ProjectService:
             return
 
         # Technical projects (program or part)
-        if org_unit.type not in TECHNICAL_TEAM_TYPES:
+        if org_unit.type != OrgUnitType.TECHNICAL_TEAM:
             raise ValidationError(
                 {
                     "org_unit_id": _(
                         "Technical projects must belong to a technical team org unit "
-                        "('fs_team' or 'technical_team', got '%(type)s')."
+                        "('technical_team', got '%(type)s')."
                     )
                     % {"type": org_unit.type}
                 }
@@ -282,6 +259,374 @@ class ProjectService:
                 if not WorkOrder.objects.filter(project=project, department_id=old_id).exists():
                     pd.delete()
 
+    @staticmethod
+    def resolve_team_board_config() -> dict:
+        """
+        Dynamically resolve canonical Team Board department and predefined leadership role
+        templates from existing database entities (zero hardcoded IDs or project codes).
+        Used by both ProjectService and ProjectWizardService as the single source of truth.
+        """
+        admins_group, _ = Group.objects.get_or_create(name="Admins")
+
+        sample_board = (
+            OrgUnit.objects.filter(
+                is_active=True,
+                type=OrgUnitType.TECHNICAL_DEPARTMENT,
+                parent__type=OrgUnitType.TECHNICAL_TEAM,
+                memberships__end_date__isnull=True,
+                memberships__role__role_type=MemberRoleType.ADMIN,
+            )
+            .order_by("id")
+            .first()
+        )
+        dept_name = sample_board.name if sample_board is not None else "Team Board"
+        dept_short = (
+            sample_board.short_name
+            if (sample_board is not None and sample_board.short_name)
+            else "TB"
+        )
+
+        lead_tpl = (
+            Role.objects.filter(
+                project__isnull=True,
+                scope=RoleScope.TECHNICAL,
+                role_type=MemberRoleType.ADMIN,
+                can_be_project_manager=True,
+            )
+            .select_related("permission_group")
+            .order_by("id")
+            .first()
+        )
+        mgr_tpl = (
+            Role.objects.filter(
+                project__isnull=True,
+                scope=RoleScope.TECHNICAL,
+                role_type=MemberRoleType.ADMIN,
+                can_be_project_manager=False,
+                code=TEAM_MANAGER_ROLE,
+            )
+            .select_related("permission_group")
+            .first()
+            or Role.objects.filter(
+                project__isnull=True,
+                scope=RoleScope.TECHNICAL,
+                role_type=MemberRoleType.ADMIN,
+                can_be_project_manager=False,
+                name__icontains="manager",
+            )
+            .select_related("permission_group")
+            .order_by("id")
+            .first()
+        )
+
+        lead_group = (
+            lead_tpl.permission_group
+            if (lead_tpl is not None and lead_tpl.permission_group_id)
+            else admins_group
+        )
+        mgr_group = (
+            mgr_tpl.permission_group
+            if (mgr_tpl is not None and mgr_tpl.permission_group_id)
+            else admins_group
+        )
+
+        return {
+            "department": {
+                "name": dept_name,
+                "short_name": dept_short,
+                "type": OrgUnitType.TECHNICAL_DEPARTMENT,
+            },
+            "team_lead_role": {
+                "name": lead_tpl.name if lead_tpl is not None else "Team Lead",
+                "role_type": MemberRoleType.ADMIN,
+                "scope": RoleScope.TECHNICAL,
+                "permission_group_id": lead_group.id,
+                "permission_group_name": lead_group.name,
+                "default_scope_level": (
+                    lead_tpl.default_scope_level if lead_tpl is not None else RoleScopeLevel.BRANCH
+                ),
+                "can_be_project_manager": True,
+                "is_leadership": True,
+                "mandatory": True,
+            },
+            "team_manager_role": {
+                "name": mgr_tpl.name if mgr_tpl is not None else "Team Manager",
+                "role_type": MemberRoleType.ADMIN,
+                "scope": RoleScope.TECHNICAL,
+                "permission_group_id": mgr_group.id,
+                "permission_group_name": mgr_group.name,
+                "default_scope_level": (
+                    mgr_tpl.default_scope_level if mgr_tpl is not None else RoleScopeLevel.BRANCH
+                ),
+                "can_be_project_manager": False,
+                "is_leadership": True,
+                "mandatory": False,
+            },
+        }
+
+    @classmethod
+    def find_team_board(cls, team_org_unit: OrgUnit | None) -> OrgUnit | None:
+        """
+        Dynamically locate the active Team Board technical_department under `team_org_unit`.
+        Identified by active ADMIN memberships, scoped PM-eligible ADMIN roles, or canonical name.
+        """
+        if team_org_unit is None or team_org_unit.type != OrgUnitType.TECHNICAL_TEAM:
+            return None
+        children = list(
+            OrgUnit.objects.filter(
+                parent=team_org_unit,
+                is_active=True,
+                type=OrgUnitType.TECHNICAL_DEPARTMENT,
+            ).order_by("id")
+        )
+        if not children:
+            return None
+        child_ids = [c.id for c in children]
+        admin_unit_ids = set(
+            Membership.objects.filter(
+                org_unit_id__in=child_ids,
+                end_date__isnull=True,
+                role__role_type=MemberRoleType.ADMIN,
+            ).values_list("org_unit_id", flat=True)
+        )
+        for c in children:
+            if c.id in admin_unit_ids:
+                return c
+        scoped_lead_unit_ids = set(
+            Role.objects.filter(
+                org_unit_id__in=child_ids,
+                role_type=MemberRoleType.ADMIN,
+                can_be_project_manager=True,
+            ).values_list("org_unit_id", flat=True)
+        )
+        for c in children:
+            if c.id in scoped_lead_unit_ids:
+                return c
+        cfg = cls.resolve_team_board_config()
+        board_name_lower = cfg["department"]["name"].strip().lower()
+        for c in children:
+            if c.name.strip().lower() == board_name_lower:
+                return c
+        return None
+
+    @classmethod
+    def ensure_program_team_board(
+        cls,
+        actor,
+        project: Project,
+        *,
+        team_board_unit: OrgUnit | None = None,
+        team_lead_role: Role | None = None,
+        team_manager_role: Role | None = None,
+        team_manager_member=None,
+    ) -> tuple[OrgUnit, Role, Role]:
+        """
+        Enforce canonical Program governance on creation:
+          1. Ensure a Team Board technical_department exists under `project.org_unit` and is linked
+             to the Program's departments (`Project.departments` + `ProjectDepartment`).
+          2. Ensure Team Lead (mandatory, `can_be_project_manager=True`) and Team Manager (optional,
+             `can_be_project_manager=False`) roles exist for this Team Board (Program-scoped when new,
+             so `Team Manager` stays strictly team-isolated and never leaks Club Admin rights).
+          3. Assign `project.project_manager` as the canonical Team Lead on Team Board and sync a
+             SINGLE `ProjectMember(is_project_manager=True, role_ref=team_lead_role, org_unit=team_board)`
+             row — zero duplication with club-level `Project Manager`.
+          4. Never auto-assign Team Manager to Team Lead; only assign if `team_manager_member` is
+             explicitly supplied and distinct from Team Lead.
+        """
+        from apps.projects.models import ProjectMemberScope
+        from .project_member_service import ProjectMemberService
+
+        cfg = cls.resolve_team_board_config()
+        dept_cfg = cfg["department"]
+        lead_cfg = cfg["team_lead_role"]
+        mgr_cfg = cfg["team_manager_role"]
+
+        # 1. Ensure Team Board OrgUnit under project.org_unit (dynamically flagged `is_team_board=True`)
+        board = team_board_unit or cls.find_team_board(project.org_unit)
+        if board is None:
+            board = OrgUnitService.create(
+                actor,
+                {
+                    "name": dept_cfg["name"],
+                    "short_name": dept_cfg["short_name"],
+                    "type": OrgUnitType.TECHNICAL_DEPARTMENT,
+                    "parent": project.org_unit,
+                    "is_team_board": True,
+                },
+            )
+        elif not board.is_team_board:
+            board.is_team_board = True
+            board.save(update_fields=["is_team_board"])
+        # Ensure Team Board is part of the Program's departments without dropping any existing depts
+        current_dept_ids = list(project.departments.values_list("id", flat=True))
+        if board.id not in current_dept_ids:
+            cls.sync_departments(project, current_dept_ids + [board.id])
+        else:
+            from apps.task_management.models import ProjectDepartment
+
+            ProjectDepartment.objects.get_or_create(project=project, org_unit=board)
+
+        # 2. Ensure canonical Team Lead (mandatory) and Team Manager (optional) roles on Team Board
+        if team_lead_role is None:
+            existing_lead_ms = (
+                Membership.objects.filter(
+                    org_unit=board,
+                    end_date__isnull=True,
+                    role__role_type=MemberRoleType.ADMIN,
+                    role__can_be_project_manager=True,
+                )
+                .select_related("role")
+                .order_by("id")
+                .first()
+            )
+            if existing_lead_ms is not None:
+                team_lead_role = existing_lead_ms.role
+            else:
+                existing_scoped_lead = (
+                    Role.objects.filter(
+                        org_unit=board,
+                        project=project,
+                        role_type=MemberRoleType.ADMIN,
+                        can_be_project_manager=True,
+                    )
+                    .order_by("id")
+                    .first()
+                )
+                if existing_scoped_lead is not None:
+                    team_lead_role = existing_scoped_lead
+                else:
+                    lead_grp = Group.objects.get(pk=lead_cfg["permission_group_id"])
+                    team_lead_role = RoleService.create(
+                        actor,
+                        {
+                            "name": lead_cfg["name"],
+                            "scope": RoleScope.TECHNICAL,
+                            "role_type": MemberRoleType.ADMIN,
+                            "default_scope_level": lead_cfg["default_scope_level"],
+                            "permission_group": lead_grp,
+                            "org_unit": board,
+                            "project": project,
+                            "is_leadership": True,
+                            "can_be_project_manager": True,
+                            "grants_executive_bureau": False,
+                            "capabilities": [RoleCapability.RANKING_TEAM_ACCESS],
+                        },
+                    )
+
+        if team_manager_role is None:
+            existing_scoped_mgr = (
+                Role.objects.filter(
+                    org_unit=board,
+                    project=project,
+                    role_type=MemberRoleType.ADMIN,
+                    can_be_project_manager=False,
+                )
+                .order_by("id")
+                .first()
+            )
+            if existing_scoped_mgr is not None:
+                team_manager_role = existing_scoped_mgr
+            else:
+                mgr_grp = Group.objects.get(pk=mgr_cfg["permission_group_id"])
+                team_manager_role = RoleService.create(
+                    actor,
+                    {
+                        "name": mgr_cfg["name"],
+                        "scope": RoleScope.TECHNICAL,
+                        "role_type": MemberRoleType.ADMIN,
+                        "default_scope_level": mgr_cfg["default_scope_level"],
+                        "permission_group": mgr_grp,
+                        "org_unit": board,
+                        "project": project,
+                        "is_leadership": True,
+                        "can_be_project_manager": False,
+                        "grants_executive_bureau": False,
+                        "capabilities": [
+                            RoleCapability.RANKING_TEAM_ACCESS,
+                            RoleCapability.RANKING_TEAM_PUBLISH,
+                            RoleCapability.MEETINGS_DECIDE_EXCUSES,
+                        ],
+                    },
+                )
+
+        # 3. Assign Project Manager as canonical Team Lead on Team Board (zero redundancy!)
+        pm = project.project_manager
+        if pm is not None:
+            has_board_lead = Membership.objects.filter(
+                member=pm,
+                org_unit=board,
+                role__can_be_project_manager=True,
+                role__role_type=MemberRoleType.ADMIN,
+                end_date__isnull=True,
+            ).exists()
+            if not has_board_lead:
+                has_primary = Membership.objects.filter(
+                    member=pm, is_primary=True, end_date__isnull=True
+                ).exists()
+                ms = Membership.objects.create(
+                    member=pm,
+                    org_unit=board,
+                    role=team_lead_role,
+                    start_date=timezone.localdate(),
+                    is_primary=not has_primary,
+                )
+                problems = charter_problems(ms)
+                if problems:
+                    raise ValidationError({"project_manager_id": problems})
+
+            ProjectMemberService.sync_pm_row_for_project(
+                project,
+                actor=actor,
+                preferred_role=team_lead_role,
+                preferred_org_unit=board,
+            )
+            GroupSyncService.sync_member(pm.pk, sync_staff=True)
+
+        # 4. Optional Team Manager assignment (never auto-assigned to Team Lead)
+        if team_manager_member is not None:
+            if pm is not None and team_manager_member.pk == pm.pk:
+                raise ValidationError(
+                    {
+                        "team_manager_id": _(
+                            "Team Manager is a distinct role from Team Lead and should not be assigned to the same person."
+                        )
+                    }
+                )
+            if not Membership.objects.filter(
+                member=team_manager_member,
+                org_unit=board,
+                role=team_manager_role,
+                end_date__isnull=True,
+            ).exists():
+                has_primary = Membership.objects.filter(
+                    member=team_manager_member, is_primary=True, end_date__isnull=True
+                ).exists()
+                ms = Membership.objects.create(
+                    member=team_manager_member,
+                    org_unit=board,
+                    role=team_manager_role,
+                    start_date=timezone.localdate(),
+                    is_primary=not has_primary,
+                )
+                problems = charter_problems(ms)
+                if problems:
+                    raise ValidationError({"team_manager_id": problems})
+            ProjectMemberService.add_member(
+                actor,
+                project,
+                {
+                    "member": team_manager_member,
+                    "role_ref": team_manager_role,
+                    "scope_type": ProjectMemberScope.DEPARTMENT,
+                    "org_unit": board,
+                    "is_project_manager": False,
+                },
+                notify=False,
+            )
+            GroupSyncService.sync_member(team_manager_member.pk, sync_staff=True)
+
+        return board, team_lead_role, team_manager_role
+
     @classmethod
     def create(
         cls,
@@ -291,10 +636,12 @@ class ProjectService:
         strict_org_ownership: bool = True,
         require_pm_for_launched: bool = True,
         auto_grant_pm_role: bool = True,
+        ensure_team_board: bool = True,
     ) -> Project:
-        """Create a Project enforcing project_type, Program/Part hierarchy, org_unit, date, and PM rules."""
+        """Create a Project enforcing project_type, Program/Part hierarchy, Team Board, org_unit, date, and PM rules."""
         payload = dict(data)
         departments = payload.pop("departments", None)
+        team_manager_member = payload.pop("team_manager", None)
 
         parent_project = payload.get("parent_project")
         org_unit = payload.get("org_unit")
@@ -317,19 +664,9 @@ class ProjectService:
         if start_date and end_date and end_date < start_date:
             errors["end_date"] = _("The end date cannot be before the start date.")
 
-        status_val = payload.get("status", ProjectStatus.PLANNED)
-        pm = payload.get("project_manager")
-        if require_pm_for_launched and status_val in LAUNCHED_STATUSES and pm is None:
-            errors["project_manager_id"] = _(
-                "A designated project_manager_id is required when creating an active or launched project."
-            )
-        elif pm is not None and not pm.is_active:
-            errors["project_manager_id"] = _("Selected project manager account is inactive.")
-
-        if errors:
-            raise ValidationError(errors)
-
-        project_type = payload.get("project_type") or Project.infer_project_type(org_unit)
+        project_type = payload.get("project_type") or (
+            Project.infer_project_type(org_unit) if org_unit is not None else ProjectType.CLUB
+        )
         if "hierarchy_role" in payload:
             hierarchy_role = payload["hierarchy_role"]
             if hierarchy_role == "":
@@ -339,6 +676,28 @@ class ProjectService:
                 project_type=project_type,
                 parent_project=parent_project,
             )
+
+        is_program = (
+            project_type == ProjectType.TECHNICAL
+            and hierarchy_role == ProjectHierarchyRole.PROGRAM
+        )
+
+        status_val = payload.get("status", ProjectStatus.PLANNED)
+        pm = payload.get("project_manager")
+        if is_program and pm is None:
+            errors["project_manager_id"] = _(
+                "A Technical Program requires a Team Lead (Project Manager) assigned to its Team Board."
+            )
+        elif require_pm_for_launched and status_val in LAUNCHED_STATUSES and pm is None:
+            errors["project_manager_id"] = _(
+                "A designated project_manager_id is required when creating an active or launched project."
+            )
+        elif pm is not None and not pm.is_active:
+            errors["project_manager_id"] = _("Selected project manager account is inactive.")
+
+        if errors:
+            raise ValidationError(errors)
+
         payload["project_type"] = project_type
         payload["hierarchy_role"] = hierarchy_role
 
@@ -362,7 +721,13 @@ class ProjectService:
             project = Project.objects.create(**payload)
             if departments is not None:
                 cls.sync_departments(project, departments)
-            if project.project_manager_id is not None:
+            if is_program and ensure_team_board:
+                cls.ensure_program_team_board(
+                    actor,
+                    project,
+                    team_manager_member=team_manager_member,
+                )
+            elif project.project_manager_id is not None:
                 if auto_grant_pm_role:
                     give_manager_role(project)
                 from .project_member_service import ProjectMemberService

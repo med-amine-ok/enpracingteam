@@ -7,7 +7,7 @@ import { useId, useState, type FormEvent } from "react";
 import { Alert } from "@/components/ui/alert";
 import { BackLink } from "@/components/ui/back-link";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
+import { Card, LinesPlaceholder } from "@/components/ui/card";
 import { SelectField } from "@/components/ui/select-field";
 import { TextField } from "@/components/ui/text-field";
 import { useRouter } from "@/i18n/navigation";
@@ -62,7 +62,11 @@ export function NewExpense() {
     <div className="mx-auto max-w-3xl space-y-6">
       <BackLink href="/finance/expenses">{t("expensesPageTitle")}</BackLink>
       <Card title={t("newExpenseTitle")} description={t("newExpenseIntro")}>
-        {summary.data && !summary.data.can_manage ? (
+        {summary.isPending ? (
+          <LinesPlaceholder lines={4} />
+        ) : summary.isError ? (
+          <Alert tone="error">{errorText(summary.error, tErrors)}</Alert>
+        ) : !summary.data?.can_manage ? (
           <Alert tone="info">{t("onlyManagers")}</Alert>
         ) : (
           <form onSubmit={submit} className="space-y-5" noValidate>

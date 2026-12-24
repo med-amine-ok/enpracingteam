@@ -187,6 +187,7 @@ describe("DisciplinePage", () => {
 
 describe("ReportForm", () => {
   it("reports a breach of a member the viewer follows", async () => {
+    vi.mocked(fetchDisciplineRights).mockResolvedValue({ ...NO_RIGHTS, report: true });
     vi.mocked(createReport).mockResolvedValue(report(6));
     const user = userEvent.setup();
     renderWithProviders(<ReportForm />);
@@ -208,6 +209,7 @@ describe("ReportForm", () => {
 
 describe("WarningForm", () => {
   it("gives a second warning with the date of its council", async () => {
+    vi.mocked(fetchDisciplineRights).mockResolvedValue({ ...NO_RIGHTS, report: true, issue: true });
     vi.mocked(fetchStanding).mockResolvedValue({
       member: RAYAN,
       season: 2026,

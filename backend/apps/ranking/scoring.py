@@ -21,7 +21,7 @@ from apps.tasks.models import Blocker, BlockerStatus, Task, TaskEvent, TaskEvent
 from .models import Category, ContributionPoint, ContributionStatus, MonthlyAssessment, MonthlyScore
 
 WEIGHTS = {"delivery": 0.55, "presence": 0.15, "reliability": 0.15, "team": 0.15}
-DEPARTMENT_TYPES = (OrgUnitType.FS_DEPARTMENT, OrgUnitType.CLUB_DEPARTMENT)
+DEPARTMENT_TYPES = (OrgUnitType.TECHNICAL_DEPARTMENT, OrgUnitType.CLUB_DEPARTMENT)
 MIN_PLANNED_DAYS = 7  # §3.2 "Short tasks": lateness is measured on 7 days at least
 EARLY_SHARE = 0.15  # §3.2 early: before the deadline by 15 % of the planned duration (1 day at least)
 NOT_DELIVERED_LATENESS = 0.5  # §1.1 open at month end and late by more than 50 %

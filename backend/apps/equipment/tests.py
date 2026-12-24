@@ -90,7 +90,7 @@ def build_workshop():
     )
     workshop_role = Role.objects.create(
         code=WORKSHOP_ROLE, name="Manufacturing & Workshop Lead", role_type=MemberRoleType.ADMIN,
-        scope=RoleScope.FS_TEAM, is_leadership=True,
+        scope=RoleScope.TECHNICAL, is_leadership=True,
     )
     t.ops_head, t.coordinator, t.workshop = person("opshead"), person("coordinator"), person("workshop")
     Membership.objects.create(member=t.ops_head, org_unit=t.operations, role=head_role)

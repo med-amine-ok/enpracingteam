@@ -60,8 +60,8 @@ vi.mock("@/features/work/api", async (importOriginal) => ({
 }));
 
 const RAYAN = { id: 2, first_name: "Rayan", last_name: "Demo" };
-const ELECTRONICS = { id: 3, code: null, name: "Electronics", type: "fs_department" } as const;
-const FS_TEAM = { id: 1, code: null, name: "Formula Student Team", type: "fs_team" } as const;
+const ELECTRONICS = { id: 3, code: null, name: "Electronics", type: "technical_department" } as const;
+const FS_TEAM = { id: 1, code: null, name: "Formula Student Team", type: "technical_team" } as const;
 const EV = { id: 1, name: "[DEMO] EV 2027" };
 const DRIVE = "https://drive.google.com/drive/folders/1AbC-Rayan-Electronics";
 
@@ -267,7 +267,7 @@ describe("Lessons learned", () => {
     solution: "Deux fournisseurs consultés.",
     result: "Livraison à temps.",
     next_time: "Commander 2 mois avant.",
-    org_unit: { id: 3, code: null, name: "Electronics", type: "fs_department" },
+    org_unit: { id: 3, code: null, name: "Electronics", type: "technical_department" },
     project: null,
     category: "electronics",
     author: RAYAN,

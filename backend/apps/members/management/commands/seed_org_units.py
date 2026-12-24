@@ -7,12 +7,11 @@ from apps.members.models import OrgUnit, OrgUnitType
 ROOT = OrgUnitType.ROOT
 GOV = OrgUnitType.GOVERNING_BODY
 DEPT = OrgUnitType.CLUB_DEPARTMENT
-FS_TEAM = OrgUnitType.FS_TEAM
-FS_DEPT = OrgUnitType.FS_DEPARTMENT
 TECH_TEAM = OrgUnitType.TECHNICAL_TEAM
+TECH_DEPT = OrgUnitType.TECHNICAL_DEPARTMENT
 
 
-def unit(code, name, type_, parent=None, aliases=(), legacy_codes=()):
+def unit(code, name, type_, parent=None, aliases=(), legacy_codes=(), is_team_board=False):
     """
     code         : stable identity. NEVER change it once it is in use.
     name         : display name. Change it freely.
@@ -25,6 +24,7 @@ def unit(code, name, type_, parent=None, aliases=(), legacy_codes=()):
         "name": name,
         "type": type_,
         "parent": parent,
+        "is_team_board": is_team_board,
         "aliases": list(aliases),
         "legacy_codes": list(legacy_codes),
     }
@@ -55,13 +55,13 @@ UNITS = [
     unit("dept-operations", "Operations & Partnerships Department", DEPT, "enp-racing-team",
          aliases=["Département Opérations & Partenariats"]),
 
-    unit("fs-team", "Formula Student Team", FS_TEAM, "dept-projet"),
-    unit("fs-team-board", "Team Board", FS_DEPT, "fs-team"),
-    unit("fs-suspension-steering", "Suspension & Steering", FS_DEPT, "fs-team"),
-    unit("fs-chassis-ergonomics", "Chassis & Ergonomics", FS_DEPT, "fs-team"),
-    unit("fs-powertrain", "Powertrain", FS_DEPT, "fs-team"),
-    unit("fs-aerodynamics", "Aerodynamics", FS_DEPT, "fs-team"),
-    unit("fs-electronics", "Electronics", FS_DEPT, "fs-team"),
+    unit("fs-team", "Formula Student Team", TECH_TEAM, "dept-projet"),
+    unit("fs-team-board", "Team Board", TECH_DEPT, "fs-team", is_team_board=True),
+    unit("fs-suspension-steering", "Suspension & Steering", TECH_DEPT, "fs-team"),
+    unit("fs-chassis-ergonomics", "Chassis & Ergonomics", TECH_DEPT, "fs-team"),
+    unit("fs-powertrain", "Powertrain", TECH_DEPT, "fs-team"),
+    unit("fs-aerodynamics", "Aerodynamics", TECH_DEPT, "fs-team"),
+    unit("fs-electronics", "Electronics", TECH_DEPT, "fs-team"),
 
     unit("rov-team", "MATE ROV Team", TECH_TEAM, "dept-projet",
          aliases=["MATE ROV"], legacy_codes=["mate-rov"]),
@@ -127,6 +127,7 @@ class Command(BaseCommand):
                 name=spec["name"],
                 type=spec["type"],
                 parent=parent,
+                is_team_board=spec["is_team_board"],
                 is_system_seeded=True,
             )
             self.stdout.write(f"  created: {spec['name']}")
@@ -137,6 +138,7 @@ class Command(BaseCommand):
             "name": spec["name"],
             "type": spec["type"],
             "parent_id": parent.id if parent else None,
+            "is_team_board": spec["is_team_board"],
             "is_active": True,
             "is_system_seeded": True,
         }

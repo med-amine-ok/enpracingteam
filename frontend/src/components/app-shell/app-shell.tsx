@@ -78,7 +78,12 @@ type NavKey =
   | "scoring"
   | "notifications";
 
-type NavItem = { key: NavKey; icon: LucideIcon; href: string; needs?: "dashboard" | "scoring" | "roles" };
+type NavItem = {
+  key: NavKey;
+  icon: LucideIcon;
+  href: string;
+  needs?: "dashboard" | "scoring" | "roles" | "ranking" | "finance";
+};
 
 /**
  * The menu, in the groups of the team's Figma (decision D-022). `needs`: shown only to who may see it (the Team
@@ -101,7 +106,7 @@ const NAVIGATION: { group: "main" | "team" | "execution" | "logistics"; items: N
       { key: "orgChart", icon: Network, href: "/org-chart" },
       { key: "roles", icon: ShieldCheck, href: "/admin/roles", needs: "roles" },
       { key: "team", icon: Gauge, href: "/team", needs: "dashboard" },
-      { key: "ranking", icon: Trophy, href: "/ranking" },
+      { key: "ranking", icon: Trophy, href: "/ranking", needs: "ranking" },
       { key: "scoring", icon: Calculator, href: "/scoring", needs: "scoring" },
       { key: "engagement", icon: HandHeart, href: "/engagement" },
       { key: "discipline", icon: ShieldAlert, href: "/discipline" },
@@ -126,7 +131,7 @@ const NAVIGATION: { group: "main" | "team" | "execution" | "logistics"; items: N
       { key: "workshop", icon: Wrench, href: "/workshop" },
       { key: "purchasing", icon: ShoppingCart, href: "/purchasing" },
       { key: "stock", icon: Boxes, href: "/stock" },
-      { key: "finance", icon: Wallet, href: "/finance" },
+      { key: "finance", icon: Wallet, href: "/finance", needs: "finance" },
     ],
   },
 ];
@@ -282,11 +287,24 @@ function useCurrentSection(): NavKey {
   const pathname = usePathname();
   // Pages reached from a section without being in the menu: a member's sheet belongs to the directory.
   const page = pathname.startsWith("/members/") ? "/directory" : pathname;
+  const me = useMe();
   const work = useWorkMe();
   const key =
     ALL_ITEMS.find(({ href }) => href !== "/" && (page === href || page.startsWith(href + "/")))?.key ?? "home";
-  // The scoring workspace is never named to whoever may not see it, even at its address (front guide §2.1).
-  return key === "scoring" && !work.data?.scoring ? "home" : key;
+  // Option B Strict Confidentiality: never reveal ranking, scoring, or ranking-data in breadcrumbs/title.
+  if (key === "scoring" && !work.data?.scoring) {
+    return "home";
+  }
+  if (key === "ranking" && !me.data?.capabilities?.ranking?.can_access_monthly) {
+    return "home";
+  }
+  if (
+    (page === "/work/ranking-data" || page.startsWith("/work/ranking-data/")) &&
+    !me.data?.capabilities?.ranking?.can_manage_quality_inputs
+  ) {
+    return "home";
+  }
+  return key;
 }
 
 function CurrentSectionName() {
@@ -478,6 +496,12 @@ function NavigationLinks({
     }
     if (needs === "scoring") {
       return Boolean(work.data?.scoring);
+    }
+    if (needs === "ranking") {
+      return Boolean(me.data?.capabilities?.ranking?.can_access_monthly);
+    }
+    if (needs === "finance") {
+      return Boolean(me.data?.capabilities?.can_access_finance);
     }
     if (needs === "roles") {
       return Boolean(me.data?.capabilities?.can_manage_roles);

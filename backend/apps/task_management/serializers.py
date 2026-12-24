@@ -574,8 +574,12 @@ def deliverable_rights(access, deliverable):
         "propose_dependency": official and status != DeliverableStatus.CANCELLED,
         "claim_relief": (head or assigned) and official,
         "decide_relief": head,
-        "report_blocker": official and status != DeliverableStatus.CANCELLED,
-        "enter_quality": access.can_enter_quality(work_order.department_id),
+        "report_blocker": (head or assigned) and official and status != DeliverableStatus.CANCELLED,
+        **(
+            {"enter_quality": True}
+            if access.can_enter_quality(work_order.department_id)
+            else {}
+        ),
     }
 
 

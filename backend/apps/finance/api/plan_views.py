@@ -37,7 +37,15 @@ from apps.finance.models import (
     BudgetSponsorshipStatus,
     BudgetSubBlock,
 )
-from apps.finance.permissions import IsFinancePlanEditorOrReadOnly, is_finance_plan_editor
+from apps.finance.permissions import (
+    IsFinancePlanAccess,
+    IsFinancePlanEditorOrReadOnly,
+    allowed_plan_block_ids,
+    can_edit_plan_block,
+    can_view_plan_block,
+    is_finance_plan_editor,
+)
+from rest_framework.exceptions import PermissionDenied
 from apps.finance.services.budget_service import (
     BudgetCalculationService,
     BudgetPhotoService,
@@ -51,15 +59,16 @@ class BudgetPlanItemPagination(PageNumberPagination):
 
 
 def _summary_for_request(request) -> dict:
-    summary = BudgetCalculationService.compute_summary()
-    summary["can_edit"] = is_finance_plan_editor(request.user)
+    allowed = allowed_plan_block_ids(request)
+    summary = BudgetCalculationService.compute_summary(allowed_block_ids=allowed)
+    summary["can_edit"] = is_finance_plan_editor(request)
     return summary
 
 
 class BudgetPlanSummaryView(APIView):
-    """GET /api/finance/plan/summary/ — live computed totals matching Excel 2027 recap rows."""
+    """GET /api/finance/plan/summary/ — live computed totals scoped to the viewer's blocks."""
 
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsFinancePlanAccess]
 
     @extend_schema(
         summary="Live computed 2027 procurement budget summary (FS, ROV + contingency, secured ratio)",
@@ -70,9 +79,9 @@ class BudgetPlanSummaryView(APIView):
 
 
 class BudgetPlanBlockListView(APIView):
-    """GET /api/finance/plan/blocks/ — list budget blocks and their contingency configuration."""
+    """GET /api/finance/plan/blocks/ — list budget blocks within the viewer's scope."""
 
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsFinancePlanAccess]
 
     @extend_schema(
         operation_id="finance_plan_blocks_list",
@@ -81,6 +90,9 @@ class BudgetPlanBlockListView(APIView):
     )
     def get(self, request):
         blocks = BudgetBlock.objects.select_related("project").order_by("position", "id")
+        allowed = allowed_plan_block_ids(request)
+        if allowed is not None:
+            blocks = blocks.filter(pk__in=allowed)
         return Response(
             {
                 "results": BudgetBlockSerializer(blocks, many=True).data,
@@ -100,6 +112,8 @@ class BudgetPlanBlockDetailView(APIView):
     )
     def get(self, request, code: str):
         block = get_object_or_404(BudgetBlock.objects.select_related("project"), code=code)
+        if not can_view_plan_block(request, block):
+            raise PermissionDenied("You do not have permission to view this procurement budget block.")
         data = dict(BudgetBlockSerializer(block).data)
         data["summary"] = _summary_for_request(request)
         return Response(data)
@@ -111,6 +125,8 @@ class BudgetPlanBlockDetailView(APIView):
     )
     def patch(self, request, code: str):
         block = get_object_or_404(BudgetBlock.objects.select_related("project"), code=code)
+        if not can_edit_plan_block(request, block):
+            raise PermissionDenied("You do not have permission to modify this procurement budget block.")
         ser = BudgetBlockSerializer(block, data=request.data, partial=True)
         ser.is_valid(raise_exception=True)
         ser.save()
@@ -150,6 +166,9 @@ class BudgetPlanItemListCreateView(APIView):
         qs = BudgetItem.objects.select_related("block", "project", "supplier_ref").order_by(
             "block__position", "position", "id"
         )
+        allowed = allowed_plan_block_ids(request)
+        if allowed is not None:
+            qs = qs.filter(block_id__in=allowed)
         block = request.query_params.get("block")
         if block:
             qs = qs.filter(block__code=block)
@@ -214,6 +233,9 @@ class BudgetPlanItemListCreateView(APIView):
     def post(self, request):
         ser = BudgetItemSerializer(data=request.data, context={"request": request})
         ser.is_valid(raise_exception=True)
+        target_block = ser.validated_data["block"]
+        if not can_edit_plan_block(request, target_block):
+            raise PermissionDenied("You do not have permission to add items to this procurement budget block.")
         item = ser.save()
         item = BudgetItem.objects.select_related("block", "project", "supplier_ref").get(pk=item.pk)
         out = dict(BudgetItemSerializer(item, context={"request": request}).data)
@@ -234,7 +256,7 @@ class BudgetPlanItemDetailView(APIView):
 
     def _get_item(self, pk: int) -> BudgetItem:
         return get_object_or_404(
-            BudgetItem.objects.select_related("block", "project", "supplier_ref"),
+            BudgetItem.objects.select_related("block__project", "project", "supplier_ref"),
             pk=pk,
         )
 
@@ -244,6 +266,8 @@ class BudgetPlanItemDetailView(APIView):
     )
     def get(self, request, pk: int):
         item = self._get_item(pk)
+        if not can_view_plan_block(request, item.block):
+            raise PermissionDenied("You do not have permission to view this procurement budget item.")
         out = dict(BudgetItemSerializer(item, context={"request": request}).data)
         out["summary"] = _summary_for_request(request)
         return Response(out)
@@ -255,10 +279,15 @@ class BudgetPlanItemDetailView(APIView):
     )
     def patch(self, request, pk: int):
         item = self._get_item(pk)
+        if not can_edit_plan_block(request, item.block):
+            raise PermissionDenied("You do not have permission to modify this procurement budget item.")
         ser = BudgetItemSerializer(
             item, data=request.data, partial=True, context={"request": request}
         )
         ser.is_valid(raise_exception=True)
+        new_block = ser.validated_data.get("block", item.block)
+        if not can_edit_plan_block(request, new_block):
+            raise PermissionDenied("You do not have permission to move this item to the target budget block.")
         item = ser.save()
         item = self._get_item(item.pk)
         out = dict(BudgetItemSerializer(item, context={"request": request}).data)
@@ -272,10 +301,15 @@ class BudgetPlanItemDetailView(APIView):
     )
     def put(self, request, pk: int):
         item = self._get_item(pk)
+        if not can_edit_plan_block(request, item.block):
+            raise PermissionDenied("You do not have permission to modify this procurement budget item.")
         ser = BudgetItemSerializer(
             item, data=request.data, partial=False, context={"request": request}
         )
         ser.is_valid(raise_exception=True)
+        new_block = ser.validated_data.get("block", item.block)
+        if not can_edit_plan_block(request, new_block):
+            raise PermissionDenied("You do not have permission to move this item to the target budget block.")
         item = ser.save()
         item = self._get_item(item.pk)
         out = dict(BudgetItemSerializer(item, context={"request": request}).data)
@@ -287,7 +321,9 @@ class BudgetPlanItemDetailView(APIView):
         responses={200: BudgetPlanItemDeleteResponseSerializer},
     )
     def delete(self, request, pk: int):
-        item = get_object_or_404(BudgetItem, pk=pk)
+        item = self._get_item(pk)
+        if not can_edit_plan_block(request, item.block):
+            raise PermissionDenied("You do not have permission to delete this procurement budget item.")
         deleted_id = item.pk
         BudgetPhotoService.delete_photo(item)
         item.delete()
@@ -315,7 +351,9 @@ class BudgetPlanItemPhotoView(APIView):
         responses={(200, "image/*"): OpenApiTypes.BINARY},
     )
     def get(self, request, pk: int):
-        item = get_object_or_404(BudgetItem, pk=pk)
+        item = get_object_or_404(BudgetItem.objects.select_related("block__project"), pk=pk)
+        if not can_view_plan_block(request, item.block):
+            raise PermissionDenied("You do not have permission to view this procurement budget item.")
         opened = BudgetPhotoService.open_stored_photo(item)
         if opened is None:
             raise Http404("No stored photo for this budget item.")
@@ -331,7 +369,9 @@ class BudgetPlanItemPhotoView(APIView):
         responses=BudgetPlanPhotoResponseSerializer,
     )
     def post(self, request, pk: int):
-        item = get_object_or_404(BudgetItem, pk=pk)
+        item = get_object_or_404(BudgetItem.objects.select_related("block__project"), pk=pk)
+        if not can_edit_plan_block(request, item.block):
+            raise PermissionDenied("You do not have permission to modify this procurement budget item.")
         uploaded = request.FILES.get("file") or request.FILES.get("photo")
         try:
             item = BudgetPhotoService.upload_photo(item, uploaded)
@@ -356,7 +396,9 @@ class BudgetPlanItemPhotoView(APIView):
         responses={200: BudgetPlanPhotoResponseSerializer},
     )
     def delete(self, request, pk: int):
-        item = get_object_or_404(BudgetItem, pk=pk)
+        item = get_object_or_404(BudgetItem.objects.select_related("block__project"), pk=pk)
+        if not can_edit_plan_block(request, item.block):
+            raise PermissionDenied("You do not have permission to modify this procurement budget item.")
         item = BudgetPhotoService.delete_photo(item)
         resolved = BudgetPhotoService.resolve_photo_url(item, request=request)
         return Response(

@@ -13,7 +13,7 @@ from decimal import Decimal
 
 from django.db.models import Q
 from django.shortcuts import get_object_or_404
-from drf_spectacular.utils import OpenApiParameter, extend_schema
+from drf_spectacular.utils import OpenApiParameter, extend_schema, inline_serializer
 from rest_framework import serializers, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.permissions import BasePermission
@@ -350,7 +350,8 @@ class QualityInputViewSet(viewsets.GenericViewSet):
             "assignments__member", "submissions__review__revision"
         )
         if not access.is_scoring_admin:
-            queryset = queryset.filter(work_order__department_id__in=access.led_unit_ids)
+            # Option B: Team Leads (4A) & Assigned Team Managers (4B) see ONLY their own technical team's departments.
+            queryset = queryset.filter(work_order__department_id__in=access.ranking_team_unit_ids)
         return queryset
 
     def row(self, deliverable):
@@ -426,7 +427,9 @@ class QualityInputViewSet(viewsets.GenericViewSet):
     @action(detail=True)
     def history(self, request, pk=None):
         deliverable = get_object_or_404(self.scope(request), pk=pk)
-        rows = RankingAuditLog.objects.filter(entity_type="deliverable", entity_id=deliverable.pk).select_related("actor")
+        rows = RankingAuditLog.objects.filter(
+            entity_type="deliverable", entity_id=deliverable.pk, action="quality_input_changed"
+        ).select_related("actor")
         return Response(AuditSerializer(rows, many=True).data)
 
 
@@ -574,12 +577,28 @@ class RunViewSet(viewsets.GenericViewSet):
         return Response(RunSerializer(scoring.publish(request.user, run, request.data.get("reason", ""))).data)
 
     @extend_schema(
+        responses=inline_serializer(
+            "FormulaOption",
+            fields={"id": serializers.IntegerField(), "code": serializers.CharField(), "is_current": serializers.BooleanField()},
+            many=True,
+        ),
+        summary="Minimal formula version options for starting a calculation run (Publish & Ranking Admins)",
+    )
+    @action(detail=False, url_path="formula-options")
+    def formula_options(self, request):
+        rows = FormulaVersion.objects.order_by("-is_current", "-id").values("id", "code", "is_current")
+        return Response(list(rows))
+
+    @extend_schema(
         parameters=[OpenApiParameter("department", int, description="Filter leaderboard by department id.")],
         responses=RunRankingsSerializer,
-        summary="Members' and departments' rankings in this run (department filter)",
+        summary="Members' and departments' rankings in this run (Ranking Admins only — SEC-M07)",
     )
     @action(detail=True)
     def rankings(self, request, pk=None):
+        # SEC-M07: Enforce 3-tier SoD — pure Ranking Publish Admins cannot inspect member leaderboards.
+        if not access_for(request).is_scoring_admin:
+            raise hidden()
         run = get_object_or_404(CalculationRun, pk=pk)
         department = request.query_params.get("department")
         members, departments = scoring.run_rankings(run, int(department) if department and department.isdigit() else None)

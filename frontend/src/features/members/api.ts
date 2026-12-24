@@ -27,7 +27,7 @@ export type MemberStatus = components["schemas"]["MemberStatusEnum"];
 export type MemberLevel = components["schemas"]["MemberLevelEnum"];
 export type UnitType = components["schemas"]["TypeEnum"];
 export type Role = components["schemas"]["Role"];
-export type RoleScope = components["schemas"]["RoleScopeEnum"];
+export type RoleScope = Role["scope"];
 export type RoleScopeLevel = components["schemas"]["RoleScopeLevelEnum"];
 export type RoleType = components["schemas"]["RoleTypeEnum"];
 export type RoleWrite = components["schemas"]["OrgRoleWriteRequest"];
@@ -175,24 +175,15 @@ export async function endMembership(id: number, membership: number) {
 
 /** Primary role scope of a unit (apps/members/access.py scope_of). */
 export function scopeOfUnit(type: UnitType): Role["scope"] {
-  if (type === "fs_team" || type === "fs_department") {
-    return "fs_team";
-  }
   if (type === "technical_team" || type === "technical_department") {
-    return "technical_project";
+    return "technical";
   }
   return "club";
 }
 
-/** All role scopes accepted for a unit (technical teams/depts accept technical_project and club roles). */
+/** All role scopes accepted for a unit (strict 1-to-1 with scopeOfUnit). */
 export function allowedScopesOfUnit(type: UnitType): Role["scope"][] {
-  if (type === "fs_team" || type === "fs_department") {
-    return ["fs_team"];
-  }
-  if (type === "technical_team" || type === "technical_department") {
-    return ["technical_project", "club"];
-  }
-  return ["club"];
+  return [scopeOfUnit(type)];
 }
 
 /** Delete a member (club admins): for good if nothing names them, else their account is closed (`deleted: false`). */

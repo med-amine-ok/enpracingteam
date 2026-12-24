@@ -47,10 +47,11 @@ export function RateCatalogPage() {
   });
 
   const cap = me.data?.capabilities;
-  const canManageGlobal = Boolean(
-    cap && (cap.is_club_admin || cap.is_system_admin || cap.technical_team_admin_org_ids.length > 0),
-  );
-  const canManageAny = canManageGlobal || Boolean(cap && cap.managed_project_ids.length > 0);
+  // SEC-M06: Global rate catalog items (project=null) are strictly Club System Admin only.
+  const canManageGlobal = Boolean(cap && (cap.is_club_admin || cap.is_system_admin));
+  const canManageAny =
+    canManageGlobal ||
+    Boolean(cap && (cap.technical_team_admin_org_ids.length > 0 || cap.managed_project_ids.length > 0));
 
   const delRate = useMutation({
     mutationFn: (id: number) => deleteRateCatalogItem(id),
@@ -156,15 +157,17 @@ export function RateCatalogPage() {
                   </td>
                   {canManageAny ? (
                     <td className="px-4 py-3 text-end">
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        aria-label={t("rateCatalog.deleteRate", { name: rate.name })}
-                        loading={delRate.isPending && delRate.variables === rate.id}
-                        onClick={() => delRate.mutate(rate.id)}
-                      >
-                        <Trash2 className="size-4" aria-hidden="true" />
-                      </Button>
+                      {rate.can_delete ? (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          aria-label={t("rateCatalog.deleteRate", { name: rate.name })}
+                          loading={delRate.isPending && delRate.variables === rate.id}
+                          onClick={() => delRate.mutate(rate.id)}
+                        >
+                          <Trash2 className="size-4" aria-hidden="true" />
+                        </Button>
+                      ) : null}
                     </td>
                   ) : null}
                 </tr>
@@ -181,11 +184,22 @@ function NewRateForm({ canManageGlobal, onClose }: { canManageGlobal: boolean; o
   const t = useTranslations("Bom");
   const tErrors = useTranslations("Errors");
   const queryClient = useQueryClient();
+  const me = useMe();
   const projects = useProjects();
+  const cap = me.data?.capabilities;
+  const selectableProjects = (projects.data ?? []).filter((p) => {
+    if (canManageGlobal) return true;
+    return (
+      Boolean(cap?.managed_project_ids.includes(p.id)) ||
+      Boolean(cap?.technical_team_admin_org_ids.includes(p.org_unit.id))
+    );
+  });
 
   const [itemType, setItemType] = useState<CostItemType>("M");
   const [name, setName] = useState("");
-  const [projectId, setProjectId] = useState("");
+  const [projectId, setProjectId] = useState(
+    !canManageGlobal && selectableProjects.length > 0 ? String(selectableProjects[0].id) : "",
+  );
   const [unit, setUnit] = useState<BomUnit>("kg");
   const [currency, setCurrency] = useState<BomCurrency>("EUR");
   const [unitCost, setUnitCost] = useState("");
@@ -239,7 +253,7 @@ function NewRateForm({ canManageGlobal, onClose }: { canManageGlobal: boolean; o
             onChange={(e) => setProjectId(e.target.value)}
           >
             {canManageGlobal ? <option value="">{t("rateCatalog.global")}</option> : null}
-            {(projects.data ?? []).map((p) => (
+            {selectableProjects.map((p) => (
               <option key={p.id} value={p.id}>
                 {p.name}
               </option>

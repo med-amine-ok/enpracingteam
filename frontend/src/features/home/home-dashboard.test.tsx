@@ -58,8 +58,9 @@ describe("HomeDashboard", () => {
     expect(await within(next).findByRole("alert")).toHaveTextContent("Erreur du serveur.");
   });
 
-  it("has a shortcut to every module built, purchasing, stock and finance included", () => {
-    renderWithProviders(<HomeDashboard />);
+  it("has a shortcut to every module allowed for the viewer (hides Ranking & Finance from regular members under Option B)", async () => {
+    const { unmount } = renderWithProviders(<HomeDashboard />);
+    await screen.findByRole("heading", { name: `Bonjour ${me().first_name}` });
     const shortcuts = within(screen.getByRole("region", { name: "Accès rapide" }));
     for (const [title, href] of [
       ["Mon profil", "/fr/profile"],
@@ -70,17 +71,41 @@ describe("HomeDashboard", () => {
       ["Réunions", "/fr/meetings"],
       ["Documents", "/fr/documents"],
       ["Atelier", "/fr/workshop"],
-      ["Classement", "/fr/ranking"],
       ["Avertissements", "/fr/discipline"],
       ["Engagement", "/fr/engagement"],
       ["Assistant", "/fr/assistant"],
       ["Achats", "/fr/purchasing"],
       ["Stock", "/fr/stock"],
-      ["Finance", "/fr/finance"],
       ["Notifications", "/fr/notifications"],
     ]) {
       expect(shortcuts.getByRole("link", { name: new RegExp(`^${title}`) })).toHaveAttribute("href", href);
     }
+    expect(shortcuts.queryByRole("link", { name: /^Classement/ })).not.toBeInTheDocument();
+    expect(shortcuts.queryByRole("link", { name: /^Finance/ })).not.toBeInTheDocument();
+    unmount();
+
+    // Authorized member with Finance & Ranking capabilities sees both shortcuts too.
+    vi.mocked(fetchMe).mockResolvedValue(
+      me({
+        capabilities: {
+          ...me().capabilities,
+          can_access_finance: true,
+          ranking: {
+            can_access_monthly: true,
+            can_publish_monthly: true,
+            can_manage_quality_inputs: true,
+            is_ranking_admin: false,
+            is_ranking_config_admin: false,
+            is_ranking_publish_admin: false,
+            team_ranking_unit_ids: [10],
+          },
+        },
+      }),
+    );
+    renderWithProviders(<HomeDashboard />);
+    const authShortcuts = within(screen.getByRole("region", { name: "Accès rapide" }));
+    expect(await authShortcuts.findByRole("link", { name: /^Classement/ })).toHaveAttribute("href", "/fr/ranking");
+    expect(authShortcuts.getByRole("link", { name: /^Finance/ })).toHaveAttribute("href", "/fr/finance");
   });
 
   it("announces no module to come any more: all are built (22/10/2026)", () => {
@@ -89,11 +114,14 @@ describe("HomeDashboard", () => {
     expect(screen.getByRole("link", { name: /^Assistant/ })).toHaveAttribute("href", "/fr/assistant");
   });
 
-  it("speaks Arabic too", () => {
+  it("speaks Arabic too", async () => {
+    vi.mocked(fetchMe).mockResolvedValue(
+      me({ capabilities: { ...me().capabilities, can_access_finance: true } }),
+    );
     renderWithProviders(<HomeDashboard />, { locale: "ar" });
     const shortcuts = within(screen.getByRole("region", { name: "وصول سريع" }));
     expect(shortcuts.getByRole("link", { name: /^المخزون/ })).toHaveAttribute("href", "/ar/stock");
-    expect(shortcuts.getByRole("link", { name: /^المالية/ })).toHaveAttribute("href", "/ar/finance");
+    expect(await shortcuts.findByRole("link", { name: /^المالية/ })).toHaveAttribute("href", "/ar/finance");
     expect(shortcuts.getByRole("link", { name: /^الاجتماعات/ })).toHaveAttribute("href", "/ar/meetings");
   });
 });

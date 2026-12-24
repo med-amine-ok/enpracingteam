@@ -174,6 +174,7 @@ class LifecycleService:
         subsystem: Subsystem,
         *,
         lifecycle_spec: dict | list | None = None,
+        actor: Member | None = None,
     ) -> list[SubsystemStepProgress]:
         """Attach initial ordered lifecycle steps directly to a newly created `subsystem`."""
         if lifecycle_spec is None:
@@ -312,7 +313,7 @@ class LifecycleService:
                 {"lifecycle_steps": ["At least one lifecycle step must be configured for the subsystem."]}
             )
 
-        return LifecycleService._apply_normalized_steps_to_subsystem(subsystem, entries)
+        return LifecycleService._apply_normalized_steps_to_subsystem(subsystem, entries, actor=actor)
 
     @staticmethod
     def _validate_step_entries_for_subsystem(
@@ -368,6 +369,8 @@ class LifecycleService:
     def _apply_normalized_steps_to_subsystem(
         subsystem: Subsystem,
         entries: list[tuple[int, int, bool | None]],
+        *,
+        actor: Member | None = None,
     ) -> list[SubsystemStepProgress]:
         """
         Atomically sync `SubsystemStepProgress` rows for `subsystem` to match `entries`:
@@ -413,6 +416,36 @@ class LifecycleService:
                 )
 
         removed_ids = set(existing_by_step.keys()) - target_ids
+        can_manage_val = (
+            actor is None
+            or is_system_admin(actor)
+            or can_manage_subsystem_dept(actor, subsystem.org_unit_id)
+        )
+
+        # SEC-H07: Project Managers without department/team admin authority cannot bypass
+        # validation gates by removing a validation step or overriding `is_validation_step_override=False`.
+        if not can_manage_val:
+            for r_id in removed_ids:
+                row = existing_by_step[r_id]
+                if row.effective_is_validation_step:
+                    raise PermissionDenied(
+                        "Only a system admin, owning technical team admin, or technical department head "
+                        "may remove a validation step."
+                    )
+            steps_by_id = {s.id: s for s in LifecycleStep.objects.filter(id__in=target_ids)}
+            for sid, _order, override in ordered:
+                existing_row = existing_by_step.get(sid)
+                base_step = steps_by_id.get(sid)
+                was_val = (
+                    existing_row.effective_is_validation_step
+                    if existing_row is not None
+                    else bool(base_step and (base_step.is_validation_step or base_step.requires_validation))
+                )
+                if was_val and override is False:
+                    raise PermissionDenied(
+                        "Only a system admin, owning technical team admin, or technical department head "
+                        "may disable a validation step gate."
+                    )
 
         if removed_ids:
             from apps.task_management.models import Deliverable
@@ -516,7 +549,11 @@ class LifecycleService:
         if custom_steps is not None:
             payload["custom_steps"] = custom_steps
 
-        return LifecycleService.initialize_steps_for_subsystem(subsystem, lifecycle_spec=payload)
+        return LifecycleService.initialize_steps_for_subsystem(
+            subsystem,
+            lifecycle_spec=payload,
+            actor=None if bypass_permission else actor,
+        )
 
     @staticmethod
     @transaction.atomic

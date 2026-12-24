@@ -280,7 +280,7 @@ class ProjectViewSet(
             {
                 "can_create": can_create,
                 "unit_ids": sorted(access.project_unit_ids()) if can_create else [],
-                "can_name_manager": access.is_admin,
+                "can_name_manager": access.is_admin or bool(access.ctx.team_admin_root_ids),
                 "can_use_wizard": is_club_system_admin(request.user),
             }
         )

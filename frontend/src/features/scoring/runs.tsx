@@ -12,7 +12,7 @@ import { useSeasons, useWorkMe } from "@/features/workflow/queries";
 import { Link } from "@/i18n/navigation";
 import { errorText } from "@/lib/error-text";
 import { publishRun, startRun, type Run } from "./api";
-import { refreshScoring, useFormulaVersions, useRuns } from "./queries";
+import { refreshScoring, useRunFormulaOptions, useRuns } from "./queries";
 import {
   PanelPlaceholder,
   PublishedBadge,
@@ -146,7 +146,7 @@ function StartRunForm({ onClose }: { onClose: () => void }) {
   const queryClient = useQueryClient();
   const me = useWorkMe();
   const seasons = useSeasons();
-  const formulas = useFormulaVersions();
+  const formulas = useRunFormulaOptions();
   const [season, setSeason] = useState<string>(
     me.data?.current_season && me.data.current_season.year >= FIRST_SCORED_YEAR
       ? String(me.data.current_season.id)

@@ -14,12 +14,28 @@ import { errorText } from "@/lib/error-text";
 import { saveAssessment, type Assessment, type MemberMonth } from "./api";
 import { ContributionList } from "./contributions";
 import { rankingKeys, refreshRanking, useMemberMonth } from "./queries";
-import { ScoreBreakdown, monthKey, textareaClass, useMonthName } from "./ranking-parts";
+import {
+  RankingGate,
+  RankingNotFound,
+  ScoreBreakdown,
+  isRankingNotFound,
+  monthKey,
+  textareaClass,
+  useMonthName,
+} from "./ranking-parts";
 
 const MARKS = ["0", "1", "2", "3", "4", "5"];
 
-/** A member's month for their department head or the Team Manager: the score, the marks, the points. */
+/** A member's month: strictly gated under Option B confidentiality. */
 export function MemberRanking() {
+  return (
+    <RankingGate>
+      <MemberRankingContent />
+    </RankingGate>
+  );
+}
+
+function MemberRankingContent() {
   const t = useTranslations("Ranking");
   const tErrors = useTranslations("Errors");
   const { id } = useParams<{ id: string }>();
@@ -30,6 +46,9 @@ export function MemberRanking() {
   const monthName = useMonthName();
 
   if (data.isError) {
+    if (isRankingNotFound(data.error)) {
+      return <RankingNotFound />;
+    }
     return (
       <div className="mx-auto max-w-5xl">
         <Alert tone="error">{errorText(data.error, tErrors)}</Alert>

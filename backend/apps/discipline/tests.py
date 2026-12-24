@@ -27,7 +27,7 @@ def build_discipline_team():
     chair_role = Role.objects.create(code="t-bureau", name="Bureau member", role_type=MemberRoleType.ADMIN,
                                      scope=RoleScope.CLUB)
     tm_role = Role.objects.create(code=TEAM_MANAGER_ROLE, name="Team Manager",
-                                  role_type=MemberRoleType.HEAD_OF_DEPARTMENT, scope=RoleScope.FS_TEAM)
+                                  role_type=MemberRoleType.HEAD_OF_DEPARTMENT, scope=RoleScope.TECHNICAL)
     t.chair, t.tm = person("chair"), person("tm")
     Membership.objects.create(member=t.chair, org_unit=bureau, role=chair_role)
     Membership.objects.create(member=t.tm, org_unit=t.fs_team, role=tm_role)
@@ -112,11 +112,14 @@ class ReportAndWarningTests(DisciplineTestCase):
         self.assertEqual(third["level"], 3)
         exclusion = Exclusion.objects.get(member=t.teammate)
         self.assertEqual((exclusion.status, exclusion.cause), (ExclusionStatus.PENDING, "third_warning"))
-        self.assertEqual(notified(Kind.EXCLUSION_PENDING), ["Tm"])  # the bureau, but who warned
+        self.assertEqual(notified(Kind.EXCLUSION_PENDING), ["Admin"])  # System Admins, not team-manager (Decision 1)
         self.warn(t.chair, t.teammate, status=400)  # three already
         self.assertEqual(self.send(t.manager, "post", f"/api/discipline/exclusions/{exclusion.id}/confirm/")
                          .status_code, 403)
-        self.ok(t.tm, "post", f"/api/discipline/exclusions/{exclusion.id}/confirm/")
+        # Decision 1: team-manager cannot confirm club-wide exclusions (403); System Admin confirms
+        self.assertEqual(self.send(t.tm, "post", f"/api/discipline/exclusions/{exclusion.id}/confirm/")
+                         .status_code, 403)
+        self.ok(t.admin, "post", f"/api/discipline/exclusions/{exclusion.id}/confirm/")
         t.teammate.refresh_from_db()
         self.assertFalse(t.teammate.is_active)
         self.assertFalse(t.teammate.memberships.filter(end_date__isnull=True).exists())
@@ -132,7 +135,8 @@ class ReportAndWarningTests(DisciplineTestCase):
         self.assertEqual(warning["level"], 1)
         url = f"/api/discipline/warnings/{warning['id']}/cancel/"
         self.assertEqual(self.send(t.manager, "post", url, {"reason": "Mistake"}).status_code, 404)  # not theirs
-        self.ok(t.tm, "post", url, {"reason": "Wrong member"})
+        self.assertEqual(self.send(t.tm, "post", url, {"reason": "Wrong member"}).status_code, 403)
+        self.ok(t.admin, "post", url, {"reason": "Wrong member"})
         self.assertEqual(MemberWarning.objects.get(pk=warning["id"]).status, WarningStatus.CANCELLED)
         self.assertEqual(self.ok(t.chair, "get", f"/api/discipline/standing/{t.outsider.id}/")["next_level"], 1)
 
@@ -157,15 +161,16 @@ class ExclusionAndRightsTests(DisciplineTestCase):
         body = {"member_id": t.outsider.id, "serious_ground": "theft", "facts": "Took the club's oscilloscope"}
         self.assertEqual(self.send(t.manager, "post", "/api/discipline/exclusions/", body).status_code, 403)
         exclusion = self.ok(t.chair, "post", "/api/discipline/exclusions/", body, status=201)
-        self.assertEqual(notified(Kind.EXCLUSION_PENDING), ["Tm"])
+        self.assertEqual(notified(Kind.EXCLUSION_PENDING), ["Admin"])
         self.assertEqual(self.send(t.chair, "post", "/api/discipline/exclusions/", body).status_code, 400)  # pending
         url = f"/api/discipline/exclusions/{exclusion['id']}"
-        self.assertEqual(self.send(t.tm, "post", f"{url}/abandon/", {"note": ""}).status_code, 400)
-        self.ok(t.tm, "post", f"{url}/abandon/", {"note": "Returned, a misunderstanding"})
+        self.assertEqual(self.send(t.tm, "post", f"{url}/abandon/", {"note": "x"}).status_code, 403)
+        self.assertEqual(self.send(t.admin, "post", f"{url}/abandon/", {"note": ""}).status_code, 400)
+        self.ok(t.admin, "post", f"{url}/abandon/", {"note": "Returned, a misunderstanding"})
         t.outsider.refresh_from_db()
         self.assertTrue(t.outsider.is_active)
         again = self.ok(t.chair, "post", "/api/discipline/exclusions/", body, status=201)
-        self.ok(t.tm, "post", f"/api/discipline/exclusions/{again['id']}/confirm/")
+        self.ok(t.admin, "post", f"/api/discipline/exclusions/{again['id']}/confirm/")
         t.outsider.refresh_from_db()
         self.assertFalse(t.outsider.is_active)
         self.assertEqual(self.ok(t.engineer, "get", "/api/discipline/exclusions/")["results"], [])

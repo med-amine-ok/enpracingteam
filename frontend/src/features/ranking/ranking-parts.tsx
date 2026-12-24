@@ -2,13 +2,54 @@
 
 import { HandHeart, Trophy, UsersRound } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
+import type { ReactNode } from "react";
+import { Alert } from "@/components/ui/alert";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
+import { Card, LinesPlaceholder } from "@/components/ui/card";
 import { PageTabs } from "@/components/ui/page-tabs";
 import { SelectField } from "@/components/ui/select-field";
+import { useMe } from "@/features/auth/use-me";
 import { Link } from "@/i18n/navigation";
+import { ApiError } from "@/lib/api/errors";
 import { CLUB_TIME_ZONE } from "@/lib/dates";
 import { PARTS, type Criterion, type RankingCategory, type Score } from "./api";
 import { useRankingRights } from "./queries";
+
+/** Generic 404 alert used for Option B confidentiality stealth (never reveals ranking exists). */
+export function RankingNotFound() {
+  const tErrors = useTranslations("Errors");
+  return (
+    <div className="mx-auto max-w-3xl py-10">
+      <Alert tone="info">{tErrors("notFound")}</Alert>
+    </div>
+  );
+}
+
+export function isRankingNotFound(error: unknown) {
+  return error instanceof ApiError && error.status === 404;
+}
+
+/**
+ * Option B Strict Club-Wide Confidentiality gate for all `/ranking/*` screens.
+ * Unauthorized users immediately receive a generic 404 screen with zero ranking API calls
+ * and zero ranking vocabulary rendered in the DOM.
+ */
+export function RankingGate({ children }: { children: ReactNode }) {
+  const me = useMe();
+  if (me.isPending) {
+    return (
+      <div className="mx-auto max-w-5xl" aria-hidden="true">
+        <Card>
+          <LinesPlaceholder lines={5} />
+        </Card>
+      </div>
+    );
+  }
+  if (!me.data?.capabilities?.ranking?.can_access_monthly) {
+    return <RankingNotFound />;
+  }
+  return <>{children}</>;
+}
 
 export const textareaClass =
   "w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink shadow-xs focus:border-navy focus:ring-3 focus:ring-navy/10 focus:outline-none";
@@ -90,10 +131,11 @@ export function MonthSelect({
   );
 }
 
-/** My score | Team (leaders, the Team Manager, the bureau) | Contributions. */
+/** My score | Team (Superuser, Ranking Governance, Team Lead 4A, Team Manager 4B) | Contributions. */
 export function RankingTabs({ current }: { current: "mine" | "team" | "contributions" }) {
   const t = useTranslations("Ranking");
-  const rights = useRankingRights();
+  const me = useMe();
+  const rights = useRankingRights(Boolean(me.data?.capabilities?.ranking?.can_access_monthly));
   const tabs = [
     { key: "mine", href: "/ranking", icon: Trophy, label: t("mineTab") },
     ...(rights.data?.team ? [{ key: "team", href: "/ranking/team", icon: UsersRound, label: t("teamTab") }] : []),

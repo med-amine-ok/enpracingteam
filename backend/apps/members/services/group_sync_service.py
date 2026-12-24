@@ -134,7 +134,9 @@ PREDEFINED_PERMISSION_GROUPS: tuple[str, ...] = (
     "Ranking Config Admins",
     "Ranking Publish Admins",
 )
-STAFF_GROUPS: frozenset[str] = frozenset(("Admins", "Department Heads"))
+# Decision 3 (2026-12-24): ONLY System Administrators (`Admins`) receive `is_staff=True`.
+# All other groups (Department Heads, Team Board, Treasurer, Project Managers, Members, Ranking) get `is_staff=False`.
+STAFF_GROUPS: frozenset[str] = frozenset(("Admins",))
 
 ROLE_TYPE_TO_GROUP: dict[str, str] = {
     MemberRoleType.ADMIN: "Admins",
@@ -228,27 +230,17 @@ class GroupSyncService:
     def _grants_club_admins_group(cls, membership, perm_group_name: str | None) -> bool:
         """
         True iff this active membership grants the club-wide `Admins` Django Group
-        (decision D-025 + SEC-03 isolation of technical-team admins and treasurer).
+        (Decision 1 + SEC-03 + SEC-C05):
+          - Uses `role_capabilities()` (`RoleCapability.SYSTEM_ADMIN`) and Board ADMIN check.
+          - Strictly EXCLUDES `team-manager`, `treasurer`, `executive-bureau-member`, and ranking roles.
         """
-        from ..access import ADMIN_ROLES, BOARD_UNIT, BUREAU_MEMBER_ROLE
+        from ..authorization import is_ranking_role, role_capabilities
+        from ..models import RoleCapability
 
-        role = membership.role
-        role_code = role.code or ""
-        unit = membership.org_unit
-        unit_code = unit.code or ""
-
-        if role_code in (BUREAU_MEMBER_ROLE, "treasurer"):
+        if not membership.org_unit.is_active or is_ranking_role(membership.role):
             return False
-        if unit_code == BOARD_UNIT or role_code in ADMIN_ROLES:
-            return True
-        # Explicit club-wide custom Admin role placed at the club root (never in a technical team or department).
-        if (
-            perm_group_name == "Admins"
-            and unit.type == OrgUnitType.ROOT
-            and role.role_type == MemberRoleType.ADMIN
-        ):
-            return True
-        return False
+        caps = role_capabilities(membership.role, membership.org_unit)
+        return RoleCapability.SYSTEM_ADMIN in caps
 
     @classmethod
     def _compute_lanes_for_members(
@@ -265,6 +257,7 @@ class GroupSyncService:
         m_qs = Membership.objects.filter(
             member_id__in=member_ids,
             end_date__isnull=True,
+            org_unit__is_active=True,
         )
         if has_perm_group:
             m_qs = m_qs.select_related("role", "role__permission_group", "org_unit")
@@ -314,51 +307,35 @@ class GroupSyncService:
                     ROLE_TYPE_TO_GROUP.get(role.role_type, "Members"),
                 )
 
-        # Include active Project Manager / scoped ProjectMember roles (forward-compatible with Phase 2)
+        # Include active open Project Manager roles (NEVER elevate Ranking or Department Heads via ProjectMember.role_ref — SEC-C01!)
         try:
             from apps.projects.models import Project, ProjectMember, ProjectStatus
 
+            open_statuses = [
+                ProjectStatus.PLANNED,
+                ProjectStatus.ACTIVE,
+                ProjectStatus.ON_HOLD,
+            ]
             active_pm_ids = set(
                 Project.objects.filter(
                     project_manager_id__in=member_ids,
-                    status__in=[
-                        ProjectStatus.PLANNED,
-                        ProjectStatus.ACTIVE,
-                        ProjectStatus.ON_HOLD,
-                    ],
+                    status__in=open_statuses,
                 ).values_list("project_manager_id", flat=True)
             )
             for mid in active_pm_ids:
                 _consider_operational(mid, "Project Managers")
 
             pm_fields = {f.name for f in ProjectMember._meta.concrete_fields}
-            if "role_ref" in pm_fields or "is_project_manager" in pm_fields:
+            if "is_project_manager" in pm_fields:
                 pm_qs = ProjectMember.objects.filter(
                     member_id__in=member_ids,
                     is_active=True,
-                )
-                if "role_ref" in pm_fields:
-                    if has_perm_group:
-                        pm_qs = pm_qs.select_related("role_ref", "role_ref__permission_group")
-                    else:
-                        pm_qs = pm_qs.select_related("role_ref")
-                for pm in pm_qs:
-                    if getattr(pm, "is_project_manager", False):
-                        _consider_operational(pm.member_id, "Project Managers")
-                    rref = getattr(pm, "role_ref", None)
-                    if rref is not None:
-                        rcode = rref.code or ""
-                        if rcode in RANKING_CODE_TO_GROUP:
-                            ranking_sets[pm.member_id].add(RANKING_CODE_TO_GROUP[rcode])
-                        pg_name = (
-                            rref.permission_group.name
-                            if has_perm_group and getattr(rref, "permission_group_id", None)
-                            else None
-                        )
-                        if pg_name in RANKING_GROUPS:
-                            ranking_sets[pm.member_id].add(pg_name)
-                        elif pg_name in ("Department Heads", "Project Managers", "Members"):
-                            _consider_operational(pm.member_id, pg_name)
+                    end_date__isnull=True,
+                    is_project_manager=True,
+                    project__status__in=open_statuses,
+                ).values_list("member_id", flat=True)
+                for mid in pm_qs:
+                    _consider_operational(mid, "Project Managers")
         except Exception:
             # projects app tables may not exist in early migration states
             pass
@@ -544,14 +521,50 @@ def sync_admins_group(membership):
     GroupSyncService.sync_member(membership.member_id, sync_staff=True)
 
 
+def revoke_all_user_sessions(member) -> None:
+    """
+    Immediately revoke every active JWT refresh token, invalidate all issued access tokens
+    (by incrementing `member.token_version`), and clear active Django sessions for `member`
+    (SEC-H01 immediate revocation guarantee).
+    """
+    from django.db.models import F
+
+    from ..models import Member
+
+    Member.objects.filter(pk=member.pk).update(token_version=F("token_version") + 1)
+    try:
+        from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken, OutstandingToken
+
+        outstanding = OutstandingToken.objects.filter(user_id=member.pk)
+        for token in outstanding:
+            BlacklistedToken.objects.get_or_create(token=token)
+    except Exception:
+        pass
+    try:
+        from django.contrib.sessions.models import Session
+
+        for sess in Session.objects.filter(expire_date__gte=timezone.now()):
+            try:
+                data = sess.get_decoded()
+            except Exception:
+                continue
+            if str(data.get("_auth_user_id")) == str(member.pk):
+                sess.delete()
+    except Exception:
+        pass
+
+
 def revoke_rights(member):
     """
     An excluded or soft-closed member (all memberships ended): remove from all 7 predefined
-    Django groups and clear `is_staff`. Superusers are left untouched.
+    Django groups, clear user_permissions & `is_staff`, and immediately revoke all JWTs & sessions.
+    Superusers are left untouched.
     """
     from ..models import Member
 
     if member.is_superuser:
         return
     member.groups.remove(*Group.objects.filter(name__in=PREDEFINED_PERMISSION_GROUPS))
+    member.user_permissions.clear()
     Member.objects.filter(pk=member.pk).update(is_staff=False)
+    revoke_all_user_sessions(member)

@@ -19,6 +19,7 @@ from django.utils import formats, timezone, translation
 from django.utils.dateparse import parse_date, parse_datetime
 from django.utils.translation import gettext as _, ngettext
 
+from apps.members.authorization import AccessContext
 from apps.members.models import ALWAYS_EMAILED, EmailTopic, Member
 from apps.subsystems.models import step_display_name
 from apps.tasks.models import BlockerSeverity
@@ -126,8 +127,10 @@ def _display_name(member: Member | None) -> str:
 
 def wants_email(member, kind):
     """Whether `member` receives the e-mail of a notification of this kind (read when it is sent, so that a
-    choice made meanwhile counts)."""
+    choice made meanwhile counts). Option B: unauthorized members NEVER receive RANKING emails."""
     topic = TOPICS.get(kind)
+    if topic == EmailTopic.RANKING and not AccessContext(member).can_access_ranking:
+        return False
     return topic is None or topic in ALWAYS_EMAILED or topic not in (member.muted_email_topics or [])
 
 
@@ -324,8 +327,7 @@ def compose(notification):
         values = {**data, "actor": f"{actor.first_name} {actor.last_name}" if actor else _("Someone")}
         if notification.kind == Kind.TASK_SUBMITTED:
             return _("To validate: %(task)s") % values, [
-                _("%(actor)s submitted the task “%(task)s” (project %(project)s): it awaits your validation "
-                  "and its quality mark.") % values
+                _("%(actor)s submitted the task “%(task)s” (project %(project)s): it awaits your validation.") % values
             ]
         if notification.kind == Kind.TASK_REVISION:
             return _("To rework: %(task)s") % values, [
@@ -340,7 +342,7 @@ def compose(notification):
     if notification.kind in (Kind.MEETING_SCHEDULED, Kind.MEETING_UPDATED, Kind.MEETING_REMINDER):
         when = formats.date_format(timezone.localtime(parse_datetime(data["starts_at"])), "DATETIME_FORMAT")
         values = {**data, "when": when, "place": data["location"] or _("place not given")}
-        mandatory = [_("Your presence is mandatory: it counts in the presence score.")] if data["mandatory"] else []
+        mandatory = [_("Your presence at this session is mandatory.")] if data["mandatory"] else []
         if notification.kind == Kind.MEETING_SCHEDULED:
             return _("Session: %(meeting)s, %(when)s") % values, [
                 _("You are invited to “%(meeting)s” on %(when)s (%(place)s).") % values, *mandatory

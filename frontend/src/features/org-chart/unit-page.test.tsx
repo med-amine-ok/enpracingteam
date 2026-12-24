@@ -105,7 +105,7 @@ describe("UnitPage", () => {
           hierarchy_role: "program",
           status: "active",
           health: "on_track",
-          org_unit: { id: 10, code: "fs-team", name: "Formula Student Team", type: "fs_team" },
+          org_unit: { id: 10, code: "fs-team", name: "Formula Student Team", type: "technical_team" },
           project_manager: {
             id: 6,
             first_name: "Youcef",
@@ -141,7 +141,7 @@ describe("UnitPage", () => {
               hierarchy_role: "part",
               status: "active",
               health: "on_track",
-              org_unit: { id: 10, code: "fs-team", name: "Formula Student Team", type: "fs_team" },
+              org_unit: { id: 10, code: "fs-team", name: "Formula Student Team", type: "technical_team" },
               project_manager: {
                 id: 6,
                 first_name: "Youcef",
@@ -184,7 +184,7 @@ describe("UnitPage", () => {
                   id: 15,
                   code: "fs-electronics",
                   name: "Electronics",
-                  type: "fs_department",
+                  type: "technical_department",
                   heads: [
                     {
                       id: 16,
@@ -243,7 +243,7 @@ describe("UnitPage", () => {
               hierarchy_role: "part",
               status: "active",
               health: "on_track",
-              org_unit: { id: 10, code: "fs-team", name: "Formula Student Team", type: "fs_team" },
+              org_unit: { id: 10, code: "fs-team", name: "Formula Student Team", type: "technical_team" },
               project_manager: {
                 id: 6,
                 first_name: "Youcef",
@@ -286,7 +286,7 @@ describe("UnitPage", () => {
                   id: 11,
                   code: "fs-suspension-steering",
                   name: "Suspension & Steering",
-                  type: "fs_department",
+                  type: "technical_department",
                   heads: [
                     {
                       id: 12,

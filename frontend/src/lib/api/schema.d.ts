@@ -664,10 +664,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The contribution points the viewer sees: theirs, those they proposed, those they decide */
+        /** The contribution points the viewer sees */
         get: operations["contributions_list"];
         put?: never;
-        /** Propose contribution points (validated at once when entered by who decides them) */
+        /** Propose contribution points */
         post: operations["contributions_create"];
         delete?: never;
         options?: never;
@@ -1079,7 +1079,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** A member's full sheet (the member, their heads, the Team Manager, the Bureau) */
+        /** A member's full sheet (the member, their heads, System Administrators) */
         get: operations["engagement_sheet_retrieve"];
         put?: never;
         post?: never;
@@ -1499,7 +1499,7 @@ export interface paths {
         };
         /**
          * List procurement budget blocks and contingency configuration
-         * @description GET /api/finance/plan/blocks/ — list budget blocks and their contingency configuration.
+         * @description GET /api/finance/plan/blocks/ — list budget blocks within the viewer's scope.
          */
         get: operations["finance_plan_blocks_list"];
         put?: never;
@@ -1647,7 +1647,7 @@ export interface paths {
         };
         /**
          * Live computed 2027 procurement budget summary (FS, ROV + contingency, secured ratio)
-         * @description GET /api/finance/plan/summary/ — live computed totals matching Excel 2027 recap rows.
+         * @description GET /api/finance/plan/summary/ — live computed totals scoped to the viewer's blocks.
          */
         get: operations["finance_plan_summary_retrieve"];
         put?: never;
@@ -2037,7 +2037,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Cancel a session (the bureau and the admins): its invitees are told */
+        /** Cancel a session (authorized leaders): its invitees are told */
         post: operations["meetings_cancel_create"];
         delete?: never;
         options?: never;
@@ -2171,7 +2171,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The excuses awaiting a decision (the Team Manager and the admins) */
+        /** The excuses awaiting a decision (scoped to authorized deciders) */
         get: operations["meetings_excuses_list"];
         put?: never;
         post?: never;
@@ -2190,7 +2190,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Accept or refuse an excuse (the Team Manager; never their own) */
+        /** Accept or refuse an excuse (never one's own) */
         post: operations["meetings_excuses_decide_create"];
         delete?: never;
         options?: never;
@@ -2205,7 +2205,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** A member's presence score and attendance history (themselves, the bureau, the admins) */
+        /** A member's presence score and attendance history (themselves, their leaders, admins) */
         get: operations["meetings_presence_retrieve"];
         put?: never;
         post?: never;
@@ -2663,7 +2663,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List the 7 predefined RBAC permission groups (Club System Admin)
+         * List the predefined RBAC permission groups (Club System Admin)
          * @description GET /api/permission-groups/ — Read-only catalog of the 7 predefined Django auth.Groups (Club System Admin only).
          */
         get: operations["permission_groups_list"];
@@ -3302,7 +3302,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** A member's month: score, details, the department head's marks, contribution points */
+        /** A member's month: score, details, assessment, contribution points */
         get: operations["ranking_members_retrieve"];
         put?: never;
         post?: never;
@@ -3320,7 +3320,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Give or correct a member's marks of a month (their department head, the Team Manager) */
+        /** Give or correct a member's marks of a month */
         put: operations["ranking_members_assessment_update"];
         post?: never;
         delete?: never;
@@ -3355,7 +3355,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Publish a month once it is over (the Team Manager): the members with a score are told */
+        /** Publish a month once it is over */
         post: operations["ranking_months_publish_create"];
         delete?: never;
         options?: never;
@@ -3768,8 +3768,25 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Members' and departments' rankings in this run (department filter) */
+        /** Members' and departments' rankings in this run (Ranking Admins only — SEC-M07) */
         get: operations["scoring_runs_rankings_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/scoring/runs/formula-options/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Minimal formula version options for starting a calculation run (Publish & Ranking Admins) */
+        get: operations["scoring_runs_formula_options_list"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4708,7 +4725,7 @@ export interface paths {
         /** Blockers (filters: status, deliverable, work_order, department, mine=1) */
         get: operations["work_blockers_list"];
         put?: never;
-        /** Report a blocker (anybody) */
+        /** Report a blocker (assigned members or department Head) */
         post: operations["work_blockers_create"];
         delete?: never;
         options?: never;
@@ -5957,9 +5974,9 @@ export interface components {
          */
         AssignmentRoleEnum: "member" | "lead";
         AssistantRights: {
-            /** @description May add and remove the sources (the Executive Bureau). */
+            /** @description May add and remove the sources (System Administrators). */
             manage_sources: boolean;
-            /** @description At least one source is read: the assistant can answer. */
+            /** @description At least one visible source is read: the assistant can answer. */
             ready: boolean;
         };
         Attendance: {
@@ -6188,6 +6205,8 @@ export interface components {
             readonly owner_org_unit_name: string | null;
             readonly subsystem: number | null;
             readonly subsystem_name: string | null;
+            readonly can_edit: boolean;
+            readonly can_add_line: boolean;
             /** Format: decimal */
             readonly total_cost: string;
             /**
@@ -6483,6 +6502,7 @@ export interface components {
             can_manage: boolean;
             can_approve: boolean;
             can_edit_dept: boolean;
+            can_contribute: boolean;
             can_submit: boolean;
             can_create_revision: boolean;
             can_manage_procurement: boolean;
@@ -6538,6 +6558,8 @@ export interface components {
             default_carbon_comment?: string;
             /** Active */
             is_active?: boolean;
+            readonly can_edit: boolean;
+            readonly can_delete: boolean;
             /** Format: date-time */
             readonly created_at: string;
             /** Format: date-time */
@@ -7070,18 +7092,41 @@ export interface components {
             can_manage_memberships: boolean;
             headed_department_ids: number[];
             headed_club_department_ids: number[];
-            headed_fs_department_ids: number[];
             headed_technical_department_ids: number[];
             technical_team_admin_org_ids: number[];
             managed_project_ids: number[];
             is_department_head: boolean;
             is_club_department_head: boolean;
-            is_fs_department_head: boolean;
-            is_fs_team_admin: boolean;
+            is_team_board_member: boolean;
             can_manage_subsystems: boolean;
             can_create_projects: boolean;
+            can_access_finance: boolean;
+            can_manage_finance_accounting: boolean;
+            can_manage_sponsorships: boolean;
+            can_manage_inventory: boolean;
+            can_manage_equipment: boolean;
+            can_certify_equipment: boolean;
+            can_manage_assistant_sources: boolean;
             ranking?: components["schemas"]["RankingCapabilities"] | null;
         };
+        /**
+         * @description * `system.admin` - System administrator
+         *     * `governance.bureau_position` - Executive Bureau officer
+         *     * `ranking.team_access` - Team-scoped ranking access
+         *     * `ranking.team_publish` - Team-scoped ranking publication
+         *     * `finance.manage_accounting` - Manage accounting budgets and expenses
+         *     * `finance.view_all` - View all club finances
+         *     * `procurement.approve_operations` - Approve purchases (Operations step)
+         *     * `procurement.fulfill` - Fulfill orders, suppliers and shipping
+         *     * `sponsorship.manage` - Manage sponsorships
+         *     * `inventory.manage` - Manage warehouse stock
+         *     * `equipment.manage` - Manage workshop equipment and loans
+         *     * `equipment.certify` - Certify hazardous workshop equipment
+         *     * `meetings.decide_excuses` - Decide meeting excuses
+         *     * `assistant.manage_sources` - Manage assistant knowledge sources
+         * @enum {string}
+         */
+        CapabilitiesEnum: "system.admin" | "governance.bureau_position" | "ranking.team_access" | "ranking.team_publish" | "finance.manage_accounting" | "finance.view_all" | "procurement.approve_operations" | "procurement.fulfill" | "sponsorship.manage" | "inventory.manage" | "equipment.manage" | "equipment.certify" | "meetings.decide_excuses" | "assistant.manage_sources";
         Certification: {
             readonly id: number;
             readonly member: components["schemas"]["MemberSummary"];
@@ -8086,6 +8131,11 @@ export interface components {
             /** @description A validated volunteering this month. */
             volunteered: boolean;
         };
+        FormulaOption: {
+            id: number;
+            code: string;
+            is_current: boolean;
+        };
         FormulaVersion: {
             readonly id: number;
             readonly created_by: components["schemas"]["MemberSummary"] | null;
@@ -8578,6 +8628,8 @@ export interface components {
             language?: components["schemas"]["LanguageEnum"] | components["schemas"]["BlankEnum"];
             /** @description The subjects of the e-mails the member turned off (the warnings are always e-mailed). */
             readonly muted_email_topics: components["schemas"]["EmailTopicEnum"][];
+            /** @description E-mail topics available to this member (omits ranking unless authorized under Option B). */
+            readonly available_email_topics: components["schemas"]["EmailTopicEnum"][];
             /** Staff status */
             is_staff?: boolean;
             /**
@@ -8966,7 +9018,7 @@ export interface components {
             objectives: components["schemas"]["Goal"][];
             tasks: components["schemas"]["SheetTasks"];
             presence: components["schemas"]["SheetPresence"];
-            contributions: components["schemas"]["SheetContributions"];
+            contributions: components["schemas"]["SheetContributions"] | null;
             warnings: components["schemas"]["SheetWarning"][];
             trainings: components["schemas"]["Training"][];
             volunteering: components["schemas"]["SheetVolunteering"];
@@ -9303,7 +9355,7 @@ export interface components {
             unit: components["schemas"]["UnitRef"];
             validated: number;
             /** Format: double */
-            delivered_points: number;
+            delivered_points: number | null;
             overdue: number;
             /** Format: double */
             attendance_rate: number | null;
@@ -9315,9 +9367,9 @@ export interface components {
             validated: number;
             /**
              * Format: double
-             * @description Σ points × quality mark ÷ 5 of the tasks validated.
+             * @description Σ points × quality mark ÷ 5 of the tasks validated (null unless authorized).
              */
-            delivered_points: number;
+            delivered_points: number | null;
             /** Format: double */
             presence: number | null;
             open_tasks: number;
@@ -9533,7 +9585,7 @@ export interface components {
             code?: (string) | null;
             name: string;
             role_type: components["schemas"]["RoleTypeEnum"];
-            scope: components["schemas"]["RoleScopeEnum"];
+            scope: components["schemas"]["ProjectTypeEnum"];
             project_id?: number | null;
             org_unit_id?: number | null;
             subsystem_id?: number | null;
@@ -9542,6 +9594,7 @@ export interface components {
             is_leadership?: boolean;
             grants_executive_bureau?: boolean;
             can_be_project_manager?: boolean;
+            capabilities?: components["schemas"]["CapabilitiesEnum"][];
         };
         OrgStructureChildSubsystem: {
             id: number;
@@ -9622,6 +9675,8 @@ export interface components {
             description?: string;
             readonly head_member: components["schemas"]["MemberSummary"] | null;
             readonly member_count: number;
+            /** Team board */
+            readonly is_team_board: boolean;
             /** Temporary */
             is_temporary?: boolean;
             /** Active */
@@ -9672,6 +9727,8 @@ export interface components {
             description?: string;
             readonly head_member: components["schemas"]["MemberSummary"] | null;
             readonly member_count: number;
+            /** Team board */
+            readonly is_team_board: boolean;
             /** Temporary */
             is_temporary?: boolean;
             /** Active */
@@ -10604,7 +10661,7 @@ export interface components {
             code?: (string) | null;
             name?: string;
             role_type?: components["schemas"]["RoleTypeEnum"];
-            scope?: components["schemas"]["RoleScopeEnum"];
+            scope?: components["schemas"]["ProjectTypeEnum"];
             project_id?: number | null;
             org_unit_id?: number | null;
             subsystem_id?: number | null;
@@ -10613,6 +10670,7 @@ export interface components {
             is_leadership?: boolean;
             grants_executive_bureau?: boolean;
             can_be_project_manager?: boolean;
+            capabilities?: components["schemas"]["CapabilitiesEnum"][];
         };
         PatchedOrgUnitRequest: {
             code?: (string) | null;
@@ -11122,6 +11180,10 @@ export interface components {
             create_task: boolean;
             /** @description Sets the points and dates of its tasks outside a subsystem (see the subsystem's permissions). */
             estimate_tasks: boolean;
+            /** @description May clone another technical project's subsystem blueprint into this project. */
+            clone_blueprint: boolean;
+            /** @description May designate, swap, or demote this project's Project Manager. */
+            can_designate_pm: boolean;
         };
         ProjectProgress: {
             project: components["schemas"]["Ref"];
@@ -11499,10 +11561,13 @@ export interface components {
             reason: string;
         };
         RankingCapabilities: {
+            can_access_monthly: boolean;
+            can_publish_monthly: boolean;
             can_manage_quality_inputs: boolean;
             is_ranking_admin: boolean;
             is_ranking_config_admin: boolean;
             is_ranking_publish_admin: boolean;
+            team_ranking_unit_ids: number[];
         };
         /**
          * @description * `A` - A — Excellent
@@ -11808,7 +11873,7 @@ export interface components {
             code?: (string) | null;
             name: string;
             role_type: components["schemas"]["RoleTypeEnum"];
-            scope: components["schemas"]["RoleScopeEnum"];
+            scope: components["schemas"]["ProjectTypeEnum"];
             readonly project_id: number | null;
             readonly org_unit_id: number | null;
             readonly subsystem_id: number | null;
@@ -11817,19 +11882,13 @@ export interface components {
             is_leadership?: boolean;
             grants_executive_bureau?: boolean;
             can_be_project_manager?: boolean;
+            readonly capabilities: components["schemas"]["CapabilitiesEnum"][];
             /** System seeded */
             readonly is_system_seeded: boolean;
         };
         RoleRequest: {
             role: components["schemas"]["AssignmentRoleEnum"];
         };
-        /**
-         * @description * `club` - Club
-         *     * `fs_team` - Formula Student team
-         *     * `technical_project` - Technical project
-         * @enum {string}
-         */
-        RoleScopeEnum: "club" | "fs_team" | "technical_project";
         /**
          * @description * `global` - Global
          *     * `branch` - Branch / Team
@@ -12212,6 +12271,8 @@ export interface components {
             readonly title: string;
             /** @description The year it starts: 2026 for 2026/2027. */
             readonly season: number;
+            readonly visibility: components["schemas"]["SourceVisibilityEnum"];
+            readonly org_unit: components["schemas"]["OrgUnitSummary"] | null;
             readonly file_name: string;
             /** @description In bytes. */
             readonly size: number;
@@ -12229,6 +12290,9 @@ export interface components {
             title: string;
             /** @description The year it starts (2026 for 2026/2027); the current one by default. */
             season?: number;
+            /** @default public */
+            visibility: components["schemas"]["SourceVisibilityEnum"];
+            org_unit_id?: number | null;
             /** Format: binary */
             file: string;
         };
@@ -12254,6 +12318,15 @@ export interface components {
          * @enum {string}
          */
         SourceTypeEnum: "line" | "cost_item";
+        /**
+         * @description * `public` - All members
+         *     * `leaders` - Leaders and Team Boards
+         *     * `finance` - Finance and System Admins
+         *     * `team` - Specific unit or technical team
+         *     * `system_admin` - System Administrators only
+         * @enum {string}
+         */
+        SourceVisibilityEnum: "public" | "leaders" | "finance" | "team" | "system_admin";
         /** @description A sponsor followed by the club. Its contacts are null for those not allowed to see them. */
         Sponsorship: {
             readonly id: number;
@@ -13241,13 +13314,11 @@ export interface components {
          *     * `governing_body` - Governing body
          *     * `club_department` - Club department
          *     * `club_pole` - Club pole
-         *     * `fs_team` - Formula Student team
-         *     * `fs_department` - Formula Student department
          *     * `technical_team` - Technical project team
          *     * `technical_department` - Technical project department
          * @enum {string}
          */
-        TypeEnum: "root" | "governing_body" | "club_department" | "club_pole" | "fs_team" | "fs_department" | "technical_team" | "technical_department";
+        TypeEnum: "root" | "governing_body" | "club_department" | "club_pole" | "technical_team" | "technical_department";
         UnitRef: {
             id: number;
             name: string;
@@ -13417,6 +13488,7 @@ export interface components {
                 [key: string]: unknown;
             }[];
             defaults: components["schemas"]["WizardDefaults"];
+            program_team_board_defaults: components["schemas"]["WizardProgramTeamBoardDefaults"];
             programs: components["schemas"]["WizardTechnicalProgram"][];
             technical_programs: components["schemas"]["WizardTechnicalProgram"][];
             technical_projects: components["schemas"]["WizardTechnicalProjectOption"][];
@@ -13464,7 +13536,6 @@ export interface components {
             root_org_unit_id: number | null;
             project_department_id: number | null;
             default_technical_parent_id: number | null;
-            fs_team_id: number | null;
         };
         /** @description Active non-alumni member membership belonging to an existing org unit (for 1-click dept loading). */
         WizardDepartmentMember: {
@@ -13537,6 +13608,11 @@ export interface components {
             lifecycle_steps: components["schemas"]["WizardSubsystemLifecycleStepSummary"][];
             active_members: components["schemas"]["WizardSubsystemActiveMember"][];
         };
+        WizardProgramTeamBoardDefaults: {
+            department: components["schemas"]["WizardTeamBoardDepartmentDefault"];
+            team_lead_role: components["schemas"]["WizardTeamBoardRoleDefault"];
+            team_manager_role: components["schemas"]["WizardTeamBoardRoleDefault"];
+        };
         WizardSeason: {
             id: number;
             code: string | null;
@@ -13565,6 +13641,22 @@ export interface components {
             name: string;
             is_validation_step: boolean;
             is_custom: boolean;
+        };
+        WizardTeamBoardDepartmentDefault: {
+            name: string;
+            short_name: string;
+            type: string;
+        };
+        WizardTeamBoardRoleDefault: {
+            name: string;
+            role_type: string;
+            scope: string;
+            permission_group_id: number;
+            permission_group_name: string;
+            default_scope_level: string;
+            can_be_project_manager: boolean;
+            is_leadership: boolean;
+            mandatory: boolean;
         };
         WizardTechnicalProgram: {
             id: number;
@@ -20242,7 +20334,7 @@ export interface operations {
                 project?: string;
                 /** @description Filter by MemberRoleType. */
                 role_type?: string;
-                /** @description Filter by RoleScope (club/fs_team/technical_project). */
+                /** @description Filter by RoleScope (club/technical). */
                 scope?: string;
                 /** @description Search by role name or code. */
                 search?: string;
@@ -20763,6 +20855,25 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RunRankings"];
+                };
+            };
+        };
+    };
+    scoring_runs_formula_options_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FormulaOption"][];
                 };
             };
         };

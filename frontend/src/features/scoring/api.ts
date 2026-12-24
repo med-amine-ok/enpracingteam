@@ -16,6 +16,7 @@ import { withSessionRefresh } from "@/lib/api/session";
 type Schemas = components["schemas"];
 
 export type Member = Schemas["MemberSummary"];
+export type FormulaOption = Schemas["FormulaOption"];
 export type FormulaVersion = Schemas["FormulaVersion"];
 export type FormulaVersionWrite = Schemas["FormulaVersionRequest"];
 export type AuditEntry = Schemas["Audit"];
@@ -112,6 +113,10 @@ export async function fetchDepartmentScoringDashboard(
 }
 
 // --- Calculation runs ---
+
+export async function fetchRunFormulaOptions(): Promise<FormulaOption[]> {
+  return dataOf(await call(() => api.GET("/api/scoring/runs/formula-options/")));
+}
 
 export async function fetchRuns(season?: number | null): Promise<Run[]> {
   return dataOf(

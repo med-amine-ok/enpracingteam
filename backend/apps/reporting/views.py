@@ -34,7 +34,7 @@ class ReportingRightsView(APIView):
     def get(self, request):
         access = reporting_access_for(request)
         return Response(ReportingRightsSerializer(
-            {"dashboard": access.sees_dashboard(), "reports": access.sees_team()}
+            {"dashboard": access.sees_dashboard(), "reports": access.sees_reports()}
         ).data)
 
 
@@ -55,15 +55,16 @@ class ReportView(APIView):
     serializer_class = None
 
     def prepare(self, request):
-        if not reporting_access_for(request).sees_team():
-            raise PermissionDenied(_("The team's reports are for the Board, the Team Manager and the Bureau's positions."))
+        access = reporting_access_for(request)
+        if not access.sees_reports():
+            raise PermissionDenied(_("Reports are restricted to System Administrators and Team Board members."))
         language = request.query_params.get("lang") or getattr(request.user, "language", "") or "fr"
         if language not in reports.LANGUAGES:
             language = "fr"
         export = request.query_params.get("export")
         if export and export not in EXPORTS:
             raise ValidationError({"export": [_("Choose pdf or xlsx.")]})
-        return language, export
+        return access, language, export
 
     def answer(self, report, export):
         if not export:
@@ -81,8 +82,16 @@ class WeeklyReportView(ReportView):
                    parameters=[LANG, EXPORT],
                    responses=OpenApiResponse(WeeklyReportSerializer, description=WITH_EXPORT))
     def get(self, request):
-        language, export = self.prepare(request)
-        return self.answer(reports.weekly(timezone.now(), language), export)
+        access, language, export = self.prepare(request)
+        return self.answer(
+            reports.weekly(
+                timezone.now(),
+                language,
+                unit_ids=access.scope(),
+                include_ranking=access.include_ranking_in_reports(),
+            ),
+            export,
+        )
 
 
 class MonthlyReportView(ReportView):
@@ -94,11 +103,21 @@ class MonthlyReportView(ReportView):
         responses=OpenApiResponse(MonthlyReportSerializer, description=WITH_EXPORT),
     )
     def get(self, request):
-        language, export = self.prepare(request)
+        access, language, export = self.prepare(request)
         value = request.query_params.get("month") or timezone.localdate().strftime("%Y-%m")
         match = re.fullmatch(r"(\d{4})-(\d{2})", value)
         # Years bounded: 0000-01 or 9999-12 would overflow the dates computed from them (a 500, not a 400).
         if not match or not 1 <= int(match.group(2)) <= 12 or not 2000 <= int(match.group(1)) <= 2100:
             raise ValidationError({"month": [_("A month is written YYYY-MM, such as 2026-10.")]})
         year, month = int(match.group(1)), int(match.group(2))
-        return self.answer(reports.monthly(year, month, timezone.now(), language), export)
+        return self.answer(
+            reports.monthly(
+                year,
+                month,
+                timezone.now(),
+                language,
+                unit_ids=access.scope(),
+                include_ranking=access.include_ranking_in_reports(),
+            ),
+            export,
+        )

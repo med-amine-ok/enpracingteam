@@ -206,8 +206,17 @@ function NewBomForm({
   const t = useTranslations("Bom");
   const tErrors = useTranslations("Errors");
   const queryClient = useQueryClient();
+  const me = useMe();
   const projects = useProjects();
   const templates = useBomTemplates();
+  const cap = me.data?.capabilities;
+  const manageableProjects = (projects.data ?? []).filter((proj) => {
+    if (cap?.is_club_admin || cap?.is_system_admin) return true;
+    return (
+      Boolean(cap?.managed_project_ids.includes(proj.id)) ||
+      Boolean(cap?.technical_team_admin_org_ids.includes(proj.org_unit.id))
+    );
+  });
 
   const [projectId, setProjectId] = useState("");
   const [templateCode, setTemplateCode] = useState("fs_cost_bom_v1");
@@ -256,7 +265,7 @@ function NewBomForm({
             onChange={(event) => setProjectId(event.target.value)}
           >
             <option value="">{t("form.chooseProject")}</option>
-            {(projects.data ?? []).map((proj) => (
+            {manageableProjects.map((proj) => (
               <option key={proj.id} value={proj.id}>
                 {proj.name}
               </option>

@@ -54,11 +54,11 @@ class Phase1RBACAndHierarchyTests(APITestCase):
             type=OrgUnitType.CLUB_DEPARTMENT, parent=cls.root, is_system_seeded=True,
         )
         cls.fs_team = OrgUnit.objects.create(
-            code="fs-team", name="Formula Student Team", type=OrgUnitType.FS_TEAM,
+            code="fs-team", name="Formula Student Team", type=OrgUnitType.TECHNICAL_TEAM,
             parent=cls.dept_projet, is_system_seeded=True,
         )
         cls.fs_elec = OrgUnit.objects.create(
-            code="fs-electronics", name="Electronics", type=OrgUnitType.FS_DEPARTMENT,
+            code="fs-electronics", name="Electronics", type=OrgUnitType.TECHNICAL_DEPARTMENT,
             parent=cls.fs_team, is_system_seeded=True,
         )
         cls.rov_team = OrgUnit.objects.create(
@@ -84,25 +84,25 @@ class Phase1RBACAndHierarchyTests(APITestCase):
         )
         cls.chief_eng_role = Role.objects.create(
             code="chief-engineer", name="Chief Engineer",
-            role_type=MemberRoleType.ADMIN, scope=RoleScope.FS_TEAM,
+            role_type=MemberRoleType.ADMIN, scope=RoleScope.TECHNICAL,
             permission_group=cls.groups["Admins"], is_leadership=True, grants_executive_bureau=True,
             is_system_seeded=True,
         )
         cls.rov_admin_role = Role.objects.create(
             code="rov-team-lead", name="ROV Team Lead",
-            role_type=MemberRoleType.ADMIN, scope=RoleScope.TECHNICAL_PROJECT,
+            role_type=MemberRoleType.ADMIN, scope=RoleScope.TECHNICAL,
             permission_group=cls.groups["Admins"], is_leadership=True, grants_executive_bureau=False,
             can_be_project_manager=True,
         )
         cls.head_role = Role.objects.create(
             code="electronics-lead-engineer", name="Electronics Lead Engineer",
-            role_type=MemberRoleType.HEAD_OF_DEPARTMENT, scope=RoleScope.FS_TEAM,
+            role_type=MemberRoleType.HEAD_OF_DEPARTMENT, scope=RoleScope.TECHNICAL,
             permission_group=cls.groups["Department Heads"], is_leadership=True, grants_executive_bureau=True,
             is_system_seeded=True,
         )
         cls.member_role = Role.objects.create(
             code="fs-member", name="Member",
-            role_type=MemberRoleType.MEMBER, scope=RoleScope.FS_TEAM,
+            role_type=MemberRoleType.MEMBER, scope=RoleScope.TECHNICAL,
             permission_group=cls.groups["Members"], is_system_seeded=True,
         )
         cls.club_member_role = Role.objects.create(
@@ -158,9 +158,10 @@ class Phase1RBACAndHierarchyTests(APITestCase):
         self.assertFalse(new_member.is_staff)
 
         # Dept Head gets Department Heads + Executive Bureau seat (via grants_executive_bureau=True), NOT Admins.
+        # Decision 3: ONLY System Administrators receive is_staff=True.
         self.dept_head.refresh_from_db()
         self.assertEqual(set(self.dept_head.groups.values_list("name", flat=True)), {"Department Heads"})
-        self.assertTrue(self.dept_head.is_staff)
+        self.assertFalse(self.dept_head.is_staff)
         self.assertTrue(
             Membership.objects.filter(
                 member=self.dept_head, org_unit=self.bureau, role=self.bureau_role, end_date__isnull=True
@@ -289,8 +290,13 @@ class Phase1RBACAndHierarchyTests(APITestCase):
 
         pg = self.client.get("/api/permission-groups/")
         self.assertEqual(pg.status_code, 200)
-        self.assertEqual(len(pg.json()), 7)
+        # Option B Stealth: non-superuser Club Admin sees only the 4 operational groups (3 ranking groups hidden).
+        self.assertEqual(len(pg.json()), 4)
         self.assertEqual(self.client.post("/api/permission-groups/", {}, format="json").status_code, 405)
+        su = Member.objects.create_superuser(email="pg-su@p1.example.invalid", first_name="Super", last_name="User")
+        self.client.force_authenticate(su)
+        self.assertEqual(len(self.client.get("/api/permission-groups/").json()), 7)
+        self.client.force_authenticate(self.club_admin)
 
         # Reject non-predefined ad-hoc Django Group
         adhoc = Group.objects.create(name="Custom AdHoc")
@@ -301,13 +307,13 @@ class Phase1RBACAndHierarchyTests(APITestCase):
         )
         self.assertEqual(bad_grp.status_code, 400)
 
-        # Create custom technical_project role -> grants_executive_bureau defaults False
+        # Create custom technical role -> grants_executive_bureau defaults False
         r_custom = self.client.post(
             "/api/roles/",
             {
                 "name": "ROV Software Lead",
                 "role_type": "head_of_department",
-                "scope": "technical_project",
+                "scope": "technical",
                 "permission_group_id": self.groups["Department Heads"].id,
                 "is_leadership": True,
             },
@@ -336,13 +342,26 @@ class Phase1RBACAndHierarchyTests(APITestCase):
     def test_memberships_crud_sec11_and_charter_rules(self):
         self.client.force_authenticate(self.club_admin)
 
-        # Adding a second membership preserves existing primary membership
-        r_add = self.client.post(
+        # Adding a second membership with matching technical scope preserves existing primary membership
+        # (club-scoped role inside a technical unit is properly rejected with 400).
+        r_cross = self.client.post(
             "/api/memberships/",
             {
                 "member_id": self.regular.id,
                 "org_unit_id": self.rov_elec.id,
                 "role_id": self.club_member_role.id,
+                "member_level": "junior",
+            },
+            format="json",
+        )
+        self.assertEqual(r_cross.status_code, 400)
+
+        r_add = self.client.post(
+            "/api/memberships/",
+            {
+                "member_id": self.regular.id,
+                "org_unit_id": self.rov_elec.id,
+                "role_id": self.member_role.id,
                 "member_level": "junior",
             },
             format="json",
@@ -424,9 +443,9 @@ class Phase1CanonicalProjectBSeedTests(APITestCase):
         fs_team = OrgUnit.objects.get(code="fs-team")
         fs_board = OrgUnit.objects.get(code="fs-team-board")
         self.assertEqual(fs_board.name, "Team Board")
-        self.assertEqual(fs_board.type, OrgUnitType.FS_DEPARTMENT)
+        self.assertEqual(fs_board.type, OrgUnitType.TECHNICAL_DEPARTMENT)
         self.assertEqual(fs_board.parent_id, fs_team.id)
-        self.assertEqual(scope_of(fs_board), RoleScope.FS_TEAM)
+        self.assertEqual(scope_of(fs_board), RoleScope.TECHNICAL)
         fs_board_pairs = set(
             Membership.objects.filter(
                 org_unit=fs_board, end_date__isnull=True
@@ -483,7 +502,7 @@ class Phase1CanonicalProjectBSeedTests(APITestCase):
         )
         custom_role = Role.objects.create(
             code="rov-pilot", name="ROV Pilot", role_type=MemberRoleType.MEMBER,
-            scope=RoleScope.TECHNICAL_PROJECT, is_system_seeded=False,
+            scope=RoleScope.TECHNICAL, is_system_seeded=False,
         )
         call_command("seed_org_units", "--prune", stdout=StringIO())
         call_command("seed_roles", "--prune", stdout=StringIO())
@@ -767,3 +786,97 @@ class Phase1CanonicalProjectBSeedTests(APITestCase):
         self.assertEqual(legacy.name, "MATE ROV Team")
         self.assertEqual(legacy.type, OrgUnitType.TECHNICAL_TEAM)
         self.assertTrue(legacy.is_system_seeded)
+
+
+class TechnicalOrgAndRoleScopeUnificationTests(APITestCase):
+    """Regression suite for permanent removal of fs_team / fs_department / RoleScope.FS_TEAM."""
+
+    def test_db_check_constraints_reject_legacy_org_types_and_role_scopes(self):
+        from django.db import IntegrityError, transaction
+
+        for bad_type in ("fs_team", "fs_department"):
+            with self.assertRaises(IntegrityError):
+                with transaction.atomic():
+                    OrgUnit.objects.create(code=f"bad-{bad_type}", name=f"Bad {bad_type}", type=bad_type)
+
+        for bad_scope in ("fs_team", "technical_project"):
+            with self.assertRaises(IntegrityError):
+                with transaction.atomic():
+                    Role.objects.create(
+                        code=f"bad-{bad_scope}",
+                        name=f"Bad {bad_scope}",
+                        role_type=MemberRoleType.MEMBER,
+                        scope=bad_scope,
+                    )
+
+    def test_strict_role_scope_and_fs_rov_parity_in_access_ranking_health_and_me(self):
+        from apps.members.access import allowed_scopes_for
+        from apps.ranking.scoring import DEPARTMENT_TYPES as RANKING_DEPTS
+        from apps.reporting.health import DEPARTMENT_TYPES as HEALTH_DEPTS
+
+        dept_proj = OrgUnit.objects.create(
+            code="dept-projet", name="Project Department", type=OrgUnitType.CLUB_DEPARTMENT
+        )
+        fs_team = OrgUnit.objects.create(
+            code="fs-team", name="Formula Student Team", type=OrgUnitType.TECHNICAL_TEAM, parent=dept_proj
+        )
+        fs_elec = OrgUnit.objects.create(
+            code="fs-elec", name="FS Electronics", type=OrgUnitType.TECHNICAL_DEPARTMENT, parent=fs_team
+        )
+        rov_team = OrgUnit.objects.create(
+            code="rov-team", name="MATE ROV Team", type=OrgUnitType.TECHNICAL_TEAM, parent=dept_proj
+        )
+        rov_elec = OrgUnit.objects.create(
+            code="rov-elec", name="ROV Electronics", type=OrgUnitType.TECHNICAL_DEPARTMENT, parent=rov_team
+        )
+
+        # Identical scope rules for FS and ROV (strict 1-to-1)
+        for tech_unit in (fs_team, fs_elec, rov_team, rov_elec):
+            self.assertEqual(scope_of(tech_unit), RoleScope.TECHNICAL)
+            self.assertEqual(allowed_scopes_for(tech_unit), {RoleScope.TECHNICAL})
+        self.assertEqual(scope_of(dept_proj), RoleScope.CLUB)
+        self.assertEqual(allowed_scopes_for(dept_proj), {RoleScope.CLUB})
+
+        # Ranking & Health include TECHNICAL_DEPARTMENT (covering both FS & MATE ROV)
+        self.assertIn(OrgUnitType.TECHNICAL_DEPARTMENT, RANKING_DEPTS)
+        self.assertIn(OrgUnitType.TECHNICAL_DEPARTMENT, HEALTH_DEPTS)
+
+        # /api/auth/me/ capabilities omit dead legacy FS aliases
+        admin_role = Role.objects.create(
+            code="team-lead-u", name="Team Lead", role_type=MemberRoleType.ADMIN, scope=RoleScope.TECHNICAL
+        )
+        fs_admin = Member.objects.create_user(
+            email="fs.unify.admin@example.invalid", first_name="FS", last_name="Admin"
+        )
+        Membership.objects.create(member=fs_admin, org_unit=fs_team, role=admin_role, is_primary=True)
+
+        self.client.force_authenticate(fs_admin)
+        caps = self.client.get("/api/auth/me/").json()["capabilities"]
+        self.assertIn(fs_team.id, caps["technical_team_admin_org_ids"])
+        self.assertTrue(caps["can_manage_subsystems"])
+        for removed_key in ("is_fs_team_admin", "is_fs_department_head", "headed_fs_department_ids"):
+            self.assertNotIn(removed_key, caps)
+
+    def test_migration_0022_draft_normalization_helper(self):
+        from importlib import import_module
+
+        mig = import_module("apps.members.migrations.0022_unify_technical_org_types_and_role_scope")
+        legacy_payload = {
+            "org_structure": {"mode": "new", "new_org_unit": {"name": "FS", "type": "fs_team"}},
+            "child_departments": {"new_departments": [{"name": "Aero", "type": "fs_department"}]},
+            "roles": {
+                "new_roles": [
+                    {"name": "R1", "scope": "fs_team"},
+                    {"name": "R2", "scope": "technical_project"},
+                    {"name": "R3", "scope": "club"},
+                ]
+            },
+        }
+        updated, changed = mig._normalize_draft_payload(legacy_payload)
+        self.assertTrue(changed)
+        self.assertEqual(updated["org_structure"]["new_org_unit"]["type"], "technical_team")
+        self.assertEqual(updated["child_departments"]["new_departments"][0]["type"], "technical_department")
+        self.assertEqual(
+            [r["scope"] for r in updated["roles"]["new_roles"]],
+            ["technical", "technical", "club"],
+        )

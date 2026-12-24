@@ -202,7 +202,7 @@ export function NewWorkOrder() {
   const [details, setDetails] = useState<Details>(detailsOf());
   const season = seasonChoice ?? (me.data?.current_season ? String(me.data.current_season.id) : "");
   const selectedDept = departments.find((unit) => String(unit.id) === department);
-  const isTechDept = selectedDept?.type === "fs_department" || selectedDept?.type === "technical_department";
+  const isTechDept = selectedDept?.type === "technical_department";
   const heads =
     !!department && (!!me.data?.is_club_admin || !!me.data?.headed_department_ids?.includes(Number(department)));
 
@@ -329,9 +329,7 @@ export function EditWorkOrder({ order, onDone }: { order: WorkOrderDetail; onDon
           onChange={setDetails}
           season={order.season}
           departmentId={order.department.id}
-          isTechnicalDepartment={
-            order.department.type === "fs_department" || order.department.type === "technical_department"
-          }
+          isTechnicalDepartment={order.department.type === "technical_department"}
         />
         {locked ? <TextArea label={t("reason")} rows={2} value={reason} onChange={setReason} /> : null}
         <div className="flex justify-end gap-2">

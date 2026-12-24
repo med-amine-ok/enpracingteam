@@ -16,6 +16,11 @@ export function EmailPreference({ member }: { member: Me }) {
   const tErrors = useTranslations("Errors");
   const queryClient = useQueryClient();
   const [muted, setMuted] = useState<EmailTopic[]>(member.muted_email_topics);
+  // Option B: only display email topics the backend exposes for this member (never shows "ranking" to unauthorized users).
+  const availableTopics: EmailTopic[] =
+    member.available_email_topics && member.available_email_topics.length > 0
+      ? member.available_email_topics
+      : EMAIL_TOPICS.filter((topic) => topic !== "ranking");
   const save = useMutation({
     mutationFn: (topics: EmailTopic[]) => updateMutedEmailTopics(topics),
     onSuccess: (_, topics) =>
@@ -29,14 +34,14 @@ export function EmailPreference({ member }: { member: Me }) {
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    save.mutate(EMAIL_TOPICS.filter((topic) => muted.includes(topic)));
+    save.mutate(availableTopics.filter((topic) => muted.includes(topic)));
   }
 
   return (
     <form className="space-y-4" onSubmit={submit}>
       <fieldset className="space-y-2.5">
         <legend className="sr-only">{t("emailsTitle")}</legend>
-        {EMAIL_TOPICS.map((topic) => {
+        {availableTopics.map((topic) => {
           const always = ALWAYS_EMAILED.includes(topic);
           return (
             <label key={topic} className="flex items-start gap-3 text-sm text-ink">

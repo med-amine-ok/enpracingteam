@@ -5,9 +5,10 @@ from datetime import date
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 from django.utils.translation import gettext as _
-from rest_framework.exceptions import ValidationError
+from rest_framework.exceptions import PermissionDenied, ValidationError
 
-from apps.members.models import Member, Membership, OrgUnit, Role
+from apps.members.access import allowed_scopes_for, is_ranking_role
+from apps.members.models import Member, MemberLevel, MemberRoleType, Membership, OrgUnit, OrgUnitType, Role
 from apps.members.rules import charter_problems
 
 
@@ -55,6 +56,34 @@ class MembershipService:
 
         if errors:
             raise ValidationError(errors)
+
+        # SEC-02 / SEC-H04: non-superusers cannot mutate a Superuser's memberships.
+        if member.is_superuser and not getattr(actor, "is_superuser", False):
+            raise PermissionDenied(_("Only a superuser may manage memberships of a superuser."))
+
+        # SEC-C09 / Option B: only Superusers may assign confidential Lane-2 Ranking Governance roles.
+        if is_ranking_role(role) and not getattr(actor, "is_superuser", False):
+            raise PermissionDenied(_("Only a superuser may assign a ranking governance role."))
+
+        # Scope & subsystem integrity (SEC-H04)
+        if not is_ranking_role(role) and role.scope not in allowed_scopes_for(org_unit):
+            raise ValidationError(
+                {"role_id": _("Role scope '%(scope)s' is not allowed in organizational unit '%(unit)s'.") % {
+                    "scope": role.scope, "unit": org_unit.name,
+                }}
+            )
+
+        subsystem = payload.get("subsystem")
+        if subsystem is not None:
+            if role.role_type != MemberRoleType.MEMBER:
+                raise ValidationError({"subsystem": _("Only regular member roles may bind a subsystem.")})
+            if subsystem.org_unit_id is not None and subsystem.org_unit_id != org_unit.pk:
+                raise ValidationError({"subsystem": _("Selected subsystem does not belong to the chosen org_unit.")})
+
+        if role.is_leadership or is_ranking_role(role):
+            payload["member_level"] = None
+        elif payload.get("member_level") and payload["member_level"] not in MemberLevel.values:
+            raise ValidationError({"member_level": _("Invalid member level.")})
 
         is_active_row = end_date is None
 
@@ -144,6 +173,26 @@ class MembershipService:
         if errors:
             raise ValidationError(errors)
 
+        # SEC-02 / SEC-H04: protect Superuser memberships and confidential ranking roles.
+        if membership.member.is_superuser and not getattr(actor, "is_superuser", False):
+            raise PermissionDenied(_("Only a superuser may manage memberships of a superuser."))
+        if (is_ranking_role(membership.role) or is_ranking_role(new_role)) and not getattr(actor, "is_superuser", False):
+            raise PermissionDenied(_("Only a superuser may modify a ranking governance membership."))
+        if new_end is None and not membership.member.is_active:
+            raise ValidationError({"end_date": _("Cannot reactivate a membership for an inactive member account.")})
+        if not is_ranking_role(new_role) and new_role.scope not in allowed_scopes_for(new_org_unit):
+            raise ValidationError(
+                {"role_id": _("Role scope '%(scope)s' is not allowed in organizational unit '%(unit)s'.") % {
+                    "scope": new_role.scope, "unit": new_org_unit.name,
+                }}
+            )
+        new_subsystem = payload.get("subsystem", membership.subsystem)
+        if new_subsystem is not None:
+            if new_role.role_type != MemberRoleType.MEMBER:
+                raise ValidationError({"subsystem": _("Only regular member roles may bind a subsystem.")})
+            if new_subsystem.org_unit_id is not None and new_subsystem.org_unit_id != new_org_unit.pk:
+                raise ValidationError({"subsystem": _("Selected subsystem does not belong to the chosen org_unit.")})
+
         is_active_row = new_end is None
         if not is_active_row:
             payload["is_primary"] = False
@@ -216,7 +265,12 @@ class MembershipService:
 
     @classmethod
     def soft_end(cls, actor, membership: Membership, *, end_date: date | None = None) -> Membership:
-        """Soft-end an active membership (preserving full historical audit trail)."""
+        """Soft-end an active membership (preserving full historical audit trail) and promote
+        a remaining active membership to primary if the ended one was primary."""
+        if membership.member.is_superuser and not getattr(actor, "is_superuser", False):
+            raise PermissionDenied(_("Only a superuser may end memberships of a superuser."))
+        if is_ranking_role(membership.role) and not getattr(actor, "is_superuser", False):
+            raise PermissionDenied(_("Only a superuser may end a ranking governance membership."))
         if membership.end_date is not None:
             return membership
 
@@ -225,8 +279,17 @@ class MembershipService:
             effective_end = membership.start_date
 
         with transaction.atomic():
+            was_primary = membership.is_primary
             membership.end_date = effective_end
             membership.is_primary = False
             membership.save(update_fields=["end_date", "is_primary"])
+            if was_primary:
+                remaining = Membership.objects.filter(
+                    member_id=membership.member_id, end_date__isnull=True
+                ).order_by("start_date", "pk")
+                replacement = remaining.exclude(org_unit__type=OrgUnitType.GOVERNING_BODY).first() or remaining.first()
+                if replacement is not None:
+                    replacement.is_primary = True
+                    replacement.save(update_fields=["is_primary"])
 
         return membership

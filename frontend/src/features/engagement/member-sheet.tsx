@@ -287,25 +287,27 @@ function SheetContent({ sheet }: { sheet: MemberSheet }) {
           ) : null}
         </Card>
 
-        <Card title={t("sheetContributionsTitle")}>
-          <Figures items={[[t("seasonPoints"), String(sheet.contributions.season_points)]]} />
-          {sheet.contributions.scores.length > 0 ? (
-            <ul className="mt-4 space-y-2">
-              {sheet.contributions.scores.map((row) => (
-                <li key={row.month} className="flex flex-wrap items-center gap-2 text-sm">
-                  <span className="min-w-0 flex-1 text-ink">{month(row.month)}</span>
-                  <span className="text-muted">{t("scoreValue", { value: score(row.final) })}</span>
-                  {row.category ? <Badge tone="info">{tRanking(`categoryName.${row.category}`)}</Badge> : null}
-                  {row.rank != null ? (
-                    <span className="text-xs text-muted">{t("rank", { rank: row.rank })}</span>
-                  ) : null}
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="mt-4 text-sm text-muted">{t("noScores")}</p>
-          )}
-        </Card>
+        {sheet.contributions ? (
+          <Card title={t("sheetContributionsTitle")}>
+            <Figures items={[[t("seasonPoints"), String(sheet.contributions.season_points)]]} />
+            {sheet.contributions.scores.length > 0 ? (
+              <ul className="mt-4 space-y-2">
+                {sheet.contributions.scores.map((row) => (
+                  <li key={row.month} className="flex flex-wrap items-center gap-2 text-sm">
+                    <span className="min-w-0 flex-1 text-ink">{month(row.month)}</span>
+                    <span className="text-muted">{t("scoreValue", { value: score(row.final) })}</span>
+                    {row.category ? <Badge tone="info">{tRanking(`categoryName.${row.category}`)}</Badge> : null}
+                    {row.rank != null ? (
+                      <span className="text-xs text-muted">{t("rank", { rank: row.rank })}</span>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="mt-4 text-sm text-muted">{t("noScores")}</p>
+            )}
+          </Card>
+        ) : null}
 
         <Card title={t("sheetWarningsTitle")}>
           {sheet.warnings.length === 0 ? (

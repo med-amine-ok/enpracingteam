@@ -67,10 +67,10 @@ export function usePermissionGroups(enabled = true) {
   });
 }
 
-/** The livery of a unit by its code: through its parents once the org units are loaded. */
+/** The livery of a unit by its code (and optional type): through its parents once the org units are loaded. */
 export function useUnitLivery() {
   const units = useOrgUnits();
-  return (code: string | null | undefined) => liveryOfUnit(code, units.data);
+  return (code: string | null | undefined, type?: string | null) => liveryOfUnit(code, units.data, type);
 }
 
 /** Where the viewer may add members, and with which roles (none: no "Add a member" button). */

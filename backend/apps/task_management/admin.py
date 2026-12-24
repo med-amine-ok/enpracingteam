@@ -3,24 +3,49 @@ scoring tables are not registered here (they belong to the separate scoring work
 
 from django.contrib import admin
 
+from apps.members.access import is_club_system_admin
+
 from .models import (
     ActivityLog, Assignment, Blocker, BlockerResolution, Deliverable, DependencyLink, DependencyMilestoneRelease,
     Milestone, ProjectDepartment, ReliefInterval, Season, Submission, WorkOrder,
 )
 
 
+class _ClubAdminOnlyMixin:
+    """SEC-C07: Strictly restrict Django Admin access to Club System Administrators."""
+
+    def has_module_permission(self, request):
+        return is_club_system_admin(request.user)
+
+    def get_queryset(self, request):
+        qs = super().get_queryset(request)
+        return qs if is_club_system_admin(request.user) else qs.none()
+
+    def has_view_permission(self, request, obj=None):
+        return is_club_system_admin(request.user) and super().has_view_permission(request, obj)
+
+    def has_add_permission(self, request):
+        return is_club_system_admin(request.user) and super().has_add_permission(request)
+
+    def has_change_permission(self, request, obj=None):
+        return is_club_system_admin(request.user) and super().has_change_permission(request, obj)
+
+    def has_delete_permission(self, request, obj=None):
+        return is_club_system_admin(request.user) and super().has_delete_permission(request, obj)
+
+
 @admin.register(Season)
-class SeasonAdmin(admin.ModelAdmin):
+class SeasonAdmin(_ClubAdminOnlyMixin, admin.ModelAdmin):
     list_display = ["label", "year", "is_active", "scoring_cutoff_at"]
 
 
 @admin.register(ProjectDepartment)
-class ProjectDepartmentAdmin(admin.ModelAdmin):
+class ProjectDepartmentAdmin(_ClubAdminOnlyMixin, admin.ModelAdmin):
     list_display = ["project", "org_unit"]
     list_select_related = ["project", "org_unit"]
 
 
-class ReadOnlyWorkflow(admin.ModelAdmin):
+class ReadOnlyWorkflow(_ClubAdminOnlyMixin, admin.ModelAdmin):
     """The status fields move only through the API's actions."""
 
     def get_readonly_fields(self, request, obj=None):

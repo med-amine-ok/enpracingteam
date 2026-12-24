@@ -10,8 +10,9 @@ import { LoadError } from "@/components/ui/load-error";
 import { PageHeader } from "@/components/ui/page-header";
 import { SelectField } from "@/components/ui/select-field";
 import type { TaskDetail } from "@/features/work/api";
-import { useProjects, useTask } from "@/features/work/queries";
+import { useProject, useProjects, useTask } from "@/features/work/queries";
 import { useRouter } from "@/i18n/navigation";
+import { ApiError } from "@/lib/api/errors";
 import { errorText } from "@/lib/error-text";
 import { TaskForm } from "./task-form";
 
@@ -92,9 +93,20 @@ function NewSubtask({ parentId }: { parentId: number }) {
   );
 }
 
-/** Then the new task's page; "Cancel" goes back where the member came from. */
+/** Then the new task's page; verifies project create_task permission before rendering the form. */
 function NewTaskForm({ projectId, parent }: { projectId: number; parent?: TaskDetail }) {
+  const tErrors = useTranslations("Errors");
   const router = useRouter();
+  const project = useProject(projectId);
+  if (project.isPending) {
+    return <LinesPlaceholder lines={4} />;
+  }
+  if (project.isError) {
+    return <Alert tone="error">{errorText(project.error, tErrors)}</Alert>;
+  }
+  if (project.data && !project.data.permissions.create_task) {
+    return <Alert tone="info">{errorText(new ApiError(403, ""), tErrors)}</Alert>;
+  }
   return (
     <TaskForm
       projectId={projectId}

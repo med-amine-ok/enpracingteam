@@ -10,6 +10,7 @@ import { Card, LinesPlaceholder } from "@/components/ui/card";
 import { KpiCard } from "@/components/ui/kpi-card";
 import { LoadError } from "@/components/ui/load-error";
 import { SelectField } from "@/components/ui/select-field";
+import { useMe } from "@/features/auth/use-me";
 import { Link } from "@/i18n/navigation";
 import { ApiError } from "@/lib/api/errors";
 import { errorText } from "@/lib/error-text";
@@ -48,6 +49,8 @@ function validMark(value: string) {
  */
 export function RankingDataPage() {
   const t = useTranslations("WorkHub");
+  const authMe = useMe();
+  const canManageQuality = Boolean(authMe.data?.capabilities?.ranking?.can_manage_quality_inputs);
   const workMe = useWorkMe();
   const seasons = useSeasons();
   const departments = useDepartments();
@@ -60,9 +63,12 @@ export function RankingDataPage() {
     ...(department ? { department: Number(department) } : {}),
     ...(dataStatus ? { data_status: dataStatus } : {}),
   };
-  const rows = useQualityInputs(filters, workMe.isFetched);
+  const rows = useQualityInputs(filters, canManageQuality && workMe.isFetched);
 
-  if (rows.error instanceof ApiError && rows.error.status === 404) {
+  if (authMe.isPending) {
+    return <LinesPlaceholder lines={6} />;
+  }
+  if (!canManageQuality || (rows.error instanceof ApiError && rows.error.status === 404)) {
     return <NotFound />;
   }
   if (!rows.data && !rows.isError) {

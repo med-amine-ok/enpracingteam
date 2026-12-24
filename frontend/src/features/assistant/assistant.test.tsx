@@ -52,6 +52,8 @@ function source(id: number, overrides: Partial<Source> = {}): Source {
     id,
     title: "Rules book FS 2027",
     season: 2026,
+    visibility: "public",
+    org_unit: null,
     file_name: "rules-2027.pdf",
     size: 2_000_000,
     status: "ready",

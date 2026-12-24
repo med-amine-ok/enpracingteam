@@ -37,7 +37,7 @@ vi.mock("./api", async (importOriginal) => ({
 }));
 
 const evProject = project(2, "EV 2027", { project_type: "technical", hierarchy_role: "part" });
-const elecDept = unit(5, "Electronics", { type: "fs_department", code: "fs-electronics" });
+const elecDept = unit(5, "Electronics", { type: "technical_department", code: "fs-electronics" });
 
 const hvTree: SubsystemTreeNode[] = [
   {

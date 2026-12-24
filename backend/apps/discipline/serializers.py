@@ -86,6 +86,16 @@ class MemberWarningSerializer(serializers.ModelSerializer):
             "cancel": active and access.sees_all(),
         }
 
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        request = self.context.get("request")
+        if request is not None:
+            access = discipline_access_for(request)
+            # SEC-H16: The warned member must never know whether a breach report triggered the warning.
+            if access.is_viewer(instance.member_id) and not access.sees_all():
+                data["report"] = None
+        return data
+
 
 class ExclusionPermissionsSerializer(serializers.Serializer):
     decide = serializers.BooleanField(help_text="May confirm or abandon it (the Bureau, the admins, while pending).")

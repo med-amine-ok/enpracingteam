@@ -1,58 +1,44 @@
-"""Who may do what in the work module (specification §14, guide §2.4, consolidated policy D-3).
+"""Who may do what in the work module (specification §14, guide §2.4, Option B strict confidentiality).
 
-- Every logged-in member sees the official work (Work Orders and Deliverables) of every department, read-only.
-  A proposal is seen only by its author and the Heads who decide it.
-- The "Head" of a department is whoever actively leads it (leadership role in the unit or an ancestor unit).
-  Club admins act as Head across operational workflow units.
-- The members assigned to a Deliverable update its progress and Milestones, report blockers and submit it.
-- Confidential FCSS Scoring (Policy D-3):
-  - Strictly isolated to Django superusers and the 3 dedicated non-leadership Ranking roles/groups:
-      * `ranking-admin` / `Ranking Admins` — read access to scoring workspace, scores, dashboards, runs, audit
-      * `ranking-config-admin` / `Ranking Config Admins` — formula versions & scoring configuration
-      * `ranking-publish-admin` / `Ranking Publish Admins` — trigger calculation runs & publish results
-  - NEVER granted via bare `is_staff`, `Admins` group, or Department Head leadership roles.
-  - Department Heads (strictly for their own headed department(s)) may enter `QualityInput` marks
-    (`/api/scoring/quality-inputs/`), receiving HTTP 404 for other departments and all other scoring routes.
-  - Whoever lacks access receives HTTP 404 so confidential scoring endpoints do not appear to exist.
+- Delegates identity, scope, and team-board resolution to `apps.members.authorization.AccessContext`
+  so `executive-bureau-member`, `dept-projet` boundaries, and `fs-team-board` subtrees are uniform.
+- Confidential FCSS Scoring (Option B — Strict Club-Wide Confidentiality):
+  - Strictly isolated to Django Superusers, the 3 dedicated Lane-2 Ranking Governance roles
+    (`ranking-admin`, `ranking-config-admin`, `ranking-publish-admin`), Team Leads (Group 4A,
+    scoped to their own `TECHNICAL_TEAM`), and Assigned Team Managers (Group 4B, scoped to their
+    own `TECHNICAL_TEAM`).
+  - Regular Members, Club/Technical Department Heads, Other Team Board Members (4C), Treasurer,
+    Operations, and non-Superuser Club Admins without Ranking roles receive HTTP 404 on ALL
+    `/api/scoring/*` endpoints (including `/api/scoring/quality-inputs/*`) and see zero scoring/ranking
+    metadata (`enter_quality`, `scoring_cutoff_at`, `scoring` capability block).
 """
 
 from django.db.models import Q
 from rest_framework.exceptions import NotFound, PermissionDenied
 
-from apps.members.access import is_club_admin
-from apps.members.models import Membership, OrgUnit
-from apps.members.services import RANKING_CODE_TO_GROUP, RANKING_GROUPS
+from apps.members.authorization import AccessContext, access_context_for
 
 from .models import Assignment
 
-RANKING_ROLE_CODES: frozenset[str] = frozenset(RANKING_CODE_TO_GROUP.keys())
-
 
 class Access:
-    """Per-request answers, computed once and lazily."""
+    """Per-request answers, computed once via `AccessContext`."""
 
-    def __init__(self, user):
+    def __init__(self, user, *, ctx: AccessContext | None = None):
         self.user = user
-        self.authenticated = bool(getattr(user, "is_authenticated", False))
-        self.is_admin = is_club_admin(user) if self.authenticated else False
-        self._led = None
+        self.ctx = ctx if ctx is not None else AccessContext(user)
+        self.authenticated = self.ctx.is_authenticated
+        self.is_admin = self.ctx.is_system_admin
         self._assigned = None
-        self._ranking_roles = None
 
-    # --- Heads ---
+    # --- Heads & Team Boards ---
 
     @property
     def led_unit_ids(self):
-        """The units the viewer leads, and every unit below them."""
-        if self._led is None:
-            self._led = set()
-            if self.authenticated:
-                roots = Membership.objects.filter(
-                    member=self.user, end_date__isnull=True, role__is_leadership=True
-                ).values_list("org_unit_id", flat=True)
-                for unit in OrgUnit.objects.filter(pk__in=list(roots)):
-                    self._led.update(unit.descendant_ids())
-        return self._led
+        """All OrgUnit IDs this user leads/administers operationally (Club Dept + Poles stopping before
+        TECHNICAL_TEAM, Technical Dept, and Full Technical Team Subtrees for Team Board), strictly
+        excluding `executive-bureau-member` (SEC-C03, SEC-C10, SEC-C12)."""
+        return self.ctx.operational_led_unit_ids
 
     @property
     def is_head(self):
@@ -122,108 +108,87 @@ class Access:
             official | Q(proposed_by=self.user) | Q(work_order__department_id__in=self.led_unit_ids)
         )
 
-    # --- Scoring (confidential, Policy D-3): 3 isolated non-leadership Ranking roles + superuser ---
-
-    def _compute_ranking_roles(self) -> tuple[bool, bool, bool]:
-        if self._ranking_roles is not None:
-            return self._ranking_roles
-        if not self.authenticated:
-            self._ranking_roles = (False, False, False)
-            return self._ranking_roles
-        if self.user.is_superuser:
-            self._ranking_roles = (True, True, True)
-            return self._ranking_roles
-
-        codes: set[str] = set()
-        groups: set[str] = set(self.user.groups.filter(name__in=RANKING_GROUPS).values_list("name", flat=True))
-
-        for role_code, group_name in Membership.objects.filter(
-            member=self.user, end_date__isnull=True
-        ).filter(
-            Q(role__code__in=RANKING_ROLE_CODES) | Q(role__permission_group__name__in=RANKING_GROUPS)
-        ).values_list("role__code", "role__permission_group__name"):
-            if role_code:
-                codes.add(role_code)
-            if group_name:
-                groups.add(group_name)
-
-        from apps.projects.models import ProjectMember
-
-        for role_code, group_name in ProjectMember.objects.filter(
-            member=self.user, is_active=True, role_ref__isnull=False
-        ).filter(
-            Q(role_ref__code__in=RANKING_ROLE_CODES) | Q(role_ref__permission_group__name__in=RANKING_GROUPS)
-        ).values_list("role_ref__code", "role_ref__permission_group__name"):
-            if role_code:
-                codes.add(role_code)
-            if group_name:
-                groups.add(group_name)
-
-        is_rk_admin = "ranking-admin" in codes or "Ranking Admins" in groups
-        is_rk_config = "ranking-config-admin" in codes or "Ranking Config Admins" in groups
-        is_rk_publish = "ranking-publish-admin" in codes or "Ranking Publish Admins" in groups
-        self._ranking_roles = (is_rk_admin, is_rk_config, is_rk_publish)
-        return self._ranking_roles
+    # --- Scoring (Option B Strict Club-Wide Confidentiality) ---
 
     @property
     def is_scoring_admin(self):
-        """True if superuser or holds active `ranking-admin` role / `Ranking Admins` group."""
-        return self._compute_ranking_roles()[0]
+        """Superuser or active `ranking-admin` / `Ranking Admins` group (NEVER via ProjectMember.role_ref!)."""
+        return self.ctx.ranking_governance.is_admin
 
     @property
     def is_scoring_config_admin(self):
-        """True if superuser or holds active `ranking-config-admin` role / `Ranking Config Admins` group."""
-        return self._compute_ranking_roles()[1]
+        """Superuser or active `ranking-config-admin` / `Ranking Config Admins` group."""
+        return self.ctx.ranking_governance.is_config_admin
 
     @property
     def is_scoring_publish_admin(self):
-        """True if superuser or holds active `ranking-publish-admin` role / `Ranking Publish Admins` group."""
-        return self._compute_ranking_roles()[2]
+        """Superuser or active `ranking-publish-admin` / `Ranking Publish Admins` group."""
+        return self.ctx.ranking_governance.is_publish_admin
+
+    @property
+    def has_team_ranking_access(self):
+        """Group 4A (Team Lead) or Group 4B (Assigned Team Manager) scoped strictly to own technical team."""
+        return self.ctx.has_team_ranking_access
+
+    @property
+    def ranking_team_unit_ids(self):
+        return self.ctx.ranking_team_unit_ids
 
     @property
     def has_any_scoring_role(self):
-        return any(self._compute_ranking_roles())
+        return self.ctx.ranking_governance.any
+
+    @property
+    def can_access_scoring_workspace(self):
+        """Superuser, Lane-2 Ranking Governance roles, or Team Lead/Team Manager (team-scoped)."""
+        return self.ctx.can_access_ranking
 
     @property
     def can_access_quality_inputs(self):
-        """D-3: Ranking Admins (all departments) OR active Department Heads (own department(s) only)."""
-        return self.is_scoring_admin or bool(self.led_unit_ids)
+        """Option B: ONLY Superusers, Ranking Admins (6E), Team Leads (4A), and Assigned Team Managers (4B).
+        Department Heads (G2/G3), Regular Members (G5), Other Team Board (G4C), and non-SU Club Admins get 404!"""
+        return self.ctx.can_access_quality_inputs
 
     def can_enter_quality(self, department_id):
-        """D-3: Ranking Admins (any dept) or active Head strictly for their own headed department."""
-        if self.is_scoring_admin:
-            return True
-        return bool(department_id and department_id in self.led_unit_ids)
+        """Option B: Global for Superuser / Ranking Admins; own `TECHNICAL_TEAM` subtree for Team Lead / Team Manager."""
+        return self.ctx.can_enter_quality_for_department(department_id)
 
     def sees_budget(self, department_id):
-        """Budgets, weights and allocated points: the Heads who set them and the scoring admins (guide §12.2)."""
+        """Work Order budgets, weights and allocated points:
+        - Operational Dept Heads (for their own dept) & Club Admins & Ranking Admins & Team Leads/Managers.
+        - Option B Stealth: hidden from unauthorized Team Board members (Group 4C) so they never see
+          scoring budget rubrics/weights."""
+        if self.ctx.is_team_board_member and not self.ctx.can_access_ranking and not self.is_admin:
+            return False
         return self.heads(department_id) or self.is_scoring_admin
 
     def capabilities(self):
-        """What the screens may offer, from the backend (guide §2: never from role labels)."""
+        """What the screens may offer, from the backend (Option B: zero ranking/scoring keys when unauthorized)."""
         result = {
             "is_head": self.is_head,
             "headed_department_ids": sorted(self.led_unit_ids) if not self.is_admin else None,
             "is_club_admin": self.is_admin,
         }
-        # Absent, not false, for whoever has no scoring access: the key itself would reveal it (guide §2.1).
-        if self.has_any_scoring_role:
+        # Absent, not false, for whoever has no scoring access (Option B stealth!).
+        if self.has_any_scoring_role or self.has_team_ranking_access:
             result["scoring"] = {
                 "admin": self.is_scoring_admin,
                 "config": self.is_scoring_config_admin,
                 "publish": self.is_scoring_publish_admin,
+                "team_scoped": self.has_team_ranking_access and not self.has_any_scoring_role,
+                "can_manage_quality_inputs": self.can_access_quality_inputs,
             }
         return result
 
 
 def access_for(request):
-    cached = getattr(request, "_work_access", None)
+    cached = getattr(request, "_tm_work_access", None)
     if cached is None:
-        cached = Access(request.user)
-        request._work_access = cached
+        cached = Access(request.user, ctx=access_context_for(request))
+        request._tm_work_access = cached
     return cached
 
 
 def hidden():
-    """The answer of every scoring endpoint to whoever may not see it: as if it did not exist."""
+    """The answer of every scoring endpoint to whoever may not see it: as if it did not exist (404)."""
     return NotFound()

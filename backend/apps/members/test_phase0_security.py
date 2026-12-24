@@ -17,15 +17,15 @@ from apps.tasks.models import Task
 
 class Phase0MembersSecurityTests(APITestCase):
     def setUp(self):
-        self.unit = OrgUnit.objects.create(code="dept-elec", name="Electronics", type=OrgUnitType.FS_DEPARTMENT)
+        self.unit = OrgUnit.objects.create(code="dept-elec", name="Electronics", type=OrgUnitType.TECHNICAL_DEPARTMENT)
         self.role_member = Role.objects.create(
-            code="fs-member", name="FS Member", role_type=MemberRoleType.MEMBER, scope=RoleScope.FS_TEAM
+            code="fs-member", name="FS Member", role_type=MemberRoleType.MEMBER, scope=RoleScope.TECHNICAL
         )
         self.role_head = Role.objects.create(
             code="elec-lead",
             name="Electronics Lead",
             role_type=MemberRoleType.HEAD_OF_DEPARTMENT,
-            scope=RoleScope.FS_TEAM,
+            scope=RoleScope.TECHNICAL,
             is_leadership=True,
         )
         self.superuser = Member.objects.create_superuser(

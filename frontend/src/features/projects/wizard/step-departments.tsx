@@ -1,6 +1,6 @@
 "use client";
 
-import { GitBranch, Plus, Trash2, Users } from "lucide-react";
+import { GitBranch, Lock, Plus, Shield, Trash2, Users } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { Alert } from "@/components/ui/alert";
@@ -8,6 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { TextField } from "@/components/ui/text-field";
 import type { WizardBootstrap } from "../wizard-api";
+import { isTeamBoardDepartmentSpec } from "./wizard-state";
 import {
   nextTempId,
   type BasicsState,
@@ -45,9 +46,7 @@ export function StepDepartments({
 
   const existingChildDepts =
     !isNewOrg && owningExisting
-      ? flatUnits.filter(
-          (u) => (u.type === "fs_department" || u.type === "technical_department") && u.parent === owningExisting.id,
-        )
+      ? flatUnits.filter((u) => u.type === "technical_department" && u.parent === owningExisting.id)
       : [];
 
   const parentProgram =
@@ -85,8 +84,38 @@ export function StepDepartments({
     setNewDeptShort("");
   }
 
+  const teamBoardDepts = childDeptsStep.new_departments.filter((d) => isTeamBoardDepartmentSpec(d));
+  const customNewDepts = childDeptsStep.new_departments.filter((d) => !isTeamBoardDepartmentSpec(d));
+  const leadRoleName = bootstrap.program_team_board_defaults?.team_lead_role.name || "Team Lead";
+  const managerRoleName = bootstrap.program_team_board_defaults?.team_manager_role.name || "Team Manager";
+
   return (
     <div className="space-y-5">
+      {basics.hierarchy_role === "program" && teamBoardDepts.length > 0 ? (
+        <div className="space-y-2 rounded-lg border border-navy/30 bg-navy/5 p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Shield className="size-4 text-racing" aria-hidden="true" />
+              <span className="text-sm font-semibold text-navy">{teamBoardDepts[0].name}</span>
+              {teamBoardDepts[0].short_name ? (
+                <span className="text-xs text-muted">({teamBoardDepts[0].short_name})</span>
+              ) : null}
+              <Badge tone="strong">
+                <Lock className="me-1 inline size-3" aria-hidden="true" />
+                {tW("teamBoardAutomaticBadge")}
+              </Badge>
+            </div>
+          </div>
+          <p className="text-xs text-muted">
+            {tW("teamBoardAutoCreatedDesc", {
+              board: teamBoardDepts[0].name,
+              lead: leadRoleName,
+              manager: managerRoleName,
+            })}
+          </p>
+        </div>
+      ) : null}
+
       {isNewOrg ? (
         <Alert tone="info">
           {tW("newOrgDepartmentsHint", {
@@ -233,9 +262,9 @@ export function StepDepartments({
           {tW("addChildDept")}
         </Button>
 
-        {childDeptsStep.new_departments.length > 0 ? (
+        {customNewDepts.length > 0 ? (
           <ul className="space-y-2 pt-1">
-            {childDeptsStep.new_departments.map((d) => (
+            {customNewDepts.map((d) => (
               <li
                 key={d.temp_id}
                 className="flex items-center justify-between gap-2 rounded-lg border border-line bg-canvas px-3 py-2 text-sm"

@@ -21,6 +21,7 @@ from rest_framework_simplejwt.tokens import RefreshToken
 from apps.projects.models import Project, ProjectMember, ProjectStatus
 
 from .access import (
+    BUREAU_UNIT,
     MemberAdding,
     RANKING_GROUP_NAMES,
     RANKING_ROLE_CODES,
@@ -28,10 +29,9 @@ from .access import (
     is_club_admin,
     is_technical_team_admin,
 )
-from .authentication import verify_cookie_csrf
+from .authentication import issue_member_refresh_token, verify_cookie_csrf
 from .cookies import clear_auth_cookies, set_auth_cookies
 from .models import (
-    TECHNICAL_DEPT_TYPES,
     AlumniProfile,
     Member,
     MemberLevel,
@@ -150,7 +150,7 @@ class OTPVerifyView(APIView):
                 status=400,
             )
 
-        refresh = RefreshToken.for_user(member)
+        refresh = issue_member_refresh_token(member)
         update_last_login(None, member)
 
         response = Response({"detail": _("Logged in.")})
@@ -178,8 +178,16 @@ class CookieTokenRefreshView(APIView):
 
         verify_cookie_csrf(request)
 
-        serializer = TokenRefreshSerializer(data={"refresh": raw})
         try:
+            incoming = RefreshToken(raw)
+            uid = incoming.get("user_id")
+            token_tv = incoming.get("tv")
+            member = Member.objects.filter(pk=uid, is_active=True).first()
+            if member is None:
+                raise AuthenticationFailed(_("User inactive or not found."))
+            if token_tv is not None and int(token_tv) != int(member.token_version):
+                raise AuthenticationFailed(_("Token has been revoked."))
+            serializer = TokenRefreshSerializer(data={"refresh": raw})
             serializer.is_valid(raise_exception=True)
         except (TokenError, ValidationError, AuthenticationFailed, ObjectDoesNotExist):
             response = Response({"detail": _("Invalid or expired refresh token.")}, status=401)
@@ -187,8 +195,16 @@ class CookieTokenRefreshView(APIView):
             return response
 
         data = serializer.validated_data
+        # Ensure rotated refresh & access tokens carry the current token_version claim.
+        new_refresh_str = data.get("refresh")
+        if new_refresh_str:
+            rotated = RefreshToken(new_refresh_str)
+            if rotated.get("tv") != member.token_version:
+                rotated["tv"] = member.token_version
+                new_refresh_str = str(rotated)
+                data["access"] = str(rotated.access_token)
         response = Response({"detail": _("Token refreshed.")})
-        set_auth_cookies(response, access=data["access"], refresh=data.get("refresh"))
+        set_auth_cookies(response, access=data["access"], refresh=new_refresh_str)
         return response
 
 
@@ -256,7 +272,7 @@ def _filter_org_units(qs, query_params):
 def _check_org_unit_write_permission(user, *, unit_type: str | None = None, target: OrgUnit | None = None, parent: OrgUnit | None = None):
     """
     Club System Admins may create/edit any org unit.
-    Owning Technical-Team Admins may create/edit ONLY `technical_department` / `fs_department` units
+    Owning Technical-Team Admins may create/edit ONLY `technical_department` units
     strictly inside their own technical team subtree (preventing cross-team tampering, SEC-03).
     """
     if is_club_admin(user):
@@ -264,13 +280,13 @@ def _check_org_unit_write_permission(user, *, unit_type: str | None = None, targ
     if target is not None:
         # Updating an existing unit: must be a technical department inside caller's own technical team,
         # and cannot move it outside that team.
-        if target.type not in TECHNICAL_DEPT_TYPES or not is_technical_team_admin(user, target):
+        if target.type != OrgUnitType.TECHNICAL_DEPARTMENT or not is_technical_team_admin(user, target):
             raise PermissionDenied(_("You must be a club system administrator to modify this organizational unit."))
         if parent is not None and not is_technical_team_admin(user, parent):
             raise PermissionDenied(_("You cannot move a technical department outside your technical team."))
         return
     # Creating a new unit: tech-team admin may only create a technical department under their own team.
-    if unit_type in TECHNICAL_DEPT_TYPES and parent is not None and is_technical_team_admin(user, parent):
+    if unit_type == OrgUnitType.TECHNICAL_DEPARTMENT and parent is not None and is_technical_team_admin(user, parent):
         return
     raise PermissionDenied(_("You must be a club system administrator to create this organizational unit."))
 
@@ -437,6 +453,8 @@ class OrgUnitMembersView(generics.ListAPIView):
         return super().get(request, *args, **kwargs)
 
     def get_queryset(self):
+        if getattr(self, "swagger_fake_view", False):
+            return Member.objects.none()
         pk = self.kwargs.get("pk")
         if str(pk).isdigit():
             unit = generics.get_object_or_404(OrgUnit, pk=int(pk))
@@ -693,6 +711,11 @@ class MemberListCreateView(generics.ListCreateAPIView):
         if membership_filters:
             membership_filters["memberships__end_date__isnull"] = True
             qs = qs.filter(**membership_filters)
+            if not (self.request.user.is_superuser or has_ranking_role(self.request.user)):
+                qs = qs.exclude(
+                    Q(memberships__role__code__in=RANKING_ROLE_CODES)
+                    | Q(memberships__role__permission_group__name__in=RANKING_GROUP_NAMES)
+                )
 
         subsystem_param = (params.get("subsystem") or "").strip()
         if subsystem_param:
@@ -956,7 +979,9 @@ class ExecutiveBureauView(generics.ListAPIView):
     pagination_class = None
 
     def get_queryset(self):
-        bureau = OrgUnit.objects.filter(code="executive-bureau").first()
+        if getattr(self, "swagger_fake_view", False):
+            return Member.objects.none()
+        bureau = OrgUnit.objects.filter(code=BUREAU_UNIT).first()
         if bureau is None:
             return Member.objects.none()
         return with_projects(
@@ -1166,11 +1191,14 @@ class PermissionGroupListView(APIView):
     permission_classes = [IsAuthenticated, IsClubSystemAdmin]
 
     @extend_schema(
-        summary="List the 7 predefined RBAC permission groups (Club System Admin)",
+        summary="List the predefined RBAC permission groups (Club System Admin)",
         responses={200: PermissionGroupSerializer(many=True)},
     )
     def get(self, request):
         data = RoleService.list_permission_groups()
+        # Option B / SEC-C09: only Superusers see confidential Lane-2 Ranking Governance groups.
+        if not request.user.is_superuser:
+            data = [g for g in data if g["category"] != "ranking"]
         return Response(PermissionGroupSerializer(data, many=True).data)
 
 
@@ -1178,7 +1206,8 @@ def _visible_roles_queryset(user):
     qs = Role.objects.select_related("permission_group", "project").order_by("scope", "name", "id")
     if not user or not user.is_authenticated:
         return qs.none()
-    if is_club_admin(user) or has_ranking_role(user):
+    # Option B / SEC-C09: only Superusers and explicit Lane-2 Ranking Governance holders see ranking roles.
+    if user.is_superuser or has_ranking_role(user):
         return qs
     return qs.exclude(
         Q(code__in=RANKING_ROLE_CODES) | Q(permission_group__name__in=RANKING_GROUP_NAMES)
@@ -1207,7 +1236,7 @@ class RoleListCreateView(generics.ListCreateAPIView):
     @extend_schema(
         summary="List roles",
         parameters=[
-            OpenApiParameter("scope", OpenApiTypes.STR, description="Filter by RoleScope (club/fs_team/technical_project)."),
+            OpenApiParameter("scope", OpenApiTypes.STR, description="Filter by RoleScope (club/technical)."),
             OpenApiParameter("role_type", OpenApiTypes.STR, description="Filter by MemberRoleType."),
             OpenApiParameter("project", OpenApiTypes.STR, description="Filter by Project ID, code, or 'null' for catalog roles (Programs roll up child Parts; Parts also include parent Program roles unless direct_only=true)."),
             OpenApiParameter("direct_only", OpenApiTypes.BOOL, description="Only direct roles on the target project (disable Program/Part containment lookup)."),

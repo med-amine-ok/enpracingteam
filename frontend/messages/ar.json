@@ -319,8 +319,6 @@
       "governing_body": "هيئة قيادية",
       "club_department": "قسم النادي",
       "club_pole": "قطب النادي",
-      "fs_team": "فريق Formula Student",
-      "fs_department": "قسم Formula Student",
       "technical_team": "فريق مشروع تقني",
       "technical_department": "قسم مشروع تقني"
     },
@@ -794,6 +792,19 @@
       "quickRolesForNewDeptsHint": "يتطلب كل قسم رئيس قسم واحدًا وعضوًا واحدًا على الأقل.",
       "quickAddHeadAndMemberRoles": "إضافة رئيس + عضو لـ {dept}",
       "catalogRolesTitle": "أدوار الكتالوج القابلة لإعادة الاستخدام",
+      "teamBoardAutomaticBadge": "تلقائي · إلزامي",
+      "teamBoardAutoCreatedDesc": "يُنشأ قسم «{board}» تلقائيًا لكل برنامج تقني. ويضم {lead} (مدير المشروع) الإلزامي و{manager} الاختياري أو أدوار مجلس إضافية.",
+      "teamBoardPredefinedRolesTitle": "الأدوار المعرّفة مسبقًا — {board}",
+      "teamBoardPredefinedRolesHint": "تُعرّف البرامج التقنية الجديدة أدوار قيادتها وأقسامها الخاصة بدل إعادة استخدام أدوار الكتالوج الخارجية.",
+      "mandatoryPmRoleBadge": "إلزامي · مدير المشروع",
+      "optionalRoleBadge": "اختياري",
+      "includeOptionalRole": "تضمين الدور",
+      "mandatoryTeamLead": "{role} — مدير المشروع (إلزامي)",
+      "chooseTeamLead": "اختر {role}",
+      "optionalTeamManager": "{role} (اختياري)",
+      "chooseOptionalTeamManager": "لا يوجد (اختياري)",
+      "setAsTeamLeadPm": "تعيين كـ {role} (مدير المشروع)",
+      "teamLeadBadge": "{role} (مدير المشروع)",
       "createScopedRoleTitle": "إنشاء دور جديد لقسم أو نظام فرعي",
       "roleTargetDept": "تعيين الدور للقسم",
       "roleWholeProjectScope": "على مستوى المشروع",
@@ -2699,6 +2710,16 @@
     "sourceTitle": "العنوان",
     "sourceTitlePlaceholder": "كتاب قواعد FS 2027، ميثاق الفريق…",
     "season": "الموسم",
+    "visibilityLabel": "الجمهور المصرح له",
+    "orgUnitLabel": "الوحدة / الفريق",
+    "chooseOrgUnit": "اختر وحدة…",
+    "visibility": {
+      "public": "جميع الأعضاء",
+      "leaders": "رؤساء الأقسام والمديرون",
+      "finance": "المالية والخزينة",
+      "team": "وحدة / فريق محدد",
+      "system_admin": "مديرو النظام فقط"
+    },
     "fileLabel": "الملف",
     "fileHint": "PDF (نصي أو ممسوح ضوئيًا) أو Word (DOCX) أو نص أو صور؛ 50 ميغابايت كحد أقصى.",
     "addSource": "وضع وقراءة",
@@ -3951,8 +3972,7 @@
     },
     "scopes": {
       "club": "النادي",
-      "fs_team": "Formula Student",
-      "technical_project": "مشروع تقني"
+      "technical": "تقني"
     },
     "roleTypes": {
       "member": "عضو",

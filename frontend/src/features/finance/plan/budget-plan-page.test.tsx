@@ -1,12 +1,13 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { fetchMe } from "@/features/auth/api";
 import { fetchFinanceSummary, type FinanceSummary } from "@/features/finance/api";
 import { fetchSuppliers } from "@/features/purchasing/api";
 import { fetchProjects } from "@/features/work/api";
 import { API_URL } from "@/lib/api/client";
 import { ApiError } from "@/lib/api/errors";
-import { project, supplier } from "@/test/fixtures";
+import { me, project, supplier } from "@/test/fixtures";
 import { renderWithProviders } from "@/test/render";
 import {
   createPlanItem,
@@ -26,6 +27,7 @@ import {
 } from "./api";
 import { BudgetPlanPage } from "./budget-plan-page";
 
+vi.mock("@/features/auth/api", () => ({ fetchMe: vi.fn() }));
 vi.mock("@/features/finance/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/features/finance/api")>()),
   fetchFinanceSummary: vi.fn(),
@@ -267,6 +269,7 @@ function makeListResponse(items: BudgetItem[], canEdit = false): BudgetPlanItemL
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.mocked(fetchMe).mockResolvedValue(me({ capabilities: { ...me().capabilities, can_access_finance: true } }));
   vi.mocked(fetchFinanceSummary).mockResolvedValue(FINANCE_SUMMARY);
   vi.mocked(fetchProjects).mockResolvedValue([
     project(1, "Formula Student 2027", { code: "fs-2027" }),
@@ -292,7 +295,16 @@ describe("resolvePlanPhotoSrc", () => {
 });
 
 describe("BudgetPlanPage", () => {
-  it("shows KPI totals, block cards, items and computed ROV contingency read-only to regular members", async () => {
+  it("blocks regular members without finance capability (SEC-C08) without calling plan endpoints", async () => {
+    vi.mocked(fetchMe).mockResolvedValue(me());
+    renderWithProviders(<BudgetPlanPage />);
+    expect(await screen.findByRole("status")).toBeInTheDocument();
+    expect(fetchPlanSummary).not.toHaveBeenCalled();
+    expect(fetchPlanItems).not.toHaveBeenCalled();
+    expect(screen.queryByText("Pack Cellules Li-ion")).not.toBeInTheDocument();
+  });
+
+  it("shows KPI totals, block cards, items and computed ROV contingency read-only to authorized finance viewers", async () => {
     renderWithProviders(<BudgetPlanPage />);
 
     expect(await screen.findByText("Pack Cellules Li-ion")).toBeInTheDocument();

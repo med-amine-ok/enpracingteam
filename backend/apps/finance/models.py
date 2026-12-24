@@ -79,6 +79,13 @@ class Expense(models.Model):
     )
     # Day the money was spent: today by default, editable for receipts entered later.
     recorded_at = models.DateField(_("expense date"), default=timezone.localdate)
+    is_voided = models.BooleanField(_("voided"), default=False)
+    voided_at = models.DateTimeField(_("voided at"), null=True, blank=True)
+    voided_by = models.ForeignKey(
+        "members.Member", null=True, blank=True, on_delete=models.SET_NULL,
+        related_name="voided_expenses", verbose_name=_("voided by"),
+    )
+    void_reason = models.TextField(_("void reason"), blank=True, default="")
     created_at = models.DateTimeField(_("created at"), auto_now_add=True)
 
     class Meta:
@@ -98,6 +105,33 @@ class Expense(models.Model):
 
     def __str__(self):
         return f"{self.amount} - {self.get_category_display() or gettext('expense')}"
+
+
+class FinanceAuditLog(models.Model):
+    """Append-only audit trail for financial accounting mutations (budgets, expenses, voids, invoices)."""
+
+    actor = models.ForeignKey(
+        "members.Member", null=True, blank=True, on_delete=models.SET_NULL,
+        related_name="finance_audit_logs", verbose_name=_("actor"),
+    )
+    action = models.CharField(_("action"), max_length=50)
+    entity_type = models.CharField(_("entity type"), max_length=50)
+    entity_id = models.PositiveBigIntegerField(_("entity id"))
+    before_json = models.JSONField(_("before"), default=dict, blank=True)
+    after_json = models.JSONField(_("after"), default=dict, blank=True)
+    reason = models.TextField(_("reason"), blank=True, default="")
+    created_at = models.DateTimeField(_("created at"), auto_now_add=True)
+
+    class Meta:
+        verbose_name = _("finance audit log")
+        verbose_name_plural = _("finance audit logs")
+        ordering = ["-created_at", "-id"]
+        indexes = [
+            models.Index(fields=["entity_type", "entity_id", "-created_at"], name="idx_fin_audit_entity"),
+        ]
+
+    def __str__(self):
+        return f"{self.action} {self.entity_type}#{self.entity_id}"
 
 
 class Sponsorship(models.Model):

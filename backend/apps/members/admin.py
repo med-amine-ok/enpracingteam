@@ -13,7 +13,7 @@ from .access import (
     is_club_admin,
 )
 from .models import (AlumniProfile, LoginOTP, Member, Membership,
-                     OrgUnit, OrgUnitType, Role, RoleScope)
+                     OrgUnit, OrgUnitType, Role)
 
 
 def limit_membership_choices(request, db_field, kwargs):
@@ -85,37 +85,34 @@ class MemberAdmin(BaseUserAdmin):
             },
         ),
     )
-    # Fields that grant rights: only superusers may change them, otherwise anyone with
-    # "change member" (e.g. a department head) could make themselves superuser.
-    permission_fields = ("is_staff", "is_superuser", "groups", "user_permissions")
+    # Fields that grant rights or deactivate accounts: only superusers may change them (SEC-H02).
+    permission_fields = ("is_active", "is_staff", "is_superuser", "groups", "user_permissions")
 
     def get_queryset(self, request):
         qs = super().get_queryset(request)
         if is_club_admin(request.user):
             return qs
-        # Department heads (and any other staff): the members of the units they head, plus themselves.
-        return qs.filter(
-            Q(pk=request.user.pk)
-            | Q(memberships__end_date__isnull=True, memberships__org_unit_id__in=headed_unit_ids(request.user))
-        ).distinct()
+        return qs.none()
 
     def get_readonly_fields(self, request, obj=None):
         readonly = list(super().get_readonly_fields(request, obj))
         if not request.user.is_superuser:
             readonly += [f for f in self.permission_fields if f not in readonly]
         if obj is not None and not is_club_admin(request.user) and "email" not in readonly:
-            # The e-mail is where the login code goes: a head changing it would take over the account.
             readonly.append("email")
         return readonly
 
     def has_change_permission(self, request, obj=None):
-        # Only a superuser edits a superuser (else an Admins member could set their password and log in as them).
         if obj is not None and obj.is_superuser and not request.user.is_superuser:
+            return False
+        if not is_club_admin(request.user):
             return False
         return super().has_change_permission(request, obj)
 
     def has_delete_permission(self, request, obj=None):
         if obj is not None and obj.is_superuser and not request.user.is_superuser:
+            return False
+        if not is_club_admin(request.user):
             return False
         return super().has_delete_permission(request, obj)
 
@@ -160,15 +157,26 @@ class RoleAdmin(admin.ModelAdmin):
         "is_system_seeded",
     )
     search_fields = ("name", "code")
-    list_select_related = ("permission_group", "project")
+    def get_queryset(self, request):
+        qs = super().get_queryset(request)
+        if request.user.is_superuser:
+            return qs
+        # Hide confidential ranking roles in Django Admin unless Superuser (Option B stealth).
+        return qs.exclude(
+            Q(code__in=RANKING_ROLE_CODES) | Q(permission_group__name__in=RANKING_GROUP_NAMES)
+        )
+
+    def has_change_permission(self, request, obj=None):
+        if not is_club_admin(request.user):
+            return False
+        return super().has_change_permission(request, obj)
 
 
 class OrgUnitFilter(admin.SimpleListFilter):
     """Org-unit filter that follows the tree.
 
-    - ENP Racing Team (root)  -> every membership.
-    - Formula Student Team    -> the team, its departments, and every fs_team-scope role.
-    - Any other unit          -> that unit and everything below it.
+    - ENP Racing Team (root) -> every membership.
+    - Any other unit         -> that unit and everything below it.
     """
     title = _("organisational unit")
     parameter_name = "org_unit"
@@ -194,10 +202,6 @@ class OrgUnitFilter(admin.SimpleListFilter):
             return queryset
 
         ids = unit.descendant_ids()
-        if unit.type == OrgUnitType.FS_TEAM:
-            return queryset.filter(
-                org_unit_id__in=ids
-            ) | queryset.filter(role__scope=RoleScope.FS_TEAM)
         return queryset.filter(org_unit_id__in=ids)
 
 
@@ -222,12 +226,21 @@ class MembershipAdmin(admin.ModelAdmin):
         limit_membership_choices(request, db_field, kwargs)
         return super().formfield_for_foreignkey(db_field, request, **kwargs)
 
+    def get_readonly_fields(self, request, obj=None):
+        readonly = list(super().get_readonly_fields(request, obj))
+        # SEC-H02: never allow reassigning Membership.member on edit (prevents stale Admins group).
+        if obj is not None and "member" not in readonly:
+            readonly.append("member")
+        return readonly
+
     def get_queryset(self, request):
         qs = super().get_queryset(request)
-        if is_club_admin(request.user):
+        if request.user.is_superuser:
             return qs
-        if request.user.groups.filter(name=DEPARTMENT_HEADS_GROUP).exists():
-            return qs.filter(org_unit_id__in=headed_unit_ids(request.user))
+        if is_club_admin(request.user):
+            return qs.exclude(
+                Q(role__code__in=RANKING_ROLE_CODES) | Q(role__permission_group__name__in=RANKING_GROUP_NAMES)
+            )
         return qs.none()
 
 

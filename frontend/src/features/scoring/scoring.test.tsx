@@ -131,7 +131,7 @@ const RANKINGS: RunRankings = {
 };
 
 beforeEach(() => {
-  vi.mocked(fetchOrgUnits).mockResolvedValue([unit(3, "Electronics", { type: "fs_department" })]);
+  vi.mocked(fetchOrgUnits).mockResolvedValue([unit(3, "Electronics", { type: "technical_department" })]);
   vi.mocked(fetchScoringConfig).mockResolvedValue(FORMULA);
   vi.mocked(fetchTimeInputs).mockResolvedValue([]);
   vi.mocked(useSeasons).mockReturnValue({

@@ -319,8 +319,6 @@
       "governing_body": "Governing body",
       "club_department": "Club department",
       "club_pole": "Club pole",
-      "fs_team": "Formula Student team",
-      "fs_department": "Formula Student department",
       "technical_team": "Technical project team",
       "technical_department": "Technical project department"
     },
@@ -794,6 +792,19 @@
       "quickRolesForNewDeptsHint": "Every department requires at least one Head of Department role and one Member role.",
       "quickAddHeadAndMemberRoles": "Add Head + Member roles for {dept}",
       "catalogRolesTitle": "Reusable club & team catalog roles",
+      "teamBoardAutomaticBadge": "Automatic · Mandatory",
+      "teamBoardAutoCreatedDesc": "“{board}” is created automatically for every Technical Program. It holds the mandatory {lead} (Project Manager) and optional {manager} or additional board roles.",
+      "teamBoardPredefinedRolesTitle": "{board} predefined roles",
+      "teamBoardPredefinedRolesHint": "New Technical Programs define their own leadership and department roles instead of reusing external club/team catalogs.",
+      "mandatoryPmRoleBadge": "Mandatory · Project Manager",
+      "optionalRoleBadge": "Optional",
+      "includeOptionalRole": "Include role",
+      "mandatoryTeamLead": "{role} — Project Manager (required)",
+      "chooseTeamLead": "Choose {role}",
+      "optionalTeamManager": "{role} (optional)",
+      "chooseOptionalTeamManager": "None (optional)",
+      "setAsTeamLeadPm": "Set as {role} (PM)",
+      "teamLeadBadge": "{role} (PM)",
       "createScopedRoleTitle": "Create a new role for a department or subsystem",
       "roleTargetDept": "Assign role to department",
       "roleWholeProjectScope": "Project-wide",
@@ -2699,6 +2710,16 @@
     "sourceTitle": "Title",
     "sourceTitlePlaceholder": "FS rules book 2027, team charter…",
     "season": "Season",
+    "visibilityLabel": "Audience",
+    "orgUnitLabel": "Unit / team",
+    "chooseOrgUnit": "Choose a unit…",
+    "visibility": {
+      "public": "All members",
+      "leaders": "Department heads & admins",
+      "finance": "Finance & treasury",
+      "team": "Specific unit / team",
+      "system_admin": "System administrators only"
+    },
     "fileLabel": "File",
     "fileHint": "PDF (with text or scanned), Word (DOCX), text, pictures; 50 MB at most.",
     "addSource": "Drop and read",
@@ -3951,8 +3972,7 @@
     },
     "scopes": {
       "club": "Club",
-      "fs_team": "Formula Student",
-      "technical_project": "Technical project"
+      "technical": "Technical"
     },
     "roleTypes": {
       "member": "Member",

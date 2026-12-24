@@ -239,6 +239,20 @@ def table(header, rows, cell, head):
 # --- Excel ---
 
 
+_FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
+
+
+def _safe_excel_cell(value):
+    """SEC-H11: Neutralize spreadsheet formula injection on string cells."""
+    if isinstance(value, str) and value and value[0] in _FORMULA_PREFIXES:
+        return "'" + value
+    return value
+
+
+def _safe_row(row):
+    return [_safe_excel_cell(cell) for cell in row]
+
+
 def to_xlsx(report):
     book = Workbook()
     bold = Font(bold=True, color="FFFFFF")
@@ -246,25 +260,25 @@ def to_xlsx(report):
     with translation.override(report["language"]):
         sheet = book.active
         sheet.title = sheet_name(_("Summary"))
-        sheet.append([report["title"]])
+        sheet.append(_safe_row([report["title"]]))
         sheet["A1"].font = Font(bold=True, size=14)
-        sheet.append([period(report)])
+        sheet.append(_safe_row([period(report)]))
         if report["kind"] == "weekly":
-            sheet.append([_("Overall team status"), status_label(report["overall"])])
+            sheet.append(_safe_row([_("Overall team status"), status_label(report["overall"])]))
             sheet.append([])
-            sheet.append([_("Indicator"), _("Value"), _("Status")])
+            sheet.append(_safe_row([_("Indicator"), _("Value"), _("Status")]))
             for cell in sheet[sheet.max_row]:
                 cell.font, cell.fill = bold, fill
             for row in summary_rows(report):
-                sheet.append(row)
+                sheet.append(_safe_row(row))
         widths(sheet)
         for title, header, rows in sections(report):
             page = book.create_sheet(sheet_name(title))
-            page.append(header)
+            page.append(_safe_row(header))
             for cell in page[1]:
                 cell.font, cell.fill = bold, fill
             for row in rows:
-                page.append(row)
+                page.append(_safe_row(row))
             widths(page)
     buffer = BytesIO()
     book.save(buffer)

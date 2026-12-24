@@ -64,21 +64,40 @@ class DepartmentHeadTests(APITestCase):
         self.assertEqual(answer.status_code, 201, answer.content)
 
     def test_head_creates_a_project_for_their_unit_only_without_naming_its_manager(self):
+        # Group 3 RBAC: Technical Department Heads cannot create projects (Programs/Parts belong to Team Board).
+        tech_creating = self.client.get("/api/projects/creating/").json()
+        self.assertFalse(tech_creating["can_create"])
+        self.assertFalse(tech_creating["can_name_manager"])
+        self.assertEqual(
+            self.client.post("/api/projects/", {"name": "Telemetry", "status": "planned",
+                                                "org_unit_id": self.team.electronics.pk}, format="json").status_code,
+            403,
+        )
+
+        # Group 2 RBAC: Club Department Heads CAN create Club projects for their own Club department only,
+        # without naming a manager.
+        club_head = person("clubhead")
+        club_head_role = Role.objects.create(
+            code="t-club-head", name="Club Dept Head", role_type=MemberRoleType.HEAD_OF_DEPARTMENT,
+            scope=RoleScope.CLUB, is_leadership=True,
+        )
+        other_club = OrgUnit.objects.create(code="t-media", name="Media", type=OrgUnitType.CLUB_DEPARTMENT)
+        Membership.objects.create(member=club_head, org_unit=self.team.office, role=club_head_role)
+        self.client.force_authenticate(club_head)
         creating = self.client.get("/api/projects/creating/").json()
         self.assertTrue(creating["can_create"])
         self.assertFalse(creating["can_name_manager"])
-        self.assertIn(self.team.electronics.pk, creating["unit_ids"])
-        self.assertNotIn(self.team.aero.pk, creating["unit_ids"])
-        base = {"name": "Telemetry", "status": "planned"}
-        mine = self.client.post("/api/projects/", {**base, "org_unit_id": self.team.electronics.pk}, format="json")
+        self.assertIn(self.team.office.pk, creating["unit_ids"])
+        self.assertNotIn(other_club.pk, creating["unit_ids"])
+        base = {"name": "Open Day", "project_type": ProjectType.CLUB, "status": "planned"}
+        mine = self.client.post("/api/projects/", {**base, "org_unit_id": self.team.office.pk}, format="json")
         self.assertEqual(mine.status_code, 201, mine.content)
-        self.assertEqual(mine.json()["project_type"], ProjectType.TECHNICAL)
+        self.assertEqual(mine.json()["project_type"], ProjectType.CLUB)
         self.assertTrue(mine.json()["permissions"]["edit"])
-        other = self.client.post("/api/projects/", {**base, "name": "X", "org_unit_id": self.team.aero.pk},
-                                 format="json")
+        other = self.client.post("/api/projects/", {**base, "name": "X", "org_unit_id": other_club.pk}, format="json")
         self.assertEqual(other.status_code, 400)
-        manager = self.client.post("/api/projects/", {**base, "name": "Y", "org_unit_id": self.team.electronics.pk,
-                                                      "project_manager_id": self.team.lead.pk}, format="json")
+        manager = self.client.post("/api/projects/", {**base, "name": "Y", "org_unit_id": self.team.office.pk,
+                                                      "project_manager_id": club_head.pk}, format="json")
         self.assertEqual(manager.status_code, 400)
 
     def test_regular_member_cannot_create_projects(self):

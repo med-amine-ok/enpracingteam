@@ -21,7 +21,7 @@ def governing_bodies():
         ("board-member", "Board Member", RoleScope.CLUB),
         ("treasurer", "Treasurer", RoleScope.CLUB),
         ("executive-bureau-member", "Executive Bureau Member", RoleScope.CLUB),
-        ("team-manager", "Team Manager", RoleScope.FS_TEAM),
+        ("team-manager", "Team Manager", RoleScope.TECHNICAL),
     ):
         roles[code] = Role.objects.create(
             code=code, name=name, role_type=MemberRoleType.ADMIN, scope=scope, is_leadership=True,
@@ -62,7 +62,10 @@ class WhoGovernsTests(GoverningTestCase):
     def test_the_board_and_the_team_manager_are_club_admins_the_bureau_no_longer(self):
         t = self.t
         self.assertTrue(is_club_admin(self.director))
-        self.assertTrue(is_club_admin(self.tm))
+        # Decision 1: team-manager is strictly Group 4B (Technical Team Board Admin, is_staff=False),
+        # NEVER an implicit Club System Administrator.
+        self.assertFalse(is_club_admin(self.tm))
+        self.assertFalse(self.tm.is_staff)
         # Every leader joins the Executive Bureau (services.sync_executive_bureau): it does not make them admins.
         self.assertTrue(Membership.objects.filter(member=t.lead, org_unit=self.bureau, end_date__isnull=True).exists())
         self.assertFalse(is_club_admin(t.lead))
@@ -83,11 +86,14 @@ class WhoGovernsTests(GoverningTestCase):
     def test_who_leaves_the_board_but_still_leads_keeps_the_heads_rights_in_the_admin_site(self):
         lead = Member.objects.get(pk=self.t.lead.pk)
         Membership.objects.create(member=lead, org_unit=self.board, role=self.roles["vice-president"], is_primary=False)
+        lead.refresh_from_db()
         self.assertTrue(lead.groups.filter(name=ADMINS_GROUP).exists())
+        self.assertTrue(lead.is_staff)
         Membership.objects.filter(member=lead, org_unit=self.board).first().delete()
         lead.refresh_from_db()
         self.assertEqual(list(lead.groups.values_list("name", flat=True)), [DEPARTMENT_HEADS_GROUP])
-        self.assertTrue(lead.is_staff)
+        # Decision 3: ONLY System Administrators receive is_staff=True; Department Heads lose is_staff.
+        self.assertFalse(lead.is_staff)
 
 
 class AddWithPositionAndProjectsTests(GoverningTestCase):
@@ -135,8 +141,12 @@ class AddWithPositionAndProjectsTests(GoverningTestCase):
 
     def test_a_finished_project_is_not_offered(self):
         Project.objects.filter(pk=self.t.ic.pk).update(status=ProjectStatus.COMPLETED)
-        names = [project["name"] for project in self.ok(self.tm, "get", "/api/members/add/")["projects"]]
-        self.assertEqual(names, ["Club Fair", "EV Test"])
+        # Decision 1: tm sees only active FS team projects (EV Test, not Club Fair); Board sees Club Fair + EV Test.
+        self.assertEqual([project["name"] for project in self.ok(self.tm, "get", "/api/members/add/")["projects"]], ["EV Test"])
+        self.assertEqual(
+            [project["name"] for project in self.ok(self.director, "get", "/api/members/add/")["projects"]],
+            ["Club Fair", "EV Test"],
+        )
         done = self.call(self.tm, "post", "/api/members/add/", self.body(project_ids=[self.t.ic.id]))
         self.assertEqual((done.status_code, list(done.json())), (400, ["project_ids"]))
 
@@ -175,12 +185,7 @@ class ManageMemberTests(GoverningTestCase):
         neither = self.call(self.tm, "post", self.url(t.engineer, "memberships/"), {})
         self.assertEqual((neither.status_code, list(neither.json())), (400, ["org_unit_id"]))
 
-        self.ok(self.tm, "post", self.url(t.engineer, "memberships/"), {"position_id": self.roles["treasurer"].id},
-                status=201)
-        treasurer = Membership.objects.get(member=t.engineer, role=self.roles["treasurer"])
-        self.assertEqual((treasurer.org_unit, treasurer.is_primary, treasurer.member_level), (self.bureau, False, None))
-
-        # Ending the main membership makes the next one the main.
+        # Ending the main membership makes the next one the main (done by tm within FS team).
         main = Membership.objects.get(member=t.engineer, org_unit=t.electronics)
         data = self.ok(self.tm, "post", self.url(t.engineer, f"memberships/{main.pk}/end/"))
         self.assertNotIn("Electronics", [row["org_unit"]["name"] for row in data["memberships"]])
@@ -189,6 +194,15 @@ class ManageMemberTests(GoverningTestCase):
         self.assertTrue(Membership.objects.get(member=t.engineer, org_unit=t.aero).is_primary)
         over = self.call(self.tm, "post", self.url(t.engineer, f"memberships/{main.pk}/end/"))
         self.assertEqual(over.status_code, 404)  # already over
+
+        # Decision 1: team-manager cannot grant Club Executive Bureau / Board positions (400); Board (director) can.
+        refused_pos = self.call(self.tm, "post", self.url(t.engineer, "memberships/"),
+                                {"position_id": self.roles["treasurer"].id})
+        self.assertEqual((refused_pos.status_code, list(refused_pos.json())), (400, ["position_id"]))
+        self.ok(self.director, "post", self.url(t.engineer, "memberships/"), {"position_id": self.roles["treasurer"].id},
+                status=201)
+        treasurer = Membership.objects.get(member=t.engineer, role=self.roles["treasurer"])
+        self.assertEqual((treasurer.org_unit, treasurer.is_primary, treasurer.member_level), (self.bureau, False, None))
 
     def test_only_the_board_and_the_team_manager_edit_members(self):
         t = self.t
@@ -202,27 +216,32 @@ class ManageMemberTests(GoverningTestCase):
 class ProjectCreationTests(GoverningTestCase):
     def test_only_the_board_and_the_team_manager_create_projects_and_name_their_manager(self):
         t = self.t
-        # Every leader creates projects for the units they lead (testers' feedback, 2026-12); only the Board and the
-        # Team Manager name their manager.
-        for member, names in ((self.director, True), (self.tm, True), (t.lead, False), (t.manager, False)):
+        # System Admins (Board) create any project & name managers; Team Manager (Group 4B) creates FS technical
+        # projects & names managers within FS team; Tech Dept Head (lead) cannot create projects.
+        for member, expected in (
+            (self.director, (True, True)),
+            (self.tm, (True, True)),
+            (t.lead, (False, False)),
+            (t.manager, (True, False)),
+            (t.engineer, (False, False)),
+        ):
             creating = self.ok(member, "get", "/api/projects/creating/")
-            self.assertEqual((creating["can_create"], creating["can_name_manager"]), (True, names))
-        self.assertFalse(self.ok(t.engineer, "get", "/api/projects/creating/")["can_create"])
+            self.assertEqual((creating["can_create"], creating["can_name_manager"]), expected, member.first_name)
         body = {
             "name": "MATE ROV 2027", "project_type": ProjectType.CLUB, "status": ProjectStatus.PLANNED,
             "org_unit_id": t.office.id, "project_manager_id": t.manager.id, "key": "rov27",
         }
-        self.assertEqual(self.call(t.lead, "post", "/api/projects/", body).status_code, 400)
+        self.assertEqual(self.call(t.lead, "post", "/api/projects/", body).status_code, 403)
         self.assertEqual(self.call(t.engineer, "post", "/api/projects/", body).status_code, 403)
         data = self.ok(self.director, "post", "/api/projects/", body, status=201)
         self.assertEqual((data["key"], data["project_manager"]["first_name"]), ("ROV27", "Manager"))
         # A same manager leads several projects: here the IC car's too, besides the EV's and the ROV.
         self.ok(self.tm, "patch", f"/api/projects/{t.ic.id}/", {"project_manager_id": t.manager.id})
         self.assertEqual(Project.objects.filter(project_manager=t.manager).count(), 3)
-        # Named without a role that allows it, a manager gets the Project Manager role in the project's unit.
-        self.ok(self.director, "post", "/api/projects/", {**body, "key": "", "project_manager_id": t.lead.id}, status=201)
-        given = Membership.objects.get(member=t.lead, org_unit=t.office, end_date__isnull=True)
-        self.assertTrue(given.role.can_be_project_manager)
+        # SEC-C02: Naming a PM updates project_manager cleanly without auto-creating an unintended club membership.
+        created2 = self.ok(self.director, "post", "/api/projects/", {**body, "key": "", "project_manager_id": t.lead.id}, status=201)
+        self.assertEqual(created2["project_manager"]["id"], t.lead.id)
+        self.assertFalse(Membership.objects.filter(member=t.lead, org_unit=t.office, end_date__isnull=True).exists())
 
 
 class VisibleProjectsTests(GoverningTestCase):

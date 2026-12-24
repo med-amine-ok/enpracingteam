@@ -51,6 +51,7 @@ export type NewDepartmentSpec = {
   name: string;
   short_name?: string;
   description?: string;
+  is_team_board?: boolean;
 };
 
 export type ChildDepartmentsState = {
@@ -113,6 +114,8 @@ export type NewRoleSpec = {
   can_be_project_manager: boolean;
   is_leadership: boolean;
   is_project_specific: boolean;
+  is_team_board_lead?: boolean;
+  is_team_board_manager?: boolean;
 };
 
 export type RolesState = {

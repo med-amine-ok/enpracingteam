@@ -1,20 +1,16 @@
 # apps/inventory/access.py
 """
-Who may do what with the stock (knowledge base: PROJECTS/ERP/stock_design.md, decided with the user
-on 19/10/2026). Single place for these rules, used by the API.
+Who may do what with the stock (knowledge base: PROJECTS/ERP/stock_design.md + Global RBAC Hardening).
 
 Every logged-in member sees the stock: its lines, their places, their history.
-The stock managers manage it: Operations (the head of Operations & Partnerships and the logistics
-coordinators), the Manufacturing & Workshop Lead and the club admins. They create the lines, change
-the places and thresholds, record the manual entries, the exits — like a storekeeper: members ask
-for a part, a manager records it — and the counts. The entries of the purchases are recorded when
-an order is received (apps/purchasing/workflow.py).
+Stock managers = System Administrators and active holders of `RoleCapability.INVENTORY_MANAGE`
+(Operations staff + Manufacturing & Workshop Lead).
 """
 
 from django.db.models import Q
 
-from apps.members.access import is_club_admin
-from apps.members.models import Membership
+from apps.members.authorization import access_context_for
+from apps.members.models import Membership, RoleCapability
 from apps.purchasing.access import operations_staff
 
 # Role code of the Manufacturing & Workshop Lead (seed_roles: a code never changes).
@@ -22,23 +18,30 @@ WORKSHOP_ROLE = "manufacturing-workshop-lead"
 
 
 def stock_managers(prefix=""):
-    """The active memberships (behind `prefix`, e.g. "memberships__") that make a stock manager."""
-    return operations_staff(prefix) | Q(**{f"{prefix}end_date__isnull": True, f"{prefix}role__code": WORKSHOP_ROLE})
+    """Active memberships (behind `prefix`) granting stock management capability."""
+    active = Q(**{f"{prefix}end_date__isnull": True, f"{prefix}org_unit__is_active": True})
+    by_cap = active & Q(**{f"{prefix}role__capabilities__contains": [RoleCapability.INVENTORY_MANAGE]})
+    return by_cap | operations_staff(prefix) | (active & Q(**{f"{prefix}role__code": WORKSHOP_ROLE}))
 
 
 class StockAccess:
-    """Per-request answers to "may this viewer…?" about the stock, computed once."""
+    """Per-request answers to "may this viewer…?" about the stock, backed by centralized `AccessContext`."""
 
     def __init__(self, request):
-        self.viewer = getattr(request, "user", None)
-        self.authenticated = bool(getattr(self.viewer, "is_authenticated", False))
-        self.is_admin = is_club_admin(self.viewer)
+        self.ctx = access_context_for(request)
+        self.viewer = self.ctx.user
+        self.authenticated = self.ctx.is_authenticated
+        self.is_admin = self.ctx.is_system_admin
         self._manager = None
 
     @property
     def is_manager(self):
         if self._manager is None:
-            self._manager = self.authenticated and Membership.objects.filter(stock_managers(), member=self.viewer).exists()
+            self._manager = self.authenticated and (
+                self.ctx.has_explicit_capability(RoleCapability.INVENTORY_MANAGE)
+                or self.ctx.has_explicit_capability(RoleCapability.PROCUREMENT_FULFILL)
+                or Membership.objects.filter(stock_managers(), member=self.viewer).exists()
+            )
         return self._manager
 
     def can_manage(self):

@@ -32,5 +32,7 @@ class TaskReviewFixTests(APITestCase):
         Task.objects.filter(pk=self.task.pk).update(status=TaskStatus.VALIDATED, points=5, quality_mark=5)
         response = self.patch(self.t.manager, assignee_ids=[self.t.engineer.id, self.t.manager.id])
         self.assertEqual((response.status_code, list(response.json())), (400, ["assignee_ids"]))
-        self.assertEqual(self.patch(self.t.manager, title="Wire the BMS (v2)").status_code, 200)
+        # SEC-H13: Once validated, non-admin cannot mutate task metadata; only System Admins can.
+        self.assertEqual(self.patch(self.t.manager, title="Wire the BMS (v2)").status_code, 400)
+        self.assertEqual(self.patch(self.t.admin, title="Wire the BMS (v2)").status_code, 200)
         self.assertEqual(self.patch(self.t.admin, assignee_ids=[self.t.engineer.id]).status_code, 200)

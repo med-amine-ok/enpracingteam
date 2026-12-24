@@ -19,7 +19,7 @@ from apps.purchasing.models import Invoice
 
 from . import budgets as money
 from .access import finance_access_for
-from .models import Budget, Expense, ExpenseCategory, Sponsorship, SponsorshipStatus
+from .models import Budget, Expense, ExpenseCategory, FinanceAuditLog, Sponsorship, SponsorshipStatus
 from .serializers import (
     BudgetChangeSerializer, BudgetDetailSerializer, BudgetSerializer, BudgetWriteSerializer, ExpenseImputeSerializer,
     ExpenseSerializer, ExpenseWriteSerializer, FinanceSummarySerializer, InvoiceWriteSerializer, SponsorshipSerializer,
@@ -53,6 +53,40 @@ def require(allowed, message):
         raise PermissionDenied(message)
 
 
+def _audit(actor, action_name, entity_type, entity_id, *, before=None, after=None, reason=""):
+    FinanceAuditLog.objects.create(
+        actor=actor if getattr(actor, "is_authenticated", False) else None,
+        action=action_name,
+        entity_type=entity_type,
+        entity_id=entity_id,
+        before_json=before or {},
+        after_json=after or {},
+        reason=reason or "",
+    )
+
+
+def _budget_snapshot(budget):
+    return {
+        "org_unit_id": budget.org_unit_id,
+        "fiscal_year": budget.fiscal_year,
+        "allocated_amount": str(budget.allocated_amount),
+        "notes": budget.notes,
+    }
+
+
+def _expense_snapshot(expense):
+    return {
+        "budget_id": expense.budget_id,
+        "purchase_order_id": expense.purchase_order_id,
+        "invoice_id": expense.invoice_id,
+        "amount": str(expense.amount),
+        "category": expense.category,
+        "description": expense.description,
+        "recorded_at": expense.recorded_at.isoformat() if expense.recorded_at else None,
+        "is_voided": expense.is_voided,
+    }
+
+
 def require_manager(request):
     require(finance_access_for(request).can_manage(), _("Only the treasurer and the admins manage the club's money."))
 
@@ -77,7 +111,11 @@ class FinanceSummaryView(APIView):
             "can_manage_sponsors": access.can_manage_sponsors(),
             "budgets": len(visible),
             "over_budget": sum(1 for budget in visible if budget.is_over),
-            "to_impute": Expense.objects.filter(budget__isnull=True).count() if access.can_see_all() else None,
+            "to_impute": (
+                Expense.objects.filter(budget__isnull=True, is_voided=False).count()
+                if access.can_see_all()
+                else None
+            ),
         }).data)
 
 
@@ -130,7 +168,9 @@ class BudgetViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.G
             field: sum((getattr(member, field) for member in family), money.ZERO)
             for field in ("allocated_amount", "spent", "committed", "remaining")
         }
-        budget.expense_list = budget.expenses.select_related(*EXPENSE_RELATIONS).order_by("-recorded_at", "-id")
+        budget.expense_list = (
+            budget.expenses.filter(is_voided=False).select_related(*EXPENSE_RELATIONS).order_by("-recorded_at", "-id")
+        )
         return Response(BudgetDetailSerializer(budget, context=self.get_serializer_context()).data, status=status)
 
     def retrieve(self, request, *args, **kwargs):
@@ -140,14 +180,24 @@ class BudgetViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.G
         require_manager(request)
         serializer = BudgetWriteSerializer(data=request.data, context=self.get_serializer_context())
         serializer.is_valid(raise_exception=True)
-        return self.detail_response(serializer.save(), status=201)
+        with transaction.atomic():
+            budget = serializer.save()
+            _audit(request.user, "budget_created", "Budget", budget.pk, after=_budget_snapshot(budget))
+        return self.detail_response(budget, status=201)
 
     def partial_update(self, request, *args, **kwargs):
         require_manager(request)
         budget = self.get_object()
+        before = _budget_snapshot(budget)
         serializer = BudgetChangeSerializer(budget, data=request.data, partial=True, context=self.get_serializer_context())
         serializer.is_valid(raise_exception=True)
-        return self.detail_response(serializer.save())
+        with transaction.atomic():
+            budget = serializer.save()
+            _audit(
+                request.user, "budget_updated", "Budget", budget.pk,
+                before=before, after=_budget_snapshot(budget),
+            )
+        return self.detail_response(budget)
 
 
 @extend_schema_view(
@@ -181,7 +231,7 @@ class ExpenseViewSet(
 
     def get_queryset(self):
         access = finance_access_for(self.request)
-        expenses = Expense.objects.select_related(*EXPENSE_RELATIONS)
+        expenses = Expense.objects.filter(is_voided=False).select_related(*EXPENSE_RELATIONS)
         if not access.can_see_budgets():
             return expenses.none()
         if not access.can_see_all():
@@ -224,11 +274,13 @@ class ExpenseViewSet(
         serializer = ExpenseWriteSerializer(data=request.data, context=self.get_serializer_context())
         serializer.is_valid(raise_exception=True)
         expense = self.saved(serializer, serializer.validated_data["budget"], recorded_by=request.user)
+        _audit(request.user, "expense_created", "Expense", expense.pk, after=_expense_snapshot(expense))
         return self.answer(expense, status=201)
 
     def partial_update(self, request, *args, **kwargs):
         require_manager(request)
         expense = self.get_object()
+        before = _expense_snapshot(expense)
         if expense.purchase_order_id is not None:
             if set(request.data) - {"budget"}:
                 raise ValidationError({"detail": _("The expense of an order follows its order: only its budget can change.")})
@@ -237,13 +289,30 @@ class ExpenseViewSet(
             serializer = ExpenseWriteSerializer(expense, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
         expense = self.saved(serializer, serializer.validated_data.get("budget", expense.budget))
+        _audit(
+            request.user, "expense_updated", "Expense", expense.pk,
+            before=before, after=_expense_snapshot(expense),
+        )
         return self.answer(expense)
 
     def destroy(self, request, *args, **kwargs):
         require_manager(request)
-        if self.get_object().purchase_order_id is not None:
-            raise ValidationError({"detail": _("The expense of an order follows its order: it cannot be removed.")})
-        return super().destroy(request, *args, **kwargs)
+        with transaction.atomic():
+            expense = Expense.objects.select_for_update().get(pk=self.get_object().pk)
+            if expense.purchase_order_id is not None:
+                raise ValidationError({"detail": _("The expense of an order follows its order: it cannot be removed.")})
+            before = _expense_snapshot(expense)
+            reason = str(request.data.get("reason", "") if isinstance(request.data, dict) else "").strip()
+            expense.is_voided = True
+            expense.voided_at = timezone.now()
+            expense.voided_by = request.user
+            expense.void_reason = reason
+            expense.save(update_fields=["is_voided", "voided_at", "voided_by", "void_reason"])
+            _audit(
+                request.user, "expense_voided", "Expense", expense.pk,
+                before=before, after=_expense_snapshot(expense), reason=reason,
+            )
+        return Response(status=204)
 
     @extend_schema(
         summary="Note the supplier's invoice of the expense of a delivered order (treasurer, admins)",
@@ -270,6 +339,10 @@ class ExpenseViewSet(
                 raise ValidationError({"reference": [_("This supplier already has an invoice with this reference.")]})
             expense.invoice = serializer.save(supplier=supplier)
             expense.save(update_fields=["invoice"])
+            _audit(
+                request.user, "invoice_recorded", "Expense", expense.pk,
+                after={"invoice_id": expense.invoice_id, "reference": expense.invoice.reference},
+            )
         return self.answer(expense)
 
 

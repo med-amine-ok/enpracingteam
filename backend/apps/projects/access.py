@@ -33,6 +33,7 @@ Every logged-in member sees every project, subsystem and task: the work of the t
 from django.db.models import Q
 
 from apps.members.access import BUREAU_MEMBER_ROLE, is_club_admin, is_club_system_admin, is_technical_team_admin
+from apps.members.authorization import AccessContext
 from apps.members.models import Membership, OrgUnit
 from apps.subsystems.models import MemberSubsystem, Subsystem
 from apps.tasks.models import OPEN_STATUSES, UNRESOLVED, BlockerStatus, TaskStatus
@@ -43,17 +44,17 @@ from .models import Project, ProjectMember
 class WorkAccess:
     """Per-request answers to "may this viewer…?" about projects, subsystems and tasks.
 
-    The viewer's admin status, led units, projects and subsystems are computed once (lazily), then
-    every answer is a set lookup on objects already loaded by the view.
+    Delegates identity, scope, and team-board resolution to the centralized `AccessContext`
+    so `executive-bureau-member`, `dept-projet` technical-team boundaries, and `fs-team-board`
+    subtrees behave identically across the entire ERP.
     """
 
     def __init__(self, viewer):
         self.viewer = viewer
-        self.authenticated = bool(getattr(viewer, "is_authenticated", False))
-        self.is_admin = is_club_admin(viewer)
-        self._led_units = None
+        self.ctx = AccessContext(viewer)
+        self.authenticated = self.ctx.is_authenticated
+        self.is_admin = self.ctx.is_system_admin
         self._above_led = None
-        self._own_led = None
         self._project_ids = None
         self._subsystem_ids = None
 
@@ -61,46 +62,25 @@ class WorkAccess:
 
     @property
     def led_unit_ids(self):
-        """Units where the viewer holds an active leadership role, and every unit below them."""
-        if self._led_units is None:
-            self._led_units = set()
-            if self.authenticated:
-                roots = Membership.objects.filter(
-                    member=self.viewer, end_date__isnull=True, role__is_leadership=True
-                ).values_list("org_unit_id", flat=True)
-                for unit in OrgUnit.objects.filter(pk__in=list(roots)):
-                    self._led_units.update(unit.descendant_ids())
-        return self._led_units
+        """Units operationally led/administered by the viewer (Club Dept + Poles, Tech Dept,
+        and Full Technical Team Subtrees for Team Board), strictly excluding `executive-bureau-member`."""
+        return self.ctx.operational_led_unit_ids
 
     @property
     def own_led_unit_ids(self):
-        """The units the viewer leads through a role of their own, not the Executive Bureau's membership every
-        leader holds (services.sync_executive_bureau), and every unit below them."""
-        if self._own_led is None:
-            self._own_led = set()
-            if self.authenticated:
-                roots = (
-                    Membership.objects.filter(member=self.viewer, end_date__isnull=True, role__is_leadership=True)
-                    .exclude(role__code=BUREAU_MEMBER_ROLE)
-                    .values_list("org_unit_id", flat=True)
-                )
-                for unit in OrgUnit.objects.filter(pk__in=list(roots)):
-                    self._own_led.update(unit.descendant_ids())
-        return self._own_led
+        """Alias of `led_unit_ids` (never includes auto-synced `executive-bureau-member`)."""
+        return self.ctx.operational_led_unit_ids
 
     @property
     def above_led_unit_ids(self):
-        """Units above those the viewer leads: the FS team for the head of one of its departments. A head takes
-        part in the projects of these units (their department's share of the work)."""
+        """Owning `TECHNICAL_TEAM` root(s) above technical departments led by the viewer.
+        Stops strictly at `TECHNICAL_TEAM` (never climbs into `dept-projet` or Club ROOT)."""
         if self._above_led is None:
             self._above_led = set()
-            if self.own_led_unit_ids:
-                parents = dict(OrgUnit.objects.values_list("pk", "parent_id"))
-                for unit_id in self.own_led_unit_ids:
-                    parent = parents.get(unit_id)
-                    while parent is not None and parent not in self._above_led:
-                        self._above_led.add(parent)
-                        parent = parents.get(parent)
+            for uid in self.ctx.tech_headed_unit_ids:
+                team_id = self.ctx.owning_technical_team_id(uid)
+                if team_id is not None:
+                    self._above_led.add(team_id)
         return self._above_led
 
     @property
@@ -162,14 +142,16 @@ class WorkAccess:
     # --- Projects ---
 
     def can_create_project(self):
-        """Club admins, and every leader for the units they lead (testers' feedback, 2026-12)."""
-        return self.is_admin or bool(self.own_led_unit_ids)
+        """System Admins, Club Dept Heads (for Club projects), and Team Board Members (for Parts)."""
+        return self.is_admin or bool(self.ctx.club_headed_unit_ids) or bool(self.ctx.team_admin_root_ids)
 
     def project_unit_ids(self):
-        """The units the viewer may create a project for: any active one for a club admin, else those they lead."""
+        """The units the viewer may create a project for: any active one for a System Admin,
+        own Club units for Club Dept Heads, and own `TECHNICAL_TEAM` root for Team Board Members."""
         units = OrgUnit.objects.filter(is_active=True)
         if not self.is_admin:
-            units = units.filter(pk__in=self.own_led_unit_ids)
+            allowed = self.ctx.club_headed_unit_ids | self.ctx.team_admin_root_ids
+            units = units.filter(pk__in=allowed)
         return set(units.values_list("pk", flat=True))
 
     def manages(self, project):
@@ -310,6 +292,9 @@ class WorkAccess:
         }
 
     def can_delete_task(self, task):
+        # SEC-H13: non-admins cannot hard-delete SUBMITTED or VALIDATED tasks (preserves history/audit trail).
+        if not self.is_admin and task.status in (TaskStatus.SUBMITTED, TaskStatus.VALIDATED):
+            return False
         return (
             self.is_admin
             or self.manages(task.project)
@@ -343,9 +328,9 @@ class WorkAccess:
 
 
 def work_access_for(request):
-    """WorkAccess cached on the request object (one per request)."""
-    access = getattr(request, "_work_access", None)
+    """WorkAccess cached on the request object (distinct attr prevents collision with task_management)."""
+    access = getattr(request, "_projects_work_access", None)
     if access is None:
         access = WorkAccess(getattr(request, "user", None))
-        request._work_access = access
+        request._projects_work_access = access
     return access

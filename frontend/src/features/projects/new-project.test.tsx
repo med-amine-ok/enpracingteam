@@ -25,15 +25,15 @@ vi.mock("@/features/work/api", async (importOriginal) => ({
   createProject: vi.fn(),
 }));
 
-const fsTeam = unit(1, "Formula Student Team", { code: "fs-team", type: "fs_team" });
+const fsTeam = unit(1, "Formula Student Team", { code: "fs-team", type: "technical_team" });
 const rov = unit(4, "MATE ROV Team", { code: "rov-team", type: "technical_team" });
 const media = unit(6, "Media Department", { code: "dept-media", type: "club_department" });
 const manager = role(20, "Project Manager", { can_be_project_manager: true, is_leadership: true });
-const engineer = role(10, "Engineer", { scope: "fs_team" });
+const engineer = role(10, "Engineer", { scope: "technical" });
 const fsProgram = project(10, "Formula Student 2026-2027", {
   project_type: "technical",
   hierarchy_role: "program",
-  org_unit: { id: 1, code: "fs-team", name: "Formula Student Team", type: "fs_team" },
+  org_unit: { id: 1, code: "fs-team", name: "Formula Student Team", type: "technical_team" },
 });
 
 describe("NewProject", () => {

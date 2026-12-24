@@ -107,6 +107,14 @@ class BomWorkflowService:
             raise BomValidationError(
                 f"Only BOMs in 'in_review' status can be approved (current status: '{bom.status}')."
             )
+        # SEC-M05 Separation of Duties: submitter cannot self-approve their own BOM (unless Superuser).
+        if (
+            bom.submitted_by_id is not None
+            and actor is not None
+            and bom.submitted_by_id == actor.pk
+            and not getattr(actor, "is_superuser", False)
+        ):
+            raise BomValidationError("You cannot approve a BOM revision that you submitted yourself.")
 
         # Mark any previously approved revision of the same (project, code) as superseded
         prior_approved = list(

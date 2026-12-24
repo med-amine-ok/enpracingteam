@@ -44,12 +44,7 @@ export function useDepartments() {
   return useMemo(
     () =>
       (units.data ?? [])
-        .filter(
-          (unit) =>
-            unit.type === "fs_department" ||
-            unit.type === "technical_department" ||
-            unit.type === "club_department",
-        )
+        .filter((unit) => unit.type === "technical_department" || unit.type === "club_department")
         .sort((a, b) => a.name.localeCompare(b.name)),
     [units.data],
   );

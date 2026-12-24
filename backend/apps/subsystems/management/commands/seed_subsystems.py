@@ -1,7 +1,7 @@
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 
-from apps.members.models import TECHNICAL_DEPT_TYPES, Member, Membership, OrgUnit
+from apps.members.models import Member, Membership, OrgUnit, OrgUnitType
 from apps.projects.models import Project
 from apps.subsystems.models import (
     LifecycleStep,
@@ -168,7 +168,7 @@ class Command(BaseCommand):
         for code, name, proj_code, unit_code, parent_code, init_status, desc in SUBSYSTEMS:
             project = projects[proj_code]
             org_unit = units.get(unit_code)
-            if org_unit is None or org_unit.type not in TECHNICAL_DEPT_TYPES:
+            if org_unit is None or org_unit.type != OrgUnitType.TECHNICAL_DEPARTMENT:
                 raise CommandError(
                     f"Technical department OrgUnit '{unit_code}' not found. Run seed_org_units first."
                 )

@@ -27,7 +27,7 @@ def aware(day):
     return timezone.make_aware(datetime.combine(day, time.min))
 
 
-def member_sheet(member, now=None):
+def member_sheet(member, now=None, *, include_ranking=False):
     now = now or timezone.now()
     today = timezone.localdate(now)
     season = season_of(today)
@@ -50,12 +50,22 @@ def member_sheet(member, now=None):
         counted_attendances(member, aware(season_start), now), key=lambda row: row.meeting.starts_at, reverse=True
     )[:RECENT_SESSIONS]
 
-    points = ContributionPoint.objects.filter(
-        member=member, status=ContributionStatus.VALIDATED, occurred_on__gte=season_start
-    ).values_list("points", flat=True)
-    scores = MonthlyScore.objects.filter(member=member).select_related("publication").order_by(
-        "-publication__month"
-    )[:PUBLISHED_MONTHS]
+    contributions_data = None
+    if include_ranking:
+        points = ContributionPoint.objects.filter(
+            member=member, status=ContributionStatus.VALIDATED, occurred_on__gte=season_start
+        ).values_list("points", flat=True)
+        scores = MonthlyScore.objects.filter(member=member).select_related("publication").order_by(
+            "-publication__month"
+        )[:PUBLISHED_MONTHS]
+        contributions_data = {
+            "season_points": sum(points),
+            "scores": [
+                {"month": score.publication.month.strftime("%Y-%m"), "final": score.final, "category": score.category,
+                 "rank": score.rank}
+                for score in scores
+            ],
+        }
 
     activities = member.volunteering.filter(date__gte=season_start).select_related("organiser")
     return {
@@ -86,14 +96,7 @@ def member_sheet(member, now=None):
                 for row in recent
             ],
         },
-        "contributions": {
-            "season_points": sum(points),
-            "scores": [
-                {"month": score.publication.month.strftime("%Y-%m"), "final": score.final, "category": score.category,
-                 "rank": score.rank}
-                for score in scores
-            ],
-        },
+        "contributions": contributions_data,
         "warnings": [
             {"id": warning.pk, "level": warning.level, "ground": warning.ground, "issued_at": warning.issued_at,
              "status": warning.status}

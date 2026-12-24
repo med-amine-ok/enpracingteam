@@ -37,7 +37,7 @@ def build_meetings_team():
         code="t-bureau", name="Bureau Member", role_type=MemberRoleType.ADMIN, scope=RoleScope.CLUB, is_leadership=True
     )
     tm_role = Role.objects.create(
-        code=TEAM_MANAGER_ROLE, name="Team Manager", role_type=MemberRoleType.ADMIN, scope=RoleScope.FS_TEAM,
+        code=TEAM_MANAGER_ROLE, name="Team Manager", role_type=MemberRoleType.ADMIN, scope=RoleScope.TECHNICAL,
         is_leadership=True,
     )
     t.chair = person("chair")  # in the Executive Bureau: schedules the sessions

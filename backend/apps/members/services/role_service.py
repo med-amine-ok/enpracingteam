@@ -4,9 +4,9 @@ from django.contrib.auth.models import Group
 from django.db import IntegrityError, transaction
 from django.utils.text import slugify
 from django.utils.translation import gettext as _
-from rest_framework.exceptions import ValidationError
+from rest_framework.exceptions import PermissionDenied, ValidationError
 
-from apps.members.models import MemberRoleType, Role, RoleScopeLevel
+from apps.members.models import MemberRoleType, Role, RoleCapability, RoleScopeLevel
 from apps.members.services.group_sync_service import (
     PREDEFINED_PERMISSION_GROUPS,
     RANKING_GROUPS,
@@ -26,7 +26,7 @@ PERMISSION_GROUP_METADATA: dict[str, dict[str, str | bool]] = {
         "category": "operational",
         "description": "Department head authority strictly scoped to the member's own department (Work Orders, Deliverables, Reviews, Subsystems).",
         "scope_summary": "Own Department",
-        "grants_django_admin_staff": True,
+        "grants_django_admin_staff": False,
     },
     "Project Managers": {
         "category": "operational",
@@ -227,6 +227,8 @@ class RoleService:
         payload["permission_group"] = permission_group
 
         if permission_group.name in RANKING_GROUPS:
+            if not getattr(actor, "is_superuser", False):
+                raise PermissionDenied(_("Only a superuser may create confidential ranking governance roles."))
             if payload.get("grants_executive_bureau"):
                 raise ValidationError(
                     {"grants_executive_bureau": _("Ranking roles cannot grant Executive Bureau membership.")}
@@ -239,6 +241,22 @@ class RoleService:
                 raise ValidationError(
                     {"role_type": _("Ranking roles must use role_type='member' to preserve operational isolation.")}
                 )
+
+        # SEC-M11: ADMIN and HEAD_OF_DEPARTMENT roles must always have is_leadership=True
+        # so Department Head non-leadership guards cannot be bypassed via custom roles.
+        if role_type in (MemberRoleType.ADMIN, MemberRoleType.HEAD_OF_DEPARTMENT):
+            payload["is_leadership"] = True
+
+        # Validate dynamic capabilities list against RoleCapability choices
+        caps = payload.get("capabilities")
+        if caps is not None:
+            valid_caps = set(RoleCapability.values)
+            bad = [c for c in caps if c not in valid_caps]
+            if bad:
+                raise ValidationError({"capabilities": _("Unknown capabilities: %(caps)s") % {"caps": ", ".join(bad)}})
+            if RoleCapability.SYSTEM_ADMIN in caps and not getattr(actor, "is_superuser", False):
+                raise PermissionDenied(_("Only a superuser may grant the system.admin capability."))
+            payload["capabilities"] = sorted(set(caps))
 
         # New custom roles default grants_executive_bureau=False (never auto-enrolls project leads).
         payload["grants_executive_bureau"] = bool(payload.get("grants_executive_bureau", False))
@@ -298,6 +316,8 @@ class RoleService:
             new_group = role.permission_group
 
         if new_group is not None and new_group.name in RANKING_GROUPS:
+            if not getattr(actor, "is_superuser", False):
+                raise PermissionDenied(_("Only a superuser may modify confidential ranking governance roles."))
             if payload.get("grants_executive_bureau", role.grants_executive_bureau):
                 raise ValidationError(
                     {"grants_executive_bureau": _("Ranking roles cannot grant Executive Bureau membership.")}
@@ -311,11 +331,30 @@ class RoleService:
                     {"role_type": _("Ranking roles must use role_type='member'.")}
                 )
 
+        if new_role_type in (MemberRoleType.ADMIN, MemberRoleType.HEAD_OF_DEPARTMENT):
+            payload["is_leadership"] = True
+
+        if "capabilities" in payload and payload["capabilities"] is not None:
+            caps = payload["capabilities"]
+            valid_caps = set(RoleCapability.values)
+            bad = [c for c in caps if c not in valid_caps]
+            if bad:
+                raise ValidationError({"capabilities": _("Unknown capabilities: %(caps)s") % {"caps": ", ".join(bad)}})
+            if (
+                RoleCapability.SYSTEM_ADMIN in caps
+                and RoleCapability.SYSTEM_ADMIN not in (role.capabilities or [])
+                and not getattr(actor, "is_superuser", False)
+            ):
+                raise PermissionDenied(_("Only a superuser may grant the system.admin capability."))
+            payload["capabilities"] = sorted(set(caps))
+
         cls._check_duplicate_name(
             name, new_scope, new_project.pk if new_project else None, exclude_pk=role.pk
         )
 
         if "code" in payload:
+            if role.is_system_seeded and payload["code"] != role.code:
+                raise ValidationError({"code": _("Cannot change the code of a system-seeded role.")})
             payload["code"] = cls._generate_unique_code(
                 name,
                 payload["code"],

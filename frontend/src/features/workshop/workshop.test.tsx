@@ -187,10 +187,11 @@ describe("WorkshopPage", () => {
 
 describe("NewEquipment", () => {
   it("adds an item, its certification and loan rules included", async () => {
+    vi.mocked(fetchWorkshopRights).mockResolvedValue(LEAD_RIGHTS);
     vi.mocked(createEquipment).mockResolvedValue(detail({ id: 9 }));
     const user = userEvent.setup();
     renderWithProviders(<NewEquipment />);
-    await user.type(screen.getByLabelText("Nom"), "Fraiseuse");
+    await user.type(await screen.findByLabelText("Nom"), "Fraiseuse");
     await user.selectOptions(screen.getByLabelText("Catégorie"), "machine");
     await user.type(screen.getByLabelText("Lieu"), "Atelier, poste 2");
     await user.click(screen.getByRole("checkbox", { name: /Habilitation requise pour l'utiliser/ }));

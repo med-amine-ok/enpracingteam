@@ -196,18 +196,20 @@ class BomRateCatalogListCreateView(APIView):
         project_id = request.query_params.get("project")
         include_global = request.query_params.get("include_global", "true").lower() in ("true", "1", "yes")
         if project_id:
+            if not str(project_id).isdigit():
+                return Response({"detail": "project must be an integer ID."}, status=status.HTTP_400_BAD_REQUEST)
             if include_global:
-                qs = qs.filter(Q(project_id=project_id) | Q(project__isnull=True))
+                qs = qs.filter(Q(project_id=int(project_id)) | Q(project__isnull=True))
             else:
-                qs = qs.filter(project_id=project_id)
+                qs = qs.filter(project_id=int(project_id))
         item_type = request.query_params.get("item_type")
         if item_type:
             qs = qs.filter(item_type=item_type.upper())
         search = request.query_params.get("search")
         if search:
             qs = qs.filter(Q(name__icontains=search) | Q(code__icontains=search))
-        qs = qs.order_by("item_type", "name", "id")
-        return Response(BomRateCatalogItemSerializer(qs, many=True).data)
+        qs = qs.select_related("project", "project__org_unit", "project__parent_project").order_by("item_type", "name", "id")
+        return Response(BomRateCatalogItemSerializer(qs, many=True, context={"request": request}).data)
 
     @extend_schema(
         operation_id="bom_rate_catalog_create",
@@ -676,9 +678,17 @@ class BomAssemblyDetailView(APIView):
                 if k in data:
                     update_kwargs[k] = data[k]
             if "owner_org_unit_id" in data:
-                update_kwargs["owner_org_unit"] = _resolve_fk(
-                    OrgUnit, data["owner_org_unit_id"], "OrgUnit"
-                )
+                new_owner = _resolve_fk(OrgUnit, data["owner_org_unit_id"], "OrgUnit")
+                # SEC-H06: verify caller is authorized for the NEW owner_org_unit as well (prevents cross-dept reassignment).
+                new_owner_id = new_owner.id if new_owner is not None else None
+                if not is_bom_dept_editor_or_manager(
+                    request.user, project, target_org_unit_id=new_owner_id, allow_unassigned=False
+                ):
+                    return Response(
+                        {"detail": "You do not have permission to reassign this assembly to the target department."},
+                        status=status.HTTP_403_FORBIDDEN,
+                    )
+                update_kwargs["owner_org_unit"] = new_owner
             if "subsystem_id" in data:
                 update_kwargs["subsystem"] = _resolve_fk(
                     Subsystem, data["subsystem_id"], "Subsystem"
@@ -705,7 +715,10 @@ class BomAssemblyDetailView(APIView):
             pk=pk,
         )
         project, eff_org_id, _ = resolve_bom_context(assembly)
-        if not is_bom_dept_editor_or_manager(request.user, project, target_org_unit_id=eff_org_id):
+        # SEC-H06: unassigned assemblies (owner_org_unit=None) may only be deleted by BOM Managers.
+        if not is_bom_dept_editor_or_manager(
+            request.user, project, target_org_unit_id=eff_org_id, allow_unassigned=False
+        ):
             return Response(
                 {"detail": "You do not have permission to delete this BOM assembly."},
                 status=status.HTTP_403_FORBIDDEN,
@@ -793,7 +806,20 @@ class BomLineCreateView(APIView):
             eff_sub = (
                 kwargs["subsystem"].id if kwargs.get("subsystem") is not None else asm_sub_id
             )
-            if not is_bom_contributor_or_manager(
+            # SEC-H06: Caller must be authorized on BOTH the parent assembly's owner (when owned)
+            # AND the target line's own department/subsystem — prevents injecting lines into foreign assemblies!
+            parent_allowed = True
+            if asm_org_id is not None and not is_bom_manager(request.user, project):
+                parent_allowed = is_bom_contributor_or_manager(
+                    request.user, project, target_org_unit_id=asm_org_id, target_subsystem_id=asm_sub_id
+                ) or (
+                    kwargs.get("subsystem") is not None
+                    and kwargs["subsystem"].org_unit_id == asm_org_id
+                    and is_bom_contributor_or_manager(
+                        request.user, project, target_org_unit_id=eff_org, target_subsystem_id=eff_sub
+                    )
+                )
+            if not parent_allowed or not is_bom_contributor_or_manager(
                 request.user, project, target_org_unit_id=eff_org, target_subsystem_id=eff_sub
             ):
                 return Response(
@@ -852,6 +878,25 @@ class BomLineDetailView(APIView):
         serializer.is_valid(raise_exception=True)
         try:
             kwargs = _convert_line_write_kwargs(serializer.validated_data)
+            # SEC-H06: Re-check permissions if caller attempts to reassign owner_org_unit or subsystem.
+            if ("owner_org_unit" in kwargs or "subsystem" in kwargs) and not is_bom_manager(request.user, project):
+                new_org = (
+                    kwargs["owner_org_unit"].id
+                    if "owner_org_unit" in kwargs and kwargs["owner_org_unit"] is not None
+                    else (None if "owner_org_unit" in kwargs else eff_org)
+                )
+                new_sub = (
+                    kwargs["subsystem"].id
+                    if "subsystem" in kwargs and kwargs["subsystem"] is not None
+                    else (None if "subsystem" in kwargs else eff_sub)
+                )
+                if not is_bom_contributor_or_manager(
+                    request.user, project, target_org_unit_id=new_org, target_subsystem_id=new_sub
+                ):
+                    return Response(
+                        {"detail": "You do not have permission to reassign this BOM line to the target department/subsystem."},
+                        status=status.HTTP_403_FORBIDDEN,
+                    )
             line = BomService.update_line(line, actor=request.user, **kwargs)
         except BomValidationError as exc:
             return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
@@ -1204,6 +1249,12 @@ class BomGeneratePurchaseRequestsView(APIView):
             return Response(
                 {"detail": "You do not have permission to generate purchase requests for this BOM."},
                 status=status.HTTP_403_FORBIDDEN,
+            )
+        # SEC-M05: Purchase requests may only be generated from an APPROVED BOM.
+        if bom.status != BomStatus.APPROVED:
+            return Response(
+                {"detail": "Purchase requests can only be generated from an approved BOM."},
+                status=status.HTTP_400_BAD_REQUEST,
             )
         selections = request.data.get("selections")
         if not isinstance(selections, list) or not selections:

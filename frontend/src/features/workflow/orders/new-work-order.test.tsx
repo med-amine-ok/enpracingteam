@@ -34,8 +34,8 @@ describe("NewWorkOrder", () => {
     vi.mocked(fetchMembers).mockResolvedValue([]);
     vi.mocked(fetchSubsystemsList).mockResolvedValue([]);
     vi.mocked(fetchOrgUnits).mockResolvedValue([
-      unit(10, "Mécanique", { type: "fs_department" }),
-      unit(11, "Électronique", { type: "fs_department" }),
+      unit(10, "Mécanique", { type: "technical_department" }),
+      unit(11, "Électronique", { type: "technical_department" }),
       unit(1, "Bureau", { type: "governing_body" }),
     ]);
     vi.mocked(fetchSeasons).mockResolvedValue([{ id: 3, year: 2027, label: "Saison 2027", is_active: true }]);

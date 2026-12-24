@@ -30,7 +30,7 @@ DEADLINE_CLOSE_DAYS = 3
 CONCENTRATION_TASKS = 3  # critical tasks led by one person
 WORKLOAD_FACTOR = 1.5  # open points above the team's median...
 WORKLOAD_MIN_POINTS = 8  # ...and above this
-DEPARTMENT_TYPES = (OrgUnitType.FS_DEPARTMENT, OrgUnitType.CLUB_DEPARTMENT)
+DEPARTMENT_TYPES = (OrgUnitType.TECHNICAL_DEPARTMENT, OrgUnitType.CLUB_DEPARTMENT)
 
 # The colours: for a count or a share, (green up to, orange up to); for a rate in %, (green from, orange
 # from). One place to change them.

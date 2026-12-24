@@ -4,7 +4,7 @@ automatic planned -> active activation, hierarchy cycle/depth invariants, safe d
 blueprint cloning, and progress / tree computation).
 
 Domain invariants:
-  - Only technical departments (`fs_department`, `technical_department`) can own subsystems.
+  - Only technical departments (`technical_department`) can own subsystems.
   - Only technical projects (`project_type='technical'`, either `program` or `part`, NOT `club`)
     can own subsystems.
   - Parent subsystem must share the same `project` and `org_unit`, with full ancestor-walk
@@ -27,10 +27,10 @@ from django.utils import timezone
 from django.utils.text import slugify
 
 from apps.members.models import (
-    TECHNICAL_DEPT_TYPES,
     Member,
     Membership,
     OrgUnit,
+    OrgUnitType,
 )
 from apps.projects.models import Project, ProjectType
 from apps.subsystems.models import (
@@ -107,12 +107,12 @@ class SubsystemService:
 
         if not org_unit.is_active:
             raise ValidationError({"org_unit_id": ["Target org unit is not active."]})
-        if org_unit.type not in TECHNICAL_DEPT_TYPES:
+        if org_unit.type != OrgUnitType.TECHNICAL_DEPARTMENT:
             raise ValidationError(
                 {
                     "org_unit_id": [
                         "Subsystems can only belong to technical departments "
-                        "(fs_department or technical_department)."
+                        "(technical_department)."
                     ]
                 }
             )
@@ -257,12 +257,12 @@ class SubsystemService:
                 raise PermissionDenied(
                     "Only Technical Team administrators for this team can move a subsystem to another department."
                 )
-            if not new_unit.is_active or new_unit.type not in TECHNICAL_DEPT_TYPES:
+            if not new_unit.is_active or new_unit.type != OrgUnitType.TECHNICAL_DEPARTMENT:
                 raise ValidationError(
                     {
                         "org_unit_id": [
                             "Subsystems can only belong to active technical departments "
-                            "(fs_department or technical_department)."
+                            "(technical_department)."
                         ]
                     }
                 )
@@ -640,7 +640,7 @@ class SubsystemService:
                         ]
                     }
                 )
-            if t_org.type not in TECHNICAL_DEPT_TYPES or t_org.id not in allowed_target_ids:
+            if t_org.type != OrgUnitType.TECHNICAL_DEPARTMENT or t_org.id not in allowed_target_ids:
                 raise ValidationError(
                     {
                         "org_unit_mapping": [

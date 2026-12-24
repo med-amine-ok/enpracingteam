@@ -66,7 +66,7 @@ const SEEDED_ROLE = role(1, "Board Member", {
 const CUSTOM_ROLE = role(2, "ROV Software Lead", {
   code: "rov-software-lead",
   role_type: "head_of_department",
-  scope: "technical_project",
+  scope: "technical",
   is_leadership: true,
   grants_executive_bureau: false,
   is_system_seeded: false,
@@ -103,7 +103,7 @@ describe("RolesAdmin", () => {
         },
       }),
     );
-    vi.mocked(createRole).mockResolvedValue(role(3, "ROV Pilot", { code: "rov-pilot", scope: "technical_project" }));
+    vi.mocked(createRole).mockResolvedValue(role(3, "ROV Pilot", { code: "rov-pilot", scope: "technical" }));
     vi.mocked(deleteRole).mockResolvedValue(undefined);
 
     renderWithProviders(<RolesAdmin />);
@@ -111,8 +111,8 @@ describe("RolesAdmin", () => {
     expect(screen.getByText("ROV Software Lead")).toBeInTheDocument();
     expect(screen.getByText("Ranking Admins")).toBeInTheDocument();
 
-    // Filter by technical_project hides Board Member
-    await user.selectOptions(screen.getByLabelText("Périmètre"), "technical_project");
+    // Filter by technical hides Board Member
+    await user.selectOptions(screen.getByLabelText("Périmètre"), "technical");
     expect(screen.queryByText("Board Member")).not.toBeInTheDocument();
     expect(screen.getByText("ROV Software Lead")).toBeInTheDocument();
 
@@ -121,7 +121,7 @@ describe("RolesAdmin", () => {
     await user.type(screen.getByLabelText("Nom du rôle"), "ROV Pilot");
     await user.click(screen.getByRole("button", { name: "Créer le rôle" }));
     expect(createRole).toHaveBeenCalledWith(
-      expect.objectContaining({ name: "ROV Pilot", scope: "technical_project", grants_executive_bureau: false }),
+      expect.objectContaining({ name: "ROV Pilot", scope: "technical", grants_executive_bureau: false }),
     );
 
     // Safe delete custom role (seeded role has no delete button)

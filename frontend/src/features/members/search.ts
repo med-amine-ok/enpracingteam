@@ -12,8 +12,6 @@ import type {
 } from "./api";
 import { currentMemberships } from "./memberships";
 
-const TECHNICAL_TEAM_TYPES = new Set<OrgUnit["type"]>(["fs_team", "technical_team"]);
-
 const FALLBACK_LEVELS: DirectoryLevelFilter[] = [
   { member_level: "main", label: "Main" },
   { member_level: "junior", label: "Junior" },
@@ -132,7 +130,7 @@ export function memberMatches(member: Member, query: string, today: string, unit
  * Purely hierarchy/type-driven mirror of `GET /api/org-units/directory-filters/` (zero hardcoding):
  *   - `root`: the club root unit (acts as "All units").
  *   - `club_departments`: every active `club_department` unit (plus any non-team child units).
- *   - `project_teams`: every active technical/project team (`fs_team`, `technical_team`), each exposing
+ *   - `project_teams`: every active technical/project team (`technical_team`), each exposing
  *     `has_sub_unit_filter = true` and all of its active direct child units.
  */
 export function deriveDirectoryOrgFilters(units: OrgUnit[], members?: Member[]): DirectoryOrgFilters {
@@ -165,7 +163,7 @@ export function deriveDirectoryOrgFilters(units: OrgUnit[], members?: Member[]):
     .sort(byName)
     .map((dept) => {
       const sub_units = (childrenByParent.get(dept.id) ?? [])
-        .filter((c) => !TECHNICAL_TEAM_TYPES.has(c.type))
+        .filter((c) => c.type !== "technical_team")
         .sort(byName)
         .map(toSub);
       return {
@@ -176,7 +174,7 @@ export function deriveDirectoryOrgFilters(units: OrgUnit[], members?: Member[]):
     });
 
   const project_teams: DirectoryPrimaryUnitFilter[] = active
-    .filter((u) => TECHNICAL_TEAM_TYPES.has(u.type))
+    .filter((u) => u.type === "technical_team")
     .sort(byName)
     .map((team) => {
       const sub_units = (childrenByParent.get(team.id) ?? []).sort(byName).map(toSub);

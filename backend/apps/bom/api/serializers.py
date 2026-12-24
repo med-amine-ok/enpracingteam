@@ -54,6 +54,8 @@ class BomTemplateSerializer(serializers.ModelSerializer):
 
 class BomRateCatalogItemSerializer(serializers.ModelSerializer):
     item_type_display = serializers.CharField(source="get_item_type_display", read_only=True)
+    can_edit = serializers.SerializerMethodField()
+    can_delete = serializers.SerializerMethodField()
 
     class Meta:
         model = BomRateCatalogItem
@@ -71,10 +73,26 @@ class BomRateCatalogItemSerializer(serializers.ModelSerializer):
             "default_cost_comment",
             "default_carbon_comment",
             "is_active",
+            "can_edit",
+            "can_delete",
             "created_at",
             "updated_at",
         ]
-        read_only_fields = ["id", "item_type_display", "created_at", "updated_at"]
+        read_only_fields = ["id", "item_type_display", "can_edit", "can_delete", "created_at", "updated_at"]
+
+    def _can_manage(self, obj: BomRateCatalogItem) -> bool:
+        from apps.bom.permissions import can_manage_rate_catalog
+
+        request = self.context.get("request")
+        if not request or not getattr(request, "user", None):
+            return False
+        return can_manage_rate_catalog(request.user, obj.project)
+
+    def get_can_edit(self, obj: BomRateCatalogItem) -> bool:
+        return self._can_manage(obj)
+
+    def get_can_delete(self, obj: BomRateCatalogItem) -> bool:
+        return self._can_manage(obj)
 
 
 class BomApprovalLogSerializer(serializers.ModelSerializer):
@@ -260,6 +278,8 @@ class BomLineWriteSerializer(serializers.Serializer):
 class BomAssemblySerializer(serializers.ModelSerializer):
     owner_org_unit_name = serializers.SerializerMethodField()
     subsystem_name = serializers.SerializerMethodField()
+    can_edit = serializers.SerializerMethodField()
+    can_add_line = serializers.SerializerMethodField()
     lines = BomLineSerializer(many=True, read_only=True)
 
     class Meta:
@@ -274,6 +294,8 @@ class BomAssemblySerializer(serializers.ModelSerializer):
             "owner_org_unit_name",
             "subsystem",
             "subsystem_name",
+            "can_edit",
+            "can_add_line",
             "total_cost",
             "total_carbon_kg",
             "lines",
@@ -287,6 +309,51 @@ class BomAssemblySerializer(serializers.ModelSerializer):
 
     def get_subsystem_name(self, obj: BomAssembly) -> str | None:
         return obj.subsystem.name if obj.subsystem_id else None
+
+    def get_can_edit(self, obj: BomAssembly) -> bool:
+        request = self.context.get("request")
+        if not request or not getattr(request, "user", None):
+            return False
+        cache = self.context.get("_bom_perm_cache")
+        if cache is not None:
+            if not cache["is_draft"]:
+                return False
+            if cache["is_manager"]:
+                return True
+            return obj.owner_org_unit_id is not None and obj.owner_org_unit_id in cache["headed_participating"]
+        from apps.bom.permissions import is_bom_dept_editor_or_manager
+
+        bom = obj.section.bom
+        if bom.status != BomStatus.DRAFT:
+            return False
+        return is_bom_dept_editor_or_manager(
+            request.user, bom.project, target_org_unit_id=obj.owner_org_unit_id, allow_unassigned=False
+        )
+
+    def get_can_add_line(self, obj: BomAssembly) -> bool:
+        request = self.context.get("request")
+        if not request or not getattr(request, "user", None):
+            return False
+        cache = self.context.get("_bom_perm_cache")
+        if cache is not None:
+            if not cache["is_draft"]:
+                return False
+            if cache["is_manager"]:
+                return True
+            if obj.owner_org_unit_id is not None and obj.owner_org_unit_id in cache["headed_participating"]:
+                return True
+            return obj.subsystem_id is not None and obj.subsystem_id in cache["assigned_subsystems"]
+        from apps.bom.permissions import is_bom_contributor_or_manager
+
+        bom = obj.section.bom
+        if bom.status != BomStatus.DRAFT:
+            return False
+        return is_bom_contributor_or_manager(
+            request.user,
+            bom.project,
+            target_org_unit_id=obj.owner_org_unit_id,
+            target_subsystem_id=obj.subsystem_id,
+        )
 
 
 class BomAssemblyWriteSerializer(serializers.Serializer):
@@ -329,6 +396,7 @@ class BomPermissionsSerializer(serializers.Serializer):
     can_manage = serializers.BooleanField()
     can_approve = serializers.BooleanField()
     can_edit_dept = serializers.BooleanField()
+    can_contribute = serializers.BooleanField()
     can_submit = serializers.BooleanField()
     can_create_revision = serializers.BooleanField()
     can_manage_procurement = serializers.BooleanField()
@@ -418,22 +486,29 @@ class BomDocumentDetailSerializer(BomDocumentListSerializer):
     def get_approved_by_name(self, obj: BomDocument) -> str | None:
         return str(obj.approved_by) if obj.approved_by_id else None
 
-    @extend_schema_field(BomPermissionsSerializer)
-    def get_permissions(self, obj: BomDocument) -> dict[str, bool]:
+    def to_representation(self, instance: BomDocument):
+        self._prime_perm_cache(instance)
+        return super().to_representation(instance)
+
+    def _prime_perm_cache(self, obj: BomDocument) -> dict:
+        existing = self.context.get("_bom_perm_cache")
+        if existing is not None and existing.get("bom_id") == obj.pk:
+            return existing
         request = self.context.get("request")
         user = getattr(request, "user", None)
+        is_draft = obj.status == BomStatus.DRAFT
         if not user or not getattr(user, "is_authenticated", False):
-            return {
-                "can_manage": False,
-                "can_approve": False,
-                "can_edit_dept": False,
-                "can_submit": False,
-                "can_create_revision": False,
-                "can_manage_procurement": False,
+            cache = {
+                "bom_id": obj.pk,
+                "is_draft": is_draft,
+                "is_manager": False,
+                "headed_participating": set(),
+                "assigned_subsystems": set(),
             }
+            self.context["_bom_perm_cache"] = cache
+            return cache
+
         project = obj.project
-        # Fast-path O(1) permission resolution (1 query max for superusers/PMs/owning-team admins)
-        # so GET /api/bom/<pk>/ stays strictly within the <= 7 SQL query budget.
         mgr = False
         if user.is_superuser or project.project_manager_id == user.pk or (
             project.parent_project_id and project.parent_project.project_manager_id == user.pk
@@ -441,13 +516,7 @@ class BomDocumentDetailSerializer(BomDocumentListSerializer):
             mgr = True
         else:
             from apps.members.access import ADMIN_ROLES, BOARD_UNIT, BUREAU_MEMBER_ROLE
-            from apps.members.models import (
-                TECHNICAL_DEPT_TYPES,
-                TECHNICAL_TEAM_TYPES,
-                MemberRoleType,
-                Membership,
-                OrgUnitType,
-            )
+            from apps.members.models import MemberRoleType, Membership, OrgUnitType
 
             active_rows = list(
                 Membership.objects.filter(member_id=user.pk, end_date__isnull=True).values_list(
@@ -461,14 +530,14 @@ class BomDocumentDetailSerializer(BomDocumentListSerializer):
                 )
             )
             for ou_id, ou_code, ou_type, ou_parent_id, ou_parent_type, r_type, r_code in active_rows:
-                if ou_code == BOARD_UNIT or r_code in ADMIN_ROLES:
+                if (ou_code == BOARD_UNIT and r_type == MemberRoleType.ADMIN) or r_code in ADMIN_ROLES:
                     mgr = True
                     break
-                is_direct_team = ou_id == project.org_unit_id and ou_type in TECHNICAL_TEAM_TYPES
+                is_direct_team = ou_id == project.org_unit_id and ou_type == OrgUnitType.TECHNICAL_TEAM
                 is_team_board = (
-                    ou_type in (OrgUnitType.GOVERNING_BODY, *TECHNICAL_DEPT_TYPES)
+                    ou_type in (OrgUnitType.GOVERNING_BODY, OrgUnitType.TECHNICAL_DEPARTMENT)
                     and ou_parent_id == project.org_unit_id
-                    and ou_parent_type in TECHNICAL_TEAM_TYPES
+                    and ou_parent_type == OrgUnitType.TECHNICAL_TEAM
                 )
                 if (
                     (is_direct_team or is_team_board)
@@ -480,15 +549,58 @@ class BomDocumentDetailSerializer(BomDocumentListSerializer):
             if not mgr:
                 mgr = is_bom_manager(user, project)
 
+        headed_participating: set[int] = set()
+        assigned_subsystems: set[int] = set()
+        if not mgr:
+            from apps.bom.permissions import _headed_org_unit_ids, _project_participating_org_ids
+            from apps.subsystems.models import MemberSubsystem
+
+            user_headed = _headed_org_unit_ids(user)
+            if user_headed:
+                headed_participating = user_headed & _project_participating_org_ids(project)
+            assigned_subsystems = set(
+                MemberSubsystem.objects.filter(
+                    member_id=user.pk, end_date__isnull=True, subsystem__project_id=project.id
+                ).values_list("subsystem_id", flat=True)
+            )
+
+        cache = {
+            "bom_id": obj.pk,
+            "is_draft": is_draft,
+            "is_manager": mgr,
+            "headed_participating": headed_participating,
+            "assigned_subsystems": assigned_subsystems,
+        }
+        self.context["_bom_perm_cache"] = cache
+        return cache
+
+    @extend_schema_field(BomPermissionsSerializer)
+    def get_permissions(self, obj: BomDocument) -> dict[str, bool]:
+        request = self.context.get("request")
+        user = getattr(request, "user", None)
+        if not user or not getattr(user, "is_authenticated", False):
+            return {
+                "can_manage": False,
+                "can_approve": False,
+                "can_edit_dept": False,
+                "can_contribute": False,
+                "can_submit": False,
+                "can_create_revision": False,
+                "can_manage_procurement": False,
+            }
+        cache = self._prime_perm_cache(obj)
+        mgr = cache["is_manager"]
         approver = mgr
-        dept_ed = True if mgr else is_bom_dept_editor_or_manager(user, project)
+        dept_ed = mgr or bool(cache["headed_participating"])
+        has_sub_contrib = dept_ed or bool(cache["assigned_subsystems"])
         return {
             "can_manage": mgr,
-            "can_approve": approver,
+            "can_approve": approver and (obj.submitted_by_id != user.pk or user.is_superuser),
             "can_edit_dept": dept_ed,
+            "can_contribute": has_sub_contrib,
             "can_submit": mgr and obj.status == BomStatus.DRAFT,
             "can_create_revision": mgr and obj.status in (BomStatus.APPROVED, BomStatus.SUPERSEDED),
-            "can_manage_procurement": mgr,
+            "can_manage_procurement": mgr and obj.status == BomStatus.APPROVED,
         }
 
 

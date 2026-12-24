@@ -13,7 +13,7 @@ import {
 
 const TODAY = "2026-10-18";
 const media = unit(1, "Media & Scientific Journalism Department");
-const powertrain = unit(2, "Powertrain", { type: "fs_department" });
+const powertrain = unit(2, "Powertrain", { type: "technical_department" });
 const journalist = role(1, "Lead Journalist", { is_leadership: true });
 const engineer = role(2, "Powertrain Engineer");
 
@@ -76,8 +76,8 @@ describe("search", () => {
   it("includes every descendant unit recursively when filtering or searching by a parent org unit", () => {
     const root = unit(10, "ENP Racing Team", { type: "root" });
     const proj = unit(11, "Project Department", { parent: 10 });
-    const fs = unit(12, "Formula Student Team", { type: "fs_team", parent: 11 });
-    const elec = unit(13, "Electronics", { type: "fs_department", parent: 12 });
+    const fs = unit(12, "Formula Student Team", { type: "technical_team", parent: 11 });
+    const elec = unit(13, "Electronics", { type: "technical_department", parent: 12 });
     const rov = unit(14, "MATE ROV Team", { type: "technical_team", parent: 11 });
     const rovSw = unit(15, "ROV Software", { type: "technical_department", parent: 14 });
     const rovVision = unit(16, "ROV Vision", { type: "technical_department", parent: 15 });
@@ -126,9 +126,9 @@ describe("search", () => {
     const board = unit(2, "Board of Directors", { type: "governing_body", parent: 1 });
     const mediaDept = unit(3, "Media Department", { type: "club_department", parent: 1 });
     const projDept = unit(4, "Project Department", { type: "club_department", parent: 1 });
-    const fs = unit(10, "Formula Student Team", { type: "fs_team", parent: 4 });
-    const fsBoard = unit(11, "Team Board", { type: "fs_department", parent: 10 });
-    const fsAero = unit(12, "Aerodynamics", { type: "fs_department", parent: 10 });
+    const fs = unit(10, "Formula Student Team", { type: "technical_team", parent: 4 });
+    const fsBoard = unit(11, "Team Board", { type: "technical_department", parent: 10 });
+    const fsAero = unit(12, "Aerodynamics", { type: "technical_department", parent: 10 });
     const rov = unit(16, "MATE ROV Team", { type: "technical_team", parent: 4 });
     const rovSw = unit(17, "ROV Software", { type: "technical_department", parent: 16 });
 
@@ -151,8 +151,8 @@ describe("search", () => {
   it("evaluates unit, role_type, and member_level on the same active membership", () => {
     const root = unit(1, "ENP Racing Team", { type: "root", parent: null });
     const bureau = unit(2, "Executive Bureau", { type: "governing_body", parent: 1 });
-    const fs = unit(10, "Formula Student Team", { type: "fs_team", parent: 1 });
-    const aero = unit(11, "Aerodynamics", { type: "fs_department", parent: 10 });
+    const fs = unit(10, "Formula Student Team", { type: "technical_team", parent: 1 });
+    const aero = unit(11, "Aerodynamics", { type: "technical_department", parent: 10 });
     const units = [root, bureau, fs, aero];
 
     const adminRole = role(10, "Executive Bureau Member", { is_leadership: true, role_type: "admin" });
@@ -217,14 +217,12 @@ describe("search", () => {
 });
 
 describe("unit role scopes", () => {
-  it("maps Formula Student, technical project, and club units to the right role scopes", () => {
-    expect(scopeOfUnit("fs_team")).toBe("fs_team");
-    expect(scopeOfUnit("fs_department")).toBe("fs_team");
-    expect(scopeOfUnit("technical_team")).toBe("technical_project");
-    expect(scopeOfUnit("technical_department")).toBe("technical_project");
+  it("maps technical and club units strictly 1-to-1 to their role scopes", () => {
+    expect(scopeOfUnit("technical_team")).toBe("technical");
+    expect(scopeOfUnit("technical_department")).toBe("technical");
     expect(scopeOfUnit("club_department")).toBe("club");
-    expect(allowedScopesOfUnit("fs_department")).toEqual(["fs_team"]);
-    expect(allowedScopesOfUnit("technical_team")).toEqual(["technical_project", "club"]);
+    expect(allowedScopesOfUnit("technical_department")).toEqual(["technical"]);
+    expect(allowedScopesOfUnit("technical_team")).toEqual(["technical"]);
     expect(allowedScopesOfUnit("club_pole")).toEqual(["club"]);
   });
 });

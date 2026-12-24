@@ -82,7 +82,7 @@ class MeetingSerializer(serializers.ModelSerializer):
         mine = self.mine(meeting)
         open_ = meeting.status == MeetingStatus.PLANNED
         return {
-            "edit": open_ and access.can_schedule(),
+            "edit": open_ and access.can_manage_meeting(meeting),
             "run": open_ and access.can_run(meeting),
             "check_in": bool(
                 open_ and mine is not None and mine.checked_in_at is None and meeting.attendance_confirmed_at is None
@@ -108,6 +108,15 @@ class AttendanceSerializer(serializers.ModelSerializer):
             "excuse_note", "excuse_requested_at", "excuse_decided_by", "excuse_decided_at", "excuse_decision_note",
         ]
         read_only_fields = fields
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        request = self.context.get("request")
+        if request is not None and not meeting_access_for(request).sees_private_excuse(instance):
+            data["excuse_reason"] = ""
+            data["excuse_note"] = ""
+            data["excuse_decision_note"] = ""
+        return data
 
 
 class DecisionSerializer(serializers.ModelSerializer):
@@ -154,12 +163,12 @@ class MeetingDetailSerializer(MeetingSerializer):
 
     @extend_schema_field(AttendanceSerializer(many=True))
     def get_attendances(self, meeting):
-        """Everyone's for those who run it (and the bureau), else the viewer's own."""
+        """Everyone's for those who run it (and authorized leaders), else the viewer's own."""
         rows = meeting.attendances.all()
         if not meeting_access_for(self.context["request"]).sees_everyone(meeting):
             viewer = self.context["request"].user
             rows = [row for row in rows if row.member_id == viewer.pk]
-        return AttendanceSerializer(rows, many=True).data
+        return AttendanceSerializer(rows, many=True, context=self.context).data
 
 
 class MeetingWriteSerializer(serializers.ModelSerializer):

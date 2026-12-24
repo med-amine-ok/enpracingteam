@@ -11,6 +11,7 @@ from django.utils.translation import gettext as _
 from rest_framework.exceptions import PermissionDenied, ValidationError
 
 from apps.communication import notify
+from apps.members.access import is_club_system_admin
 
 from .models import (
     UNAVAILABLE_STATUSES, EquipmentCertification, EquipmentMaintenance, EquipmentReservation, EquipmentStatus,
@@ -111,6 +112,8 @@ def record_maintenance(equipment, actor, performed_at, description, cost, status
 
 
 def certify(equipment, member, actor, note=""):
+    if member.pk == actor.pk and not is_club_system_admin(actor):
+        raise PermissionDenied(_("You cannot certify yourself on workshop equipment."))
     if not member.is_active:
         raise ValidationError({"member_id": [_("This account is inactive.")]})
     if equipment.certifications.filter(member=member, revoked_at__isnull=True).exists():
@@ -155,6 +158,8 @@ def check_requested(loan):
 def approve(loan, actor):
     """Handed out: the equipment leaves the workshop."""
     check_requested(loan)
+    if loan.borrower_id == actor.pk and not is_club_system_admin(actor):
+        raise PermissionDenied(_("You cannot approve your own equipment loan request."))
     equipment = loan.equipment
     if equipment.status == EquipmentStatus.BORROWED or equipment.loans.filter(status=LoanStatus.OUT).exists():
         raise ValidationError({"detail": _("It is already lent out.")})

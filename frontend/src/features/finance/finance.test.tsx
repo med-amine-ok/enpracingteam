@@ -1,9 +1,10 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { fetchMe } from "@/features/auth/api";
 import { fetchMembers, fetchOrgUnits } from "@/features/members/api";
 import { clubToday } from "@/lib/dates";
-import { member, unit } from "@/test/fixtures";
+import { me, member, unit } from "@/test/fixtures";
 import { renderWithProviders } from "@/test/render";
 import {
   changeBudget,
@@ -43,6 +44,7 @@ vi.mock("@/i18n/navigation", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/i18n/navigation")>()),
   useRouter: () => router,
 }));
+vi.mock("@/features/auth/api", () => ({ fetchMe: vi.fn() }));
 vi.mock("@/features/members/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/features/members/api")>()),
   fetchMembers: vi.fn(),
@@ -67,9 +69,9 @@ vi.mock("./api", async (importOriginal) => ({
   deleteSponsor: vi.fn(),
 }));
 
-const FS = unit(1, "Équipe FS", { type: "fs_team" });
-const ELEC = unit(2, "Électronique", { type: "fs_department", parent: 1 });
-const AERO = unit(3, "Aérodynamique", { type: "fs_department", parent: 1 });
+const FS = unit(1, "Équipe FS", { type: "technical_team" });
+const ELEC = unit(2, "Électronique", { type: "technical_department", parent: 1 });
+const AERO = unit(3, "Aérodynamique", { type: "technical_department", parent: 1 });
 const OFFICE = unit(4, "Bureau des projets");
 
 function budget(orgUnit: typeof FS, overrides: Partial<Budget> = {}): Budget {
@@ -123,7 +125,7 @@ function expense(id: number, overrides: Partial<Expense> = {}): Expense {
     id,
     budget: {
       id: 2,
-      org_unit: { id: 2, code: null, name: "Électronique", type: "fs_department" },
+      org_unit: { id: 2, code: null, name: "Électronique", type: "technical_department" },
       fiscal_year: "2026-2027",
     },
     fiscal_year: "2026-2027",
@@ -155,6 +157,7 @@ const TAXI = expense(3, {
 beforeEach(() => {
   address.search = new URLSearchParams();
   router.push.mockReset();
+  vi.mocked(fetchMe).mockResolvedValue(me({ capabilities: { ...me().capabilities, can_access_finance: true } }));
   vi.mocked(fetchFinanceSummary).mockReset().mockResolvedValue(summary());
   vi.mocked(fetchOrgUnits).mockResolvedValue([FS, ELEC, AERO, OFFICE]);
   vi.mocked(fetchBudgets).mockReset().mockResolvedValue([ELEC_BUDGET, FS_BUDGET, AERO_BUDGET]);

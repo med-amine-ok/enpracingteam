@@ -57,10 +57,7 @@ function Dashboard() {
   const departments = useMemo(
     () =>
       (units.data ?? [])
-        .filter(
-          (u) =>
-            u.type === "fs_department" || u.type === "technical_department" || u.type === "club_department",
-        )
+        .filter((u) => u.type === "technical_department" || u.type === "club_department")
         .sort((a, b) => a.name.localeCompare(b.name)),
     [units.data],
   );

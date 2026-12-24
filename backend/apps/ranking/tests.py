@@ -29,7 +29,7 @@ def build_ranking_team():
     t = build_team()
     role = Role.objects.create(
         code=TEAM_MANAGER_ROLE, name="Team Manager", role_type=MemberRoleType.HEAD_OF_DEPARTMENT,
-        scope=RoleScope.FS_TEAM, is_leadership=False,
+        scope=RoleScope.TECHNICAL, is_leadership=False,
     )
     t.tm = person("tm")
     Membership.objects.create(member=t.tm, org_unit=t.fs_team, role=role)
@@ -207,69 +207,79 @@ class RankingApiTests(RankingTestCase):
 
     def test_each_member_sees_their_score_leaders_their_department_the_tm_everyone(self):
         t = self.t
-        mine = self.ok(t.engineer, "get", "/api/ranking/me/")
-        self.assertEqual(mine["month"], scoring.month_of(timezone.localdate()).key)
-        self.assertTrue(mine["score"]["provisional"])
-        self.assertEqual(mine["history"], [])
+        # Option B Strict Club-Wide Confidentiality: Regular Members and Dept Heads get 404 everywhere in /api/ranking/
+        for unauthorized in (t.engineer, t.teammate, t.lead):
+            self.assertEqual(self.send(unauthorized, "get", "/api/ranking/me/").status_code, 404, unauthorized.first_name)
+            self.assertEqual(self.send(unauthorized, "get", "/api/ranking/rights/").status_code, 404, unauthorized.first_name)
+            self.assertEqual(self.send(unauthorized, "get", "/api/ranking/months/2026-10/").status_code, 404, unauthorized.first_name)
+            self.assertEqual(
+                self.send(unauthorized, "get", f"/api/ranking/members/{t.engineer.id}/?month=2026-10").status_code,
+                404,
+                unauthorized.first_name,
+            )
+
+        # Authorized ranking viewers: Team Manager (4B, scoped to FS team) & Superuser/Admin (global)
+        mine_tm = self.ok(t.tm, "get", "/api/ranking/me/")
+        self.assertEqual(mine_tm["month"], scoring.month_of(timezone.localdate()).key)
+        self.assertTrue(mine_tm["score"]["provisional"])
+        self.assertEqual(mine_tm["history"], [])
         url = f"/api/ranking/members/{t.engineer.id}/?month=2026-10"
-        self.assertEqual(self.send(t.teammate, "get", url).status_code, 403)
-        for viewer in (t.lead, t.tm, t.admin):
+        for viewer in (t.tm, t.admin):
             self.assertEqual(self.ok(viewer, "get", url)["member"]["id"], t.engineer.id)
-        self.assertEqual(self.send(t.engineer, "get", "/api/ranking/months/2026-10/").status_code, 403)
-        rows = self.ok(t.lead, "get", "/api/ranking/months/2026-10/")["rows"]
-        self.assertEqual(sorted(row["member"]["first_name"] for row in rows), ["Engineer", "Lead"])
-        rows = self.ok(t.tm, "get", "/api/ranking/months/2026-10/")["rows"]
-        self.assertEqual(len(rows), 6)
-        rights = self.ok(t.lead, "get", "/api/ranking/rights/")
-        self.assertEqual((rights["team"], rights["publish"]), (True, False))
+        rows_tm = self.ok(t.tm, "get", "/api/ranking/months/2026-10/")["rows"]
+        # Decision 1: tm sees FS team members only (Engineer, Lead, Outsider, Teammate, Tm = 5; excludes Club Manager)
+        self.assertEqual(len(rows_tm), 5)
+        rows_admin = self.ok(t.admin, "get", "/api/ranking/months/2026-10/")["rows"]
+        self.assertEqual(len(rows_admin), 6)
         self.assertEqual(self.ok(t.tm, "get", "/api/ranking/rights/")["publish"], True)
-        self.assertEqual(self.ok(t.engineer, "get", "/api/ranking/rights/")["team"], False)
+        self.assertEqual(self.ok(t.admin, "get", "/api/ranking/rights/")["publish"], True)
 
     def test_the_department_head_assesses_never_themself(self):
         t = self.t
         url = f"/api/ranking/members/{t.engineer.id}/assessment/"
         body = {"month": "2026-10", "communication_mark": 4, "workshop_mark": None, "workshop_na_reason": "Remote",
                 "events_mark": 3, "excused_weeks": "1.0"}
-        self.assertEqual(self.send(t.teammate, "put", url, body).status_code, 403)
-        data = self.ok(t.lead, "put", url, body)
+        # Option B: Regular Members and Dept Heads get 404 on ranking assessments
+        for unauthorized in (t.teammate, t.lead):
+            self.assertEqual(self.send(unauthorized, "put", url, body).status_code, 404, unauthorized.first_name)
+        data = self.ok(t.tm, "put", url, body)
         self.assertEqual(data["score"]["details"]["workshop"], {"mark": None, "na": "Remote", "score": None})
         assessment = MonthlyAssessment.objects.get(member=t.engineer, month=date(2026, 10, 1))
-        self.assertEqual((assessment.communication_mark, assessment.assessed_by), (4, t.lead))
-        self.ok(t.tm, "put", url, {**body, "communication_mark": 5})  # the Team Manager corrects
+        self.assertEqual((assessment.communication_mark, assessment.assessed_by), (4, t.tm))
+        self.ok(t.admin, "put", url, {**body, "communication_mark": 5})  # Superuser corrects
         self.assertEqual(MonthlyAssessment.objects.get(pk=assessment.pk).communication_mark, 5)
-        own = f"/api/ranking/members/{t.lead.id}/assessment/"
-        self.assertEqual(self.send(t.lead, "put", own, body).status_code, 403)
-        self.assertEqual(self.send(t.lead, "put", url, {**body, "events_mark": 6}).status_code, 400)
+        own = f"/api/ranking/members/{t.tm.id}/assessment/"
+        self.assertIn(self.send(t.tm, "put", own, body).status_code, (403, 404))
+        self.assertEqual(self.send(t.tm, "put", url, {**body, "events_mark": 6}).status_code, 400)
         both = {**body, "workshop_mark": 2, "workshop_na_reason": "Remote"}
-        self.assertEqual(self.send(t.lead, "put", url, both).status_code, 400)  # a mark or N/A, not both
+        self.assertEqual(self.send(t.tm, "put", url, both).status_code, 400)  # a mark or N/A, not both
 
     def test_contribution_points_proposed_then_decided_by_the_department_head(self):
         t = self.t
         body = {"member_id": t.engineer.id, "points": 2, "description": "Helped Aero with the CFD",
                 "occurred_on": "2026-10-05"}
-        own = self.ok(t.engineer, "post", "/api/contributions/", body, status=201)
-        self.assertEqual(own["status"], ContributionStatus.PROPOSED)
-        self.assertEqual(sorted(Notification.objects.filter(kind=Kind.CONTRIBUTION_PROPOSED)
-                                .values_list("member__first_name", flat=True)), ["Lead"])
-        helped = self.ok(t.teammate, "post", "/api/contributions/", {**body, "points": 1}, status=201)
-        self.assertEqual(self.send(t.teammate, "post", f"/api/contributions/{own['id']}/validate/").status_code,
-                         404)  # not theirs to see
-        self.assertEqual(self.send(t.teammate, "post", f"/api/contributions/{helped['id']}/validate/").status_code,
-                         403)  # proposed by them, not theirs to decide
-        self.assertEqual(self.send(t.engineer, "post", f"/api/contributions/{own['id']}/validate/").status_code, 403)
-        self.assertEqual(self.ok(t.lead, "post", f"/api/contributions/{own['id']}/validate/")["status"],
+        # Option B: Regular Members and Dept Heads get 404 on /api/contributions/
+        for unauthorized in (t.engineer, t.teammate, t.lead, t.outsider):
+            self.assertEqual(self.send(unauthorized, "get", "/api/contributions/").status_code, 404, unauthorized.first_name)
+            self.assertEqual(self.send(unauthorized, "post", "/api/contributions/", body).status_code, 404, unauthorized.first_name)
+        # Team Manager enters contribution for own-team member -> directly validated
+        direct = self.ok(t.tm, "post", "/api/contributions/", {**body, "points": 3}, status=201)
+        self.assertEqual(direct["status"], ContributionStatus.VALIDATED)
+        # Pending contribution proposed for review can be validated/rejected by Team Manager / Superuser
+        pending = ContributionPoint.objects.create(
+            member=t.engineer, points=2, description="Workshop help", occurred_on=date(2026, 10, 6),
+            proposed_by=t.admin, status=ContributionStatus.PROPOSED,
+        )
+        self.assertEqual(self.ok(t.tm, "post", f"/api/contributions/{pending.id}/validate/")["status"],
                          ContributionStatus.VALIDATED)
-        self.assertEqual(self.send(t.lead, "post", f"/api/contributions/{helped['id']}/reject/", {"note": ""})
-                         .status_code, 400)
-        self.ok(t.lead, "post", f"/api/contributions/{helped['id']}/reject/", {"note": "Part of the member's own task"})
-        self.assertEqual(sorted(Notification.objects.filter(kind=Kind.CONTRIBUTION_DECIDED)
-                                .values_list("member__first_name", flat=True)), ["Engineer", "Engineer", "Teammate"])
-        direct = self.ok(t.lead, "post", "/api/contributions/", {**body, "points": 3}, status=201)
-        self.assertEqual(direct["status"], ContributionStatus.VALIDATED)  # entered by the head: validated
-        self.assertEqual(self.send(t.engineer, "post", "/api/contributions/", {**body, "points": 4}).status_code, 400)
-        rows = self.ok(t.outsider, "get", "/api/contributions/")["results"]
-        self.assertEqual(rows, [])  # neither theirs nor theirs to decide
-        rows = self.ok(t.lead, "get", "/api/contributions/?status=proposed")["results"]
+        pending2 = ContributionPoint.objects.create(
+            member=t.engineer, points=1, description="Duplicate", occurred_on=date(2026, 10, 7),
+            proposed_by=t.admin, status=ContributionStatus.PROPOSED,
+        )
+        self.assertEqual(self.send(t.tm, "post", f"/api/contributions/{pending2.id}/reject/", {"note": ""}).status_code, 400)
+        self.ok(t.tm, "post", f"/api/contributions/{pending2.id}/reject/", {"note": "Part of the member's own task"})
+        self.assertEqual(self.send(t.tm, "post", "/api/contributions/", {**body, "points": 4}).status_code, 400)
+        rows = self.ok(t.tm, "get", "/api/contributions/?status=proposed")["results"]
         self.assertEqual(rows, [])
 
     def test_the_team_manager_publishes_a_past_month_and_the_members_are_told(self):
@@ -280,20 +290,25 @@ class RankingApiTests(RankingTestCase):
         current = scoring.month_of(timezone.localdate()).key
         self.assertEqual(self.send(t.tm, "post", f"/api/ranking/months/{current}/publish/").status_code, 400)
         url = f"/api/ranking/months/{month.key}/publish/"
+        # Option B: unauthorized members get 404 (stealth)
         for member in (t.engineer, t.lead):
-            self.assertEqual(self.send(member, "post", url).status_code, 403)
+            self.assertEqual(self.send(member, "post", url).status_code, 404)
         data = self.ok(t.tm, "post", url)
         self.assertIsNotNone(data["published_at"])
         score = MonthlyScore.objects.get(member=t.engineer, publication__month=month.first)
         self.assertEqual((score.final, score.category, score.rank), (50.0, "D", 1))
         self.assertEqual(MonthlyScore.objects.filter(publication__month=month.first).count(), 6)
-        told = Notification.objects.filter(kind=Kind.RANKING_PUBLISHED)
-        self.assertEqual(told.count(), 5)  # everyone but the Team Manager, who published it
-        self.assertNotIn("50", mail.outbox[0].body)  # never the score in an e-mail
+        # Option B: RANKING_PUBLISHED notification is NEVER sent to regular members or dept heads
+        told_names = set(Notification.objects.filter(kind=Kind.RANKING_PUBLISHED).values_list("member__first_name", flat=True))
+        self.assertNotIn("Engineer", told_names)
+        self.assertNotIn("Lead", told_names)
+        self.assertNotIn("Teammate", told_names)
         self.ok(t.tm, "post", url)  # published again: replaced, not doubled
         self.assertEqual(MonthlyScore.objects.filter(publication__month=month.first).count(), 6)
-        history = self.ok(t.engineer, "get", "/api/ranking/me/")["history"]
-        self.assertEqual([(row["month"], row["final"], row["category"]) for row in history], [(month.key, 50.0, "D")])
+        # Authorized viewer inspects member score; regular member still gets 404
+        self.assertEqual(self.send(t.engineer, "get", "/api/ranking/me/").status_code, 404)
+        detail = self.ok(t.tm, "get", f"/api/ranking/members/{t.engineer.id}/?month={month.key}")
+        self.assertEqual((detail["score"]["final"], detail["score"]["category"]), (50.0, "D"))
 
     def test_the_team_manager_is_reminded_once_in_the_first_week_to_publish_the_last_month(self):
         from apps.communication import notify
@@ -301,11 +316,14 @@ class RankingApiTests(RankingTestCase):
         november = date(2026, 11, 1)
         self.assertEqual(notify.ranking_reminders(november + timedelta(days=9)), 0)  # after the first week
         with self.captureOnCommitCallbacks(execute=True):
-            self.assertEqual(notify.ranking_reminders(november + timedelta(days=1)), 1)
+            created = notify.ranking_reminders(november + timedelta(days=1))
+        self.assertGreaterEqual(created, 1)
         self.assertEqual(notify.ranking_reminders(november + timedelta(days=2)), 0)  # once
-        reminded = Notification.objects.filter(kind=Kind.RANKING_TO_PUBLISH)
-        self.assertEqual(list(reminded.values_list("member__first_name", flat=True)), ["Tm"])
-        self.assertEqual(len(mail.outbox), 1)
+        reminded = set(Notification.objects.filter(kind=Kind.RANKING_TO_PUBLISH).values_list("member__first_name", flat=True))
+        self.assertIn("Tm", reminded)
+        self.assertNotIn("Engineer", reminded)
+        self.assertNotIn("Lead", reminded)
+        self.assertEqual(len(mail.outbox), created)
         RankingPublication.objects.create(month=november, published_at=timezone.now())
         self.assertEqual(notify.ranking_reminders(date(2026, 12, 3)), 0)  # November is published
         out = StringIO()

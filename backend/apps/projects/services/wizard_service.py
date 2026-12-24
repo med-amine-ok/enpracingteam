@@ -48,8 +48,6 @@ from apps.members.access import is_club_system_admin
 from apps.members.models import (
     CLUB_UNIT_TYPES,
     PREPARATORY_LEVELS,
-    TECHNICAL_DEPT_TYPES,
-    TECHNICAL_TEAM_TYPES,
     Member,
     MemberLevel,
     MemberRoleType,
@@ -99,6 +97,10 @@ from apps.subsystems.services import LifecycleService, MemberSubsystemService, S
 from apps.task_management.models import ProjectDepartment, Season
 
 MAX_SUBSYSTEM_DEPTH = 3
+
+PROGRAM_TEAM_BOARD_TEMP_ID = "tmp-org-team-board"
+PROGRAM_TEAM_LEAD_ROLE_TEMP_ID = "tmp-role-team-lead"
+PROGRAM_TEAM_MANAGER_ROLE_TEMP_ID = "tmp-role-team-manager"
 
 CLUB_WORKFLOW_STEPS: tuple[str, ...] = (
     "basics",
@@ -281,6 +283,197 @@ def _extract_members_and_assignments(payload: dict) -> dict[str, Any]:
         "project_members": list(assign.get("project_members") or []),
         "subsystem_assignments": list(assign.get("subsystem_assignments") or []),
     }
+
+
+def _is_staged_team_board_dept(dspec: Any) -> bool:
+    return isinstance(dspec, dict) and (
+        bool(dspec.get("is_team_board"))
+        or (dspec.get("temp_id") or "").strip() == PROGRAM_TEAM_BOARD_TEMP_ID
+    )
+
+
+def _is_staged_team_lead_role(rspec: Any) -> bool:
+    return isinstance(rspec, dict) and (
+        bool(rspec.get("is_team_board_lead"))
+        or (rspec.get("temp_id") or "").strip() == PROGRAM_TEAM_LEAD_ROLE_TEMP_ID
+    )
+
+
+def _is_staged_team_manager_role(rspec: Any) -> bool:
+    return isinstance(rspec, dict) and (
+        bool(rspec.get("is_team_board_manager"))
+        or (rspec.get("temp_id") or "").strip() == PROGRAM_TEAM_MANAGER_ROLE_TEMP_ID
+    )
+
+
+def _ensure_program_team_board_in_payload(
+    payload: dict,
+    workflow_type: str,
+    *,
+    seed_optional_team_manager: bool = False,
+) -> dict:
+    """
+    Backend source-of-truth initializer for Technical Programs:
+      - Automatically ensures every Technical Program has a mandatory Team Board department
+        and its predefined Team Lead (mandatory) + optional Team Manager roles (resolved
+        dynamically from `ProjectService.resolve_team_board_config()`).
+      - When switching a Technical draft to `part`, cleanly strips auto-seeded Program Team Board
+        placeholders so Part projects stay unaffected.
+    """
+    if workflow_type != WizardWorkflowType.TECHNICAL:
+        return payload
+
+    basics = payload.get("basics") or {}
+    _ptype, hierarchy_role = _normalize_basics_classification(basics, workflow_type=workflow_type)
+
+    if hierarchy_role != ProjectHierarchyRole.PROGRAM:
+        child_depts = payload.get("child_departments")
+        if isinstance(child_depts, dict) and isinstance(child_depts.get("new_departments"), list):
+            child_depts["new_departments"] = [
+                d for d in child_depts["new_departments"] if not _is_staged_team_board_dept(d)
+            ]
+        roles_step = payload.get("roles")
+        if isinstance(roles_step, dict) and isinstance(roles_step.get("new_roles"), list):
+            roles_step["new_roles"] = [
+                r
+                for r in roles_step["new_roles"]
+                if not (_is_staged_team_lead_role(r) or _is_staged_team_manager_role(r))
+            ]
+        return payload
+
+    cfg = ProjectService.resolve_team_board_config()
+    dept_cfg = cfg["department"]
+    lead_cfg = cfg["team_lead_role"]
+    mgr_cfg = cfg["team_manager_role"]
+
+    org_step = payload.get("org_structure") or {}
+    mode = (org_step.get("mode") or "").strip().lower()
+    owning_existing = None
+    if mode == "existing":
+        ex_id = _as_int(org_step.get("existing_org_unit_id"))
+        if ex_id is not None:
+            owning_existing = OrgUnit.objects.filter(pk=ex_id, is_active=True).first()
+
+    existing_board = (
+        ProjectService.find_team_board(owning_existing)
+        if owning_existing is not None
+        else None
+    )
+
+    child_depts = payload.setdefault("child_departments", {})
+    if not isinstance(child_depts, dict):
+        child_depts = {}
+        payload["child_departments"] = child_depts
+    existing_ids = list(child_depts.get("existing_org_unit_ids") or [])
+    new_depts = list(child_depts.get("new_departments") or [])
+
+    roles_step = payload.get("roles")
+    roles_was_empty = not isinstance(roles_step, dict) or (
+        not roles_step.get("new_roles") and not roles_step.get("selected_roles")
+    )
+    if not isinstance(roles_step, dict):
+        roles_step = {}
+        payload["roles"] = roles_step
+    new_roles = list(roles_step.get("new_roles") or [])
+
+    if existing_board is not None:
+        # Existing technical team already has a canonical Team Board (e.g. fs-team-board):
+        # auto-include it and drop any placeholder new Team Board entries.
+        if existing_board.id not in existing_ids:
+            existing_ids.insert(0, existing_board.id)
+        new_depts = [d for d in new_depts if not _is_staged_team_board_dept(d)]
+        new_roles = [
+            r
+            for r in new_roles
+            if not (_is_staged_team_lead_role(r) or _is_staged_team_manager_role(r))
+        ]
+        child_depts["existing_org_unit_ids"] = existing_ids
+        child_depts["new_departments"] = new_depts
+        roles_step["new_roles"] = new_roles
+        return payload
+
+    # New Technical Program (or existing technical team without a Team Board yet):
+    # guarantee mandatory Team Board department + mandatory Team Lead role (+ optional Team Manager).
+    board_entry = next((d for d in new_depts if _is_staged_team_board_dept(d)), None)
+    if board_entry is None:
+        board_entry = {
+            "temp_id": PROGRAM_TEAM_BOARD_TEMP_ID,
+            "name": dept_cfg["name"],
+            "short_name": dept_cfg["short_name"],
+            "type": OrgUnitType.TECHNICAL_DEPARTMENT,
+            "is_team_board": True,
+        }
+        new_depts.insert(0, board_entry)
+    else:
+        board_entry["temp_id"] = (board_entry.get("temp_id") or PROGRAM_TEAM_BOARD_TEMP_ID).strip()
+        board_entry["name"] = (board_entry.get("name") or dept_cfg["name"]).strip()
+        board_entry["short_name"] = (board_entry.get("short_name") or dept_cfg["short_name"]).strip()
+        board_entry["type"] = OrgUnitType.TECHNICAL_DEPARTMENT
+        board_entry["is_team_board"] = True
+
+    board_ref = board_entry["temp_id"]
+    child_depts["existing_org_unit_ids"] = existing_ids
+    child_depts["new_departments"] = new_depts
+
+    lead_entry = next((r for r in new_roles if _is_staged_team_lead_role(r)), None)
+    if lead_entry is None:
+        lead_entry = {
+            "temp_id": PROGRAM_TEAM_LEAD_ROLE_TEMP_ID,
+            "name": lead_cfg["name"],
+            "scope": RoleScope.TECHNICAL,
+            "role_type": MemberRoleType.ADMIN,
+            "permission_group_id": lead_cfg["permission_group_id"],
+            "default_scope_level": lead_cfg["default_scope_level"],
+            "org_unit_ref": board_ref,
+            "subsystem_ref": None,
+            "can_be_project_manager": True,
+            "is_leadership": True,
+            "grants_executive_bureau": False,
+            "is_project_specific": True,
+            "is_team_board_lead": True,
+        }
+        new_roles.insert(0, lead_entry)
+    else:
+        lead_entry["org_unit_ref"] = board_ref
+        lead_entry["subsystem_ref"] = None
+        lead_entry["can_be_project_manager"] = True
+        lead_entry["is_leadership"] = True
+        lead_entry["role_type"] = MemberRoleType.ADMIN
+        lead_entry["is_team_board_lead"] = True
+
+    if seed_optional_team_manager or roles_was_empty:
+        mgr_entry = next((r for r in new_roles if _is_staged_team_manager_role(r)), None)
+        if mgr_entry is None:
+            mgr_entry = {
+                "temp_id": PROGRAM_TEAM_MANAGER_ROLE_TEMP_ID,
+                "name": mgr_cfg["name"],
+                "scope": RoleScope.TECHNICAL,
+                "role_type": MemberRoleType.ADMIN,
+                "permission_group_id": mgr_cfg["permission_group_id"],
+                "default_scope_level": mgr_cfg["default_scope_level"],
+                "org_unit_ref": board_ref,
+                "subsystem_ref": None,
+                "can_be_project_manager": False,
+                "is_leadership": True,
+                "grants_executive_bureau": False,
+                "is_project_specific": True,
+                "is_team_board_manager": True,
+            }
+            insert_at = 1 if len(new_roles) >= 1 else len(new_roles)
+            new_roles.insert(insert_at, mgr_entry)
+        else:
+            mgr_entry["org_unit_ref"] = board_ref
+            mgr_entry["subsystem_ref"] = None
+            mgr_entry["can_be_project_manager"] = False
+            mgr_entry["is_leadership"] = True
+            mgr_entry["role_type"] = MemberRoleType.ADMIN
+            mgr_entry["is_team_board_manager"] = True
+
+    roles_step["new_roles"] = new_roles
+    if mode == "new" and "selected_roles" not in roles_step:
+        roles_step["selected_roles"] = []
+
+    return payload
 
 
 def _prune_downstream_payload(payload: dict, workflow_type: str) -> dict:
@@ -754,7 +947,6 @@ class ProjectWizardService:
 
         dept_projet = next((u for u in active_units if u.code == "dept-projet"), None)
         root_unit = next((u for u in active_units if u.type == OrgUnitType.ROOT), None)
-        fs_team = next((u for u in active_units if u.code == "fs-team"), None)
 
         programs = list(
             Project.objects.filter(
@@ -991,8 +1183,8 @@ class ProjectWizardService:
                 "root_org_unit_id": root_unit.id if root_unit else None,
                 "project_department_id": dept_projet.id if dept_projet else None,
                 "default_technical_parent_id": dept_projet.id if dept_projet else None,
-                "fs_team_id": fs_team.id if fs_team else None,
             },
+            "program_team_board_defaults": ProjectService.resolve_team_board_config(),
             "programs": programs,
             "technical_programs": technical_programs,
             "technical_projects": technical_projects,
@@ -1034,6 +1226,10 @@ class ProjectWizardService:
                 }
             )
         payload = dict(initial_payload or {})
+        if workflow_type == WizardWorkflowType.TECHNICAL:
+            payload = _ensure_program_team_board_in_payload(
+                payload, workflow_type, seed_optional_team_manager=True
+            )
         return ProjectWizardDraft.objects.create(
             created_by=actor,
             workflow_type=workflow_type,
@@ -1140,6 +1336,13 @@ class ProjectWizardService:
                         }
                         if prev_mode != "existing" or prev_oid != parent_prog.org_unit_id:
                             payload = _prune_downstream_payload(payload, draft.workflow_type)
+                    payload = _ensure_program_team_board_in_payload(payload, draft.workflow_type)
+                    payload = _prune_downstream_payload(payload, draft.workflow_type)
+                elif (
+                    draft.workflow_type == WizardWorkflowType.TECHNICAL
+                    and norm_role == ProjectHierarchyRole.PROGRAM
+                ):
+                    payload = _ensure_program_team_board_in_payload(payload, draft.workflow_type)
 
             elif step_key == "org_structure":
                 mode = (cleaned_data.get("mode") or "").strip().lower()
@@ -1155,11 +1358,20 @@ class ProjectWizardService:
                 elif mode == "existing":
                     cleaned_data["new_org_unit"] = None
                 payload["org_structure"] = cleaned_data
+                payload = _ensure_program_team_board_in_payload(payload, draft.workflow_type)
                 payload = _prune_downstream_payload(payload, draft.workflow_type)
 
             elif step_key in ("child_departments", "subsystems"):
                 payload[step_key] = cleaned_data
+                if step_key == "child_departments":
+                    payload = _ensure_program_team_board_in_payload(payload, draft.workflow_type)
                 payload = _prune_downstream_payload(payload, draft.workflow_type)
+
+            elif step_key == "roles":
+                payload["roles"] = cleaned_data
+                payload = _ensure_program_team_board_in_payload(
+                    payload, draft.workflow_type, seed_optional_team_manager=False
+                )
 
             elif step_key == "members_assignments":
                 payload["members_assignments"] = cleaned_data
@@ -1569,11 +1781,11 @@ class ProjectWizardService:
                         else:
                             _register_participating_dept(owning_existing_org.id)
                     else:
-                        if owning_existing_org.type not in TECHNICAL_TEAM_TYPES:
+                        if owning_existing_org.type != OrgUnitType.TECHNICAL_TEAM:
                             add_err(
                                 "org_structure",
                                 "existing_org_unit_id",
-                                f"Technical projects must belong to an fs_team or technical_team (got '{owning_existing_org.type}').",
+                                f"Technical projects must belong to a technical_team (got '{owning_existing_org.type}').",
                             )
                         else:
                             proj_dept = OrgUnitService.get_project_department()
@@ -1793,11 +2005,11 @@ class ProjectWizardService:
                         f"Department id={did} does not exist or is inactive.",
                         item_ref=str(did),
                     )
-                elif dept.type not in TECHNICAL_DEPT_TYPES:
+                elif dept.type != OrgUnitType.TECHNICAL_DEPARTMENT:
                     add_err(
                         "child_departments",
                         "existing_org_unit_ids",
-                        f"Org unit '{dept.name}' must be a technical department (fs_department or technical_department).",
+                        f"Org unit '{dept.name}' must be a technical department (technical_department).",
                         item_ref=str(did),
                     )
                 elif owning_existing_org is None or dept.id not in existing_desc_ids:
@@ -1817,16 +2029,8 @@ class ProjectWizardService:
                 if owning_existing_org is not None
                 else (owning_new_org_spec["type"] if owning_new_org_spec else OrgUnitType.TECHNICAL_TEAM)
             )
-            allowed_child_types = (
-                frozenset({OrgUnitType.FS_DEPARTMENT, OrgUnitType.TECHNICAL_DEPARTMENT})
-                if owning_team_type == OrgUnitType.FS_TEAM
-                else frozenset({OrgUnitType.TECHNICAL_DEPARTMENT})
-            )
-            default_child_type = (
-                OrgUnitType.FS_DEPARTMENT
-                if owning_team_type == OrgUnitType.FS_TEAM
-                else OrgUnitType.TECHNICAL_DEPARTMENT
-            )
+            allowed_child_types = frozenset({OrgUnitType.TECHNICAL_DEPARTMENT})
+            default_child_type = OrgUnitType.TECHNICAL_DEPARTMENT
 
             for dspec in child_depts_step.get("new_departments") or []:
                 if not isinstance(dspec, dict):
@@ -1864,6 +2068,27 @@ class ProjectWizardService:
                         "departments",
                         "No technical child departments are selected or staged yet.",
                     )
+
+        is_program_draft = is_tech and hierarchy_role == ProjectHierarchyRole.PROGRAM
+        program_team_board_ref: int | str | None = None
+        if is_program_draft:
+            child_depts_check = payload.get("child_departments") or {}
+            for dspec in child_depts_check.get("new_departments") or []:
+                if _is_staged_team_board_dept(dspec):
+                    cand_tid = (dspec.get("temp_id") or "").strip()
+                    if cand_tid in participating_dept_set:
+                        program_team_board_ref = cand_tid
+                        break
+            if program_team_board_ref is None and owning_existing_org is not None:
+                ex_board = ProjectService.find_team_board(owning_existing_org)
+                if ex_board is not None and ex_board.id in participating_dept_set:
+                    program_team_board_ref = ex_board.id
+            if program_team_board_ref is None:
+                add_err(
+                    "child_departments",
+                    "team_board",
+                    "Every Technical Program must include a Team Board department.",
+                )
 
         # All org unit refs valid for roles/memberships (participating depts + owning team)
         valid_org_refs: set[int | str] = set(participating_dept_set)
@@ -2434,6 +2659,17 @@ class ProjectWizardService:
                     }
                 )
 
+        # New Technical Programs define their own Team Board + department roles (no external catalog role reuse).
+        if is_program_draft and mode == "new" and (
+            (roles_step.get("selected_roles") or []) or (roles_step.get("selected_role_ids") or [])
+        ):
+            add_err(
+                "roles",
+                "selected_roles",
+                "New Technical Programs must not select external club or team catalog roles; "
+                "use the automatically created Team Board roles and program-specific roles instead.",
+            )
+
         # Structured selected_roles (linked to chosen dept/subsystem)
         for idx, item in enumerate(roles_step.get("selected_roles") or []):
             iref = f"sel-role-{idx + 1}"
@@ -2526,7 +2762,7 @@ class ProjectWizardService:
 
             rscope = (
                 rspec.get("scope")
-                or (RoleScope.TECHNICAL_PROJECT if is_tech else RoleScope.CLUB)
+                or (RoleScope.TECHNICAL if is_tech else RoleScope.CLUB)
             ).strip()
             if rscope not in RoleScope.values:
                 add_err("roles", "scope", f"Invalid role scope '{rscope}'.", item_ref=tid)
@@ -3154,10 +3390,90 @@ class ProjectWizardService:
                 "At most one project member can be marked is_project_manager=True.",
             )
 
-        # 6c. Mandatory Project Manager validation
+        # 6c. Mandatory Project Manager / Canonical Team Lead validation
+        program_team_lead_role_refs: set[int | str] = set()
+        program_team_manager_role_refs: set[int | str] = set()
+        canonical_team_lead_role_name = ProjectService.resolve_team_board_config()["team_lead_role"]["name"]
+        if is_program_draft and program_team_board_ref is not None:
+            for tid, rspec in staged_roles_by_tid.items():
+                if rspec.get("resolved_org_ref") == program_team_board_ref:
+                    if _is_staged_team_lead_role(rspec) or (
+                        rspec.get("role_type") == MemberRoleType.ADMIN and rspec.get("can_be_project_manager")
+                    ):
+                        program_team_lead_role_refs.add(tid)
+                        canonical_team_lead_role_name = rspec["name"]
+                    elif _is_staged_team_manager_role(rspec) or (
+                        rspec.get("role_type") == MemberRoleType.ADMIN
+                        and not rspec.get("can_be_project_manager")
+                        and "manager" in (rspec.get("name") or "").lower()
+                    ):
+                        program_team_manager_role_refs.add(tid)
+            if isinstance(program_team_board_ref, int):
+                for r_id, r_name, r_can_pm, r_code in Role.objects.filter(
+                    role_type=MemberRoleType.ADMIN,
+                    memberships__org_unit_id=program_team_board_ref,
+                    memberships__end_date__isnull=True,
+                ).distinct().values_list("id", "name", "can_be_project_manager", "code"):
+                    if r_can_pm:
+                        program_team_lead_role_refs.add(r_id)
+                        canonical_team_lead_role_name = r_name
+                    elif "manager" in (r_name or "").lower() or "manager" in (r_code or "").lower():
+                        program_team_manager_role_refs.add(r_id)
+
+        board_team_lead_members: set[int | str] = set()
+        board_team_manager_members: set[int | str] = set()
+        if is_program_draft and program_team_board_ref is not None:
+            def _classify_board_role(raw_role_ref: Any, resolved_org: Any, resolved_member: Any) -> None:
+                if resolved_org != program_team_board_ref or resolved_member is None:
+                    return
+                n_rref = _norm_ref(raw_role_ref)
+                robj, _ = _resolve_role_ref(raw_role_ref)
+                if robj is None:
+                    return
+                if n_rref in program_team_lead_role_refs or (
+                    _role_meta(robj)[1] == MemberRoleType.ADMIN and _role_can_be_pm(robj)
+                ):
+                    board_team_lead_members.add(resolved_member)
+                elif n_rref in program_team_manager_role_refs or (
+                    _role_meta(robj)[1] == MemberRoleType.ADMIN
+                    and not _role_can_be_pm(robj)
+                    and "manager" in _role_meta(robj)[0].lower()
+                ):
+                    board_team_manager_members.add(resolved_member)
+
+            for oms in org_memberships_spec:
+                if not isinstance(oms, dict):
+                    continue
+                mref, _ = _resolve_member_ref(oms.get("member_ref"))
+                oref, _ = _resolve_org_ref(oms.get("org_unit_ref"))
+                _classify_board_role(oms.get("role_ref"), oref, mref)
+            for pms in proj_members_spec:
+                if not isinstance(pms, dict):
+                    continue
+                mref, _ = _resolve_member_ref(pms.get("member_ref"))
+                oref, _ = _resolve_org_ref(pms.get("org_unit_ref")) if pms.get("org_unit_ref") is not None else (None, None)
+                _classify_board_role(pms.get("role_ref"), oref, mref)
+
+            if len(board_team_lead_members) > 1:
+                add_err(
+                    assign_step_key,
+                    "project_manager_ref",
+                    "Team Board can have only one Team Lead (the Program's Project Manager).",
+                )
+            if board_team_lead_members and board_team_manager_members and (
+                board_team_lead_members & board_team_manager_members
+            ):
+                add_err(
+                    assign_step_key,
+                    "org_memberships",
+                    "Team Lead and Team Manager are distinct Team Board roles and cannot be assigned to the same member.",
+                )
+
         raw_pm_ref = ma["project_manager_ref"]
         if raw_pm_ref is None and len(explicit_pm_rows) == 1:
             raw_pm_ref = explicit_pm_rows[0].get("member_ref")
+        if raw_pm_ref is None and is_program_draft and len(board_team_lead_members) == 1:
+            raw_pm_ref = next(iter(board_team_lead_members))
 
         pm_ref_resolved: int | str | None = None
         pm_label: str = ""
@@ -3165,7 +3481,9 @@ class ProjectWizardService:
             add_err(
                 assign_step_key,
                 "project_manager_ref",
-                "A designated Project Manager (project_manager_ref) is mandatory to launch a project.",
+                "A designated Team Lead (Project Manager) is mandatory to launch a Technical Program."
+                if is_program_draft
+                else "A designated Project Manager (project_manager_ref) is mandatory to launch a project.",
             )
         else:
             pm_ref_resolved, pm_err = _resolve_member_ref(raw_pm_ref)
@@ -3173,14 +3491,38 @@ class ProjectWizardService:
                 add_err(assign_step_key, "project_manager_ref", pm_err)
             elif pm_ref_resolved is not None:
                 pm_label = _member_label(pm_ref_resolved)
-                # Early Charter Art. 14 check if give_manager_role() would place PM in dept-projet
+                if is_program_draft and len(board_team_lead_members) == 1:
+                    lead_mref = next(iter(board_team_lead_members))
+                    if lead_mref != pm_ref_resolved:
+                        add_err(
+                            assign_step_key,
+                            "project_manager_ref",
+                            "The Program's Project Manager must be the same member assigned as Team Lead on Team Board.",
+                        )
+                elif is_program_draft and program_team_board_ref is not None and not board_team_lead_members:
+                    # Program PM is canonically the Team Lead on Team Board (auto-reflected in preview & commit).
+                    board_team_lead_members.add(pm_ref_resolved)
+                    _record_dept_role(
+                        program_team_board_ref,
+                        pm_ref_resolved,
+                        canonical_team_lead_role_name,
+                        MemberRoleType.ADMIN,
+                        can_be_pm=True,
+                    )
+                    if pm_ref_resolved in board_team_manager_members:
+                        add_err(
+                            assign_step_key,
+                            "org_memberships",
+                            "Team Lead and Team Manager are distinct Team Board roles and cannot be assigned to the same member.",
+                        )
+                # Early Charter Art. 14 check if give_manager_role() or Team Board places PM in Project Department
                 if isinstance(pm_ref_resolved, int) and is_tech:
                     has_pm_role = Membership.objects.filter(
                         member_id=pm_ref_resolved,
                         end_date__isnull=True,
                         role__can_be_project_manager=True,
                     ).exists()
-                    if not has_pm_role and BUSINESS_UNIT in planned_member_unit_codes.get(pm_ref_resolved, set()):
+                    if (is_program_draft or not has_pm_role) and BUSINESS_UNIT in planned_member_unit_codes.get(pm_ref_resolved, set()):
                         add_err(
                             assign_step_key,
                             "project_manager_ref",
@@ -3306,11 +3648,26 @@ class ProjectWizardService:
             d_name = org_meta_by_ref.get(d_ref, {}).get("name", str(d_ref))
             heads_list = dept_heads_preview.get(d_ref, [])
             members_list = dept_members_preview.get(d_ref, [])
+            if is_program_draft and d_ref == program_team_board_ref:
+                # Program Team Board strictly requires its mandatory Team Lead (= Project Manager);
+                # Team Manager and additional board roles are strictly optional.
+                has_head = len(board_team_lead_members) == 1
+                has_member = has_head
+                dept_verification[d_ref] = {"has_head": has_head, "has_member": has_member}
+                if not has_head:
+                    add_err(
+                        assign_step_key,
+                        "department_head",
+                        f"Department '{d_name}' must have a Team Lead (Project Manager) assigned.",
+                        item_ref=str(d_ref),
+                    )
+                continue
+
             distinct_admin_refs = {
                 e["member_ref"] for e in heads_list if e.get("role_type") == MemberRoleType.ADMIN
             }
             has_head = len(heads_list) > 0
-            # Multi-member leadership/board departments (all roles are ADMIN, e.g. Team Board)
+            # Multi-member leadership/board departments (all roles are ADMIN, e.g. Team Board on a Part)
             # satisfy the member requirement once at least 2 distinct members are assigned.
             has_member = len(members_list) > 0 or len(distinct_admin_refs) >= 2
             dept_verification[d_ref] = {"has_head": has_head, "has_member": has_member}
@@ -3717,11 +4074,7 @@ class ProjectWizardService:
                 for raw_did in child_depts_step.get("existing_org_unit_ids") or []:
                     _add_participating(OrgUnit.objects.get(pk=_as_int(raw_did)))
 
-                default_child_type = (
-                    OrgUnitType.FS_DEPARTMENT
-                    if owning_org.type == OrgUnitType.FS_TEAM
-                    else OrgUnitType.TECHNICAL_DEPARTMENT
-                )
+                default_child_type = OrgUnitType.TECHNICAL_DEPARTMENT
                 for dspec in child_depts_step.get("new_departments") or []:
                     ddata: dict[str, Any] = {
                         "name": dspec["name"].strip(),
@@ -3771,12 +4124,52 @@ class ProjectWizardService:
             raw_pm_ref = ma["project_manager_ref"]
             if raw_pm_ref is None and len(explicit_pm_rows) == 1:
                 raw_pm_ref = explicit_pm_rows[0]["member_ref"]
-            pm_member = resolve_member(raw_pm_ref)
-            affected_member_ids.add(pm_member.id)
 
             project_type, hierarchy_role = _normalize_basics_classification(
                 basics, workflow_type=draft.workflow_type
             )
+            is_program_commit = (
+                project_type == ProjectType.TECHNICAL
+                and hierarchy_role == ProjectHierarchyRole.PROGRAM
+            )
+
+            # For Technical Programs, allow deriving PM cleanly from the Team Board Team Lead assignment.
+            if raw_pm_ref is None and is_program_commit:
+                board_ref_for_pm = next(
+                    (
+                        (d.get("temp_id") or "").strip()
+                        for d in (child_depts_step.get("new_departments") or [])
+                        if _is_staged_team_board_dept(d)
+                    ),
+                    None,
+                )
+                if board_ref_for_pm is None and owning_org is not None:
+                    ex_tb = ProjectService.find_team_board(owning_org)
+                    board_ref_for_pm = ex_tb.id if ex_tb is not None else None
+                for oms in ma["org_memberships"]:
+                    if _norm_ref(oms.get("org_unit_ref")) != board_ref_for_pm:
+                        continue
+                    rref = _norm_ref(oms.get("role_ref"))
+                    is_lead = (
+                        rref == PROGRAM_TEAM_LEAD_ROLE_TEMP_ID
+                        or any(
+                            _is_staged_team_lead_role(rs) and (rs.get("temp_id") or "").strip() == rref
+                            for rs in (roles_step.get("new_roles") or [])
+                        )
+                        or (
+                            isinstance(rref, int)
+                            and Role.objects.filter(
+                                pk=rref, role_type=MemberRoleType.ADMIN, can_be_project_manager=True
+                            ).exists()
+                        )
+                    )
+                    if is_lead:
+                        raw_pm_ref = oms.get("member_ref")
+                        break
+
+            pm_member = resolve_member(raw_pm_ref)
+            affected_member_ids.add(pm_member.id)
+
             start_dt, _ = _parse_iso_date(basics.get("start_date"))
             end_dt, _ = _parse_iso_date(basics.get("end_date"))
             raw_code = (basics.get("code") or "").strip()
@@ -3807,7 +4200,8 @@ class ProjectWizardService:
                 proj_data,
                 strict_org_ownership=True,
                 require_pm_for_launched=True,
-                auto_grant_pm_role=True,
+                auto_grant_pm_role=not is_program_commit,
+                ensure_team_board=False,
             )
 
             # ----------------------------------------------------------
@@ -3984,7 +4378,7 @@ class ProjectWizardService:
                     "name": rspec["name"].strip(),
                     "scope": (
                         rspec.get("scope")
-                        or (RoleScope.TECHNICAL_PROJECT if is_tech else RoleScope.CLUB)
+                        or (RoleScope.TECHNICAL if is_tech else RoleScope.CLUB)
                     ).strip(),
                     "role_type": rtype,
                     "default_scope_level": (
@@ -4058,6 +4452,36 @@ class ProjectWizardService:
                 if r_obj.role_type == MemberRoleType.HEAD_OF_DEPARTMENT and u_obj.head_member_id is None:
                     u_obj.head_member = m_obj
                     u_obj.save(update_fields=["head_member", "updated_at"])
+
+            # ----------------------------------------------------------
+            # C6b: Canonical Technical Program Team Board & Team Lead Sync (zero redundancy!)
+            # ----------------------------------------------------------
+            if is_program_commit:
+                tb_unit_obj: OrgUnit | None = None
+                for dspec in child_depts_step.get("new_departments") or []:
+                    if _is_staged_team_board_dept(dspec):
+                        tb_unit_obj = org_map.get((dspec.get("temp_id") or "").strip())
+                        if tb_unit_obj is not None:
+                            break
+                if tb_unit_obj is None:
+                    tb_unit_obj = ProjectService.find_team_board(owning_org)
+
+                tb_lead_role_obj: Role | None = None
+                tb_mgr_role_obj: Role | None = None
+                for rspec in roles_step.get("new_roles") or []:
+                    tid = (rspec.get("temp_id") or "").strip()
+                    if _is_staged_team_lead_role(rspec) and tid in role_map:
+                        tb_lead_role_obj = role_map[tid]
+                    elif _is_staged_team_manager_role(rspec) and tid in role_map:
+                        tb_mgr_role_obj = role_map[tid]
+
+                tb_unit_obj, tb_lead_role_obj, _tb_mgr = ProjectService.ensure_program_team_board(
+                    actor,
+                    project,
+                    team_board_unit=tb_unit_obj,
+                    team_lead_role=tb_lead_role_obj,
+                    team_manager_role=tb_mgr_role_obj,
+                )
 
             # ----------------------------------------------------------
             # C7: ProjectMembers (including subsystem-scoped!) & Subsystem Assignments

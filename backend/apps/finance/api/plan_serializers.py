@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 from decimal import Decimal
+import ipaddress
+from urllib.parse import urlparse
 
 from django.db.models import Max
 from rest_framework import serializers
@@ -186,8 +188,21 @@ class BudgetItemSerializer(serializers.ModelSerializer):
         cleaned = value.strip()
         if not cleaned:
             return None
-        if not cleaned.startswith(("http://", "https://")):
-            raise serializers.ValidationError("photo_url must start with http:// or https://.")
+        parsed = urlparse(cleaned)
+        if parsed.scheme not in ("http", "https") or not parsed.hostname:
+            raise serializers.ValidationError("photo_url must be a valid http:// or https:// URL.")
+        host = parsed.hostname.lower().rstrip(".")
+        # SEC-M10: Reject localhost, internal hostnames, and private/loopback/link-local/reserved IPs.
+        if host in ("localhost", "ip6-localhost") or host.endswith((".local", ".internal", ".localhost")):
+            raise serializers.ValidationError("photo_url cannot point to a local or internal address.")
+        try:
+            ip = ipaddress.ip_address(host)
+        except ValueError:
+            ip = None
+        if ip is not None and (
+            ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved or ip.is_multicast
+        ):
+            raise serializers.ValidationError("photo_url cannot point to a private or loopback IP address.")
         return cleaned
 
     def validate(self, attrs):

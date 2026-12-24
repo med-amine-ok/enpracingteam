@@ -636,34 +636,42 @@ function AssemblyBlock({
           <span className="text-xs font-semibold text-ink tabular-nums" dir="ltr">
             {money(assembly.total_cost, bom.currency)}
           </span>
-          {isDraft && bom.permissions.can_edit_dept ? (
-            <>
-              <Button size="sm" variant="ghost" onClick={() => setAddingLine((v) => !v)}>
-                <Plus className="size-3.5" aria-hidden="true" />
-                {t("tree.addLine")}
-              </Button>
-              <Button
-                size="sm"
-                variant="ghost"
-                aria-label={t("tree.deleteAssembly", { name: assembly.name })}
-                loading={delAsm.isPending}
-                onClick={() => delAsm.mutate()}
-              >
-                <Trash2 className="size-3.5" aria-hidden="true" />
-              </Button>
-            </>
+          {isDraft && assembly.can_add_line ? (
+            <Button size="sm" variant="ghost" onClick={() => setAddingLine((v) => !v)}>
+              <Plus className="size-3.5" aria-hidden="true" />
+              {t("tree.addLine")}
+            </Button>
+          ) : null}
+          {isDraft && assembly.can_edit ? (
+            <Button
+              size="sm"
+              variant="ghost"
+              aria-label={t("tree.deleteAssembly", { name: assembly.name })}
+              loading={delAsm.isPending}
+              onClick={() => delAsm.mutate()}
+            >
+              <Trash2 className="size-3.5" aria-hidden="true" />
+            </Button>
           ) : null}
         </div>
       </div>
 
-      {addingLine ? <AddLineForm bomId={bom.id} assemblyId={assembly.id} onClose={() => setAddingLine(false)} /> : null}
+      {addingLine && isDraft && assembly.can_add_line ? (
+        <AddLineForm bomId={bom.id} assemblyId={assembly.id} onClose={() => setAddingLine(false)} />
+      ) : null}
 
       {assembly.lines.length === 0 ? (
         <p className="px-3 py-2 text-xs text-muted">{t("tree.noLines")}</p>
       ) : (
         <div className="divide-y divide-line">
           {assembly.lines.map((line) => (
-            <LineRow key={line.id} bom={bom} line={line} rateCatalog={rateCatalog} />
+            <LineRow
+              key={line.id}
+              bom={bom}
+              line={line}
+              rateCatalog={rateCatalog}
+              canEditLine={isDraft && assembly.can_add_line}
+            />
           ))}
         </div>
       )}
@@ -766,10 +774,12 @@ function LineRow({
   bom,
   line,
   rateCatalog,
+  canEditLine,
 }: {
   bom: BomDocumentDetail;
   line: BomLine;
   rateCatalog: BomRateCatalogItem[];
+  canEditLine: boolean;
 }) {
   const t = useTranslations("Bom");
   const money = useBomMoney();
@@ -778,7 +788,6 @@ function LineRow({
   const [expanded, setExpanded] = useState(line.make_or_buy === "m" && line.cost_items.length > 0);
   const [addingCostItem, setAddingCostItem] = useState(false);
 
-  const isDraft = bom.status === "draft";
   const isMade = line.make_or_buy === "m";
 
   const delLine = useMutation({
@@ -828,7 +837,7 @@ function LineRow({
           <span className="font-semibold text-ink tabular-nums" dir="ltr">
             {money(line.extended_cost, bom.currency)}
           </span>
-          {isDraft && isMade && bom.permissions.can_edit_dept ? (
+          {canEditLine && isMade ? (
             <Button
               size="sm"
               variant="ghost"
@@ -841,7 +850,7 @@ function LineRow({
               {t("tree.addCostItem")}
             </Button>
           ) : null}
-          {isDraft && bom.permissions.can_edit_dept ? (
+          {canEditLine ? (
             <Button
               size="sm"
               variant="ghost"
@@ -857,7 +866,7 @@ function LineRow({
 
       {isMade && (expanded || addingCostItem) ? (
         <div className="ms-6 mt-2 space-y-2 border-s-2 border-line ps-3">
-          {addingCostItem ? (
+          {addingCostItem && canEditLine ? (
             <AddCostItemForm
               bomId={bom.id}
               lineId={line.id}
@@ -875,7 +884,7 @@ function LineRow({
                   bomId={bom.id}
                   currency={bom.currency}
                   item={ci}
-                  canDelete={isDraft && bom.permissions.can_edit_dept}
+                  canDelete={canEditLine}
                 />
               ))}
             </ul>

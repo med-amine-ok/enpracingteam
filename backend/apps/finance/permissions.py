@@ -1,59 +1,173 @@
-"""DRF permissions for the Procurement Budget Planner (/api/finance/plan/*).
+"""DRF permissions & object-level team isolation for the Procurement Budget Planner (/api/finance/plan/*).
 
-Policy D-5:
-  - Read access: any authenticated member (transparent procurement plan).
-  - Write access (items, photos, block contingency config):
-      * Superuser / Club System Admin
-      * Treasurer (active 'treasurer' membership)
-      * Any Technical Team Admin (FS / ROV / future technical teams)
-      * Any active Department Head (Club or Technical)
-      * Any active Project Manager
+SEC-C08 Hardening:
+  - Regular Members without finance/leadership/PM authority are DENIED (`403`) on ALL `/api/finance/plan/*` routes.
+  - Global finance viewers: System Administrators, Treasurer (`finance.manage_accounting`),
+    explicit Finance Viewers (`finance.view_all`), and Operations staff (`procurement.fulfill`).
+  - Global finance editors: System Administrators and Treasurer (`finance.manage_accounting`).
+  - Scoped viewers/editors (Team Board, Technical Dept Heads, open-project PMs):
+    strictly isolated to `BudgetBlock`s whose project belongs to their own technical team / led units /
+    managed projects (`fs_ic_ev` vs `mate_rov` isolation — zero cross-team visibility or mutation!).
 """
 from __future__ import annotations
 
+from django.db.models import Q
 from django.utils.translation import gettext_lazy as _
 from rest_framework.permissions import SAFE_METHODS, BasePermission
 
-from apps.finance.access import TREASURER_ROLE
-from apps.members.access import is_club_system_admin, technical_team_admin_unit_ids
-from apps.members.models import MemberRoleType, Membership
-from apps.projects.models import Project, ProjectMember
+from apps.finance.access import finance_access_for
+from apps.finance.models import BudgetBlock, BudgetItem
+from apps.members.authorization import AccessContext, access_context_for
+from apps.projects.models import Project, ProjectStatus
+
+OPEN_PROJECTS = (ProjectStatus.PLANNED, ProjectStatus.ACTIVE)
 
 
-def is_finance_plan_editor(user) -> bool:
-    if not user or not getattr(user, "is_authenticated", False):
+def _ctx(user_or_request) -> AccessContext:
+    if hasattr(user_or_request, "user"):
+        return access_context_for(user_or_request)
+    return AccessContext(user_or_request)
+
+
+def _is_global_plan_viewer(request) -> bool:
+    return finance_access_for(request).can_see_all()
+
+
+def _is_global_plan_editor(request) -> bool:
+    return finance_access_for(request).can_manage()
+
+
+def _scoped_team_unit_ids(ctx: AccessContext) -> set[int]:
+    """Units whose budget plan blocks a scoped leader/PM may access (their own technical team subtree)."""
+    units = set(ctx.operational_led_unit_ids)
+    # Include owning technical team root for technical dept heads so they see their own team's block.
+    for uid in list(ctx.operational_led_unit_ids):
+        team_id = ctx.owning_technical_team_id(uid)
+        if team_id is not None:
+            units.add(team_id)
+    if ctx.is_authenticated:
+        managed_units = Project.objects.filter(
+            Q(project_manager=ctx.user) | Q(parent_project__project_manager=ctx.user),
+            status__in=OPEN_PROJECTS,
+        ).values_list("org_unit_id", flat=True)
+        for uid in managed_units:
+            if uid is not None:
+                units.add(uid)
+                team_id = ctx.owning_technical_team_id(uid)
+                if team_id is not None:
+                    units.add(team_id)
+    return units
+
+
+def allowed_plan_block_ids(request) -> set[int] | None:
+    """None = all blocks (global viewer); else the set of BudgetBlock PKs in the caller's scope."""
+    if _is_global_plan_viewer(request):
+        return None
+    ctx = _ctx(request)
+    if not ctx.is_authenticated:
+        return set()
+    units = _scoped_team_unit_ids(ctx)
+    managed_project_ids = set(
+        Project.objects.filter(
+            Q(project_manager=ctx.user) | Q(parent_project__project_manager=ctx.user),
+            status__in=OPEN_PROJECTS,
+        ).values_list("pk", flat=True)
+    )
+    if not units and not managed_project_ids:
+        return set()
+    q = Q()
+    if units:
+        q |= Q(project__org_unit_id__in=units)
+    if managed_project_ids:
+        q |= Q(project_id__in=managed_project_ids) | Q(project__sub_projects__id__in=managed_project_ids)
+    return set(BudgetBlock.objects.filter(q).distinct().values_list("pk", flat=True))
+
+
+def can_view_plan_block(request, block: BudgetBlock) -> bool:
+    allowed = allowed_plan_block_ids(request)
+    return allowed is None or block.pk in allowed
+
+
+def can_edit_plan_block(request, block: BudgetBlock) -> bool:
+    if _is_global_plan_editor(request):
+        return True
+    ctx = _ctx(request)
+    if not ctx.is_authenticated:
         return False
-    if is_club_system_admin(user) or bool(technical_team_admin_unit_ids(user)):
+    # Operations staff without leadership over the block's project are read-only on the technical plan.
+    units = _scoped_team_unit_ids(ctx)
+    if block.project_id is None:
+        return False
+    project = block.project
+    if project.org_unit_id is not None and project.org_unit_id in units:
         return True
-    if Membership.objects.filter(
-        member=user,
-        end_date__isnull=True,
-        role__code=TREASURER_ROLE,
-    ).exists():
+    if project.project_manager_id == ctx.user.pk:
         return True
-    if Membership.objects.filter(
-        member=user,
-        end_date__isnull=True,
-        role__role_type=MemberRoleType.HEAD_OF_DEPARTMENT,
-    ).exists():
-        return True
-    if Project.objects.filter(project_manager_id=user.pk).exists():
-        return True
-    if ProjectMember.objects.filter(
-        member_id=user.pk, is_project_manager=True, is_active=True
-    ).exists():
+    if project.parent_project_id and project.parent_project.project_manager_id == ctx.user.pk:
         return True
     return False
 
 
+def is_finance_plan_editor(user_or_request) -> bool:
+    """Whether the caller can edit at least one procurement budget block."""
+    if hasattr(user_or_request, "user"):
+        if _is_global_plan_editor(user_or_request):
+            return True
+        ctx = access_context_for(user_or_request)
+    else:
+        ctx = AccessContext(user_or_request)
+        if ctx.is_system_admin:
+            return True
+        from apps.finance.access import treasurers
+        from apps.members.models import Membership
+        if ctx.is_authenticated and Membership.objects.filter(treasurers(), member=ctx.user).exists():
+            return True
+    if not ctx.is_authenticated:
+        return False
+    units = _scoped_team_unit_ids(ctx)
+    if not units:
+        return False
+    return BudgetBlock.objects.filter(
+        Q(project__org_unit_id__in=units)
+        | Q(project__project_manager=ctx.user, project__status__in=OPEN_PROJECTS)
+    ).exists()
+
+
+def can_access_finance_plan(request) -> bool:
+    """SEC-C08: True for global finance viewers OR leaders/PMs with at least one accessible block."""
+    if not request.user or not request.user.is_authenticated:
+        return False
+    if _is_global_plan_viewer(request):
+        return True
+    allowed = allowed_plan_block_ids(request)
+    return bool(allowed)
+
+
+class IsFinancePlanAccess(BasePermission):
+    """Read-only endpoints on /api/finance/plan/* — denies Regular Members & unauthorized scopes."""
+
+    message = _("You do not have permission to view the procurement budget plan.")
+
+    def has_permission(self, request, view):
+        return can_access_finance_plan(request)
+
+
 class IsFinancePlanEditorOrReadOnly(BasePermission):
     message = _(
-        "You must be an admin, treasurer, department head, or project manager to modify the procurement budget plan."
+        "You do not have permission to access or modify this procurement budget plan."
     )
 
     def has_permission(self, request, view):
-        if not request.user or not request.user.is_authenticated:
+        if not can_access_finance_plan(request):
             return False
         if request.method in SAFE_METHODS:
             return True
-        return is_finance_plan_editor(request.user)
+        return is_finance_plan_editor(request)
+
+    def has_object_permission(self, request, view, obj):
+        block = obj if isinstance(obj, BudgetBlock) else getattr(obj, "block", None)
+        if block is None:
+            return _is_global_plan_editor(request) if request.method not in SAFE_METHODS else _is_global_plan_viewer(request)
+        if request.method in SAFE_METHODS:
+            return can_view_plan_block(request, block)
+        return can_edit_plan_block(request, block)

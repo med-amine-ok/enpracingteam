@@ -79,7 +79,7 @@ def build_stock():
     )
     workshop_role = Role.objects.create(
         code=WORKSHOP_ROLE, name="Manufacturing & Workshop Lead", role_type=MemberRoleType.ADMIN,
-        scope=RoleScope.FS_TEAM, is_leadership=True,
+        scope=RoleScope.TECHNICAL, is_leadership=True,
     )
     t.ops_head, t.coordinator, t.junior, t.workshop = (
         person("opshead"), person("coordinator"), person("junior"), person("workshop")

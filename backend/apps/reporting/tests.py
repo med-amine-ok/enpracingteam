@@ -109,10 +109,14 @@ class DashboardAccessTests(DashboardTestCase):
         )
         director = person("director")
         Membership.objects.create(member=director, org_unit=board, role=director_role)
-        # The chair holds a position given in the Executive Bureau: they see the whole team too.
-        for member in (t.tm, director, t.admin, t.chair):
+        # Decision 1: Board, System Admins, and explicit Executive Bureau positions see the whole club ("team");
+        # Team Manager (Group 4B) is scoped to their own technical team ("department": FS Team subtree only).
+        for member in (director, t.admin, t.chair):
             data = self.get(member, "/api/reporting/dashboard/").json()
             self.assertEqual(data["scope"], "team", member.first_name)
+        tm_dash = self.get(t.tm, "/api/reporting/dashboard/").json()
+        self.assertEqual(tm_dash["scope"], "department")
+        self.assertEqual(sorted(row["unit"]["name"] for row in tm_dash["departments"]), ["Aerodynamics", "Electronics"])
         # The membership every leader gets in the Bureau does not count: the lead keeps their department (D-025).
         Role.objects.create(
             code="executive-bureau-member", name="Executive Bureau Member", role_type=MemberRoleType.ADMIN,
@@ -153,9 +157,11 @@ class IndicatorsTests(DashboardTestCase):
 
         for member in (self.t.lead, self.t.engineer):  # goals in progress this season (decision D-019)
             Objective.objects.create(member=member, season=season_of(timezone.localdate()), title="A goal")
-        data = self.get(self.t.tm, "/api/reporting/dashboard/").json()
+        # Club-wide indicators (System Admin / Chair) cover all 7 members; tm is scoped to FS team (5 members).
+        data = self.get(self.t.admin, "/api/reporting/dashboard/").json()
         indicators = data["indicators"]
         self.assertEqual(indicators["active_members"]["value"], 7)  # chair, tm, manager, lead, engineer, teammate, outsider
+        self.assertEqual(self.get(self.t.tm, "/api/reporting/dashboard/").json()["indicators"]["active_members"]["value"], 5)
         self.assertEqual(indicators["inactive_members"]["value"], 3)  # outsider inactive, teammate and lead at risk
         self.assertEqual(indicators["inactive_members"]["status"], "red")  # 3 of 7 > 25 %
         self.assertEqual(indicators["attendance_rate"]["value"], 75.0)
@@ -190,8 +196,11 @@ class WarningTests(DashboardTestCase):
 
 class DepartmentTests(DashboardTestCase):
     def test_each_department_with_its_figures(self):
-        rows = {row["unit"]["name"]: row for row in self.get(self.t.tm, "/api/reporting/dashboard/").json()["departments"]}
+        # System Admin sees all 3 departments (including Club Projects Office); tm sees FS Team departments only.
+        rows = {row["unit"]["name"]: row for row in self.get(self.t.admin, "/api/reporting/dashboard/").json()["departments"]}
         self.assertEqual(sorted(rows), ["Aerodynamics", "Electronics", "Projects Office"])
+        tm_rows = {row["unit"]["name"]: row for row in self.get(self.t.tm, "/api/reporting/dashboard/").json()["departments"]}
+        self.assertEqual(sorted(tm_rows), ["Aerodynamics", "Electronics"])
         electronics = rows["Electronics"]
         self.assertEqual(
             {key: electronics[key] for key in ("members", "validated", "in_progress", "overdue", "critical", "blockers")},
@@ -261,8 +270,9 @@ class WeeklyEmailTests(DashboardTestCase):
         Membership.objects.create(member=person("director"), org_unit=board, role=director_role)
         call_command("send_weekly_report", stdout=StringIO())
         recipients = sorted(address for message in mail.outbox for address in message.to)
-        # Those who see the whole team: the Board, the Team Manager, the positions given in the Bureau (D-025).
-        self.assertEqual(recipients, ["chair@example.invalid", "director@example.invalid", "tm@example.invalid"])
+        # Decision 1: Club-wide weekly report email goes to Club governance (Board + explicit Bureau positions),
+        # NOT team-manager (Group 4B, technical-team scoped).
+        self.assertEqual(recipients, ["chair@example.invalid", "director@example.invalid"])
         message = mail.outbox[0]
         self.assertTrue(message.attachments[0][0].endswith(".pdf"))
         self.assertTrue(message.attachments[0][1].startswith(b"%PDF"))

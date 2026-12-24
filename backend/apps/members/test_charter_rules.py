@@ -17,9 +17,9 @@ class CharterRulesTests(APITestCase):
                                            parent=root)
         cls.project = OrgUnit.objects.create(code=PROJECT_UNIT, name="Project", type=OrgUnitType.CLUB_DEPARTMENT,
                                              parent=root)
-        fs_team = OrgUnit.objects.create(code="fs-team", name="FS Team", type=OrgUnitType.FS_TEAM, parent=cls.project)
+        fs_team = OrgUnit.objects.create(code="fs-team", name="FS Team", type=OrgUnitType.TECHNICAL_TEAM, parent=cls.project)
         cls.electronics = OrgUnit.objects.create(code="fs-electronics", name="Electronics",
-                                                 type=OrgUnitType.FS_DEPARTMENT, parent=fs_team)
+                                                 type=OrgUnitType.TECHNICAL_DEPARTMENT, parent=fs_team)
         cls.business = OrgUnit.objects.create(code=BUSINESS_UNIT, name="Business", type=OrgUnitType.CLUB_DEPARTMENT,
                                               parent=root)
         cls.role = Role.objects.create(code="t-member", name="Member", role_type=MemberRoleType.MEMBER,

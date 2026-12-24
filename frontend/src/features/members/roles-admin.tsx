@@ -26,7 +26,7 @@ import {
 import { rolesQueryKey, usePermissionGroups, useRoles } from "@/features/members/use-members";
 import { errorText } from "@/lib/error-text";
 
-const ROLE_SCOPES: RoleScope[] = ["club", "fs_team", "technical_project"];
+const ROLE_SCOPES: RoleScope[] = ["club", "technical"];
 const ROLE_TYPES: RoleType[] = ["member", "head_of_department", "admin"];
 const SCOPE_LEVELS: RoleScopeLevel[] = ["global", "branch", "project", "department", "subsystem"];
 
@@ -257,7 +257,7 @@ function RoleForm({ role, groups, onDone }: { role?: Role; groups: PermissionGro
 
   const [name, setName] = useState(role?.name ?? "");
   const [code, setCode] = useState(role?.code ?? "");
-  const [scope, setScope] = useState<RoleScope>(role?.scope ?? "technical_project");
+  const [scope, setScope] = useState<RoleScope>(role?.scope ?? "technical");
   const [roleType, setRoleType] = useState<RoleType>(role?.role_type ?? "member");
   const [groupId, setGroupId] = useState(role?.permission_group ? String(role.permission_group.id) : "");
   const [scopeLevel, setScopeLevel] = useState<RoleScopeLevel>(role?.default_scope_level ?? "department");

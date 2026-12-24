@@ -22,10 +22,10 @@ from apps.members.access import (
     is_technical_team_admin_for_org,
 )
 from apps.members.models import (
-    TECHNICAL_DEPT_TYPES,
     MemberRoleType,
     Membership,
     OrgUnit,
+    OrgUnitType,
 )
 from apps.projects.access import work_access_for
 from apps.projects.permissions import is_project_manager_of
@@ -97,8 +97,10 @@ def has_any_subsystem_management_scope(user) -> bool:
             org_unit__is_active=True,
         )
         .filter(
-            Q(org_unit__type__in=TECHNICAL_DEPT_TYPES)
-            | Q(org_unit__type__in=("fs_team", "technical_team"))
+            org_unit__type__in=(
+                OrgUnitType.TECHNICAL_DEPARTMENT,
+                OrgUnitType.TECHNICAL_TEAM,
+            )
         )
         .filter(
             Q(role__role_type__in=(MemberRoleType.ADMIN, MemberRoleType.HEAD_OF_DEPARTMENT))

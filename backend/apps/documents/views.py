@@ -22,7 +22,7 @@ from .access import document_access_for
 from apps.members.models import OrgUnit
 from apps.projects.models import Project
 
-from .models import Document, DocumentVersion, LessonLearned
+from .models import Document, DocumentStatus, DocumentVersion, LessonLearned
 from .serializers import (
     DocumentCreateSerializer, DocumentDetailSerializer, DocumentSerializer, DocumentVersionSerializer,
     DocumentWriteSerializer, FolderSerializer, LessonSerializer, VersionCreateSerializer,
@@ -141,9 +141,18 @@ class DocumentViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.C
         )
 
     def create(self, request, *args, **kwargs):
+        access = document_access_for(request)
         serializer = DocumentCreateSerializer(data=request.data, context=self.get_serializer_context())
         serializer.is_valid(raise_exception=True)
         data = dict(serializer.validated_data)
+        require(
+            access.can_upload_to(
+                org_unit=data.get("org_unit"),
+                project=data.get("project"),
+                subsystem=data.get("subsystem"),
+            ),
+            _("You cannot upload documents into this organizational unit, project, or subsystem."),
+        )
         link, note = data.pop("link"), data.pop("note", "")
         with transaction.atomic():
             document = Document.objects.create(**data, uploaded_by=request.user)
@@ -158,6 +167,16 @@ class DocumentViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.C
             serializer = DocumentWriteSerializer(document, data=request.data, partial=True,
                                                  context=self.get_serializer_context())
             serializer.is_valid(raise_exception=True)
+            vdata = serializer.validated_data
+            if any(k in vdata for k in ("org_unit", "project", "subsystem")):
+                require(
+                    access.can_upload_to(
+                        org_unit=vdata.get("org_unit", document.org_unit),
+                        project=vdata.get("project", document.project),
+                        subsystem=vdata.get("subsystem", document.subsystem),
+                    ),
+                    _("You cannot move this document into the target organizational unit, project, or subsystem."),
+                )
             serializer.save()
             # Moved to a project or unit the viewer does not see: refuse (and undo) rather than answer a 500
             # after the change is saved.
@@ -222,7 +241,11 @@ class DocumentViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.C
     @action(detail=True, methods=["get"], url_path=r"versions/(?P<version_id>\d+)/download")
     def download(self, request, pk=None, version_id=None):
         document = get_object_or_404(self.get_queryset(), pk=pk)
-        version = get_object_or_404(DocumentVersion, pk=version_id, document=document)
+        version = get_object_or_404(
+            DocumentVersion.objects.exclude(status=DocumentStatus.REJECTED),
+            pk=version_id,
+            document=document,
+        )
         if not version.file:  # a link to Google Drive: nothing stored here
             raise Http404
         try:
@@ -272,6 +295,14 @@ class LessonViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.Cre
         return lessons
 
     def perform_create(self, serializer):
+        access = document_access_for(self.request)
+        require(
+            access.can_create_lesson_for(
+                org_unit=serializer.validated_data.get("org_unit"),
+                project=serializer.validated_data.get("project"),
+            ),
+            _("You cannot attach a lesson learned to an organizational unit or project outside your scope."),
+        )
         serializer.save(author=self.request.user)
 
     def perform_update(self, serializer):

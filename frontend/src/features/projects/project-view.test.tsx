@@ -126,7 +126,7 @@ describe("ProjectView", () => {
   it("offers only what the member may do", async () => {
     vi.mocked(fetchProject).mockResolvedValue({
       ...ev,
-      permissions: { edit: false, create_task: false, estimate_tasks: false },
+      permissions: { edit: false, create_task: false, estimate_tasks: false, clone_blueprint: false, can_designate_pm: false },
     });
     renderWithProviders(<ProjectView />);
     await screen.findByRole("heading", { level: 1 });

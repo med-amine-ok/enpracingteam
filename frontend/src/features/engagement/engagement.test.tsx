@@ -313,7 +313,7 @@ describe("EngagementTeamPage", () => {
       {
         membership_id: 8,
         member: NOUR,
-        unit: { id: 4, code: null, name: "Aerodynamics", type: "fs_department" },
+        unit: { id: 4, code: null, name: "Aerodynamics", type: "technical_department" },
         role: "Engineer",
         problems: ["Art. 13 : un étudiant de classes préparatoires n'appartient qu'au Département Médias."],
       },

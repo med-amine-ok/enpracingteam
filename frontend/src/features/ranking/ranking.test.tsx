@@ -49,7 +49,7 @@ vi.mock("@/features/auth/api", () => ({ fetchMe: vi.fn() }));
 vi.mock("@/features/members/api", () => ({ fetchMembers: vi.fn(), fetchOrgUnits: vi.fn() }));
 
 const RAYAN = { id: 2, first_name: "Rayan", last_name: "Demo" };
-const ELECTRONICS = { id: 3, code: null, name: "Electronics", type: "fs_department" as const };
+const ELECTRONICS = { id: 3, code: null, name: "Electronics", type: "technical_department" as const };
 
 function score(overrides: Partial<Score> = {}): Score {
   return {
@@ -117,11 +117,42 @@ function memberMonth(overrides: Partial<MemberMonth> = {}): MemberMonth {
   };
 }
 
+const RANKING_AUTHORIZED = me({
+  capabilities: {
+    ...me().capabilities,
+    ranking: {
+      can_access_monthly: true,
+      can_publish_monthly: true,
+      can_manage_quality_inputs: true,
+      is_ranking_admin: false,
+      is_ranking_config_admin: false,
+      is_ranking_publish_admin: false,
+      team_ranking_unit_ids: [10],
+    },
+  },
+});
+
 beforeEach(() => {
   vi.clearAllMocks();
-  vi.mocked(fetchMe).mockResolvedValue(me()); // Lina, id 1
+  vi.mocked(fetchMe).mockResolvedValue(RANKING_AUTHORIZED); // Team Manager / authorized ranking viewer
   vi.mocked(fetchRankingRights).mockResolvedValue({ team: false, publish: false });
   vi.mocked(fetchMembers).mockResolvedValue([member(2, "Rayan", "Demo"), member(3, "Yacine", "Demo")]);
+});
+
+describe("Option B stealth gate", () => {
+  it("renders a generic 404 with zero ranking vocabulary and zero ranking API calls for unauthorized members", async () => {
+    vi.mocked(fetchMe).mockResolvedValue(me()); // Regular member / Dept Head / Group 4C (ranking: null)
+    for (const screenNode of [<MyRanking key="m" />, <TeamRanking key="t" />, <MemberRanking key="d" />, <ContributionsPage key="c" />]) {
+      const { container, unmount } = renderWithProviders(screenNode);
+      expect(await screen.findByText("Élément introuvable : il a peut-être été supprimé.")).toBeInTheDocument();
+      expect(container.textContent).not.toMatch(/classement|ranking|contributions|score/i);
+      unmount();
+    }
+    expect(fetchMyRanking).not.toHaveBeenCalled();
+    expect(fetchMonthTable).not.toHaveBeenCalled();
+    expect(fetchMemberMonth).not.toHaveBeenCalled();
+    expect(fetchContributions).not.toHaveBeenCalled();
+  });
 });
 
 describe("MyRanking", () => {

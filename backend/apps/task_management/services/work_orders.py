@@ -3,7 +3,7 @@
 from decimal import Decimal
 
 from django.db import transaction
-from rest_framework.exceptions import PermissionDenied
+from rest_framework.exceptions import PermissionDenied, ValidationError
 
 from ..models import (
     Action, DeliverableStatus, DeliverableWeightSnapshot, EntityType, FormulaVersion, ProjectDepartment,
@@ -48,6 +48,25 @@ def set_status(work_order, status, actor, reason=""):
         old={"status": old}, new={"status": status}, reason=reason, work_order=work_order)
 
 
+def _validate_department_for_project(actor, department, project):
+    """SEC-H05: Prevent a foreign Department Head from hijacking another team's project via join_project()."""
+    if project is None:
+        return
+    from apps.members.access import is_club_system_admin
+
+    if is_club_system_admin(actor):
+        return
+    if ProjectDepartment.objects.filter(project_id=project.pk, org_unit_id=department.pk).exists():
+        return
+    if project.departments.filter(pk=department.pk).exists():
+        return
+    if project.org_unit_id is not None and department.pk in set(project.org_unit.descendant_ids()):
+        return
+    raise ValidationError(
+        {"department": [f"Department '{department.name}' does not participate in project '{project.name}'."]}
+    )
+
+
 def join_project(work_order):
     """A department with work in a project takes part in it (§6.3)."""
     if work_order.project_id:
@@ -60,6 +79,7 @@ def create(actor, data):
     data = dict(data)
     department = data["department"]
     project = data.get("project")
+    _validate_department_for_project(actor, department, project)
     project_id = project.pk if project is not None else None
     sub, effective_project_id = _subsystem_helpers.validate_subsystem_for_department(
         department, project_id, data.get("subsystem")

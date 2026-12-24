@@ -55,6 +55,7 @@ export function sortRankings(rows: MemberRankingRow[], key: SortKey, ascending: 
 
 function RunDetail() {
   const t = useTranslations("Scoring");
+  const rights = useScoringRights();
   const { id } = useParams<{ id: string }>();
   const runId = Number(id);
   const [department, setDepartment] = useState<number | null>(null);
@@ -205,12 +206,18 @@ function RunDetail() {
                 <tr key={row.member_id} data-testid="ranking-row">
                   <td className={td}>{row.rank}</td>
                   <td className={td}>
-                    <Link
-                      href={`/scoring/members/${row.member_id}?run=${run.id}`}
-                      className="font-medium text-navy hover:underline"
-                    >
-                      <bdi>{row.name}</bdi>
-                    </Link>
+                    {rights.admin ? (
+                      <Link
+                        href={`/scoring/members/${row.member_id}?run=${run.id}`}
+                        className="font-medium text-navy hover:underline"
+                      >
+                        <bdi>{row.name}</bdi>
+                      </Link>
+                    ) : (
+                      <span className="font-medium text-ink">
+                        <bdi>{row.name}</bdi>
+                      </span>
+                    )}
                   </td>
                   <td className={`${tdEnd} font-semibold`}>{decimal(row.total)}</td>
                   <td className={tdEnd}>{row.deliverables}</td>

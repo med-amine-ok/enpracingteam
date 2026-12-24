@@ -43,10 +43,10 @@ class BomPdfImportTests(TestCase):
             code="dept-projet", name="Project Department", type=OrgUnitType.CLUB_DEPARTMENT, parent=cls.root
         )
         cls.fs_team = OrgUnit.objects.create(
-            code="fs-team", name="Formula Student Team", type=OrgUnitType.FS_TEAM, parent=cls.dept_proj
+            code="fs-team", name="Formula Student Team", type=OrgUnitType.TECHNICAL_TEAM, parent=cls.dept_proj
         )
         r_fs_admin = Role.objects.create(
-            code="team-lead", name="Team Lead", role_type=MemberRoleType.ADMIN, scope=RoleScope.FS_TEAM
+            code="team-lead", name="Team Lead", role_type=MemberRoleType.ADMIN, scope=RoleScope.TECHNICAL
         )
         cls.fs_admin = Member.objects.create_user(email="fslead@enp.dz", first_name="FS", last_name="Lead")
         Membership.objects.create(member=cls.fs_admin, org_unit=cls.fs_team, role=r_fs_admin, is_primary=True)

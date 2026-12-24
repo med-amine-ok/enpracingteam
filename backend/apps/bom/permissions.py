@@ -105,11 +105,14 @@ def is_bom_dept_editor_or_manager(
     user,
     project: Project | None,
     target_org_unit_id: int | None = None,
+    *,
+    allow_unassigned: bool = True,
 ) -> bool:
     """
     Return True if `user` is a BOM Manager on `project` OR an active Department Head
     scoped strictly to `target_org_unit_id` (which must participate in `project`),
-    or—when `target_org_unit_id` is None—heads a department participating in `project`.
+    or—when `target_org_unit_id` is None and `allow_unassigned=True`—heads a department
+    participating in `project`.
     """
     if not user or not user.is_authenticated or project is None:
         return False
@@ -118,6 +121,8 @@ def is_bom_dept_editor_or_manager(
     participating = _project_participating_org_ids(project)
     if target_org_unit_id is not None:
         return target_org_unit_id in participating and _is_head_of_org(user, target_org_unit_id)
+    if not allow_unassigned:
+        return False
     user_headed = _headed_org_unit_ids(user)
     return bool(user_headed & participating)
 
@@ -240,11 +245,12 @@ class IsBomContributorOrManager(BasePermission):
 
 def can_manage_rate_catalog(user, project: Project | None = None) -> bool:
     """
-    Global rate catalog items (project is None): Club System Admin or any Technical Team Admin.
+    SEC-M06: Global rate catalog items (project is None) are restricted strictly to
+    Club System Administrators (preventing cross-team tampering between FS and MATE ROV).
     Project-scoped rate catalog items: BOM Manager for that specific project.
     """
     if not user or not user.is_authenticated:
         return False
     if project is None:
-        return is_club_system_admin(user) or is_any_technical_team_admin(user)
+        return is_club_system_admin(user)
     return is_bom_manager(user, project)

@@ -69,9 +69,17 @@ class Command(BaseCommand):
         demo.delete()
 
     def head_of(self, code):
+        from apps.communication.notify import club_admins
+
         unit = OrgUnit.objects.get(code=code)
         leaders = unit_leaders(unit)
-        return leaders[0] if leaders else Member.objects.filter(is_superuser=True).first()
+        if leaders:
+            return leaders[0]
+        su = Member.objects.filter(is_superuser=True, is_active=True).first()
+        if su is not None:
+            return su
+        admins = club_admins()
+        return admins[0] if admins else Member.objects.filter(is_active=True).order_by("pk").first()
 
     def create(self):
         if not Member.objects.filter(email="lina.demo@example.invalid").exists():
@@ -113,15 +121,19 @@ class Command(BaseCommand):
         for item in items[:3]:
             deliverables.mark_ready(head, item)
 
-        # Cell selection: submitted, validated with its quality mark.
+        # Cell selection: submitted, validated (with quality mark when reviewer has Option B ranking access).
         deliverables.start(lina, cells)
         deliverables.update_progress(lina, cells, 100, "Cells chosen")
         evidence = [{"url": "https://drive.example.invalid/cells-study", "label": "Cell study", "link_type": "report"}]
         submissions.submit(lina, cells, "Study attached", evidence, True)
-        reviewer = Member.objects.filter(is_superuser=True).exclude(pk=head.pk).first() or head
+        reviewer = Member.objects.filter(is_superuser=True, is_active=True).exclude(pk=head.pk).first() or head
         from ...access import Access
 
-        submissions.review(Access(reviewer), cells.submissions.get(), {"decision": "validated", "raw_quality": "4.5"})
+        reviewer_access = Access(reviewer)
+        review_payload = {"decision": "validated"}
+        if reviewer_access.can_enter_quality(electronics.pk):
+            review_payload["raw_quality"] = "4.5"
+        submissions.review(reviewer_access, cells.submissions.get(), review_payload)
 
         # Pack CAD: under way, with Milestones and a blocker.
         deliverables.start(rayan, cad)

@@ -122,18 +122,22 @@ class Phase4BudgetPlannerAndBridgesTests(APITestCase):
     # ------------------------------------------------------------------
 
     def test_rbac_d5_readonly_member_and_authorized_editor_crud(self):
-        # Regular member can read /api/finance/plan/* (D-5), cannot edit (403), and cannot see /api/finance/budgets/
+        # SEC-C08: Regular members have ZERO access to /api/finance/plan/* (403) and see 0 accounting budgets
         self.as_user(self.member)
-        summary = self.client.get("/api/finance/plan/summary/")
-        self.assertEqual(summary.status_code, 200)
-        self.assertFalse(summary.json()["can_edit"])
-        self.assertEqual(self.client.get("/api/finance/plan/blocks/").status_code, 200)
-        self.assertEqual(self.client.get("/api/finance/plan/items/").status_code, 200)
+        self.assertEqual(self.client.get("/api/finance/plan/summary/").status_code, 403)
+        self.assertEqual(self.client.get("/api/finance/plan/blocks/").status_code, 403)
+        self.assertEqual(self.client.get("/api/finance/plan/items/").status_code, 403)
         # Accounting budgets stay need-to-know: regular member sees 0 accounting budgets
         acct_resp = self.client.get("/api/finance/budgets/")
         self.assertEqual(acct_resp.status_code, 200)
         self.assertEqual(acct_resp.json()["results"], [])
 
+        # Technical Dept Head sees only their own team's block (fs_ic_ev, not mate_rov)
+        self.as_user(self.dept_head)
+        head_blocks = self.client.get("/api/finance/plan/blocks/").json()["results"]
+        self.assertEqual([b["code"] for b in head_blocks], ["fs_ic_ev"])
+
+        self.as_user(self.member)
         refused = self.client.post(
             "/api/finance/plan/items/",
             {
@@ -222,8 +226,12 @@ class Phase4BudgetPlannerAndBridgesTests(APITestCase):
             unauth = self.client.get(f"/api/finance/plan/items/{item.id}/photo/")
             self.assertEqual(unauth.status_code, 401)
 
-            # Authenticated GET streams bytes with X-Content-Type-Options: nosniff
+            # SEC-C08: Regular member is blocked (403) from private finance item photos
             self.as_user(self.member)
+            self.assertEqual(self.client.get(f"/api/finance/plan/items/{item.id}/photo/").status_code, 403)
+
+            # Authorized viewer (Treasurer / own-team head) streams bytes with X-Content-Type-Options: nosniff
+            self.as_user(self.treasurer)
             stream = self.client.get(f"/api/finance/plan/items/{item.id}/photo/")
             self.assertEqual(stream.status_code, 200)
             self.assertEqual(stream["Content-Type"], "image/png")

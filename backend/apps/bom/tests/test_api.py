@@ -38,13 +38,13 @@ class BomApiTests(APITestCase):
             code="dept-projet", name="Project Department", type=OrgUnitType.CLUB_DEPARTMENT, parent=cls.root
         )
         cls.fs_team = OrgUnit.objects.create(
-            code="fs-team", name="Formula Student Team", type=OrgUnitType.FS_TEAM, parent=cls.dept_proj
+            code="fs-team", name="Formula Student Team", type=OrgUnitType.TECHNICAL_TEAM, parent=cls.dept_proj
         )
         cls.fs_pt = OrgUnit.objects.create(
-            code="fs-powertrain", name="Powertrain", type=OrgUnitType.FS_DEPARTMENT, parent=cls.fs_team
+            code="fs-powertrain", name="Powertrain", type=OrgUnitType.TECHNICAL_DEPARTMENT, parent=cls.fs_team
         )
         cls.fs_susp = OrgUnit.objects.create(
-            code="fs-suspension", name="Suspension", type=OrgUnitType.FS_DEPARTMENT, parent=cls.fs_team
+            code="fs-suspension", name="Suspension", type=OrgUnitType.TECHNICAL_DEPARTMENT, parent=cls.fs_team
         )
         cls.rov_team = OrgUnit.objects.create(
             code="rov-team", name="ROV Team", type=OrgUnitType.TECHNICAL_TEAM, parent=cls.dept_proj
@@ -54,16 +54,16 @@ class BomApiTests(APITestCase):
         )
 
         r_fs_admin = Role.objects.create(
-            code="team-lead", name="Team Lead", role_type=MemberRoleType.ADMIN, scope=RoleScope.FS_TEAM
+            code="team-lead", name="Team Lead", role_type=MemberRoleType.ADMIN, scope=RoleScope.TECHNICAL
         )
         r_rov_admin = Role.objects.create(
-            code="rov-lead", name="ROV Lead", role_type=MemberRoleType.ADMIN, scope=RoleScope.TECHNICAL_PROJECT
+            code="rov-lead", name="ROV Lead", role_type=MemberRoleType.ADMIN, scope=RoleScope.TECHNICAL
         )
         r_head = Role.objects.create(
-            code="fs-head", name="FS Head", role_type=MemberRoleType.HEAD_OF_DEPARTMENT, scope=RoleScope.FS_TEAM
+            code="fs-head", name="FS Head", role_type=MemberRoleType.HEAD_OF_DEPARTMENT, scope=RoleScope.TECHNICAL
         )
         r_mem = Role.objects.create(
-            code="fs-member", name="FS Member", role_type=MemberRoleType.MEMBER, scope=RoleScope.FS_TEAM
+            code="fs-member", name="FS Member", role_type=MemberRoleType.MEMBER, scope=RoleScope.TECHNICAL
         )
 
         cls.fs_admin = Member.objects.create_user(email="fsadmin@enp.dz", first_name="FS", last_name="Admin")
@@ -264,14 +264,23 @@ class BomApiTests(APITestCase):
         self.assertEqual(cal_line["stock_available_qty"], 1)
         self.assertEqual(Decimal(cal_line["shortage_qty"]), Decimal("3"))
 
-        # 6. Workflow: submit -> approve -> create revision r2
+        # 6. Workflow: submit -> approve (SEC-M05 SoD: non-superuser submitter cannot self-approve) -> create revision r2
         r_sub = self.client.post(f"/api/bom/{bom_id}/submit/", {"comment": "Submit r1"}, format="json")
         self.assertEqual(r_sub.status_code, 200)
         self.assertEqual(r_sub.data["status"], "in_review")
 
+        # Submitter cannot self-approve (SoD)
+        self.assertEqual(
+            self.client.post(f"/api/bom/{bom_id}/approve/", {"comment": "Self"}, format="json").status_code,
+            400,
+        )
+        # Second approver (e.g. system admin) approves
+        approver = Member.objects.create_superuser(email="bomapprover@enp.dz", first_name="Sys", last_name="Approver")
+        self.client.force_authenticate(user=approver)
         r_app = self.client.post(f"/api/bom/{bom_id}/approve/", {"comment": "LGTM"}, format="json")
         self.assertEqual(r_app.status_code, 200)
         self.assertEqual(r_app.data["status"], "approved")
+        self.client.force_authenticate(user=self.fs_admin)
 
         # Cannot delete approved BOM (400)
         r_del = self.client.delete(f"/api/bom/{bom_id}/")

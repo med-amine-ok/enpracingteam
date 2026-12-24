@@ -11,16 +11,27 @@ import { useMyRanking } from "./queries";
 import {
   CategoryBadge,
   MonthSelect,
+  RankingGate,
+  RankingNotFound,
   RankingTabs,
   ScoreBreakdown,
+  isRankingNotFound,
   lastMonths,
   monthKey,
   useMonthName,
   useScore,
 } from "./ranking-parts";
 
-/** The viewer's score: the chosen month (the current one, provisional, by default) and the published months. */
+/** The viewer's score: strictly gated under Option B confidentiality. */
 export function MyRanking() {
+  return (
+    <RankingGate>
+      <MyRankingContent />
+    </RankingGate>
+  );
+}
+
+function MyRankingContent() {
   const t = useTranslations("Ranking");
   const tShell = useTranslations("Shell");
   const tErrors = useTranslations("Errors");
@@ -30,6 +41,10 @@ export function MyRanking() {
   const mine = useMyRanking(month === current ? undefined : month);
   const monthName = useMonthName();
   const formatScore = useScore();
+
+  if (mine.isError && isRankingNotFound(mine.error)) {
+    return <RankingNotFound />;
+  }
 
   return (
     <div className="mx-auto max-w-5xl space-y-6">

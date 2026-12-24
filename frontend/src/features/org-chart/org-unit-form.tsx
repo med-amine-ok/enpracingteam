@@ -18,7 +18,6 @@ const CREATABLE_TYPES: UnitType[] = [
   "club_pole",
   "technical_team",
   "technical_department",
-  "fs_department",
 ];
 
 const textareaClass =
@@ -42,7 +41,7 @@ export function OrgUnitForm({ unit, units, members, isClubAdmin, technicalTeamId
   const descId = useId();
   const isEdit = Boolean(unit);
 
-  const allowedTypes: UnitType[] = isClubAdmin ? CREATABLE_TYPES : ["technical_department", "fs_department"];
+  const allowedTypes: UnitType[] = isClubAdmin ? CREATABLE_TYPES : ["technical_department"];
   const [name, setName] = useState(unit?.name ?? "");
   const [shortName, setShortName] = useState(unit?.short_name ?? "");
   const [type, setType] = useState<UnitType>(unit?.type ?? allowedTypes[0]);

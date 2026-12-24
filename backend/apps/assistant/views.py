@@ -16,8 +16,10 @@ from rest_framework.decorators import action
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.response import Response
+from rest_framework.throttling import UserRateThrottle
 
-from apps.meetings.access import meeting_access_for
+from apps.members.authorization import access_context_for
+from apps.members.models import RoleCapability
 
 from . import answering, llm, reading
 from .models import AssistantSource, Conversation, SourceStatus
@@ -29,17 +31,21 @@ from .serializers import (
 ID = OpenApiParameter("id", int, OpenApiParameter.PATH)
 
 
+class AssistantAskThrottle(UserRateThrottle):
+    scope = "assistant_ask"
+
+
 def manages_sources(request):
-    """Club admins, Team Manager, and explicit Executive Bureau positions (not auto-synced leader memberships)."""
-    access = meeting_access_for(request)
-    return access.is_admin or access.is_team_manager or access.has_bureau_position
+    """System Administrators or explicit `assistant.manage_sources` holders (never auto-synced bureau or team-manager)."""
+    ctx = access_context_for(request)
+    return ctx.is_system_admin or ctx.has_explicit_capability(RoleCapability.ASSISTANT_MANAGE_SOURCES)
 
 
 class AssistantViewSet(viewsets.ViewSet):
     @extend_schema(summary="What the viewer may do with the assistant", responses=AssistantRightsSerializer)
     @action(detail=False, methods=["get"])
     def rights(self, request):
-        ready = AssistantSource.objects.filter(status=SourceStatus.READY).exists()
+        ready = answering.visible_sources_for(request.user).filter(status=SourceStatus.READY).exists()
         return Response(AssistantRightsSerializer({"manage_sources": manages_sources(request), "ready": ready}).data)
 
 
@@ -62,7 +68,9 @@ class SourceViewSet(mixins.ListModelMixin, mixins.CreateModelMixin, mixins.Destr
             raise PermissionDenied(_("Only the Executive Bureau manages the assistant's sources."))
 
     def get_queryset(self):
-        return AssistantSource.objects.select_related("uploaded_by").annotate(passage_count=Count("passages"))
+        return AssistantSource.objects.select_related("uploaded_by", "org_unit").annotate(
+            passage_count=Count("passages")
+        )
 
     def create(self, request, *args, **kwargs):
         serializer = SourceCreateSerializer(data=request.data)
@@ -113,7 +121,7 @@ class ConversationViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixi
 
     @extend_schema(summary="Ask the assistant: the answer, from the sources, with them", request=AskSerializer,
                    responses={200: AnswerSerializer})
-    @action(detail=False, methods=["post"])
+    @action(detail=False, methods=["post"], throttle_classes=[AssistantAskThrottle])
     def ask(self, request):
         serializer = AskSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)

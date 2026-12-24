@@ -3,11 +3,11 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 from django.db.models import ProtectedError
 
-from apps.members.models import MemberRoleType, Role, RoleScope, RoleScopeLevel
+from apps.members.models import MemberRoleType, Role, RoleCapability, RoleScope, RoleScopeLevel
 from apps.members.services import RANKING_CODE_TO_GROUP, ROLE_TYPE_TO_GROUP
 
 CLUB = RoleScope.CLUB
-FS = RoleScope.FS_TEAM
+TECH = RoleScope.TECHNICAL
 ADMIN = MemberRoleType.ADMIN
 HEAD = MemberRoleType.HEAD_OF_DEPARTMENT
 MEMBER = MemberRoleType.MEMBER
@@ -15,9 +15,10 @@ GLOBAL = RoleScopeLevel.GLOBAL
 BRANCH = RoleScopeLevel.BRANCH
 PROJECT = RoleScopeLevel.PROJECT
 DEPT = RoleScopeLevel.DEPARTMENT
+CAP = RoleCapability
 
 
-def role(code, name, scope, role_type, leadership=False, pm=False, scope_level=DEPT, aliases=()):
+def role(code, name, scope, role_type, leadership=False, pm=False, scope_level=DEPT, aliases=(), capabilities=()):
     """code = stable identity (never change it). name = display name (change freely)."""
     return {
         "code": code,
@@ -27,6 +28,7 @@ def role(code, name, scope, role_type, leadership=False, pm=False, scope_level=D
         "is_leadership": leadership,
         "can_be_project_manager": pm,
         "default_scope_level": scope_level,
+        "capabilities": list(capabilities),
         "aliases": list(aliases),
     }
 
@@ -38,18 +40,35 @@ def role(code, name, scope, role_type, leadership=False, pm=False, scope_level=D
 # ------------------------------------------------------------------
 ROLES = [
     # --- Governing bodies ---
-    role("board-member", "Board Member", CLUB, ADMIN, leadership=True, scope_level=GLOBAL),
-    role("president", "President", CLUB, ADMIN, leadership=True, scope_level=GLOBAL),
-    role("vice-president", "Vice-President", CLUB, ADMIN, leadership=True, scope_level=GLOBAL),
+    role("board-member", "Board Member", CLUB, ADMIN, leadership=True, scope_level=GLOBAL,
+         capabilities=(CAP.SYSTEM_ADMIN, CAP.GOVERNANCE_BUREAU_POSITION)),
+    role("president", "President", CLUB, ADMIN, leadership=True, scope_level=GLOBAL,
+         capabilities=(CAP.SYSTEM_ADMIN, CAP.GOVERNANCE_BUREAU_POSITION)),
+    role("vice-president", "Vice-President", CLUB, ADMIN, leadership=True, scope_level=GLOBAL,
+         capabilities=(CAP.SYSTEM_ADMIN, CAP.GOVERNANCE_BUREAU_POSITION)),
     role("executive-bureau-member", "Executive Bureau Member", CLUB, ADMIN, leadership=True, scope_level=GLOBAL),
-    role("treasurer", "Treasurer", CLUB, ADMIN, leadership=True, scope_level=GLOBAL),
+    role("treasurer", "Treasurer", CLUB, ADMIN, leadership=True, scope_level=GLOBAL,
+         capabilities=(
+             CAP.FINANCE_MANAGE_ACCOUNTING,
+             CAP.FINANCE_VIEW_ALL,
+             CAP.GOVERNANCE_BUREAU_POSITION,
+             CAP.ASSISTANT_MANAGE_SOURCES,
+         )),
 
     # --- Club departments: leadership ---
     role("project-manager", "Project Manager", CLUB, HEAD, leadership=True, pm=True, scope_level=PROJECT),
     role("business-projects-lead", "Business Projects Lead", CLUB, HEAD, leadership=True, scope_level=DEPT),
-    role("information-systems-lead", "Information Systems Lead", CLUB, HEAD, leadership=True, scope_level=DEPT),
+    role("information-systems-lead", "Information Systems Lead", CLUB, HEAD, leadership=True, scope_level=DEPT,
+         capabilities=(CAP.SYSTEM_ADMIN,)),
     role("training-industry-lead", "Training & Industry Lead", CLUB, HEAD, leadership=True, scope_level=DEPT),
-    role("operations-lead", "Operations Lead", CLUB, HEAD, leadership=True, scope_level=DEPT),
+    role("operations-lead", "Operations Lead", CLUB, HEAD, leadership=True, scope_level=DEPT,
+         capabilities=(
+             CAP.PROCUREMENT_APPROVE_OPERATIONS,
+             CAP.PROCUREMENT_FULFILL,
+             CAP.SPONSORSHIP_MANAGE,
+             CAP.INVENTORY_MANAGE,
+             CAP.EQUIPMENT_MANAGE,
+         )),
     role("lead-journalist", "Lead Journalist", CLUB, HEAD, leadership=True, scope_level=DEPT),
     role("head-of-production", "Head of Production", CLUB, HEAD, leadership=True, scope_level=DEPT),
 
@@ -57,31 +76,40 @@ ROLES = [
     role("training-coordinator", "Training Coordinator", CLUB, MEMBER, aliases=["Coordinator"]),
     role("producer", "Producer", CLUB, MEMBER),
     role("developer", "Developer", CLUB, MEMBER, aliases=["ERP Developer"]),
-    role("logistics-coordinator", "Logistics Coordinator", CLUB, MEMBER),
+    role("logistics-coordinator", "Logistics Coordinator", CLUB, MEMBER,
+         capabilities=(
+             CAP.PROCUREMENT_FULFILL,
+             CAP.INVENTORY_MANAGE,
+             CAP.EQUIPMENT_MANAGE,
+             CAP.SPONSORSHIP_MANAGE,
+         )),
     role("business-projects-member", "Business Projects Member", CLUB, MEMBER,
          aliases=["Buisness projects Member ", "Buisness projects Member"]),
     role("club-member", "Member", CLUB, MEMBER),
 
-    # --- Formula Student team leadership (Team Board) ---
-    role("team-lead", "Team Lead", FS, ADMIN, leadership=True, pm=True, scope_level=BRANCH),
-    role("chief-engineer", "Chief Engineer", FS, ADMIN, leadership=True, scope_level=BRANCH),
-    role("manufacturing-workshop-lead", "Manufacturing & Workshop Lead", FS, ADMIN, leadership=True, scope_level=BRANCH),
-    role("team-manager", "Team Manager", FS, ADMIN, leadership=True, scope_level=BRANCH),
+    # --- Technical team leadership (Team Board) ---
+    role("team-lead", "Team Lead", TECH, ADMIN, leadership=True, pm=True, scope_level=BRANCH,
+         capabilities=(CAP.RANKING_TEAM_ACCESS,)),
+    role("chief-engineer", "Chief Engineer", TECH, ADMIN, leadership=True, scope_level=BRANCH),
+    role("manufacturing-workshop-lead", "Manufacturing & Workshop Lead", TECH, ADMIN, leadership=True, scope_level=BRANCH,
+         capabilities=(CAP.EQUIPMENT_CERTIFY, CAP.EQUIPMENT_MANAGE, CAP.INVENTORY_MANAGE)),
+    role("team-manager", "Team Manager", TECH, ADMIN, leadership=True, scope_level=BRANCH,
+         capabilities=(CAP.RANKING_TEAM_ACCESS, CAP.RANKING_TEAM_PUBLISH, CAP.MEETINGS_DECIDE_EXCUSES)),
 
-    # --- Formula Student technical departments: leadership ---
-    role("suspension-steering-lead-engineer", "Suspension & Steering Lead Engineer", FS, HEAD, leadership=True),
-    role("chassis-ergonomics-lead-engineer", "Chassis & Ergonomics Lead Engineer", FS, HEAD, leadership=True),
-    role("powertrain-lead-engineer", "Powertrain Lead Engineer", FS, HEAD, leadership=True),
-    role("aerodynamics-lead-engineer", "Aerodynamics Lead Engineer", FS, HEAD, leadership=True),
-    role("electronics-lead-engineer", "Electronics Lead Engineer", FS, HEAD, leadership=True),
+    # --- Technical departments: leadership ---
+    role("suspension-steering-lead-engineer", "Suspension & Steering Lead Engineer", TECH, HEAD, leadership=True),
+    role("chassis-ergonomics-lead-engineer", "Chassis & Ergonomics Lead Engineer", TECH, HEAD, leadership=True),
+    role("powertrain-lead-engineer", "Powertrain Lead Engineer", TECH, HEAD, leadership=True),
+    role("aerodynamics-lead-engineer", "Aerodynamics Lead Engineer", TECH, HEAD, leadership=True),
+    role("electronics-lead-engineer", "Electronics Lead Engineer", TECH, HEAD, leadership=True),
 
-    # --- Formula Student technical departments: members ---
-    role("suspension-steering-engineer", "Suspension & Steering Engineer", FS, MEMBER),
-    role("chassis-ergonomics-engineer", "Chassis & Ergonomics Engineer", FS, MEMBER),
-    role("powertrain-engineer", "Powertrain Engineer", FS, MEMBER),
-    role("aerodynamics-engineer", "Aerodynamics Engineer", FS, MEMBER),
-    role("electronics-engineer", "Electronics Engineer", FS, MEMBER),
-    role("fs-member", "Member", FS, MEMBER),
+    # --- Technical departments: members ---
+    role("suspension-steering-engineer", "Suspension & Steering Engineer", TECH, MEMBER),
+    role("chassis-ergonomics-engineer", "Chassis & Ergonomics Engineer", TECH, MEMBER),
+    role("powertrain-engineer", "Powertrain Engineer", TECH, MEMBER),
+    role("aerodynamics-engineer", "Aerodynamics Engineer", TECH, MEMBER),
+    role("electronics-engineer", "Electronics Engineer", TECH, MEMBER),
+    role("fs-member", "Member", TECH, MEMBER),
 
     # --- Ranking administration (non-leadership; isolated ranking lane) ---
     role("ranking-admin", "Ranking Administrator", CLUB, MEMBER, leadership=False, scope_level=GLOBAL),
@@ -97,6 +125,7 @@ FIELDS = [
     "is_leadership",
     "can_be_project_manager",
     "default_scope_level",
+    "capabilities",
 ]
 
 
