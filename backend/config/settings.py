@@ -458,6 +458,13 @@ STATIC_ROOT = env("STATIC_ROOT", default=str(BASE_DIR / "staticfiles"))
 MEDIA_ROOT = env("MEDIA_ROOT", default=str(BASE_DIR / "media"))
 DOCUMENT_MAX_UPLOAD_MB = env.int("DOCUMENT_MAX_UPLOAD_MB", default=50)
 BUDGET_DEFAULT_ROV_CONTINGENCY_RATE = Decimal(env("BUDGET_DEFAULT_ROV_CONTINGENCY_RATE", default="0.15"))
+# The team's detailed budget workbook, read by seed_budget. It holds real figures: never committed. When it is
+# absent, the seed starts the budget planner empty.
+BUDGET_XLSX_PATH = env("BUDGET_XLSX_PATH", default="") or str(
+    BASE_DIR.parent
+    / "documentation"
+    / "ENP Racing Team 2027 _ Budget détaillée Formula Student IC & EV_MateRov.xlsx"
+)
 BUDGET_ITEM_PHOTO_MAX_BYTES = env.int("BUDGET_ITEM_PHOTO_MAX_BYTES", default=5 * 1024 * 1024)
 
 # The team's assistant (decision D-021, knowledge base: PROJECTS/ERP/assistant_design.md): local models served

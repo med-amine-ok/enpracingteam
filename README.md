@@ -25,6 +25,10 @@ Comprehensive Enterprise Resource Planning (ERP) platform and REST API built wit
 > - **Members** (`Member`): All active and alumni team members (with university emails, phone numbers, and profile links).
 > - **Memberships** (`Membership`): Official team assignments, executive bureau memberships, and primary affiliations.
 >
+> The **budget planner** also needs the team's budget workbook. It holds real figures, so it is not in Git: without it,
+> `seed_all` says so and starts the planner empty (and the EV and ROV BOMs without parts). To import it, put it in
+> `documentation/` under its usual name, or give its path in `BUDGET_XLSX_PATH` (`.env`), and run `seed_all` again.
+>
 > **What is NOT seeded:**
 > All other ERP modules (**Inventory**, **Finance**, **Purchasing**, **Tasks**, **Equipment**, **Documents**, **Telemetry**, **Subsystems**) have their database schemas and Django Admin panels configured, but **contain NO seeded data** (they will appear empty in the admin panel until you add records).
 

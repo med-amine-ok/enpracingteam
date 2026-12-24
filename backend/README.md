@@ -125,6 +125,9 @@ You will see:
 ## Useful Commands
 
 - `python manage.py seed_all`: Seeds org units, roles, lifecycle steps, members, bureau sync.
+- `python manage.py seed_budget [--xlsx <file>] [--verify]`: Imports the team's budget workbook into the budget planner
+  (part of `seed_all`). The workbook is not in Git; without it the planner starts empty. The tests use a made-up one
+  (`apps/finance/sample_budget_workbook.py`), never the real file.
 - `python manage.py seed_demo`: Development only (DEBUG=True). Adds demo projects (EV, IC, club),
   subsystems with lifecycle progress and tasks, and purchase requests at every step (fictitious
   suppliers named "[DEMO] …", orders, stock entries), stock lines with their history (entries, exits for

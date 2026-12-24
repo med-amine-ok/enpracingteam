@@ -34,11 +34,10 @@ SHEET_NAME = "BOM IC + EV"
 IMAGE_URL_RE = re.compile(r'IMAGE\("([^"]+)"\)')
 CONTINGENCY_PCT_RE = re.compile(r"\*\s*(\d+(?:\.\d+)?)\s*/\s*100")
 
-DEFAULT_XLSX_PATH = (
-    Path(settings.BASE_DIR).parent
-    / "documentation"
-    / "ENP Racing Team 2027 _ Budget détaillée Formula Student IC & EV_MateRov.xlsx"
-)
+
+def default_xlsx_path() -> Path:
+    """The team's workbook (settings.BUDGET_XLSX_PATH). It is never committed, so it may be absent."""
+    return Path(settings.BUDGET_XLSX_PATH)
 
 
 @dataclass
@@ -113,13 +112,57 @@ def _parse_contingency_rate(formula_str) -> Decimal:
     return default_rate.quantize(Decimal("0.0001"))
 
 
+def _projects_by_code() -> dict[str, Project]:
+    return {
+        p.code: p
+        for p in Project.objects.filter(code__in=["fs-2027", "ic-2027", "ev-2027", "rov-2027"])
+    }
+
+
+def _block_specs(projects_by_code: dict[str, Project]) -> dict[str, dict]:
+    """The two budget blocks, with the values that do not come from the workbook."""
+    return {
+        BudgetBlockCode.FS_IC_EV: {
+            "name": "Formula Student IC + EV",
+            "subtitle": "ENP Racing Team 2027 — Formula Student IC + EV",
+            "project": projects_by_code.get("fs-2027"),
+            "position": 1,
+            "contingency_rate": Decimal("0.0000"),
+            "contingency_category": "",
+            "contingency_label": "",
+            "contingency_description": "",
+        },
+        BudgetBlockCode.MATE_ROV: {
+            "name": "MATE ROV Pioneer",
+            "subtitle": "MATE ROV Pioneer",
+            "project": projects_by_code.get("rov-2027"),
+            "position": 2,
+            "contingency_rate": _parse_contingency_rate(None),
+            "contingency_category": "Imprévus",
+        },
+    }
+
+
 class BudgetXlsxImporter:
     """Idempotent reader/seeder for the ENP Racing Team 2027 budget spreadsheet."""
+
+    @staticmethod
+    @transaction.atomic
+    def create_empty_blocks() -> int:
+        """
+        Without the workbook: create the missing budget blocks, with no item, so that the planner can be
+        filled by hand (the API has no way to create a block). Existing blocks and items are not touched.
+        Returns the number of blocks created.
+        """
+        return sum(
+            BudgetBlock.objects.get_or_create(code=code, defaults=defaults)[1]
+            for code, defaults in _block_specs(_projects_by_code()).items()
+        )
 
     @classmethod
     @transaction.atomic
     def import_from_xlsx(cls, xlsx_path: str | Path | None = None) -> ImportReport:
-        path = Path(xlsx_path) if xlsx_path else DEFAULT_XLSX_PATH
+        path = Path(xlsx_path) if xlsx_path else default_xlsx_path()
         if not path.exists():
             raise FileNotFoundError(f"Budget XLSX not found: {path}")
 
@@ -184,52 +227,27 @@ class BudgetXlsxImporter:
             cont_status, _ = normalize_sponsorship_status(ws_f.cell(contingency_row, 11).value)
         report.contingency_rate = rov_rate
 
-        projects_by_code = {
-            p.code: p
-            for p in Project.objects.filter(code__in=["fs-2027", "ic-2027", "ev-2027", "rov-2027"])
-        }
+        projects_by_code = _projects_by_code()
         fs_project = projects_by_code.get("fs-2027")
         ic_project = projects_by_code.get("ic-2027")
         ev_project = projects_by_code.get("ev-2027")
         rov_project = projects_by_code.get("rov-2027")
-        rov_subtitle = (
-            _clean_str(ws_f.cell(rov_title_row, 1).value) if rov_title_row else "MATE ROV Pioneer"
-        )
 
-        block_specs = [
-            (
-                BudgetBlockCode.FS_IC_EV,
-                {
-                    "name": "Formula Student IC + EV",
-                    "subtitle": "ENP Racing Team 2027 — Formula Student IC + EV",
-                    "project": fs_project,
-                    "position": 1,
-                    "contingency_rate": Decimal("0.0000"),
-                    "contingency_category": "",
-                    "contingency_label": "",
-                    "contingency_description": "",
-                    "notes": header_comment,
-                },
-            ),
-            (
-                BudgetBlockCode.MATE_ROV,
-                {
-                    "name": "MATE ROV Pioneer",
-                    "subtitle": rov_subtitle,
-                    "project": rov_project,
-                    "position": 2,
-                    "contingency_rate": rov_rate,
-                    "contingency_category": cont_category,
-                    "contingency_label": cont_label,
-                    "contingency_description": cont_desc,
-                    "contingency_priority": cont_prio,
-                    "contingency_status": cont_status,
-                },
-            ),
-        ]
+        block_specs = _block_specs(projects_by_code)
+        block_specs[BudgetBlockCode.FS_IC_EV]["notes"] = header_comment
+        block_specs[BudgetBlockCode.MATE_ROV].update(
+            contingency_rate=rov_rate,
+            contingency_category=cont_category,
+            contingency_label=cont_label,
+            contingency_description=cont_desc,
+            contingency_priority=cont_prio,
+            contingency_status=cont_status,
+        )
+        if rov_title_row:
+            block_specs[BudgetBlockCode.MATE_ROV]["subtitle"] = _clean_str(ws_f.cell(rov_title_row, 1).value)
 
         blocks: dict[str, BudgetBlock] = {}
-        for code, defaults in block_specs:
+        for code, defaults in block_specs.items():
             blk, created = BudgetBlock.objects.update_or_create(code=code, defaults=defaults)
             blocks[code] = blk
             if created:
@@ -334,7 +352,7 @@ class BudgetXlsxImporter:
         Compare live backend computed summary against Excel cached values (`data_only=True`):
         H70, H113, H116-H119, H124, H125, H126, H127.
         """
-        path = Path(xlsx_path) if xlsx_path else DEFAULT_XLSX_PATH
+        path = Path(xlsx_path) if xlsx_path else default_xlsx_path()
         wb_v = openpyxl.load_workbook(path, data_only=True)
         ws_v = wb_v[SHEET_NAME]
         summary = BudgetCalculationService.compute_summary()
