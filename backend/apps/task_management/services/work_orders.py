@@ -5,6 +5,8 @@ from decimal import Decimal
 from django.db import transaction
 from rest_framework.exceptions import PermissionDenied, ValidationError
 
+from apps.projects.models import Project
+
 from ..models import (
     Action, DeliverableStatus, DeliverableWeightSnapshot, EntityType, FormulaVersion, ProjectDepartment,
     ProposalStatus, WoBudgetRubric, WorkOrder, WorkOrderStatus, WorkOrderStatusHistory,
@@ -18,6 +20,8 @@ EDITABLE = (
     "project", "subsystem",
 )
 PROPOSAL_FIELDS = EDITABLE + ("season", "department")
+# What its author may send for a decision: a draft, or a rejected proposal once corrected.
+RESUBMITTABLE = (ProposalStatus.DRAFT, ProposalStatus.REJECTED)
 
 
 def snapshot(work_order, fields=PROPOSAL_FIELDS):
@@ -68,8 +72,10 @@ def _validate_department_for_project(actor, department, project):
 
 
 def join_project(work_order):
-    """A department with work in a project takes part in it (§6.3)."""
+    """A department with work in a project takes part in it (§6.3): in the project's own list too, which the
+    project's page shows and edits."""
     if work_order.project_id:
+        Project.objects.get(pk=work_order.project_id).departments.add(work_order.department_id)
         ProjectDepartment.objects.get_or_create(project_id=work_order.project_id, org_unit_id=work_order.department_id)
 
 
@@ -136,12 +142,19 @@ def propose(actor, data, *, submit=True):
 @transaction.atomic
 def submit_proposal(actor, work_order):
     work_order = WorkOrder.objects.select_for_update().get(pk=work_order.pk)
-    if work_order.proposed_by_id != actor.pk or work_order.proposal_status != ProposalStatus.DRAFT:
-        refuse("Only its author submits a draft proposal.")
+    if work_order.proposed_by_id != actor.pk or work_order.proposal_status not in RESUBMITTABLE:
+        refuse("Only its author submits a draft or rejected proposal.")
     work_order.proposal_status = ProposalStatus.PENDING_REVIEW
     work_order.proposal_submitted_at = now()
     work_order.proposal_original = snapshot(work_order)
-    work_order.save(update_fields=["proposal_status", "proposal_submitted_at", "proposal_original", "updated_at"])
+    # The earlier decision stays in the activity log.
+    work_order.proposal_decided_at = None
+    work_order.proposal_decided_by = None
+    work_order.proposal_note = ""
+    work_order.save(update_fields=[
+        "proposal_status", "proposal_submitted_at", "proposal_original", "proposal_decided_at", "proposal_decided_by",
+        "proposal_note", "updated_at",
+    ])
     log(EntityType.WORK_ORDER, work_order.pk, Action.PROPOSED, actor, new=work_order.proposal_original,
         work_order=work_order)
     notify.work_order_event("wo_proposed", work_order, notify.heads_of(work_order.department), actor)
@@ -154,8 +167,10 @@ def update(actor, work_order, data, *, reason=""):
     work_order = WorkOrder.objects.select_for_update(of=("self",)).select_related("department").get(pk=work_order.pk)
     if work_order.status in (WorkOrderStatus.COMPLETED, WorkOrderStatus.CANCELLED):
         refuse("A completed or cancelled Work Order no longer changes.")
-    if work_order.proposal_status in (ProposalStatus.REJECTED, ProposalStatus.CANCELLED):
-        refuse("A rejected or cancelled proposal no longer changes.")
+    if work_order.proposal_status == ProposalStatus.CANCELLED:
+        refuse("A cancelled proposal no longer changes.")
+    if work_order.proposal_status == ProposalStatus.REJECTED and work_order.proposed_by_id != actor.pk:
+        refuse("Only its author corrects a rejected proposal.")
     data = dict(data)
     if "subsystem" in data or "project" in data:
         target_project = data["project"] if "project" in data else work_order.project
@@ -175,7 +190,7 @@ def update(actor, work_order, data, *, reason=""):
     for name, value in data.items():
         setattr(work_order, name, value)
     if "budget_tier" in data and work_order.budget_tier != old_budget:
-        if work_order.proposal_status in (ProposalStatus.DRAFT, ProposalStatus.PENDING_REVIEW):
+        if not work_order.is_official:
             refuse("The budget is set once the proposal is approved.", "budget_tier")
         if work_order.is_locked:
             if not getattr(actor, "is_superuser", False):
@@ -297,7 +312,10 @@ def refresh_snapshot(work_order, actor):
 
 @transaction.atomic
 def activate(actor, work_order):
-    """Planning → active once the credit plan is valid; the budget and the weights freeze (§7.2)."""
+    """Planning → active once the credit plan is valid; the budget and the weights freeze (§7.2). Its complete
+    Deliverables become ready, so that their members can start; one with something missing stays a draft."""
+    from . import deliverables as deliverable_service
+
     work_order = WorkOrder.objects.select_for_update().get(pk=work_order.pk)
     if work_order.status not in (WorkOrderStatus.DRAFT, WorkOrderStatus.PLANNING) or not work_order.is_official:
         refuse("Only an official Work Order in draft or planning is activated.")
@@ -307,6 +325,9 @@ def activate(actor, work_order):
         refuse(" ".join(problems))
     set_status(work_order, WorkOrderStatus.ACTIVE, actor)
     refresh_snapshot(work_order, actor)
+    for deliverable in active:
+        if deliverable.status == DeliverableStatus.DRAFT and not deliverable_service.missing_for_ready(deliverable):
+            deliverable_service.set_status(actor, deliverable, DeliverableStatus.READY, "Work Order activated")
     _subsystem_helpers.auto_activate_subsystems(
         [work_order.subsystem_id, *(item.subsystem_id for item in active)],
         actor=actor,

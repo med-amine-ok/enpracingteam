@@ -13,7 +13,7 @@ from ..models import (
 from . import dependencies, notify, work_orders
 from .activity import log, scoring_audit
 from .common import refuse
-from .deliverables import locked, set_status
+from .deliverables import finish_progress, locked, set_status
 
 SUBMITTABLE = (DeliverableStatus.IN_PROGRESS, DeliverableStatus.REVISION_REQUESTED)
 
@@ -131,6 +131,7 @@ def review(access, submission, data):
             deliverable=deliverable)
         notify.deliverable_event("deliverable_revision_requested", deliverable, notify.assignees(deliverable), actor)
         return review
+    finish_progress(actor, deliverable)
     set_status(actor, deliverable, DeliverableStatus.VALIDATED, action=Action.VALIDATED)
     log(EntityType.REVIEW, review.pk, Action.VALIDATED, actor, reason=review.review_note, deliverable=deliverable)
     if data.get("raw_quality") is not None:

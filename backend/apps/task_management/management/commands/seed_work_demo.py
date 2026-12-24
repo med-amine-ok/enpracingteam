@@ -118,8 +118,6 @@ class Command(BaseCommand):
         deliverables.set_weights(head, pack, {item.pk: Decimal(weight) for item, (*_, weight) in zip(items, plan, strict=True)})
         work_orders.activate(head, pack)
         cells, cad, thermal, integration = items
-        for item in items[:3]:
-            deliverables.mark_ready(head, item)
 
         # Cell selection: submitted, validated (with quality mark when reviewer has Option B ranking access).
         deliverables.start(lina, cells)
@@ -163,4 +161,5 @@ class Command(BaseCommand):
             "title": "Pack aerodynamic cover", "description": "A cover to guide the air over the pack.",
             "acceptance_criteria": "CFD shows a lower pack temperature.",
         }, justification="Helps the thermal margins.")
-        assert integration.status == DeliverableStatus.DRAFT
+        integration.refresh_from_db()
+        assert integration.status == DeliverableStatus.READY

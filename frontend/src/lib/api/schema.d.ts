@@ -5764,7 +5764,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Submit a draft proposal */
+        /** Submit a draft proposal, or a rejected one once corrected */
         post: operations["work_work_orders_submit_proposal_create"];
         delete?: never;
         options?: never;
