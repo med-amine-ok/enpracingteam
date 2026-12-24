@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import { Gauge, Item, Parallax, Reveal, Stagger } from "@/components/anim";
 import Projects from "@/components/Projects";
+import Results from "@/components/Results";
 import YearTabs from "@/components/YearTabs";
 import { SectionHead } from "@/components/ui";
 import { CAR, CAR_YEARS } from "@/lib/content";
@@ -80,6 +81,9 @@ export default function CarPage() {
                     </div>
                   </div>
                 </div>
+                <Reveal className="car-results">
+                  <Results scrutineering />
+                </Reveal>
                 <Stagger as="ul" className="checklist car-did">
                   {Y26.did.map((d) => (
                     <Item as="li" key={d}>

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Counter, Item, Reveal, Stagger } from "@/components/anim";
+import Results from "@/components/Results";
 import { Plaque, TrophyPhotos } from "@/components/Trophy";
 import { Btn, SectionHead } from "@/components/ui";
 import { LAST_SEASON } from "@/lib/content";
@@ -10,20 +11,8 @@ export const metadata: Metadata = {
   alternates: { canonical: "/season" },
 };
 
-const ordinal = (n: number) => (n % 100 >= 11 && n % 100 <= 13 ? "th" : (["th", "st", "nd", "rd"][n % 10] ?? "th"));
-
-function Rank({ rank, of }: { rank: number; of: number }) {
-  return (
-    <span className="board-val">
-      <Counter value={rank} />
-      <sup>{ordinal(rank)}</sup>
-      <small>/ {of}</small>
-    </span>
-  );
-}
-
 export default function SeasonPage() {
-  const { rankings, overall, stages, recognition } = LAST_SEASON;
+  const { stages, recognition } = LAST_SEASON;
   return (
     <main className="page">
       <section className="section section-base">
@@ -42,25 +31,8 @@ export default function SeasonPage() {
               <Reveal from="right">
                 <Plaque />
               </Reveal>
-              <Reveal className="board" delay={0.1}>
-                <div className="board-head">
-                  <span>Event</span>
-                  <span>Ranking</span>
-                </div>
-                <ul className="board-rows">
-                  {rankings.map((r, i) => (
-                    <li key={r.key}>
-                      <span className="board-pos-n">{String(i + 1).padStart(2, "0")}</span>
-                      <span className="board-key">{r.key}</span>
-                      <Rank {...r} />
-                    </li>
-                  ))}
-                  <li className="board-total">
-                    <span className="board-pos-n">FS</span>
-                    <span className="board-key">{overall.key}</span>
-                    <Rank {...overall} />
-                  </li>
-                </ul>
+              <Reveal delay={0.1}>
+                <Results />
               </Reveal>
             </div>
           </div>
@@ -75,7 +47,7 @@ export default function SeasonPage() {
                 <span className="sec-code">STG</span> Scrutineering
               </h2>
               <div className="stage-row">
-                <span className="stage-key">Chassis</span>
+                <span className="stage-key">Chassis ticket</span>
                 <span className="stage-ok">
                   <span className="check" aria-hidden /> {stages.chassis}
                 </span>

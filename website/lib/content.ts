@@ -131,15 +131,9 @@ export const CAR_YEARS = {
     year: "2026",
     title: "Car #19",
     sub: "Internal combustion · FS UK 2026",
-    scrutineering: {
-      value: 80,
-      suffix: "%",
-      label: "Technical scrutineering reached, with a validated chassis",
-    },
     did: [
       "Designed and manufactured in Algeria: our first single-seater",
       "First Algerian team ever at Formula Student UK, Silverstone, 15–19 July 2026",
-      "Static events: Design 79 · Cost Report 60 · Business Presentation 30.3 · Lap Time Simulation 6.5",
       "Allan Staniforth Best Newcomer Award, our first trophy",
     ],
   },
@@ -161,16 +155,14 @@ export const LAST_SEASON = {
   event: "Formula Student UK 2026",
   place: "Silverstone Circuit, United Kingdom",
   award: "Allan Staniforth Best Newcomer Award",
-  /** Official FS UK 2026 results (Formula Student Class). */
+  /** FS UK 2026 results, given by the team (Dec 2026). Shown in this order: overall, scrutineering, chassis, rankings. */
+  overall: { key: "Overall", rank: 44, of: 64 },
+  stages: { scrutineering: 80, chassis: "Validated" },
   rankings: [
-    { key: "Project Management", rank: 5, of: 40 },
-    { key: "Lap Time Simulation", rank: 24, of: 34 },
-    { key: "Engineering Design", rank: 30, of: 64 },
-    { key: "Cost & Manufacturing", rank: 36, of: 64 },
-    { key: "Business Plan Presentation", rank: 46, of: 64 },
+    { key: "Engineering Design", rank: 30, of: 62 },
+    { key: "Cost & Manufacturing", rank: 36, of: 75 },
+    { key: "Project Management", rank: 5, of: 39 },
   ],
-  overall: { key: "Overall (Formula Student Class)", rank: 44, of: 64 },
-  stages: { chassis: "Validated", scrutineering: 80 },
   recognition: [
     "Distinction from the Ministry of Higher Education",
     "The President of the Republic praised our performance at Silverstone",

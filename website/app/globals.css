@@ -2119,6 +2119,9 @@ figcaption small {
   aspect-ratio: 21 / 9;
   margin-bottom: 34px;
 }
+.car-results {
+  margin-top: 28px;
+}
 .car-did {
   margin-top: 26px;
 }
