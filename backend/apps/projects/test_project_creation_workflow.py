@@ -232,6 +232,24 @@ class ProjectCreationWorkflowTests(APITestCase):
         ic = self.create(self.part("IC", program, battery), ProjectStatus.PLANNED)
         self.assertTrue(ProjectMember.objects.filter(project=ic, member=self.t.outsider, org_unit=battery).exists())
 
+    def test_a_department_has_one_head_role(self):
+        program = self.program()
+        unit = self.electrical(program)
+
+        def problems(*roles):
+            steps = self.part("EV", program, unit)
+            steps["child_departments"]["new_departments"] = [{"temp_id": "tmp-org-bat", "name": "Battery"}]
+            steps["roles"] = {"new_roles": [
+                {"temp_id": f"tmp-role-{i}", "name": f"Role {i}", "role_type": role_type, "org_unit_ref": ref}
+                for i, (role_type, ref) in enumerate(roles)
+            ]}
+            return [p["field"] for p in self.draft(steps)[1]["roles"]]
+
+        head, member = "head_of_department", "member"
+        self.assertEqual(problems((head, "tmp-org-bat"), (member, "tmp-org-bat"), (member, "tmp-org-bat")), [])
+        self.assertEqual(problems((head, "tmp-org-bat"), (head, "tmp-org-bat")), ["role_type"])
+        self.assertEqual(problems((head, unit.id)), ["role_type"])  # held by its head already
+
     def test_a_role_is_never_given_to_a_subsystem(self):
         program = self.program()
         unit = self.electrical(program)

@@ -38,11 +38,11 @@ import {
 } from "./wizard-api";
 import { PendingInputProvider } from "./wizard/pending-input";
 import { StepBasics } from "./wizard/step-basics";
+import { StepDepartmentRoles } from "./wizard/step-department-roles";
+import { StepDepartmentTeam } from "./wizard/step-department-team";
 import { StepDepartments } from "./wizard/step-departments";
 import { StepMembersAssignments } from "./wizard/step-members-assignments";
 import { StepOrgStructure } from "./wizard/step-org-structure";
-import { StepPartRoles } from "./wizard/step-part-roles";
-import { StepPartTeam } from "./wizard/step-part-team";
 import { StepReview } from "./wizard/step-review";
 import { StepRoles } from "./wizard/step-roles";
 import { StepSubsystems } from "./wizard/step-subsystems";
@@ -739,19 +739,19 @@ function WizardStepRunner({
                 />
               ) : null}
 
-              {currentStepKey === "roles" && isPart ? (
-                <StepPartRoles
+              {currentStepKey === "roles" && isTech ? (
+                <StepDepartmentRoles
                   rolesStep={state.roles}
                   bootstrap={bootstrap}
+                  isPart={isPart}
                   participatingDepts={participatingDepts}
                   onChange={(nextRoles) => setState(applyRoles(state, nextRoles))}
+                  onAddTeamManager={() => setState(ensureProgramTeamBoardState(state, bootstrap, true, true))}
                 />
               ) : null}
 
-              {currentStepKey === "roles" && !isPart ? (
+              {currentStepKey === "roles" && !isTech ? (
                 <StepRoles
-                  isTech={isTech}
-                  basics={state.basics}
                   orgStep={state.org_structure}
                   rolesStep={state.roles}
                   bootstrap={bootstrap}
@@ -760,8 +760,8 @@ function WizardStepRunner({
                 />
               ) : null}
 
-              {currentStepKey === "members_assignments" && isPart ? (
-                <StepPartTeam
+              {currentStepKey === "members_assignments" && isTech ? (
+                <StepDepartmentTeam
                   state={state}
                   bootstrap={bootstrap}
                   allMembers={allMembers}
@@ -775,16 +775,14 @@ function WizardStepRunner({
                 />
               ) : null}
 
-              {currentStepKey === "members_assignments" && !isPart ? (
+              {currentStepKey === "members_assignments" && !isTech ? (
                 <StepMembersAssignments
-                  isTech={isTech}
                   state={state}
                   bootstrap={bootstrap}
                   allMembers={allMembers}
                   allOrgUnits={allOrgUnits}
                   canNameManager={canNameManager}
                   participatingDepts={participatingDepts}
-                  allSubsystems={allSubsystems}
                   emailCheck={emailCheck}
                   checkingEmails={emailCheckMutation.isPending}
                   onCheckEmails={(emails) => emailCheckMutation.mutate(emails)}

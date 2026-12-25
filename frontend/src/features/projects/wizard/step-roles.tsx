@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, Lock, Plus, Shield, Sparkles, Trash2 } from "lucide-react";
+import { Check, Plus, Shield, Sparkles, Trash2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useMemo, useState } from "react";
 import { Badge } from "@/components/ui/badge";
@@ -9,25 +9,10 @@ import { SelectField } from "@/components/ui/select-field";
 import { TextField } from "@/components/ui/text-field";
 import type { WizardBootstrap } from "../wizard-api";
 import { usePendingInput } from "./pending-input";
-import {
-  GROUP_NAME_TO_ROLE_TYPE,
-  PROGRAM_TEAM_MANAGER_ROLE_TEMP_ID,
-  isTeamBoardLeadRoleSpec,
-  isTeamBoardManagerRoleSpec,
-  type ParticipatingDeptOption,
-} from "./wizard-state";
-import {
-  nextTempId,
-  type BasicsState,
-  type NewRoleSpec,
-  type OrgRef,
-  type OrgStructureState,
-  type RolesState,
-} from "./wizard-types";
+import { GROUP_NAME_TO_ROLE_TYPE, type ParticipatingDeptOption } from "./wizard-state";
+import { nextTempId, type NewRoleSpec, type OrgRef, type OrgStructureState, type RolesState } from "./wizard-types";
 
 type StepRolesProps = {
-  isTech: boolean;
-  basics: BasicsState;
   orgStep: OrgStructureState;
   rolesStep: RolesState;
   bootstrap: WizardBootstrap;
@@ -35,15 +20,8 @@ type StepRolesProps = {
   onChange: (next: RolesState) => void;
 };
 
-export function StepRoles({
-  isTech,
-  basics,
-  orgStep,
-  rolesStep,
-  bootstrap,
-  participatingDepts,
-  onChange,
-}: StepRolesProps) {
+/** The roles of a club project. Technical projects have their own page: `StepDepartmentRoles`. */
+export function StepRoles({ orgStep, rolesStep, bootstrap, participatingDepts, onChange }: StepRolesProps) {
   const tMem = useTranslations("Member");
   const tW = useTranslations("Projects.wizard");
 
@@ -88,7 +66,7 @@ export function StepRoles({
     [linkedRolesByDept],
   );
   const compatibleCatalogRoles = useMemo(() => {
-    const allowedScopes = isTech ? new Set(["technical"]) : new Set(["club"]);
+    const allowedScopes = new Set(["club"]);
     return bootstrap.roles.filter(
       (r) =>
         !linkedRoleIds.has(r.id) &&
@@ -96,7 +74,7 @@ export function StepRoles({
         allowedScopes.has(r.scope) &&
         r.permission_group?.category !== "ranking",
     );
-  }, [bootstrap.roles, isTech, linkedRoleIds]);
+  }, [bootstrap.roles, linkedRoleIds]);
 
   function isSelectedRole(roleId: number, orgUnitRef: OrgRef | null, subsystemRef: string | null = null) {
     return rolesStep.selected_roles.some(
@@ -211,99 +189,10 @@ export function StepRoles({
     }
   }
 
-  const isNewTechProgram = isTech && basics.hierarchy_role === "program" && orgStep.mode === "new";
-  const teamBoardDept = participatingDepts.find((d) => d.is_team_board);
-  const nonBoardNewDepts = participatingDepts.filter((d) => d.is_new && !d.is_team_board);
-  const nonBoardDepts = participatingDepts.filter((d) => !d.is_team_board);
-
-  const teamLeadStaged = rolesStep.new_roles.find((r) => isTeamBoardLeadRoleSpec(r));
-  const teamManagerStaged = rolesStep.new_roles.find((r) => isTeamBoardManagerRoleSpec(r));
-  const teamBoardDefaults = bootstrap.program_team_board_defaults;
-
-  function toggleOptionalTeamManagerRole() {
-    if (!teamBoardDept) return;
-    if (teamManagerStaged) {
-      onChange({
-        ...rolesStep,
-        new_roles: rolesStep.new_roles.filter((r) => !isTeamBoardManagerRoleSpec(r)),
-      });
-    } else {
-      const adminsGroup = operationalGroups.find((g) => g.name === "Admins") ?? operationalGroups[0];
-      const mgrCfg = teamBoardDefaults?.team_manager_role;
-      const added: NewRoleSpec = {
-        temp_id: PROGRAM_TEAM_MANAGER_ROLE_TEMP_ID,
-        name: mgrCfg?.name || "Team Manager",
-        role_type: "admin",
-        permission_group_id: mgrCfg?.permission_group_id ?? adminsGroup?.id ?? 0,
-        org_unit_ref: teamBoardDept.ref,
-        subsystem_ref: null,
-        can_be_project_manager: false,
-        is_leadership: true,
-        is_project_specific: true,
-        is_team_board_manager: true,
-      };
-      onChange({
-        ...rolesStep,
-        new_roles: [...rolesStep.new_roles, added],
-      });
-    }
-  }
+  const newDepts = participatingDepts.filter((d) => d.is_new);
 
   return (
     <div className="space-y-6">
-      {/* 0. Predefined Team Board Roles for Technical Programs (Team Lead mandatory, Team Manager optional) */}
-      {isNewTechProgram && teamBoardDept ? (
-        <div className="space-y-3 rounded-lg border border-navy/30 bg-navy/5 p-4">
-          <div className="space-y-0.5">
-            <h3 className="flex items-center gap-1.5 text-xs font-semibold tracking-wider text-navy uppercase">
-              <Shield className="size-3.5 text-racing" aria-hidden="true" />
-              {tW("teamBoardPredefinedRolesTitle", { board: teamBoardDept.name })}
-            </h3>
-            <p className="text-xs text-muted">{tW("teamBoardPredefinedRolesHint")}</p>
-          </div>
-          <div className="grid gap-2.5 sm:grid-cols-2">
-            <div className="flex items-center justify-between gap-2 rounded-lg border border-navy/30 bg-surface px-3 py-2.5">
-              <div className="space-y-0.5">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="text-sm font-semibold text-ink">
-                    {teamLeadStaged?.name ?? teamBoardDefaults?.team_lead_role.name ?? "Team Lead"}
-                  </span>
-                  <Badge tone="strong">
-                    <Lock className="me-1 inline size-3" aria-hidden="true" />
-                    {tW("mandatoryPmRoleBadge")}
-                  </Badge>
-                </div>
-                <p className="text-2xs text-muted">
-                  {teamBoardDept.name} · {tMem("roleTypes.admin")}
-                </p>
-              </div>
-            </div>
-
-            <div className="flex items-center justify-between gap-2 rounded-lg border border-line bg-surface px-3 py-2.5">
-              <div className="space-y-0.5">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="text-sm font-semibold text-ink">
-                    {teamManagerStaged?.name ?? teamBoardDefaults?.team_manager_role.name ?? "Team Manager"}
-                  </span>
-                  <Badge tone="neutral">{tW("optionalRoleBadge")}</Badge>
-                </div>
-                <p className="text-2xs text-muted">
-                  {teamBoardDept.name} · {tMem("roleTypes.admin")}
-                </p>
-              </div>
-              <Button
-                type="button"
-                size="sm"
-                variant={teamManagerStaged ? "secondary" : "primary"}
-                onClick={toggleOptionalTeamManagerRole}
-              >
-                {teamManagerStaged ? tW("removeItem") : tW("includeOptionalRole")}
-              </Button>
-            </div>
-          </div>
-        </div>
-      ) : null}
-
       {/* 1. Roles Linked to Chosen Existing Departments */}
       {linkedRolesByDept.length > 0 ? (
         <div className="space-y-3">
@@ -348,8 +237,8 @@ export function StepRoles({
         </div>
       ) : null}
 
-      {/* 1b. Quick Head + Member Role Generator for Non-Team-Board Operational Departments */}
-      {(orgStep.mode === "new" || nonBoardNewDepts.length > 0) && nonBoardDepts.length > 0 ? (
+      {/* 1b. Head and member roles for new units */}
+      {(orgStep.mode === "new" || newDepts.length > 0) && participatingDepts.length > 0 ? (
         <div className="space-y-2 rounded-lg border border-line bg-canvas/50 p-3">
           <p className="flex items-center gap-1.5 text-xs font-semibold text-navy">
             <Sparkles className="size-3.5 text-racing" aria-hidden="true" />
@@ -357,7 +246,7 @@ export function StepRoles({
           </p>
           <p className="text-xs text-muted">{tW("quickRolesForNewDeptsHint")}</p>
           <div className="flex flex-wrap gap-2 pt-1">
-            {(nonBoardNewDepts.length > 0 ? nonBoardNewDepts : nonBoardDepts).map((dept) => (
+            {(newDepts.length > 0 ? newDepts : participatingDepts).map((dept) => (
               <Button
                 key={String(dept.ref)}
                 type="button"
@@ -373,8 +262,8 @@ export function StepRoles({
         </div>
       ) : null}
 
-      {/* 1c. Scope-Compatible Catalog Roles (hidden on new Technical Programs — Requirement 3) */}
-      {!isNewTechProgram && compatibleCatalogRoles.length > 0 ? (
+      {/* 1c. Roles of the club catalogue */}
+      {compatibleCatalogRoles.length > 0 ? (
         <div className="space-y-2 border-t border-line pt-4">
           <h3 className="text-xs font-semibold tracking-wider text-muted uppercase">{tW("catalogRolesTitle")}</h3>
           <div className="flex flex-wrap gap-2">
@@ -509,8 +398,6 @@ export function StepRoles({
 
             {rolesStep.new_roles.map((nr) => {
               const deptName = nr.org_unit_ref != null ? deptNameByRef.get(String(nr.org_unit_ref)) : null;
-              const lockedLead = isNewTechProgram && isTeamBoardLeadRoleSpec(nr);
-              const isOptMgr = isNewTechProgram && isTeamBoardManagerRoleSpec(nr);
               return (
                 <li
                   key={nr.temp_id}
@@ -518,36 +405,23 @@ export function StepRoles({
                 >
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="font-medium text-ink">{nr.name}</span>
-                    {lockedLead ? (
-                      <Badge tone="strong">{tW("mandatoryPmRoleBadge")}</Badge>
-                    ) : isOptMgr ? (
-                      <Badge tone="neutral">{tW("optionalRoleBadge")}</Badge>
-                    ) : (
-                      <Badge tone="strong">{tW("newBadge")}</Badge>
-                    )}
+                    <Badge tone="strong">{tW("newBadge")}</Badge>
                     <Badge tone="info">{tMem(`roleTypes.${nr.role_type}`)}</Badge>
                     {deptName ? <Badge tone="neutral">{deptName}</Badge> : null}
                   </div>
-                  {lockedLead ? (
-                    <span className="inline-flex items-center gap-1 text-xs text-muted">
-                      <Lock className="size-3" aria-hidden="true" />
-                      {tW("teamBoardAutomaticBadge")}
-                    </span>
-                  ) : (
-                    <button
-                      type="button"
-                      className="inline-flex items-center gap-1 text-xs font-medium text-racing hover:underline"
-                      onClick={() =>
-                        onChange({
-                          ...rolesStep,
-                          new_roles: rolesStep.new_roles.filter((x) => x.temp_id !== nr.temp_id),
-                        })
-                      }
-                    >
-                      <Trash2 className="size-3.5" aria-hidden="true" />
-                      {tW("removeItem")}
-                    </button>
-                  )}
+                  <button
+                    type="button"
+                    className="inline-flex items-center gap-1 text-xs font-medium text-racing hover:underline"
+                    onClick={() =>
+                      onChange({
+                        ...rolesStep,
+                        new_roles: rolesStep.new_roles.filter((x) => x.temp_id !== nr.temp_id),
+                      })
+                    }
+                  >
+                    <Trash2 className="size-3.5" aria-hidden="true" />
+                    {tW("removeItem")}
+                  </button>
                 </li>
               );
             })}

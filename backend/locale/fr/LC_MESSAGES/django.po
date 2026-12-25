@@ -5633,6 +5633,11 @@ msgstr "« %(unit)s » ne peut avoir qu'un seul chef."
 
 #: .\apps\projects\services\wizard_service.py
 #, python-format
+msgid "“%(unit)s” already has a head role: %(role)s."
+msgstr "« %(unit)s » a déjà un rôle de chef : %(role)s."
+
+#: .\apps\projects\services\wizard_service.py
+#, python-format
 msgid "“%(unit)s” has no head yet."
 msgstr "« %(unit)s » n'a pas encore de chef."
 

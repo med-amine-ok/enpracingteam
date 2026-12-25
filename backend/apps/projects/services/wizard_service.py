@@ -2958,6 +2958,33 @@ class ProjectWizardService:
                 "is_project_specific": is_proj_specific,
             }
 
+        # A technical department has one head, so one head role.
+        if is_tech:
+            head_role_by_unit: dict[int | str, str] = {}
+            for unit_id, role_name in Membership.objects.filter(
+                org_unit_id__in=[ref for ref in valid_org_refs if isinstance(ref, int)],
+                end_date__isnull=True,
+                role__role_type=MemberRoleType.HEAD_OF_DEPARTMENT,
+            ).values_list("org_unit_id", "role__name"):
+                head_role_by_unit.setdefault(unit_id, role_name)
+            for tid, rspec in staged_roles_by_tid.items():
+                oref = rspec["resolved_org_ref"]
+                if rspec["role_type"] != MemberRoleType.HEAD_OF_DEPARTMENT or oref is None:
+                    continue
+                if oref in head_role_by_unit:
+                    add_err(
+                        "roles",
+                        "role_type",
+                        _("“%(unit)s” already has a head role: %(role)s.")
+                        % {
+                            "unit": org_meta_by_ref.get(oref, {}).get("name", str(oref)),
+                            "role": head_role_by_unit[oref],
+                        },
+                        item_ref=tid,
+                    )
+                else:
+                    head_role_by_unit[oref] = rspec["name"]
+
         # --------------------------------------------------------------
         # Step 6: Unified Members & Assignments (supports legacy roster + assignments)
         # --------------------------------------------------------------

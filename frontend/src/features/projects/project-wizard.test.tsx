@@ -723,12 +723,12 @@ describe("ProjectWizard", () => {
     const roles = await screen.findByRole("region", { name: "Electronics" });
     expect(within(roles).getByText("Electronics Lead Engineer")).toBeInTheDocument();
     expect(within(roles).getByText("Ne change pas")).toBeInTheDocument();
-    expect(screen.queryByLabelText(/sous-système/)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/^Sous-système/)).not.toBeInTheDocument();
     // Only member roles can be added to a department that has its head.
     await user.selectOptions(screen.getByLabelText("Département"), "15");
-    expect(
-      [...screen.getByLabelText("Groupe de permissions").querySelectorAll("option")].map((o) => o.textContent),
-    ).toEqual(["Choisir un type", "Members (Membre)"]);
+    expect(screen.getByRole("radio", { name: /^Membre/ })).toBeChecked();
+    expect(screen.getByRole("radio", { name: /déjà son rôle de chef : Electronics Lead Engineer/ })).toBeDisabled();
+    expect(screen.getByRole("radio", { name: /^Administrateur|^Admin/ })).toBeDisabled();
 
     await goTo(user, /6\. Membres & Affectations/);
     const team = await screen.findByRole("region", { name: "Electronics" });
@@ -740,7 +740,10 @@ describe("ProjectWizard", () => {
     await user.click(within(team).getByRole("button", { name: "Wiring" }));
     expect(within(team).getByRole("button", { name: "Wiring" })).toHaveAttribute("aria-pressed", "true");
     // Nobody can be made head or admin there.
-    expect(within(within(team).getByLabelText("Rôle")).queryByRole("option", { name: /Lead/ })).not.toBeInTheDocument();
+    expect(within(team).queryByLabelText(/Chef du département/)).not.toBeInTheDocument();
+    await user.click(within(team).getByRole("button", { name: "Ajouter des membres" }));
+    expect(within(team).getByText("Rôle donné : Electronics Engineer")).toBeInTheDocument();
+    expect(within(team).queryByRole("checkbox", { name: /Ibrahim/ })).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Enregistrer et continuer" }));
     await waitFor(() =>
       expect(lastSaved("members_assignments")).toMatchObject({
@@ -762,18 +765,29 @@ describe("ProjectWizard", () => {
     const team = await screen.findByRole("region", { name: "Moteur" });
     expect(within(team).getByText("Chef à désigner")).toBeInTheDocument();
     expect(within(team).getByText("Membre à ajouter")).toBeInTheDocument();
-    for (const [person, role] of [
-      ["9", "Moteur Lead (Chef de département)"],
-      ["1", "Moteur Member (Membre)"],
-    ]) {
-      await user.selectOptions(within(team).getByLabelText("Personne"), person);
-      await user.selectOptions(within(team).getByLabelText("Rôle"), role);
-      await user.click(within(team).getByRole("button", { name: "Ajouter" }));
-    }
+    // One head only: someone else takes the place.
+    const head = within(team).getByLabelText("Chef du département (Moteur Lead)");
+    await user.selectOptions(head, "9");
+    await user.selectOptions(head, "6");
+    expect(head).toHaveValue("6");
+    await user.click(within(team).getByRole("button", { name: "Ajouter des membres" }));
+    await user.type(within(team).getByLabelText("Chercher des personnes"), "producer");
+    await user.click(within(team).getByRole("checkbox", { name: /Lina Media/ }));
+    await user.clear(within(team).getByLabelText("Chercher des personnes"));
+    await user.click(within(team).getByRole("checkbox", { name: /Yanir Louni/ }));
     expect(within(team).queryByText("Chef à désigner")).not.toBeInTheDocument();
     expect(within(team).queryByText("Membre à ajouter")).not.toBeInTheDocument();
-    // One head only.
-    expect(within(within(team).getByLabelText("Rôle")).queryByRole("option", { name: /Lead/ })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Enregistrer et continuer" }));
+    await waitFor(() =>
+      expect(lastSaved("members_assignments")).toMatchObject({
+        existing_member_ids: [6, 1, 58],
+        org_memberships: [
+          { member_ref: 6, member_level: null },
+          { member_ref: 1, member_level: "main" },
+          { member_ref: 58, member_level: "main" },
+        ],
+      }),
+    );
 
     // Removing the department takes its roles and its people away.
     await goTo(user, /3\. Départements/);
@@ -800,9 +814,8 @@ describe("ProjectWizard", () => {
     await user.click(screen.getByRole("button", { name: "Ajouter l'invitation" }));
     await user.selectOptions(screen.getByLabelText(/Chef de projet/), "tmp-mem-1");
     const team = screen.getByRole("region", { name: "Electronics" });
-    await user.selectOptions(within(team).getByLabelText("Personne"), "tmp-mem-1");
-    await user.selectOptions(within(team).getByLabelText("Rôle"), "32");
-    await user.click(within(team).getByRole("button", { name: "Ajouter" }));
+    await user.click(within(team).getByRole("button", { name: "Ajouter des membres" }));
+    await user.click(within(team).getByRole("checkbox", { name: /^Lina M(?!edia)/ }));
     await user.click(await screen.findByRole("button", { name: "Utiliser le membre existant" }));
     await user.click(screen.getByRole("button", { name: "Enregistrer et continuer" }));
     await waitFor(() =>
@@ -838,15 +851,49 @@ describe("ProjectWizard", () => {
     expect(screen.getByText("Flight Controller", { selector: "span" })).toBeInTheDocument();
 
     await goTo(user, /5\. Rôles/);
-    expect(await screen.findByText("Rôles prédéfinis — Team Board")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Ajouter Chef \+ Membre pour Avionics/ })).toBeInTheDocument();
-    expect(screen.queryByLabelText(/sous-système/)).not.toBeInTheDocument();
+    // A new department has its head and member roles; a second head role is not offered.
+    const avionics = await screen.findByRole("region", { name: "Avionics" });
+    expect(within(avionics).getByText("Avionics Lead")).toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText("Département"), "tmp-org-dept-1");
+    expect(screen.getByRole("radio", { name: /déjà son rôle de chef : Avionics Lead/ })).toBeDisabled();
+    await user.type(screen.getByLabelText("Titre affiché"), "Pilot");
+    await user.click(screen.getByRole("button", { name: "Ajouter un rôle" }));
+    await user.click(within(avionics).getByRole("button", { name: "Retirer Avionics Lead" }));
+    expect(screen.getByRole("radio", { name: /^Chef de département/ })).toBeEnabled();
+    await user.click(within(avionics).getByRole("button", { name: "Ajouter le rôle « Avionics Lead »" }));
+    expect(screen.queryByLabelText(/^Sous-système/)).not.toBeInTheDocument();
 
     await goTo(user, /6\. Membres & Affectations/);
     await user.selectOptions(await screen.findByLabelText("Team Lead — Chef de projet (obligatoire)"), "6");
     const manager = screen.getByLabelText("Team Manager (facultatif)");
     expect(within(manager).queryByRole("option", { name: "Youcef Bengoumida" })).not.toBeInTheDocument();
-    expect(screen.getByText("Team Lead ✓")).toBeInTheDocument();
+    expect(screen.queryByText("Team Lead à désigner")).not.toBeInTheDocument();
+
+    // One person can hold several roles, and keeps their subsystems while one of them is a member role.
+    const team = screen.getByRole("region", { name: "Avionics" });
+    expect(within(team).getByText(/Personne pour l'instant sur : Flight Controller/)).toBeInTheDocument();
+    await user.click(within(team).getByRole("button", { name: "Ajouter des membres" }));
+    await user.click(within(team).getByRole("checkbox", { name: /Yanir Louni/ }));
+    await user.selectOptions(within(team).getByLabelText("Rôle à donner"), "Pilot (Membre)");
+    await user.click(within(team).getByRole("checkbox", { name: /Yanir Louni/ }));
+    await user.click(within(team).getByRole("button", { name: "Flight Controller" }));
+    await user.selectOptions(within(team).getByLabelText("Niveau de Yanir Louni"), "junior");
+    await user.click(within(team).getByRole("button", { name: "Retirer le rôle Avionics Member de Yanir Louni" }));
+    await user.click(screen.getByRole("button", { name: "Enregistrer et continuer" }));
+    await waitFor(() => {
+      const saved = lastSaved("members_assignments") as {
+        project_manager_ref: number;
+        org_memberships: { member_ref: number; member_level: string | null }[];
+      };
+      expect(saved).toMatchObject({
+        project_manager_ref: 6,
+        subsystem_assignments: [{ member_ref: 58, member_level: "junior" }],
+      });
+      expect(saved.org_memberships.map((row) => [row.member_ref, row.member_level])).toEqual([
+        [6, null],
+        [58, "junior"],
+      ]);
+    });
   });
 
   it("does not say a head is missing in an existing club unit that has one", async () => {
