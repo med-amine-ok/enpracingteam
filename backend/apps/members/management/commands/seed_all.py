@@ -281,9 +281,12 @@ class Command(BaseCommand):
                 "Expected active MAIN assignment for 'chikhar-hani-sofiane' on 'ev-hv-wiring-harness'"
             )
 
-        # 9. Canonical 2027 Detailed Budget blocks and project links.
+        # 9. Canonical 2027 Detailed Budget blocks and project links. Their items come from the team's
+        # workbook, which is never committed: without it, an empty budget is the expected result.
         from apps.finance.models import BudgetBlock, BudgetBlockCode, BudgetItem
+        from apps.finance.services.xlsx_importer import default_xlsx_path
 
+        has_workbook = default_xlsx_path().is_file()
         for bcode, expected_proj_code in (
             (BudgetBlockCode.FS_IC_EV, "fs-2027"),
             (BudgetBlockCode.MATE_ROV, "rov-2027"),
@@ -295,10 +298,12 @@ class Command(BaseCommand):
                 problems.append(
                     f"BudgetBlock '{bcode}' must link to project '{expected_proj_code}'"
                 )
-            elif not BudgetItem.objects.filter(block=blk).exists():
+            elif has_workbook and not BudgetItem.objects.filter(block=blk).exists():
                 problems.append(f"BudgetBlock '{bcode}' has 0 seeded BudgetItem rows")
 
-        # 10. Canonical BOM templates, starter rates, and project r1 BOMs.
+        # 10. Canonical BOM templates, starter rates, and project r1 BOMs. The IC BOM comes from a PDF of
+        # documentation/ (absent from the production image), the parts of the two others from the workbook.
+        from apps.bom.management.commands.seed_project_boms import DEFAULT_IC_PDF_PATH
         from apps.bom.models import BomDocument, BomLine, BomRateCatalogItem, BomTemplate
 
         for tpl_code in ("fs_cost_bom_v1", "generic_bom_v1"):
@@ -306,17 +311,19 @@ class Command(BaseCommand):
                 problems.append(f"Canonical BomTemplate '{tpl_code}' is not seeded")
         if BomRateCatalogItem.objects.filter(project__isnull=True, is_active=True).count() < 12:
             problems.append("Expected at least 12 global starter BomRateCatalogItem rows")
-        for proj_code, bom_code in (
-            ("ic-2027", "ic-2027-bom"),
-            ("ev-2027", "ev-2027-bom"),
-            ("rov-2027", "rov-2027-bom"),
+        for proj_code, bom_code, has_source in (
+            ("ic-2027", "ic-2027-bom", DEFAULT_IC_PDF_PATH.is_file()),
+            ("ev-2027", "ev-2027-bom", has_workbook),
+            ("rov-2027", "rov-2027-bom", has_workbook),
         ):
             doc = BomDocument.objects.filter(
                 project__code=proj_code, code=bom_code, revision_number=1
             ).first()
             if doc is None:
+                if bom_code == "ic-2027-bom" and not has_source:
+                    continue
                 problems.append(f"Canonical BomDocument '{bom_code}' (r1) for '{proj_code}' is not seeded")
-            elif not BomLine.objects.filter(assembly__section__bom=doc).exists():
+            elif has_source and not BomLine.objects.filter(assembly__section__bom=doc).exists():
                 problems.append(f"Canonical BomDocument '{bom_code}' has 0 seeded BomLine rows")
 
         return problems

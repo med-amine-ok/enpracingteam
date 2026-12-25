@@ -31,7 +31,7 @@ from apps.bom.models import (
 from apps.bom.services.calculation_service import BomCalculationService
 from apps.bom.services.pdf_import_service import FsBomPdfImportService
 from apps.finance.models import BudgetBlockCode, BudgetItem, BudgetSponsorshipStatus, BudgetSubBlock
-from apps.finance.services.xlsx_importer import BudgetXlsxImporter, DEFAULT_XLSX_PATH
+from apps.finance.services.xlsx_importer import BudgetXlsxImporter, default_xlsx_path
 from apps.members.models import Member
 from apps.projects.models import Project
 
@@ -141,8 +141,8 @@ class Command(BaseCommand):
         )
         parser.add_argument(
             "--xlsx",
-            default=str(DEFAULT_XLSX_PATH),
-            help="Path to 2027 Detailed Budget XLSX (used to populate EV and ROV draft BOMs).",
+            help="Path to 2027 Detailed Budget XLSX, used to populate EV and ROV draft BOMs "
+            "(default: settings.BUDGET_XLSX_PATH; when absent, these BOMs start without parts).",
         )
 
     def handle(self, *args, **options):
@@ -150,7 +150,7 @@ class Command(BaseCommand):
         if not BomTemplate.objects.filter(code="fs_cost_bom_v1").exists():
             call_command("seed_bom_templates")
         if not BudgetItem.objects.exists():
-            xlsx_path = Path(options["xlsx"])
+            xlsx_path = Path(options["xlsx"] or default_xlsx_path())
             if xlsx_path.is_file():
                 BudgetXlsxImporter.import_from_xlsx(xlsx_path)
 

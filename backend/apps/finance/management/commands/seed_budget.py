@@ -4,13 +4,19 @@ Idempotent management command seeding the 2027 Detailed Budget from the XLSX wor
 Usage:
     python manage.py seed_budget
     python manage.py seed_budget --xlsx /path/to/workbook.xlsx --verify
+
+The workbook holds the team's real figures and is never committed. When the default one
+(settings.BUDGET_XLSX_PATH) is absent, the import is skipped and the planner starts empty; run the
+command again once the workbook is there. A workbook asked for with --xlsx must exist.
 """
 from __future__ import annotations
+
+from pathlib import Path
 
 from django.core.management.base import BaseCommand, CommandError
 
 from apps.finance.services.budget_service import BudgetCalculationService
-from apps.finance.services.xlsx_importer import BudgetXlsxImporter, DEFAULT_XLSX_PATH
+from apps.finance.services.xlsx_importer import BudgetXlsxImporter, default_xlsx_path
 
 
 class Command(BaseCommand):
@@ -22,8 +28,7 @@ class Command(BaseCommand):
     def add_arguments(self, parser):
         parser.add_argument(
             "--xlsx",
-            default=str(DEFAULT_XLSX_PATH),
-            help="Path to the source XLSX workbook.",
+            help="Path to the source XLSX workbook (default: settings.BUDGET_XLSX_PATH).",
         )
         parser.add_argument(
             "--verify",
@@ -31,8 +36,22 @@ class Command(BaseCommand):
             help="Compare computed totals against Excel cached values (data_only=True) after seeding.",
         )
 
+    def _skip_import(self, xlsx_path: Path):
+        created = BudgetXlsxImporter.create_empty_blocks()
+        self.stdout.write(
+            self.style.WARNING(
+                f"Budget import skipped: workbook not found ({xlsx_path}).\n"
+                f"  Empty budget blocks created: {created}. Existing budget data was not changed.\n"
+                "  To import the budget, put the workbook there (or set BUDGET_XLSX_PATH) and run "
+                "seed_all again."
+            )
+        )
+
     def handle(self, *args, **options):
-        xlsx_path = options["xlsx"]
+        xlsx_path = Path(options["xlsx"] or default_xlsx_path())
+        if not options["xlsx"] and not options["verify"] and not xlsx_path.is_file():
+            self._skip_import(xlsx_path)
+            return
         try:
             report = BudgetXlsxImporter.import_from_xlsx(xlsx_path)
         except Exception as exc:
