@@ -10,10 +10,9 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.subsystems.models import Subsystem
-from apps.tasks.models import UNRESOLVED, Task, TaskStatus
 
 from .access import work_access_for
-from .health import overdue_count, project_scope_q, scoped_count_subquery
+from .health import deliverable_counts, project_scope_q, scoped_count_subquery
 from .models import (
     Project,
     ProjectHierarchyRole,
@@ -71,14 +70,6 @@ def annotated_project_queryset():
             "related_club_projects",
         )
         .annotate(
-            tasks_total=scoped_count_subquery(Task.objects.filter(scope)),
-            tasks_done=scoped_count_subquery(
-                Task.objects.filter(scope, status=TaskStatus.VALIDATED)
-            ),
-            # A task with a blocker not resolved yet (apps/tasks: decision D-012).
-            tasks_blocked=scoped_count_subquery(
-                Task.objects.filter(scope, blockers__status__in=UNRESOLVED)
-            ),
             subsystems_count=scoped_count_subquery(Subsystem.objects.filter(scope)),
             member_count=scoped_count_subquery(
                 ProjectMember.objects.filter(
@@ -86,7 +77,7 @@ def annotated_project_queryset():
                 ),
                 field="member_id",
             ),
-            tasks_overdue=overdue_count(timezone.localdate()),
+            **deliverable_counts(timezone.localdate()),
             status_order=STATUS_ORDER,
         )
     )

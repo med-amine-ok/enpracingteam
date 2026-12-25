@@ -4,7 +4,7 @@ scoring_views.py. Every change goes through a service (services/), which checks 
 from collections import Counter
 from datetime import timedelta
 
-from django.db.models import Prefetch, Q
+from django.db.models import Case, Prefetch, Q, Value, When
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from drf_spectacular.utils import OpenApiParameter, extend_schema
@@ -1445,6 +1445,10 @@ class SearchView(APIView):
         deliverables_ = access.visible_deliverables(
             Deliverable.objects.filter(Q(title__icontains=words) | Q(code__icontains=words)).select_related("work_order")
         )
+        # The one with this exact code first: it must not be lost among the ten shown ("D-1" also matches "D-10").
+        exact_first = Case(When(code__iexact=words, then=Value(0)), default=Value(1))
+        work_orders_ = work_orders_.order_by(exact_first, *WorkOrder._meta.ordering)
+        deliverables_ = deliverables_.order_by(exact_first, *Deliverable._meta.ordering)
         milestones = Milestone.objects.filter(title__icontains=words, is_cancelled=False).select_related("deliverable__work_order")
         found_blockers = Blocker.objects.filter(description__icontains=words).select_related(
             "deliverable__work_order", "work_order"

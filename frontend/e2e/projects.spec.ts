@@ -13,8 +13,8 @@ async function openEvProject(page: Page, locale: "fr" | "en" | "ar" = "fr") {
 test("lists the projects with their progress, and the member's own", async ({ page }) => {
   await page.goto("/fr/projects");
   const ev = page.getByRole("link", { name: /\[DEMO\] EV 2027/ });
-  await expect(ev).toContainText("3/10 tâches terminées");
-  await expect(ev).toContainText("2 bloquées");
+  // The demo has tasks, but no work order: only the official work counts.
+  await expect(ev).toContainText("0/0 livrables validés");
   await expect(ev).toContainText("6 sous-systèmes");
   await expect(page.getByRole("link", { name: /\[DEMO\]/ })).toHaveCount(3);
 
@@ -26,7 +26,7 @@ test("lists the projects with their progress, and the member's own", async ({ pa
 test("tells each project's state, and draws the projects on a roadmap", async ({ page }) => {
   await page.goto("/fr/projects");
   const ev = page.getByRole("link", { name: /\[DEMO\] EV 2027/ });
-  await expect(ev.getByText("À risque", { exact: true })).toBeVisible(); // two blocked tasks
+  await expect(ev.getByText("Dans les temps", { exact: true })).toBeVisible(); // blocked tasks no longer count
 
   const states = page.getByRole("group", { name: "État des projets" });
   await states.getByRole("button", { name: "En préparation" }).click();
@@ -36,9 +36,7 @@ test("tells each project's state, and draws the projects on a roadmap", async ({
   await expect(page.getByRole("link", { name: /\[DEMO\]/ })).toHaveCount(3);
 
   await page.getByRole("group", { name: "Vue" }).getByRole("button", { name: "Feuille de route" }).click();
-  await expect(
-    page.getByRole("img", { name: /^\[DEMO\] EV 2027 : du .+ au .+, 30 % des tâches validées$/ }),
-  ).toBeVisible();
+  await expect(page.getByRole("img", { name: /^\[DEMO\] EV 2027 : du .+ au .+, avancement 0 %$/ })).toBeVisible();
   await expect(page.getByRole("img", { name: /^\[DEMO\] IC 2027 : / })).toBeVisible();
   await expect(page.getByText(/^Aujourd'hui : /)).toBeVisible();
 });

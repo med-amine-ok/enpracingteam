@@ -7,9 +7,8 @@ Who sees the leadership dashboard and the reports (decisions D-014, D-025 + Glob
   (`scope() == team_admin_unit_ids`). Never rival teams or Club departments.
 - Club & Technical Department Heads see ONLY their own department dashboard (`scope() == led_unit_ids`),
   never club-wide reports.
-- Option B confidentiality: `include_ranking_in_reports()` is True ONLY for Superusers, Ranking Governance (6E),
-  Team Leads (4A), and Team Managers (4B). Group 4C Team Board and non-ranking viewers get `quality_mark=None`
-  and `delivered_points=None` in reports!
+- Option B confidentiality: the dashboard and the reports count deliverables only. No budget, weight, quality mark or
+  points for any viewer: those stay in the scoring module.
 """
 
 from apps.members.authorization import access_context_for
@@ -53,10 +52,6 @@ class ReportingAccess:
 
     def sees_dashboard(self) -> bool:
         return self.sees_team() or self.ctx.is_team_board_member or bool(self.led_departments())
-
-    def include_ranking_in_reports(self) -> bool:
-        """Option B: only authorized ranking viewers see quality_mark & quality-weighted delivered_points."""
-        return self.ctx.can_access_ranking
 
 
 def reporting_access_for(request):

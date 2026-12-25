@@ -16,7 +16,9 @@ from apps.purchasing.models import (
     Part, PurchaseOrder, PurchaseRequest, PurchaseRequestEvent, PurchaseStatus, ShippingAddress, Supplier,
 )
 from apps.subsystems.models import LifecycleStep, MemberSubsystem, Subsystem, SubsystemStepProgress
-from apps.tasks.models import Blocker, Task, TaskAssignee, TaskStatus
+from apps.task_management.models import DeliverableStatus, ExecutionState
+from apps.task_management.tests.fixtures import official_deliverable
+from apps.tasks.models import Task, TaskAssignee, TaskStatus
 
 DEMO_EMAIL_DOMAIN = "@example.invalid"
 
@@ -201,10 +203,12 @@ class ProjectApiTests(APITestCase):
     @classmethod
     def setUpTestData(cls):
         cls.t = build_team()
-        for title, status in (("Done", TaskStatus.VALIDATED), ("Blocked", TaskStatus.IN_PROGRESS), ("To do", TaskStatus.PLANNED)):
-            task = Task.objects.create(project=cls.t.ev, title=title, status=status)
-            if title == "Blocked":
-                Blocker.objects.create(task=task, description="Waiting for the supplier")
+        for title, fields in (
+            ("Done", {"status": DeliverableStatus.VALIDATED}),
+            ("Blocked", {"execution_state": ExecutionState.FULLY_BLOCKED}),
+            ("To do", {"status": DeliverableStatus.READY}),
+        ):
+            official_deliverable(cls.t.ev, cls.t.electronics, title, **fields)
 
     def as_member(self, member):
         self.client.force_authenticate(member)
@@ -221,7 +225,8 @@ class ProjectApiTests(APITestCase):
         self.assertEqual([project["name"] for project in results], ["EV Test", "IC Test"])  # active first
         ev = results[0]
         self.assertEqual(
-            (ev["tasks_total"], ev["tasks_done"], ev["tasks_blocked"], ev["subsystems_count"]), (3, 1, 1, 1)
+            (ev["deliverables_total"], ev["deliverables_done"], ev["deliverables_blocked"], ev["subsystems_count"]),
+            (3, 1, 1, 1),
         )
         self.assertEqual(ev["org_unit"], {"id": self.t.fs_team.id, "code": "t-fs-team", "name": "FS Team",
                                           "type": "technical_team"})
@@ -293,7 +298,7 @@ class ProjectApiTests(APITestCase):
         self.as_member(self.t.admin)
         response = self.client.post("/api/projects/", data)
         self.assertEqual(response.status_code, 201)
-        self.assertEqual((response.json()["name"], response.json()["tasks_total"]), ("Club Test", 0))
+        self.assertEqual((response.json()["name"], response.json()["deliverables_total"]), ("Club Test", 0))
 
     def test_the_manager_changes_the_project_but_not_its_manager_or_unit(self):
         self.as_member(self.t.manager)

@@ -3,6 +3,8 @@
 from rest_framework import serializers
 
 from apps.members.serializers import MemberSummarySerializer
+from apps.task_management.models import Priority
+from apps.task_management.serializers import BlockerTargetSerializer
 
 COLOURS = [("green", "green"), ("orange", "orange"), ("red", "red"), ("neutral", "neutral")]
 MEMBER_STATUSES = [("active", "active"), ("at_risk", "at risk"), ("inactive", "inactive")]
@@ -27,10 +29,10 @@ class IndicatorsSerializer(serializers.Serializer):
     active_members = IndicatorSerializer()
     inactive_members = IndicatorSerializer(help_text="Inactive or at risk.")
     attendance_rate = IndicatorSerializer(help_text="In %, the last 30 days.")
-    completion_rate = IndicatorSerializer(help_text="In %: the tasks due in the last 30 days that are validated.")
-    overdue_tasks = IndicatorSerializer()
-    blocked_tasks = IndicatorSerializer()
-    critical_tasks = IndicatorSerializer(help_text="4 or 5 points, not validated.")
+    completion_rate = IndicatorSerializer(help_text="In %: the deliverables due in the last 30 days that are validated.")
+    overdue_deliverables = IndicatorSerializer()
+    blocked_deliverables = IndicatorSerializer()
+    priority_deliverables = IndicatorSerializer(help_text="In a work order of high priority, not validated.")
     members_without_objectives = IndicatorSerializer(help_text="No goal in progress this season.")
     unresolved_blockers = IndicatorSerializer()
 
@@ -40,7 +42,7 @@ class RefSerializer(serializers.Serializer):
     name = serializers.CharField()
 
 
-class TaskRefSerializer(serializers.Serializer):
+class DeliverableRefSerializer(serializers.Serializer):
     id = serializers.IntegerField()
     title = serializers.CharField()
 
@@ -53,7 +55,7 @@ class WarningSerializer(serializers.Serializer):
     kind = serializers.ChoiceField(choices=WARNING_KINDS)
     severity = serializers.ChoiceField(choices=COLOURS)
     member = MemberSummarySerializer(allow_null=True)
-    task = TaskRefSerializer(allow_null=True)
+    deliverable = DeliverableRefSerializer(allow_null=True)
     department = RefSerializer(allow_null=True)
     count = serializers.IntegerField(allow_null=True)
     days = serializers.IntegerField(allow_null=True)
@@ -62,10 +64,10 @@ class WarningSerializer(serializers.Serializer):
 class DepartmentRowSerializer(serializers.Serializer):
     unit = UnitRefSerializer()
     members = serializers.IntegerField()
-    validated = serializers.IntegerField(help_text="Tasks validated in the last 30 days.")
-    in_progress = serializers.IntegerField(help_text="Tasks not validated yet.")
+    validated = serializers.IntegerField(help_text="Deliverables validated in the last 30 days.")
+    in_progress = serializers.IntegerField(help_text="Deliverables not validated yet.")
     overdue = serializers.IntegerField()
-    critical = serializers.IntegerField()
+    priority = serializers.IntegerField(help_text="In a work order of high priority, not validated.")
     blockers = serializers.IntegerField(help_text="Unresolved.")
     attendance_rate = serializers.FloatField(allow_null=True)
     status = serializers.ChoiceField(choices=COLOURS)
@@ -77,8 +79,7 @@ class MemberRowSerializer(serializers.Serializer):
     last_activity = serializers.DateTimeField(allow_null=True)
     units = serializers.ListField(child=serializers.CharField())
     overdue = serializers.IntegerField()
-    open_tasks = serializers.IntegerField()
-    open_points = serializers.IntegerField()
+    open_deliverables = serializers.IntegerField()
 
 
 class DashboardSerializer(serializers.Serializer):
@@ -91,20 +92,19 @@ class DashboardSerializer(serializers.Serializer):
     members = MemberRowSerializer(many=True)
 
 
-class ReportTaskSerializer(serializers.Serializer):
+class ReportDeliverableSerializer(serializers.Serializer):
     id = serializers.IntegerField()
     title = serializers.CharField()
     project = serializers.CharField()
     department = serializers.CharField()
-    points = serializers.IntegerField(allow_null=True)
-    quality_mark = serializers.IntegerField(allow_null=True)
-    due_date = serializers.DateField(allow_null=True)
+    priority = serializers.ChoiceField(choices=Priority.choices, allow_blank=True)
+    deadline = serializers.DateField(allow_null=True)
     people = serializers.ListField(child=serializers.CharField())
     days_late = serializers.IntegerField(required=False)
 
 
 class ReportBlockerSerializer(serializers.Serializer):
-    task = TaskRefSerializer()
+    target = BlockerTargetSerializer(help_text="The deliverable, or the work order as a whole.")
     description = serializers.CharField()
     severity = serializers.CharField()
     status = serializers.CharField()
@@ -121,14 +121,14 @@ class WeeklyReportSerializer(serializers.Serializer):
     generated_at = serializers.DateTimeField()
     overall = serializers.ChoiceField(choices=COLOURS)
     indicators = IndicatorsSerializer()
-    achievements = ReportTaskSerializer(many=True)
-    delayed = ReportTaskSerializer(many=True)
+    achievements = ReportDeliverableSerializer(many=True)
+    delayed = ReportDeliverableSerializer(many=True)
     critical_blockers = ReportBlockerSerializer(many=True)
     attention = MemberRowSerializer(many=True)
     departments = DepartmentRowSerializer(many=True)
     workload = WarningSerializer(many=True)
     risks = WarningSerializer(many=True)
-    priorities = ReportTaskSerializer(many=True)
+    priorities = ReportDeliverableSerializer(many=True)
 
 
 class MonthlyMemberSerializer(serializers.Serializer):
@@ -136,17 +136,13 @@ class MonthlyMemberSerializer(serializers.Serializer):
     units = serializers.ListField(child=serializers.CharField())
     status = serializers.ChoiceField(choices=MEMBER_STATUSES)
     validated = serializers.IntegerField()
-    delivered_points = serializers.FloatField(
-        allow_null=True, help_text="Σ points × quality mark ÷ 5 of the tasks validated (null unless authorized)."
-    )
     presence = serializers.FloatField(allow_null=True)
-    open_tasks = serializers.IntegerField()
+    open_deliverables = serializers.IntegerField()
 
 
 class MonthlyDepartmentSerializer(serializers.Serializer):
     unit = UnitRefSerializer()
     validated = serializers.IntegerField()
-    delivered_points = serializers.FloatField(allow_null=True)
     overdue = serializers.IntegerField()
     attendance_rate = serializers.FloatField(allow_null=True)
 
@@ -160,9 +156,9 @@ class TrendSerializer(serializers.Serializer):
 
 class ProjectProgressSerializer(serializers.Serializer):
     project = RefSerializer()
-    tasks = serializers.IntegerField()
+    deliverables = serializers.IntegerField()
     validated = serializers.IntegerField()
-    progress = serializers.FloatField()
+    progress = serializers.FloatField(allow_null=True, help_text="Official progress in %, as on the Work orders pages.")
 
 
 class MonthlyReportSerializer(serializers.Serializer):

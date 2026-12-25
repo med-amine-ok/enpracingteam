@@ -129,8 +129,8 @@ function Warnings({ data }: { data: Dashboard }) {
                 aria-hidden="true"
               />
               <span className="min-w-0 flex-1 text-sm text-ink">
-                {row.task ? (
-                  <Link href={`/tasks/${row.task.id}`} className="hover:underline">
+                {row.deliverable ? (
+                  <Link href={`/work/deliverables/${row.deliverable.id}`} className="hover:underline">
                     {text(row)}
                   </Link>
                 ) : (
@@ -152,7 +152,7 @@ function Departments({ data }: { data: Dashboard }) {
   if (data.departments.length === 0) {
     return null;
   }
-  const columns = ["members", "validated", "in_progress", "overdue", "critical", "blockers"] as const;
+  const columns = ["members", "validated", "in_progress", "overdue", "priority", "blockers"] as const;
   return (
     <Card title={t("departmentsTitle")}>
       <div className="-mx-2 overflow-x-auto">
@@ -240,8 +240,7 @@ function Members({ data }: { data: Dashboard }) {
               </span>
               <span className="text-xs text-muted">
                 {t("openWork", {
-                  tasks: String(row.open_tasks),
-                  points: String(row.open_points),
+                  open: String(row.open_deliverables),
                   overdue: String(row.overdue),
                 })}
               </span>

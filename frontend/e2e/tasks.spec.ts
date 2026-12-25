@@ -78,7 +78,7 @@ test.describe("as Rayan, assigned to a task he may not edit", () => {
     await expect(reference).toBeVisible();
     const code = (await reference.textContent())!.replace("Référence", "").trim();
     await page.goto("/fr");
-    await page.getByRole("searchbox", { name: "Chercher une tâche par sa référence" }).fill(code.toLowerCase());
+    await page.getByRole("searchbox", { name: "Chercher un ordre de travail ou un livrable" }).fill(code.toLowerCase());
     await page.keyboard.press("Enter");
     await expect(page.getByRole("heading", { level: 1, name: "Modéliser le pack batterie en CAO" })).toBeVisible();
   });

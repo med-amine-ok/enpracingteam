@@ -11,13 +11,8 @@ import type { Activity, Blocker, Deliverable, WorkDashboard as Dashboard, Worklo
 import { DeliverableStates, ImpactBadge, ProgressMeter, SeverityBadge } from "../badges";
 import { useWorkDashboard } from "../queries";
 import { WorkflowHeader } from "../workflow-header";
-import { Empty, isoDay, personName, useDates } from "./parts";
+import { deadlineOf, Empty, isoDay, personName, useDates } from "./parts";
 import { WorkSearch } from "./work-search";
-
-/** The deadline that counts: the effective one (after approved relief), else the original. */
-function deadlineOf(item: Deliverable) {
-  return item.effective_deadline ?? item.original_deadline ?? null;
-}
 
 /**
  * The work module's home (front guide §5): the member's own work, and for a Head the decisions and risks of the

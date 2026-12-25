@@ -7,7 +7,7 @@ import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { errorText } from "@/lib/error-text";
 import { cn } from "@/lib/utils";
-import { searchWork, type Member } from "../api";
+import { searchWork, type Deliverable, type Member } from "../api";
 
 export const textareaClass =
   "w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink shadow-xs focus:border-navy focus:ring-3 focus:ring-navy/10 focus:outline-none disabled:opacity-60";
@@ -17,6 +17,11 @@ export const labelClass = "block text-xs font-semibold tracking-widest text-mute
 /** "Lina Demo", or an empty string for nobody. */
 export function personName(member: Member | null | undefined) {
   return member ? `${member.first_name} ${member.last_name}`.trim() : "";
+}
+
+/** The deadline that counts: the effective one (after approved relief), else the original. */
+export function deadlineOf(item: Deliverable) {
+  return item.effective_deadline ?? item.original_deadline ?? null;
 }
 
 /** Today in Algiers, as the API's dates (YYYY-MM-DD), shifted by `days`. */

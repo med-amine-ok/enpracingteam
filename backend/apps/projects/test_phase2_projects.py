@@ -1863,6 +1863,8 @@ class ProjectClassificationProgramPartContainmentTests(APITestCase):
         from apps.bom.models import BomTemplate
         from apps.bom.services.bom_service import BomService
         from apps.subsystems.models import LifecycleStep
+        from apps.task_management.models import DeliverableStatus
+        from apps.task_management.tests.fixtures import official_deliverable
         from apps.tasks.models import TaskStatus
 
         self.as_member(self.t.admin)
@@ -1870,6 +1872,9 @@ class ProjectClassificationProgramPartContainmentTests(APITestCase):
         sub_ev = Subsystem.objects.create(name="EV HV Inverter", project=self.ev_part, org_unit=self.t.electronics)
         Task.objects.create(project=self.ic_part, subsystem=sub_ic, title="IC Task Done", status=TaskStatus.VALIDATED)
         Task.objects.create(project=self.ev_part, subsystem=sub_ev, title="EV Task Open", status=TaskStatus.IN_PROGRESS)
+        official_deliverable(self.ic_part, self.t.aero, "IC wing", status=DeliverableStatus.VALIDATED)
+        official_deliverable(self.ev_part, self.t.electronics, "EV inverter")
+        official_deliverable(self.ev_part, self.t.electronics, "EV harness")
 
         # Parent Program custom LifecycleStep & Role are directly reusable by child Parts!
         prog_step = LifecycleStep.objects.create(
@@ -1925,8 +1930,8 @@ class ProjectClassificationProgramPartContainmentTests(APITestCase):
 
         # Program detail KPIs, effective_departments, and rolled-up team preserve exact Part & multi-dept identity
         prog_detail = self.client.get(f"/api/projects/{self.fs_prog.id}/").json()
-        self.assertEqual(prog_detail["tasks_total"], 2)
-        self.assertEqual(prog_detail["tasks_done"], 1)
+        self.assertEqual(prog_detail["deliverables_total"], 3)
+        self.assertEqual(prog_detail["deliverables_done"], 1)
         self.assertEqual(prog_detail["subsystems_count"], 2)
         # multi_eng assigned across 2 Parts counts as 1 unique member!
         self.assertEqual(prog_detail["member_count"], 1)

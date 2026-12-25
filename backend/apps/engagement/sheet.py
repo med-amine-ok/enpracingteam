@@ -11,8 +11,8 @@ from django.utils import timezone
 from apps.discipline.models import MemberWarning, season_of
 from apps.meetings.scores import counted_attendances, presence_score
 from apps.ranking.models import ContributionPoint, ContributionStatus, MonthlyScore
-from apps.reporting.health import member_statuses, overdue
-from apps.tasks.models import Task, TaskStatus
+from apps.reporting.health import member_statuses
+from apps.tasks.models import OPEN_STATUSES, BlockerStatus, Task, TaskStatus
 
 from . import workflow
 from .models import Objective
@@ -39,7 +39,10 @@ def member_sheet(member, now=None, *, include_ranking=False):
 
     tasks = Task.objects.filter(assignees__member=member).distinct()
     open_tasks = tasks.exclude(status=TaskStatus.VALIDATED)
-    late = set(overdue(open_tasks, today).values_list("pk", flat=True))
+    late = set(  # past their due date and not submitted, except those a validated blocker freezes
+        tasks.filter(status__in=OPEN_STATUSES, due_date__lt=today)
+        .exclude(blockers__status=BlockerStatus.VALIDATED).values_list("pk", flat=True)
+    )
     current = [
         {"id": task.pk, "title": task.title, "status": task.status, "due_date": task.due_date,
          "overdue": task.pk in late}

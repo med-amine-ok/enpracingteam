@@ -34,6 +34,7 @@ import {
 } from "@/features/work/badges";
 import { LifecycleSteps, ProgressBar } from "@/features/work/lifecycle-steps";
 import { ProjectKey } from "./project-key";
+import { progressOf } from "./project-roadmap";
 import { refreshWork, useProject, useSubsystems, useTasks, workKeys } from "@/features/work/queries";
 import { TaskBoard, useStartTask } from "@/features/work/task-board";
 import { Link, useRouter } from "@/i18n/navigation";
@@ -370,17 +371,21 @@ function ProjectHeader({ project }: { project: ProjectDetail }) {
         </p>
       ) : null}
       <div className="max-w-md space-y-1.5">
-        <div className="flex items-baseline justify-between text-sm">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-3 text-sm">
+          <span className="font-display text-lg font-bold text-navy">{progressOf(project)} %</span>
           <span className="font-medium text-ink">
-            {t("tasksDone", { done: String(project.tasks_done), total: String(project.tasks_total) })}
+            {t("deliverablesDone", {
+              done: String(project.deliverables_done),
+              total: String(project.deliverables_total),
+            })}
           </span>
-          {project.tasks_blocked > 0 ? (
+          {project.deliverables_blocked > 0 ? (
             <span className="text-xs font-medium text-racing-strong">
-              {t("blocked", { count: project.tasks_blocked, shown: String(project.tasks_blocked) })}
+              {t("blocked", { count: project.deliverables_blocked, shown: String(project.deliverables_blocked) })}
             </span>
           ) : null}
         </div>
-        <ProgressBar done={project.tasks_done} total={project.tasks_total} label={t("progressLabel")} />
+        <ProgressBar done={progressOf(project)} total={100} label={t("progressLabel")} />
       </div>
     </section>
   );

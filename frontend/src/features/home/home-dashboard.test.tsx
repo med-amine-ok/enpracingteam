@@ -2,28 +2,45 @@ import { screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fetchMe } from "@/features/auth/api";
 import { fetchMeetings } from "@/features/meetings/api";
-import { fetchTasks } from "@/features/work/api";
+import { fetchProjects } from "@/features/work/api";
+import { fetchWorkDashboard } from "@/features/workflow/api";
+import { dashboard, deliverable } from "@/features/workflow/hub/hub-fixtures";
 import { ApiError } from "@/lib/api/errors";
-import { me, meeting, task } from "@/test/fixtures";
+import { me, meeting, project } from "@/test/fixtures";
 import { renderWithProviders } from "@/test/render";
 import { HomeDashboard } from "./home-dashboard";
 
 vi.mock("@/features/auth/api", () => ({ fetchMe: vi.fn() }));
 vi.mock("@/features/work/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/features/work/api")>()),
-  fetchTasks: vi.fn(),
+  fetchProjects: vi.fn(),
+}));
+vi.mock("@/features/workflow/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/features/workflow/api")>()),
+  fetchWorkDashboard: vi.fn(),
 }));
 vi.mock("@/features/meetings/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/features/meetings/api")>()),
   fetchMeetings: vi.fn(),
 }));
 
+/** The viewer's work: one deliverable late, one blocked, one without a deadline. */
+function myWork() {
+  const data = dashboard();
+  data.member.cards = { ...data.member.cards, active: 3, overdue: 1 };
+  data.member.deliverables = [
+    deliverable(1, "Banc d'essai", { effective_deadline: null, original_deadline: null }),
+    deliverable(2, "Câbler le BMS", { execution_state: "fully_blocked" }),
+    deliverable(3, "Boîtier et fixations", { effective_deadline: "2026-01-10", original_deadline: "2026-01-05" }),
+  ];
+  return data;
+}
+
 describe("HomeDashboard", () => {
   beforeEach(() => {
     vi.mocked(fetchMe).mockResolvedValue(me());
-    vi.mocked(fetchTasks)
-      .mockReset()
-      .mockResolvedValue([task(1, "Boîtier et fixations", { is_overdue: true })]);
+    vi.mocked(fetchWorkDashboard).mockReset().mockResolvedValue(myWork());
+    vi.mocked(fetchProjects).mockReset().mockResolvedValue([]);
     vi.mocked(fetchMeetings)
       .mockReset()
       .mockResolvedValue([
@@ -41,19 +58,41 @@ describe("HomeDashboard", () => {
     expect(fetchMeetings).toHaveBeenCalledWith("upcoming");
   });
 
-  it("greets the member and sums up their tasks", async () => {
+  it("greets the member and sums up the deliverables assigned to them", async () => {
     renderWithProviders(<HomeDashboard />);
     expect(await screen.findByRole("heading", { name: `Bonjour ${me().first_name}` })).toBeInTheDocument();
-    expect(await screen.findByText("1 tâche en retard")).toBeInTheDocument();
-    expect(fetchTasks).toHaveBeenCalledWith({ assignee: "me" });
+    expect(await screen.findByText("1 livrable en retard")).toBeInTheDocument();
+    const mine = within(screen.getByRole("heading", { name: "Mes livrables" }).closest("section")!);
+    expect(mine.getByRole("link", { name: "Ouvrir mon travail" })).toHaveAttribute("href", "/fr/work/my");
+    // The nearest deadline first, the one without a deadline last.
+    expect(mine.getAllByRole("listitem").map((row) => within(row).getByRole("link").getAttribute("href"))).toEqual([
+      "/fr/work/deliverables/3",
+      "/fr/work/deliverables/2",
+      "/fr/work/deliverables/1",
+    ]);
+    expect(mine.getByText("Monoplace 2027", { selector: "a[href$='/3'] bdi" })).toBeInTheDocument();
+    expect(screen.getByText("Livrables ouverts").closest("a")).toHaveTextContent("3");
+    expect(screen.getByText("Bloqués").closest("a")).toHaveTextContent("1");
+  });
+
+  it("averages the progress of the active projects that have work planned", async () => {
+    vi.mocked(fetchProjects).mockResolvedValue([
+      project(1, "EV 2027", { status: "active", work_progress: 40 }),
+      project(2, "IC 2027", { status: "active", work_progress: 80 }),
+      project(3, "Nothing planned", { status: "active", work_progress: null }),
+      project(4, "Finished", { status: "completed", work_progress: 100 }),
+    ]);
+    renderWithProviders(<HomeDashboard />);
+    expect(await screen.findByText("60%")).toBeInTheDocument();
+    expect(screen.getByRole("progressbar", { name: "Avancement de IC 2027" })).toHaveAttribute("aria-valuenow", "80");
   });
 
   it("says why a card could not be filled, instead of loading for ever", async () => {
-    vi.mocked(fetchTasks).mockRejectedValue(new ApiError(0, ""));
+    vi.mocked(fetchWorkDashboard).mockRejectedValue(new ApiError(0, ""));
     vi.mocked(fetchMeetings).mockRejectedValue(new ApiError(500, "Erreur du serveur."));
     renderWithProviders(<HomeDashboard />);
-    const myTasks = screen.getByRole("heading", { name: "Mes tâches" }).closest("section")!;
-    expect(await within(myTasks).findByRole("alert")).toHaveTextContent("Impossible de joindre le serveur.");
+    const mine = screen.getByRole("heading", { name: "Mes livrables" }).closest("section")!;
+    expect(await within(mine).findByRole("alert")).toHaveTextContent("Impossible de joindre le serveur.");
     const next = screen.getByRole("heading", { name: "Prochaine séance" }).closest("section")!;
     expect(await within(next).findByRole("alert")).toHaveTextContent("Erreur du serveur.");
   });
@@ -67,6 +106,7 @@ describe("HomeDashboard", () => {
       ["Annuaire", "/fr/directory"],
       ["Organigramme", "/fr/org-chart"],
       ["Projets", "/fr/projects"],
+      ["Mon travail", "/fr/work/my"],
       ["Mes tâches", "/fr/tasks"],
       ["Réunions", "/fr/meetings"],
       ["Documents", "/fr/documents"],
@@ -115,9 +155,7 @@ describe("HomeDashboard", () => {
   });
 
   it("speaks Arabic too", async () => {
-    vi.mocked(fetchMe).mockResolvedValue(
-      me({ capabilities: { ...me().capabilities, can_access_finance: true } }),
-    );
+    vi.mocked(fetchMe).mockResolvedValue(me({ capabilities: { ...me().capabilities, can_access_finance: true } }));
     renderWithProviders(<HomeDashboard />, { locale: "ar" });
     const shortcuts = within(screen.getByRole("region", { name: "وصول سريع" }));
     expect(shortcuts.getByRole("link", { name: /^المخزون/ })).toHaveAttribute("href", "/ar/stock");

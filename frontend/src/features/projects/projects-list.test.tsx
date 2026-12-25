@@ -15,9 +15,10 @@ vi.mock("@/features/work/api", async (importOriginal) => ({
 const ev = project(1, "[DEMO] EV 2027", {
   project_type: "technical",
   hierarchy_role: "part",
-  tasks_total: 10,
-  tasks_done: 3,
-  tasks_blocked: 2,
+  deliverables_total: 10,
+  deliverables_done: 3,
+  deliverables_blocked: 2,
+  work_progress: 30,
   subsystems_count: 6,
 });
 const ic = project(2, "[DEMO] IC 2027", {
@@ -66,8 +67,8 @@ describe("ProjectsList", () => {
     renderWithProviders(<ProjectsList />);
     const card = await screen.findByRole("link", { name: /\[DEMO\] EV 2027/ });
     expect(card).toHaveAttribute("href", "/fr/projects/1");
-    expect(within(card).getByText("3/10 tâches terminées")).toBeInTheDocument();
-    expect(within(card).getByText("2 bloquées")).toBeInTheDocument();
+    expect(within(card).getByText("3/10 livrables validés")).toBeInTheDocument();
+    expect(within(card).getByText("2 bloqués")).toBeInTheDocument();
     expect(within(card).getByText("6 sous-systèmes")).toBeInTheDocument();
     expect(within(card).getByRole("progressbar")).toHaveAttribute("aria-valuenow", "30");
     // A project may have no manager yet.
@@ -102,7 +103,7 @@ describe("ProjectsList", () => {
     await user.click(screen.getByRole("button", { name: "Feuille de route" }));
     expect(
       screen.getByRole("img", {
-        name: "[DEMO] EV 2027 : du 2 sept. 2026 au 14 juin 2027, 30 % des tâches validées",
+        name: "[DEMO] EV 2027 : du 2 sept. 2026 au 14 juin 2027, avancement 30 %",
       }),
     ).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "[DEMO] EV 2027" })).toHaveAttribute("href", "/fr/projects/1");

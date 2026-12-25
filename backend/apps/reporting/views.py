@@ -88,7 +88,6 @@ class WeeklyReportView(ReportView):
                 timezone.now(),
                 language,
                 unit_ids=access.scope(),
-                include_ranking=access.include_ranking_in_reports(),
             ),
             export,
         )
@@ -117,7 +116,6 @@ class MonthlyReportView(ReportView):
                 timezone.now(),
                 language,
                 unit_ids=access.scope(),
-                include_ranking=access.include_ranking_in_reports(),
             ),
             export,
         )

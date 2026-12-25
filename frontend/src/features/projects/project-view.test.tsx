@@ -34,7 +34,13 @@ vi.mock("@/features/work/api", async (importOriginal) => ({
 }));
 
 const ev: ProjectDetail = {
-  ...project(1, "[DEMO] EV 2027", { tasks_total: 10, tasks_done: 3, tasks_blocked: 2, subsystems_count: 1 }),
+  ...project(1, "[DEMO] EV 2027", {
+    deliverables_total: 10,
+    deliverables_done: 3,
+    deliverables_blocked: 2,
+    work_progress: 45.4,
+    subsystems_count: 1,
+  }),
   description: "Demo data: fictitious project.",
   task_departments: [],
   related_club_projects: [],
@@ -89,8 +95,9 @@ describe("ProjectView", () => {
     expect(await screen.findByRole("heading", { level: 1, name: "[DEMO] EV 2027" })).toBeInTheDocument();
     expect(screen.getByText("Chef de projet : Lina Demo")).toBeInTheDocument();
     expect(screen.getByText("2 sept. 2026 → 14 juin 2027")).toBeInTheDocument();
-    expect(screen.getByText("3/10 tâches terminées")).toBeInTheDocument();
-    expect(screen.getByText("2 bloquées")).toBeInTheDocument();
+    expect(screen.getByText("45 %")).toBeInTheDocument(); // the work orders' own progress, not 3 out of 10
+    expect(screen.getByText("3/10 livrables validés")).toBeInTheDocument();
+    expect(screen.getByText("2 bloqués")).toBeInTheDocument();
     expect(await screen.findByRole("link", { name: "Revue de conception" })).toBeInTheDocument();
     // Only the tasks: their subtasks are in each task's page.
     expect(fetchTasks).toHaveBeenCalledWith({ project: 1, parent: "none" });
@@ -126,7 +133,13 @@ describe("ProjectView", () => {
   it("offers only what the member may do", async () => {
     vi.mocked(fetchProject).mockResolvedValue({
       ...ev,
-      permissions: { edit: false, create_task: false, estimate_tasks: false, clone_blueprint: false, can_designate_pm: false },
+      permissions: {
+        edit: false,
+        create_task: false,
+        estimate_tasks: false,
+        clone_blueprint: false,
+        can_designate_pm: false,
+      },
     });
     renderWithProviders(<ProjectView />);
     await screen.findByRole("heading", { level: 1 });

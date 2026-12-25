@@ -232,13 +232,13 @@ class OptionBStrictRankingStealthTests(APITestCase):
             sheet = self.client.get(f"/api/engagement/sheet/{self.regular.id}/").json()
             self.assertIsNone(sheet["contributions"], actor.email)
 
-        # Monthly report omits `delivered_points` (`None`) for non-ranking Club Admin & Chief Engineer
+        # The monthly report counts deliverables only: no points, for anyone
         month = timezone.localdate().strftime("%Y-%m")
-        for actor in (self.club_admin, self.chief_eng):
+        for actor in (self.club_admin, self.chief_eng, self.fs_team_mgr, self.superuser):
             self.auth(actor)
             rep = self.client.get(f"/api/reporting/reports/monthly/?month={month}").json()
             for row in rep["members"]:
-                self.assertIsNone(row["delivered_points"], actor.email)
+                self.assertNotIn("delivered_points", row, actor.email)
 
         # Notifications: ranking_published MUST drop every unauthorized recipient (0 notifications, 0 emails)
         mail.outbox.clear()

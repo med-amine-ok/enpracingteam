@@ -443,10 +443,10 @@ class OrgUnitService:
         from django.utils import timezone
 
         from apps.members.models import MemberLevel, MemberRoleType
-        from apps.projects.health import overdue_count, project_health, project_scope_q, scoped_count_subquery
+        from apps.projects.health import deliverable_counts, project_health
         from apps.projects.models import Project, ProjectHierarchyRole
         from apps.subsystems.models import MemberSubsystem, Subsystem
-        from apps.tasks.models import UNRESOLVED, Task, TaskStatus
+        from apps.task_management.services.progress import projects_progress
 
         def _unit_ref(u: OrgUnit) -> dict:
             return {"id": u.id, "code": u.code, "name": u.name, "type": u.type}
@@ -501,24 +501,15 @@ class OrgUnitService:
 
         # Fetch all projects owned by root_unit or any descendant org unit
         today = timezone.localdate()
-        scope = project_scope_q()
         projects = list(
             Project.objects.filter(org_unit_id__in=list(unit_by_id))
             .select_related("org_unit", "parent_project", "project_manager")
             .prefetch_related("departments")
-            .annotate(
-                tasks_total=scoped_count_subquery(Task.objects.filter(scope)),
-                tasks_done=scoped_count_subquery(
-                    Task.objects.filter(scope, status=TaskStatus.VALIDATED)
-                ),
-                tasks_blocked=scoped_count_subquery(
-                    Task.objects.filter(scope, blockers__status__in=UNRESOLVED)
-                ),
-                tasks_overdue=overdue_count(today),
-            )
+            .annotate(**deliverable_counts(today))
             .order_by("id")
         )
         project_ids = [p.id for p in projects]
+        progress = projects_progress(projects)
 
         subsystems = list(
             Subsystem.objects.filter(project_id__in=project_ids)
@@ -725,7 +716,7 @@ class OrgUnitService:
                 "project_type": proj.project_type,
                 "hierarchy_role": proj.hierarchy_role,
                 "status": proj.status,
-                "health": project_health(proj, today),
+                "health": project_health(proj, today, progress[proj.id]),
                 "org_unit": _unit_ref(proj.org_unit),
                 "project_manager": _project_manager_for(proj),
                 "team_board": _team_board_for(proj.org_unit_id),
@@ -755,7 +746,7 @@ class OrgUnitService:
                     "project_type": prog.project_type,
                     "hierarchy_role": prog.hierarchy_role,
                     "status": prog.status,
-                    "health": project_health(prog, today),
+                    "health": project_health(prog, today, progress[prog.id]),
                     "org_unit": _unit_ref(prog.org_unit),
                     "project_manager": _project_manager_for(prog),
                     "team_board": _team_board_for(prog.org_unit_id),

@@ -43,9 +43,9 @@ import { Button } from "@/components/ui/button";
 import { logout, type Me } from "@/features/auth/api";
 import { meQueryKey, useMe } from "@/features/auth/use-me";
 import { NotificationBell } from "@/features/notifications/notification-bell";
-import { ReferenceSearch } from "@/features/tasks/reference-search";
 import { useReportingRights } from "@/features/team/queries";
 import { useWorkMe } from "@/features/workflow/queries";
+import { WorkFinder } from "@/features/workflow/work-finder";
 import { Link, usePathname, useRouter } from "@/i18n/navigation";
 import { pageWithoutLocale } from "@/i18n/routing";
 import { errorText } from "@/lib/error-text";
@@ -239,7 +239,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             </Suspense>
           </p>
           <div className="ms-auto flex items-center gap-3 sm:gap-4">
-            {member ? <ReferenceSearch /> : null}
+            {member ? <WorkFinder /> : null}
             <Suspense fallback={null}>
               <SectionCar />
             </Suspense>

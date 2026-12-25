@@ -10,7 +10,7 @@ test.describe("as Omar, the Team Manager", () => {
     await page.getByRole("link", { name: "Tableau de bord" }).click();
     await expect(page.getByRole("heading", { level: 1, name: "Tableau de bord" })).toBeVisible();
     await expect(page.getByRole("group", { name: "Membres actifs" })).toBeVisible();
-    await expect(page.getByRole("group", { name: "Tâches en retard" })).toBeVisible();
+    await expect(page.getByRole("group", { name: "Livrables en retard" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Départements" })).toBeVisible();
     await expect(page.getByText(/^État général/)).toBeVisible();
 

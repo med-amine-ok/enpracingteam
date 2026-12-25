@@ -7,6 +7,7 @@ import {
   Bot,
   Boxes,
   CalendarDays,
+  ClipboardList,
   FileText,
   FolderKanban,
   HandHeart,
@@ -24,72 +25,72 @@ import {
 import { useTranslations } from "next-intl";
 import Image from "next/image";
 import type { ReactNode } from "react";
-import { Badge, type BadgeTone } from "@/components/ui/badge";
+import { Badge } from "@/components/ui/badge";
 import { Card, LinesPlaceholder } from "@/components/ui/card";
 import { KpiCard } from "@/components/ui/kpi-card";
 import { LoadError } from "@/components/ui/load-error";
 import { useMe } from "@/features/auth/use-me";
 import { MeetingBadges, useWhen } from "@/features/meetings/meeting-parts";
 import { useMeetings } from "@/features/meetings/queries";
-import type { Project, Task } from "@/features/work/api";
-import { useProjects, useTasks } from "@/features/work/queries";
+import { progressOf } from "@/features/projects/project-roadmap";
+import type { Project } from "@/features/work/api";
+import { useProjects } from "@/features/work/queries";
+import type { Deliverable } from "@/features/workflow/api";
+import { DeliverableStates } from "@/features/workflow/badges";
+import { deadlineOf, isoDay, useDates } from "@/features/workflow/hub/parts";
+import { useWorkDashboard } from "@/features/workflow/queries";
 import { Link } from "@/i18n/navigation";
 import { clubToday } from "@/lib/dates";
 import { useOrgUnits } from "@/features/members/use-members";
 import { livery, liveryOfMemberships } from "@/lib/livery";
-
-const OPEN_STATUSES = ["planned", "in_progress", "needs_revision"];
-
-/** The share of a project's tasks done, in %. */
-function progressOf(project: Project) {
-  return project.tasks_total ? Math.round((project.tasks_done / project.tasks_total) * 100) : 0;
-}
 
 /** Red under half, amber under three quarters, green above, as in the Figma. */
 function progressColour(value: number) {
   return value < 50 ? "var(--color-racing)" : value < 75 ? "var(--color-amber)" : "var(--color-green)";
 }
 
-/** The home page, as the Figma's dashboard: the command centre, key figures, my tasks, sessions, projects. */
+/** The home page, as the Figma's dashboard: the command centre, key figures, my deliverables, sessions, projects. */
 export function HomeDashboard() {
   const t = useTranslations("Home");
   const me = useMe();
-  const tasks = useTasks({ assignee: "me" });
+  const work = useWorkDashboard();
   const projects = useProjects();
   const canAccessRanking = Boolean(me.data?.capabilities?.ranking?.can_access_monthly);
   const canAccessFinance = Boolean(me.data?.capabilities?.can_access_finance);
-  const open = tasks.data?.filter((task) => OPEN_STATUSES.includes(task.status)) ?? [];
+  const mine = work.data?.member;
   const active = projects.data?.filter((project) => project.status === "active") ?? [];
-  const average = active.length
-    ? Math.round(active.reduce((sum, project) => sum + progressOf(project), 0) / active.length)
+  // A project with nothing planned yet has no progress: it is left out, as in the season's own progress.
+  const planned = active.filter((project) => project.work_progress !== null);
+  const average = planned.length
+    ? Math.round(planned.reduce((sum, project) => sum + progressOf(project), 0) / planned.length)
     : 0;
 
   return (
     <div className="mx-auto max-w-7xl space-y-8">
-      <Hero openTasks={tasks.data ? String(open.length) : "—"} progress={projects.data ? `${average}%` : "—"} />
+      <Hero openDeliverables={mine ? String(mine.cards.active) : "—"} progress={projects.data ? `${average}%` : "—"} />
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <KpiCard
           label={t("kpiOpen")}
-          value={tasks.data ? open.length : "—"}
+          value={mine ? mine.cards.active : "—"}
           hint={t("kpiOpenHint")}
           icon={<ListChecks />}
-          href="/tasks"
+          href="/work/my"
         />
         <KpiCard
           label={t("kpiOverdue")}
-          value={tasks.data ? open.filter((task) => task.is_overdue).length : "—"}
+          value={mine ? mine.cards.overdue : "—"}
           hint={t("kpiOverdueHint")}
           icon={<AlertTriangle />}
           accent="var(--color-amber)"
-          href="/tasks"
+          href="/work/my"
         />
         <KpiCard
           label={t("kpiBlocked")}
-          value={tasks.data ? open.filter((task) => task.is_blocked).length : "—"}
+          value={mine ? mine.deliverables.filter((item) => item.execution_state !== "normal").length : "—"}
           hint={t("kpiBlockedHint")}
           icon={<OctagonX />}
-          href="/tasks"
+          href="/work/my"
         />
         <KpiCard
           label={t("kpiProjects")}
@@ -103,11 +104,7 @@ export function HomeDashboard() {
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-5">
         <div className="lg:col-span-3">
-          <MyTasks
-            tasks={tasks.data ? open : undefined}
-            error={tasks.error}
-            overdue={open.filter((task) => task.is_overdue).length}
-          />
+          <MyDeliverables items={mine?.deliverables} error={work.error} overdue={mine?.cards.overdue ?? 0} />
         </div>
         <div className="space-y-6 lg:col-span-2">
           <NextMeeting />
@@ -143,6 +140,7 @@ export function HomeDashboard() {
             title={t("shortcutProjects")}
             text={t("shortcutProjectsText")}
           />
+          <Shortcut href="/work/my" icon={<ClipboardList />} title={t("shortcutWork")} text={t("shortcutWorkText")} />
           <Shortcut href="/tasks" icon={<ListChecks />} title={t("shortcutTasks")} text={t("shortcutTasksText")} />
           <Shortcut
             href="/meetings"
@@ -196,7 +194,7 @@ export function HomeDashboard() {
 }
 
 /** The Figma's "command centre": night blue, a circuit, the car of the member's department. */
-function Hero({ openTasks, progress }: { openTasks: string; progress: string }) {
+function Hero({ openDeliverables, progress }: { openDeliverables: string; progress: string }) {
   const t = useTranslations("Home");
   const { data: member } = useMe();
   const units = useOrgUnits();
@@ -252,8 +250,8 @@ function Hero({ openTasks, progress }: { openTasks: string; progress: string }) 
           </div>
           <div className="h-10 w-px bg-white/10" aria-hidden="true" />
           <div>
-            <p className="font-display text-4xl font-bold">{openTasks}</p>
-            <p className="text-2xs tracking-widest text-white/40 uppercase">{t("myOpenTasks")}</p>
+            <p className="font-display text-4xl font-bold">{openDeliverables}</p>
+            <p className="text-2xs tracking-widest text-white/40 uppercase">{t("myOpenDeliverables")}</p>
           </div>
         </div>
       </div>
@@ -261,30 +259,29 @@ function Hero({ openTasks, progress }: { openTasks: string; progress: string }) 
   );
 }
 
-const STATUS_TONES: Record<string, BadgeTone> = {
-  planned: "neutral",
-  in_progress: "info",
-  submitted: "warning",
-  needs_revision: "danger",
-  validated: "success",
-};
-
-const PRIORITY_TONES: Record<string, BadgeTone> = { high: "danger", medium: "warning", low: "neutral" };
-
-/** My open tasks, the late ones first, as the Figma's "recent tasks". */
-function MyTasks({ tasks, error, overdue }: { tasks: Task[] | undefined; error: Error | null; overdue: number }) {
+/** The deliverables assigned to me, the same list as "My work", the nearest deadlines (so the late ones) first. */
+function MyDeliverables({
+  items,
+  error,
+  overdue,
+}: {
+  items: Deliverable[] | undefined;
+  error: Error | null;
+  overdue: number;
+}) {
   const t = useTranslations("Home");
-  const tWork = useTranslations("Work");
-  const shown = [...(tasks ?? [])].sort((a, b) => Number(b.is_overdue) - Number(a.is_overdue)).slice(0, 6);
+  const shown = [...(items ?? [])]
+    .sort((a, b) => (deadlineOf(a) ?? "9999").localeCompare(deadlineOf(b) ?? "9999"))
+    .slice(0, 6);
   return (
     <Card
-      title={t("myTasks")}
+      title={t("myDeliverables")}
       action={
         <Link
-          href="/tasks"
+          href="/work/my"
           className="shrink-0 text-2xs font-bold tracking-widest text-muted uppercase hover:text-racing"
         >
-          {t("openBoard")}
+          {t("openMyWork")}
         </Link>
       }
       className="p-0 sm:p-0 [&>header]:px-5 [&>header]:pt-5"
@@ -293,51 +290,58 @@ function MyTasks({ tasks, error, overdue }: { tasks: Task[] | undefined; error: 
         <div className="px-5 pb-5">
           <LoadError error={error} />
         </div>
-      ) : !tasks ? (
+      ) : !items ? (
         <div className="px-5 pb-5">
           <LinesPlaceholder lines={4} />
         </div>
       ) : shown.length === 0 ? (
-        <p className="px-5 pb-5 text-sm text-muted">{t("noOpenTasks")}</p>
+        <p className="px-5 pb-5 text-sm text-muted">{t("noOpenDeliverables")}</p>
       ) : (
         <>
           <ul>
-            {shown.map((task) => (
-              <li key={task.id} className="border-t border-line first:border-t-0">
-                <Link
-                  href={`/tasks/${task.id}`}
-                  className="flex flex-wrap items-center gap-3 px-5 py-3.5 transition-colors hover:bg-canvas"
-                >
-                  <span className="min-w-0 flex-1">
-                    <span dir="auto" className="block truncate text-sm font-medium text-navy">
-                      {task.title}
-                    </span>
-                    <span className="mt-0.5 block truncate text-xs text-muted">
-                      <bdi>{task.project.name}</bdi>
-                    </span>
-                  </span>
-                  <span className="flex flex-wrap items-center gap-1.5">
-                    {task.priority ? (
-                      <Badge tone={PRIORITY_TONES[task.priority] ?? "neutral"}>
-                        {tWork(`priority.${task.priority}`)}
-                      </Badge>
-                    ) : null}
-                    <Badge tone={task.is_overdue ? "danger" : (STATUS_TONES[task.status] ?? "neutral")}>
-                      {tWork(`taskStatus.${task.status}`)}
-                    </Badge>
-                  </span>
-                </Link>
-              </li>
+            {shown.map((item) => (
+              <DeliverableRow key={item.id} item={item} />
             ))}
           </ul>
           {overdue > 0 ? (
             <p className="border-t border-line px-5 py-3 text-sm font-medium text-racing-strong">
-              {t("overdueTasks", { count: overdue, shown: String(overdue) })}
+              {t("overdueDeliverables", { count: overdue, shown: String(overdue) })}
             </p>
           ) : null}
         </>
       )}
     </Card>
+  );
+}
+
+function DeliverableRow({ item }: { item: Deliverable }) {
+  const { day } = useDates();
+  const deadline = deadlineOf(item);
+  const late = deadline !== null && deadline < isoDay() && item.status !== "submitted";
+  return (
+    <li className="border-t border-line first:border-t-0">
+      <Link
+        href={`/work/deliverables/${item.id}`}
+        className="flex flex-wrap items-center gap-3 px-5 py-3.5 transition-colors hover:bg-canvas"
+      >
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-sm font-medium text-navy">
+            <bdi>{item.title}</bdi>
+          </span>
+          <span className="mt-0.5 block truncate text-xs text-muted">
+            <bdi>{item.work_order.project?.name ?? item.work_order.title}</bdi>
+            {deadline ? (
+              <span className={late ? "font-semibold text-racing-strong" : ""}> · {day(deadline)}</span>
+            ) : null}
+          </span>
+        </span>
+        <DeliverableStates
+          status={item.status ?? "draft"}
+          depState={item.dep_state ?? "no_blocking_dependencies"}
+          executionState={item.execution_state ?? "normal"}
+        />
+      </Link>
+    </li>
   );
 }
 
@@ -380,8 +384,8 @@ function ProjectsProgress({ projects, error }: { projects: Project[] | undefined
                         </span>
                       ) : null}
                     </span>
-                    {project.tasks_blocked > 0 ? (
-                      <Badge tone="danger">{t("blockedCount", { count: project.tasks_blocked })}</Badge>
+                    {project.deliverables_blocked > 0 ? (
+                      <Badge tone="danger">{t("blockedCount", { count: project.deliverables_blocked })}</Badge>
                     ) : null}
                   </span>
                   <span className="flex items-center gap-3">

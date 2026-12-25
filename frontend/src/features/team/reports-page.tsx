@@ -169,17 +169,17 @@ function WeeklyPreview({ report }: { report: WeeklyReport }) {
       </div>
       <div className="grid gap-4 lg:grid-cols-2">
         <Section title={t("section.achievements")} count={report.achievements.length}>
-          <Lines items={report.achievements.map((row) => `${row.title} · ${row.project}`)} />
+          <Lines items={report.achievements.map((row) => [row.title, row.project].filter(Boolean).join(" · "))} />
         </Section>
         <Section title={t("section.delayed")} count={report.delayed.length}>
           <Lines
             items={report.delayed.map((row) =>
-              t("delayedLine", { title: row.title, date: day(row.due_date), days: String(row.days_late ?? 0) }),
+              t("delayedLine", { title: row.title, date: day(row.deadline), days: String(row.days_late ?? 0) }),
             )}
           />
         </Section>
         <Section title={t("section.criticalBlockers")} count={report.critical_blockers.length}>
-          <Lines items={report.critical_blockers.map((row) => `${row.task.title} : ${row.description}`)} />
+          <Lines items={report.critical_blockers.map((row) => `${row.target.title} : ${row.description}`)} />
         </Section>
         <Section title={t("section.attention")} count={report.attention.length}>
           <Lines
@@ -192,7 +192,7 @@ function WeeklyPreview({ report }: { report: WeeklyReport }) {
           />
         </Section>
         <Section title={t("section.priorities")} count={report.priorities.length}>
-          <Lines items={report.priorities.map((row) => `${row.title} · ${day(row.due_date)}`)} />
+          <Lines items={report.priorities.map((row) => `${row.title} · ${day(row.deadline)}`)} />
         </Section>
         <Section title={t("section.risks")} count={report.risks.length + report.workload.length}>
           <Lines items={[...report.risks, ...report.workload].map((row) => text(row))} />
@@ -221,7 +221,6 @@ function MonthlyPreview({ report }: { report: MonthlyReport }) {
               <tr className="text-xs text-muted">
                 <th className="px-2 py-2 text-start font-medium">{t("member")}</th>
                 <th className="px-2 py-2 text-end font-medium">{t("column.validated")}</th>
-                <th className="px-2 py-2 text-end font-medium">{t("column.delivered")}</th>
                 <th className="px-2 py-2 text-end font-medium">{t("column.presence")}</th>
                 <th className="px-2 py-2 text-end font-medium">{t("column.in_progress")}</th>
                 <th className="px-2 py-2 text-start font-medium">{t("column.status")}</th>
@@ -234,11 +233,10 @@ function MonthlyPreview({ report }: { report: MonthlyReport }) {
                     {row.member.first_name} {row.member.last_name}
                   </th>
                   <td className="px-2 py-2 text-end tabular-nums">{row.validated}</td>
-                  <td className="px-2 py-2 text-end tabular-nums">{number(row.delivered_points)}</td>
                   <td className="px-2 py-2 text-end tabular-nums">
                     {row.presence === null ? "—" : `${number(row.presence)} %`}
                   </td>
-                  <td className="px-2 py-2 text-end tabular-nums">{row.open_tasks}</td>
+                  <td className="px-2 py-2 text-end tabular-nums">{row.open_deliverables}</td>
                   <td className="px-2 py-2">
                     <MemberHealthBadge status={row.status} />
                   </td>
@@ -255,7 +253,6 @@ function MonthlyPreview({ report }: { report: MonthlyReport }) {
               t("departmentLine", {
                 name: row.unit.name,
                 validated: String(row.validated),
-                points: number(row.delivered_points),
                 overdue: String(row.overdue),
               }),
             )}
@@ -274,12 +271,12 @@ function MonthlyPreview({ report }: { report: MonthlyReport }) {
           />
         </Section>
         <Section title={t("section.majorBlockers")} count={report.major_blockers.length}>
-          <Lines items={report.major_blockers.map((row) => `${row.task.title} : ${row.description}`)} />
+          <Lines items={report.major_blockers.map((row) => `${row.target.title} : ${row.description}`)} />
         </Section>
         <Section title={t("section.projects")} count={report.projects.length}>
           <Lines
             items={report.projects.map(
-              (row) => `${row.project.name} · ${row.validated}/${row.tasks} (${number(row.progress)} %)`,
+              (row) => `${row.project.name} · ${row.validated}/${row.deliverables} (${number(row.progress)} %)`,
             )}
           />
         </Section>

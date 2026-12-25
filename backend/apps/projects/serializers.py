@@ -18,6 +18,7 @@ from apps.members.serializers import (
 from apps.members.services import GroupSyncService
 from apps.subsystems.models import Subsystem
 from apps.task_management.models import Season
+from apps.task_management.services.progress import projects_progress
 
 from .access import work_access_for
 from .health import ProjectHealth, project_health
@@ -137,10 +138,17 @@ class ProjectSerializer(serializers.ModelSerializer):
     )
     progress = serializers.IntegerField(min_value=0, max_value=100, required=False)
     # Counts annotated by the view's queryset (ProjectViewSet.get_queryset).
-    tasks_total = serializers.IntegerField(read_only=True)
-    tasks_done = serializers.IntegerField(read_only=True)
-    tasks_blocked = serializers.IntegerField(read_only=True)
-    tasks_overdue = serializers.IntegerField(read_only=True, help_text="Open tasks past their due date.")
+    deliverables_total = serializers.IntegerField(
+        read_only=True, help_text="Official deliverables of its work orders (a program: its parts' too)."
+    )
+    deliverables_done = serializers.IntegerField(read_only=True, help_text="Validated.")
+    deliverables_blocked = serializers.IntegerField(
+        read_only=True, help_text="Open deliverables a blocker holds back, partly or fully."
+    )
+    deliverables_overdue = serializers.IntegerField(
+        read_only=True, help_text="Past their deadline, and not submitted yet."
+    )
+    work_progress = serializers.SerializerMethodField()
     subsystems_count = serializers.IntegerField(read_only=True)
     member_count = serializers.IntegerField(read_only=True)
     health = serializers.SerializerMethodField()
@@ -176,10 +184,11 @@ class ProjectSerializer(serializers.ModelSerializer):
             "participating_departments",
             "project_manager",
             "project_manager_id",
-            "tasks_total",
-            "tasks_done",
-            "tasks_blocked",
-            "tasks_overdue",
+            "deliverables_total",
+            "deliverables_done",
+            "deliverables_blocked",
+            "deliverables_overdue",
+            "work_progress",
             "subsystems_count",
             "member_count",
             "health",
@@ -339,10 +348,24 @@ class ProjectSerializer(serializers.ModelSerializer):
         ordered = sorted(units_by_id.values(), key=lambda u: (u.name.lower(), u.id))
         return OrgUnitSummarySerializer(ordered, many=True).data
 
+    def progress_of(self, project):
+        """Read once for the whole list, then kept for the other projects of the answer."""
+        known = self.context.setdefault("projects_progress", {})
+        if project.pk not in known:
+            many = isinstance(self.parent, serializers.ListSerializer)
+            known.update(projects_progress(self.parent.instance if many else [project]))
+        return known[project.pk]
+
+    @extend_schema_field(serializers.FloatField(allow_null=True))
+    def get_work_progress(self, project):
+        """Its official progress in %, as on the Work orders pages; null when nothing is planned yet."""
+        value = self.progress_of(project)
+        return None if value is None else float(value)
+
     @extend_schema_field(serializers.ChoiceField(choices=ProjectHealth.choices))
     def get_health(self, project):
         """In preparation, on track, at risk, on hold, completed (apps/projects/health.py)."""
-        return project_health(project, timezone.localdate())
+        return project_health(project, timezone.localdate(), self.progress_of(project))
 
     @extend_schema_field(ProjectPermissionsSerializer)
     def get_permissions(self, project):

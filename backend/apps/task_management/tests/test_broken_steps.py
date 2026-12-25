@@ -236,3 +236,12 @@ class BrokenStepsTests(Api, APITestCase):
         self.assertEqual([Blocker.objects.get(pk=b["id"]).status for b in blockers], ["resolved", "cancelled", "open"])
         self.assertEqual([Deliverable.objects.get(pk=i["id"]).execution_state for i in items],
                          ["normal", "normal", "fully_blocked"])
+
+    def test_the_search_gives_the_exact_code_first(self):
+        _, (item,) = self.active_plan()
+        Deliverable.objects.bulk_create(
+            Deliverable(work_order_id=Deliverable.objects.get(pk=item["id"]).work_order_id, title=f"Part {n}", code=code)
+            for n, code in enumerate([*(f"DX-1{n}" for n in range(12)), "DX-1"])
+        )
+        found = self.call(self.t.lead, "get", "search/?q=dx-1", expect=200).json()["deliverables"]
+        self.assertEqual((len(found), found[0]["code"]), (10, "DX-1"))

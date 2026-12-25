@@ -44,7 +44,7 @@ export function useWarningText() {
   return (row: Warning) => {
     const values = {
       member: row.member ? `${row.member.first_name} ${row.member.last_name}` : "",
-      task: row.task?.title ?? "",
+      deliverable: row.deliverable?.title ?? "",
       department: row.department?.name ?? "",
       count: row.count ?? 0,
       days: row.days ?? 0,

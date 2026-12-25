@@ -7393,6 +7393,10 @@ export interface components {
             prerequisites: components["schemas"]["DependencyLink"][];
             dependents: components["schemas"]["DependencyLink"][];
         };
+        DeliverableRef: {
+            id: number;
+            title: string;
+        };
         DeliverableRights: {
             edit: boolean;
             decide: boolean;
@@ -7483,12 +7487,13 @@ export interface components {
         DepartmentRow: {
             unit: components["schemas"]["UnitRef"];
             members: number;
-            /** @description Tasks validated in the last 30 days. */
+            /** @description Deliverables validated in the last 30 days. */
             validated: number;
-            /** @description Tasks not validated yet. */
+            /** @description Deliverables not validated yet. */
             in_progress: number;
             overdue: number;
-            critical: number;
+            /** @description In a work order of high priority, not validated. */
+            priority: number;
             /** @description Unresolved. */
             blockers: number;
             /** Format: double */
@@ -8336,12 +8341,12 @@ export interface components {
             inactive_members: components["schemas"]["Indicator"];
             /** @description In %, the last 30 days. */
             attendance_rate: components["schemas"]["Indicator"];
-            /** @description In %: the tasks due in the last 30 days that are validated. */
+            /** @description In %: the deliverables due in the last 30 days that are validated. */
             completion_rate: components["schemas"]["Indicator"];
-            overdue_tasks: components["schemas"]["Indicator"];
-            blocked_tasks: components["schemas"]["Indicator"];
-            /** @description 4 or 5 points, not validated. */
-            critical_tasks: components["schemas"]["Indicator"];
+            overdue_deliverables: components["schemas"]["Indicator"];
+            blocked_deliverables: components["schemas"]["Indicator"];
+            /** @description In a work order of high priority, not validated. */
+            priority_deliverables: components["schemas"]["Indicator"];
             /** @description No goal in progress this season. */
             members_without_objectives: components["schemas"]["Indicator"];
             unresolved_blockers: components["schemas"]["Indicator"];
@@ -9002,8 +9007,7 @@ export interface components {
             last_activity: string | null;
             units: string[];
             overdue: number;
-            open_tasks: number;
-            open_points: number;
+            open_deliverables: number;
         };
         MemberScores: {
             member_id: number;
@@ -9354,8 +9358,6 @@ export interface components {
         MonthlyDepartment: {
             unit: components["schemas"]["UnitRef"];
             validated: number;
-            /** Format: double */
-            delivered_points: number | null;
             overdue: number;
             /** Format: double */
             attendance_rate: number | null;
@@ -9365,14 +9367,9 @@ export interface components {
             units: string[];
             status: components["schemas"]["MemberHealthEnum"];
             validated: number;
-            /**
-             * Format: double
-             * @description Σ points × quality mark ÷ 5 of the tasks validated (null unless authorized).
-             */
-            delivered_points: number | null;
             /** Format: double */
             presence: number | null;
-            open_tasks: number;
+            open_deliverables: number;
         };
         MonthlyReport: {
             kind: string;
@@ -11044,11 +11041,16 @@ export interface components {
             readonly effective_departments: components["schemas"]["OrgUnitSummary"][];
             readonly participating_departments: number[];
             readonly project_manager: components["schemas"]["MemberSummary"] | null;
-            readonly tasks_total: number;
-            readonly tasks_done: number;
-            readonly tasks_blocked: number;
-            /** @description Open tasks past their due date. */
-            readonly tasks_overdue: number;
+            /** @description Official deliverables of its work orders (a program: its parts' too). */
+            readonly deliverables_total: number;
+            /** @description Validated. */
+            readonly deliverables_done: number;
+            /** @description Open deliverables a blocker holds back, partly or fully. */
+            readonly deliverables_blocked: number;
+            /** @description Past their deadline, and not submitted yet. */
+            readonly deliverables_overdue: number;
+            /** Format: double */
+            readonly work_progress: number | null;
             readonly subsystems_count: number;
             readonly member_count: number;
             readonly health: components["schemas"]["ProjectHealthEnum"];
@@ -11111,11 +11113,16 @@ export interface components {
             readonly effective_departments: components["schemas"]["OrgUnitSummary"][];
             readonly participating_departments: number[];
             readonly project_manager: components["schemas"]["MemberSummary"] | null;
-            readonly tasks_total: number;
-            readonly tasks_done: number;
-            readonly tasks_blocked: number;
-            /** @description Open tasks past their due date. */
-            readonly tasks_overdue: number;
+            /** @description Official deliverables of its work orders (a program: its parts' too). */
+            readonly deliverables_total: number;
+            /** @description Validated. */
+            readonly deliverables_done: number;
+            /** @description Open deliverables a blocker holds back, partly or fully. */
+            readonly deliverables_blocked: number;
+            /** @description Past their deadline, and not submitted yet. */
+            readonly deliverables_overdue: number;
+            /** Format: double */
+            readonly work_progress: number | null;
             readonly subsystems_count: number;
             readonly member_count: number;
             readonly health: components["schemas"]["ProjectHealthEnum"];
@@ -11187,10 +11194,13 @@ export interface components {
         };
         ProjectProgress: {
             project: components["schemas"]["Ref"];
-            tasks: number;
+            deliverables: number;
             validated: number;
-            /** Format: double */
-            progress: number;
+            /**
+             * Format: double
+             * @description Official progress in %, as on the Work orders pages.
+             */
+            progress: number | null;
         };
         /** @description Lightweight non-recursive summary for parent_project (Program) and sub_projects (Parts). */
         ProjectRelationSummary: {
@@ -11699,7 +11709,8 @@ export interface components {
          */
         ReliefStatusEnum: "claimed" | "approved" | "rejected";
         ReportBlocker: {
-            task: components["schemas"]["TaskRef"];
+            /** @description The deliverable, or the work order as a whole. */
+            target: components["schemas"]["BlockerTarget"];
             description: string;
             severity: string;
             status: string;
@@ -11707,6 +11718,17 @@ export interface components {
             reported_at: string;
             /** Format: date-time */
             resolved_at: string | null;
+        };
+        ReportDeliverable: {
+            id: number;
+            title: string;
+            project: string;
+            department: string;
+            priority: components["schemas"]["PriorityEnum"] | components["schemas"]["BlankEnum"];
+            /** Format: date */
+            deadline: string | null;
+            people: string[];
+            days_late?: number;
         };
         /** @description A unit as shown inside other objects (owner of a project, department of a subsystem). */
         ReportDepartment: {
@@ -11725,18 +11747,6 @@ export interface components {
          * @enum {string}
          */
         ReportStatusEnum: "open" | "warned" | "dismissed";
-        ReportTask: {
-            id: number;
-            title: string;
-            project: string;
-            department: string;
-            points: number | null;
-            quality_mark: number | null;
-            /** Format: date */
-            due_date: string | null;
-            people: string[];
-            days_late?: number;
-        };
         ReportWorkOrderRow: {
             id: number;
             code: string | null;
@@ -13157,10 +13167,6 @@ export interface components {
             /** @description May give how far it is, its phase and its next step. */
             update_progress: boolean;
         };
-        TaskRef: {
-            id: number;
-            title: string;
-        };
         /**
          * @description * `planned` - Planned
          *     * `in_progress` - In progress
@@ -13417,7 +13423,7 @@ export interface components {
             kind: components["schemas"]["WarningKindEnum"];
             severity: components["schemas"]["HealthColourEnum"];
             member: components["schemas"]["MemberSummary"] | null;
-            task: components["schemas"]["TaskRef"] | null;
+            deliverable: components["schemas"]["DeliverableRef"] | null;
             department: components["schemas"]["Ref"] | null;
             count: number | null;
             days: number | null;
@@ -13455,14 +13461,14 @@ export interface components {
             generated_at: string;
             overall: components["schemas"]["HealthColourEnum"];
             indicators: components["schemas"]["Indicators"];
-            achievements: components["schemas"]["ReportTask"][];
-            delayed: components["schemas"]["ReportTask"][];
+            achievements: components["schemas"]["ReportDeliverable"][];
+            delayed: components["schemas"]["ReportDeliverable"][];
             critical_blockers: components["schemas"]["ReportBlocker"][];
             attention: components["schemas"]["MemberRow"][];
             departments: components["schemas"]["DepartmentRow"][];
             workload: components["schemas"]["Warning"][];
             risks: components["schemas"]["Warning"][];
-            priorities: components["schemas"]["ReportTask"][];
+            priorities: components["schemas"]["ReportDeliverable"][];
         };
         WeightsRequest: {
             weights: {

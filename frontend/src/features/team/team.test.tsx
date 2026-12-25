@@ -45,9 +45,9 @@ const DASHBOARD: Dashboard = {
     inactive_members: indicator(2, "orange", 11),
     attendance_rate: indicator(75, "orange"),
     completion_rate: indicator(50, "red"),
-    overdue_tasks: indicator(3, "orange"),
-    blocked_tasks: indicator(1, "orange"),
-    critical_tasks: indicator(4, "neutral"),
+    overdue_deliverables: indicator(3, "orange"),
+    blocked_deliverables: indicator(1, "orange"),
+    priority_deliverables: indicator(4, "neutral"),
     members_without_objectives: indicator(1, "green", 11),
     unresolved_blockers: indicator(2, "orange"),
   },
@@ -56,13 +56,29 @@ const DASHBOARD: Dashboard = {
       kind: "critical_blocked",
       severity: "red",
       member: null,
-      task: { id: 7, title: "Câbler le BMS" },
+      deliverable: { id: 7, title: "Câbler le BMS" },
       department: null,
       count: null,
       days: null,
     },
-    { kind: "member_overdue", severity: "orange", member: RAYAN, task: null, department: null, count: 2, days: null },
-    { kind: "member_inactive", severity: "red", member: KARIM, task: null, department: null, count: null, days: null },
+    {
+      kind: "member_overdue",
+      severity: "orange",
+      member: RAYAN,
+      deliverable: null,
+      department: null,
+      count: 2,
+      days: null,
+    },
+    {
+      kind: "member_inactive",
+      severity: "red",
+      member: KARIM,
+      deliverable: null,
+      department: null,
+      count: null,
+      days: null,
+    },
   ],
   departments: [
     {
@@ -71,7 +87,7 @@ const DASHBOARD: Dashboard = {
       validated: 2,
       in_progress: 6,
       overdue: 2,
-      critical: 3,
+      priority: 3,
       blockers: 1,
       attendance_rate: 75,
       status: "orange",
@@ -84,8 +100,7 @@ const DASHBOARD: Dashboard = {
       last_activity: "2026-10-20T10:00:00Z",
       units: ["Electronics"],
       overdue: 2,
-      open_tasks: 3,
-      open_points: 9,
+      open_deliverables: 3,
     },
     {
       member: KARIM,
@@ -93,8 +108,7 @@ const DASHBOARD: Dashboard = {
       last_activity: null,
       units: ["Powertrain"],
       overdue: 0,
-      open_tasks: 1,
-      open_points: 2,
+      open_deliverables: 1,
     },
     {
       member: { id: 1, first_name: "Lina", last_name: "Demo" },
@@ -102,8 +116,7 @@ const DASHBOARD: Dashboard = {
       last_activity: "2026-10-22T07:00:00Z",
       units: ["Electronics"],
       overdue: 0,
-      open_tasks: 2,
-      open_points: 5,
+      open_deliverables: 2,
     },
   ],
 };
@@ -122,14 +135,14 @@ describe("TeamDashboard", () => {
     expect(attendance).toHaveTextContent("75 %");
     expect(attendance).toHaveTextContent("Attention requise");
     expect(screen.getByRole("group", { name: "Inactifs ou à risque" })).toHaveTextContent("2 / 11");
-    expect(screen.getByRole("group", { name: "Tâches réalisées (30 j)" })).toHaveTextContent("Critique");
+    expect(screen.getByRole("group", { name: "Livrables validés (30 j)" })).toHaveTextContent("Critique");
     expect(screen.getByText("État général :").parentElement).toHaveTextContent("Critique");
 
-    expect(screen.getByRole("link", { name: "Tâche critique bloquée : Câbler le BMS." })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Livrable de priorité haute bloqué : Câbler le BMS." })).toHaveAttribute(
       "href",
-      "/fr/tasks/7",
+      "/fr/work/deliverables/7",
     );
-    expect(screen.getByText("Rayan Demo a 2 tâches en retard.")).toBeInTheDocument();
+    expect(screen.getByText("Rayan Demo a 2 livrables en retard.")).toBeInTheDocument();
     expect(screen.getByText("Karim Demo : aucune activité enregistrée dans l'ERP.")).toBeInTheDocument();
 
     const electronics = screen.getByRole("row", { name: /Electronics/ });
@@ -171,9 +184,8 @@ describe("ReportsPage", () => {
         title: "Choisir les cellules",
         project: "[DEMO] EV 2027",
         department: "Electronics",
-        points: 3,
-        quality_mark: 4,
-        due_date: "2026-10-18",
+        priority: "high",
+        deadline: "2026-10-18",
         people: ["Rayan Demo"],
       },
     ],
@@ -199,9 +211,8 @@ describe("ReportsPage", () => {
         units: ["Electronics"],
         status: "active",
         validated: 2,
-        delivered_points: 4.8,
         presence: 87.5,
-        open_tasks: 1,
+        open_deliverables: 1,
       },
     ],
     departments: [],
@@ -218,7 +229,7 @@ describe("ReportsPage", () => {
     renderWithProviders(<ReportsPage />);
     expect(await screen.findByText("Rapport hebdomadaire de l'équipe")).toBeInTheDocument();
     expect(screen.getByText("Choisir les cellules · [DEMO] EV 2027")).toBeInTheDocument();
-    expect(screen.getByText("Tâche critique bloquée : Câbler le BMS.")).toBeInTheDocument();
+    expect(screen.getByText("Livrable de priorité haute bloqué : Câbler le BMS.")).toBeInTheDocument();
     expect(fetchWeeklyReport).toHaveBeenCalledWith("fr");
 
     await user.click(screen.getByRole("button", { name: "Télécharger le PDF" }));

@@ -4166,7 +4166,9 @@ msgstr "لست في الترتيب: لا انتماء جارٍ."
 msgid ""
 "Only the department heads, the Board, the Team Manager and the Bureau's "
 "positions see a team's table."
-msgstr "لا يرى جدول الفريق إلا رؤساء الأقسام ومجلس الإدارة ومدير الفريق ومناصب المكتب."
+msgstr ""
+"لا يرى جدول الفريق إلا رؤساء الأقسام ومجلس الإدارة ومدير الفريق ومناصب "
+"المكتب."
 
 #: .\apps\ranking\views.py
 msgid "Only the Team Manager publishes the ranking."
@@ -4242,22 +4244,6 @@ msgid "Attendance rate (30 days)"
 msgstr "نسبة الحضور (30 يومًا)"
 
 #: .\apps\reporting\exports.py
-msgid "Task completion rate (30 days)"
-msgstr "نسبة إنجاز المهام (30 يومًا)"
-
-#: .\apps\reporting\exports.py
-msgid "Overdue tasks"
-msgstr "مهام متأخرة"
-
-#: .\apps\reporting\exports.py
-msgid "Blocked tasks"
-msgstr "مهام متوقفة"
-
-#: .\apps\reporting\exports.py
-msgid "Critical tasks"
-msgstr "مهام حرجة"
-
-#: .\apps\reporting\exports.py
 msgid "Members without active objectives"
 msgstr "أعضاء بلا أهداف جارية"
 
@@ -4296,41 +4282,6 @@ msgid "%(member)s: no activity for %(days)s days."
 msgstr "%(member)s: لا نشاط منذ %(days)s يومًا."
 
 #: .\apps\reporting\exports.py
-#, python-format
-msgid "%(member)s is at risk: little recent activity or overdue tasks."
-msgstr "%(member)s معرض للخطر: نشاط حديث قليل أو مهام متأخرة."
-
-#: .\apps\reporting\exports.py
-#, python-format
-msgid "%(member)s has %(count)s overdue tasks."
-msgstr "لدى %(member)s %(count)s مهام متأخرة."
-
-#: .\apps\reporting\exports.py
-#, python-format
-msgid "%(member)s is the main person on %(count)s critical tasks."
-msgstr "%(member)s هو المسؤول الرئيسي عن %(count)s مهام حرجة."
-
-#: .\apps\reporting\exports.py
-#, python-format
-msgid "%(member)s carries %(count)s open points, well above the team."
-msgstr "يحمل %(member)s %(count)s نقطة مفتوحة، أكثر بكثير من الفريق."
-
-#: .\apps\reporting\exports.py
-#, python-format
-msgid "Critical task blocked: %(task)s."
-msgstr "مهمة حرجة متوقفة: %(task)s."
-
-#: .\apps\reporting\exports.py
-#, python-format
-msgid "%(department)s has %(count)s overdue critical tasks."
-msgstr "لدى %(department)s %(count)s مهام حرجة متأخرة."
-
-#: .\apps\reporting\exports.py
-#, python-format
-msgid "Due in %(days)s days and not finished: %(task)s."
-msgstr "أجلها بعد %(days)s أيام ولم تنته: %(task)s."
-
-#: .\apps\reporting\exports.py
 msgid "Achievements"
 msgstr "الإنجازات"
 
@@ -4353,10 +4304,6 @@ msgstr "النقاط"
 #: .\apps\reporting\exports.py
 msgid "Quality"
 msgstr "الجودة"
-
-#: .\apps\reporting\exports.py
-msgid "Delayed tasks"
-msgstr "المهام المتأخرة"
 
 #: .\apps\reporting\exports.py
 msgid "People"
@@ -4391,10 +4338,6 @@ msgid "Members requiring attention"
 msgstr "أعضاء يحتاجون متابعة"
 
 #: .\apps\reporting\exports.py
-msgid "Open tasks"
-msgstr "المهام المفتوحة"
-
-#: .\apps\reporting\exports.py
 msgid "Workload problems"
 msgstr "مشاكل عبء العمل"
 
@@ -4419,10 +4362,6 @@ msgid "Departments"
 msgstr "الأقسام"
 
 #: .\apps\reporting\exports.py
-msgid "Tasks validated"
-msgstr "المهام المصادق عليها"
-
-#: .\apps\reporting\exports.py
 msgid "Points delivered"
 msgstr "النقاط المنجزة"
 
@@ -4445,10 +4384,6 @@ msgstr "اتجاهات الحضور والإنجاز"
 #: .\apps\reporting\exports.py
 msgid "Week of"
 msgstr "أسبوع"
-
-#: .\apps\reporting\exports.py
-msgid "Tasks created"
-msgstr "المهام المنشأة"
 
 #: .\apps\reporting\exports.py
 msgid "Major blockers"
@@ -4535,15 +4470,6 @@ msgstr "الحالة العامة للفريق: %(status)s"
 
 #: .\apps\reporting\management\commands\send_weekly_report.py
 #, python-format
-msgid ""
-"%(delayed)s delayed tasks, %(blockers)s critical blockers, %(attention)s "
-"members requiring attention."
-msgstr ""
-"%(delayed)s مهام متأخرة، %(blockers)s عوائق حرجة، %(attention)s أعضاء "
-"يحتاجون متابعة."
-
-#: .\apps\reporting\management\commands\send_weekly_report.py
-#, python-format
 msgid "The full report is attached (PDF); the dashboard is in the ERP: %(url)s"
 msgstr "التقرير الكامل مرفق (PDF)؛ ولوحة القيادة في النظام: %(url)s"
 
@@ -4571,7 +4497,8 @@ msgstr "التقرير الشهري للأداء"
 msgid ""
 "The dashboard is for the Board, the Team Manager, the Bureau's positions and "
 "the leaders."
-msgstr "لوحة القيادة مخصصة لمجلس الإدارة ومدير الفريق ومناصب المكتب ومسؤولي الوحدات."
+msgstr ""
+"لوحة القيادة مخصصة لمجلس الإدارة ومدير الفريق ومناصب المكتب ومسؤولي الوحدات."
 
 #: .\apps\reporting\views.py
 msgid ""
@@ -5325,7 +5252,8 @@ msgstr "لا يمكنك إدراج العضو إلا في مشاريع أقسا�
 msgid "A member with this e-mail already exists."
 msgstr "يوجد عضو بهذا البريد الإلكتروني بالفعل."
 
-msgid "Only the Board, the Team Manager and the department heads change the members."
+msgid ""
+"Only the Board, the Team Manager and the department heads change the members."
 msgstr "لا يعدّل الأعضاءَ إلا مجلس الإدارة ومدير الفريق ورؤساء الأقسام."
 
 msgid "You may only change the members of the departments you head."
@@ -5502,15 +5430,13 @@ msgstr "الرؤساء والمسؤولون يغطون القسم كله، لذ�
 
 #: .\apps\projects\services\wizard_service.py
 msgid ""
-"An active project needs a project manager. Choose one, or create the project"
-" as planned."
+"An active project needs a project manager. Choose one, or create the project "
+"as planned."
 msgstr ""
-"المشروع النشط يحتاج إلى مدير مشروع. اختر واحدًا، أو أنشئ المشروع بحالة "
-"«مخطط»."
+"المشروع النشط يحتاج إلى مدير مشروع. اختر واحدًا، أو أنشئ المشروع بحالة «مخطط»."
 
 #: .\apps\projects\services\wizard_service.py
-msgid ""
-"No project manager yet. The project needs one before it becomes active."
+msgid "No project manager yet. The project needs one before it becomes active."
 msgstr "لا يوجد مدير مشروع بعد. يحتاج المشروع إلى واحد قبل أن يصبح نشطًا."
 
 #: .\apps\projects\services\wizard_service.py
@@ -5563,8 +5489,8 @@ msgstr "اختر أو أضف خطوة واحدة على الأقل من دورة
 #: .\apps\projects\services\wizard_service.py
 #, python-format
 msgid ""
-"Charter, art. 13: %(member)s is in the preparatory classes and may only join"
-" the Media department."
+"Charter, art. 13: %(member)s is in the preparatory classes and may only join "
+"the Media department."
 msgstr ""
 "الميثاق، المادة 13: %(member)s في الأقسام التحضيرية ويمكنه الانضمام إلى قسم "
 "الإعلام فقط."
@@ -5645,3 +5571,95 @@ msgstr "«%(unit)s» يقوده قائد الفريق: ليس له رئيس قس
 #, python-format
 msgid "The role “%(role)s” does not belong to “%(unit)s”."
 msgstr "الدور «%(role)s» لا ينتمي إلى «%(unit)s»."
+
+#: .\apps\reporting\exports.py
+msgid "Deliverable completion rate (30 days)"
+msgstr "نسبة اعتماد المُخرَجات (30 يومًا)"
+
+#: .\apps\reporting\exports.py
+msgid "Overdue deliverables"
+msgstr "مُخرَجات متأخرة"
+
+#: .\apps\reporting\exports.py
+msgid "Blocked deliverables"
+msgstr "مُخرَجات متوقفة"
+
+#: .\apps\reporting\exports.py
+msgid "High-priority deliverables"
+msgstr "مُخرَجات ذات أولوية عالية"
+
+#: .\apps\reporting\exports.py
+#, python-format
+msgid "%(member)s is at risk: little recent activity or overdue deliverables."
+msgstr "%(member)s معرض للخطر: نشاط حديث قليل أو مُخرَجات متأخرة."
+
+#: .\apps\reporting\exports.py
+#, python-format
+msgid "%(member)s has %(count)s overdue deliverables."
+msgstr "لدى %(member)s %(count)s مُخرَجات متأخرة."
+
+#: .\apps\reporting\exports.py
+#, python-format
+msgid "%(member)s leads %(count)s high-priority deliverables."
+msgstr "يقود %(member)s %(count)s مُخرَجات ذات أولوية عالية."
+
+#: .\apps\reporting\exports.py
+#, python-format
+msgid "%(member)s carries %(count)s open deliverables, well above the team."
+msgstr "يحمل %(member)s %(count)s مُخرَجات مفتوحة، أكثر بكثير من الفريق."
+
+#: .\apps\reporting\exports.py
+#, python-format
+msgid "High-priority deliverable blocked: %(deliverable)s."
+msgstr "مُخرَج ذو أولوية عالية متوقف: %(deliverable)s."
+
+#: .\apps\reporting\exports.py
+#, python-format
+msgid "%(department)s has %(count)s overdue high-priority deliverables."
+msgstr "لدى %(department)s %(count)s مُخرَجات ذات أولوية عالية متأخرة."
+
+#: .\apps\reporting\exports.py
+#, python-format
+msgid "Due in %(days)s days and not finished: %(deliverable)s."
+msgstr "أجله بعد %(days)s أيام ولم ينته: %(deliverable)s."
+
+#: .\apps\reporting\exports.py
+msgid "Delayed deliverables"
+msgstr "المُخرَجات المتأخرة"
+
+#: .\apps\reporting\exports.py
+msgid "Open deliverables"
+msgstr "المُخرَجات المفتوحة"
+
+#: .\apps\reporting\exports.py
+msgid "Deliverables validated"
+msgstr "المُخرَجات المعتمدة"
+
+#: .\apps\reporting\exports.py
+msgid "Deliverables created"
+msgstr "المُخرَجات المنشأة"
+
+#: .\apps\reporting\management\commands\send_weekly_report.py
+#, python-format
+msgid ""
+"%(delayed)s delayed deliverables, %(blockers)s critical blockers, "
+"%(attention)s members requiring attention."
+msgstr ""
+"%(delayed)s مُخرَجات متأخرة، %(blockers)s عوائق حرجة، %(attention)s أعضاء "
+"يحتاجون متابعة."
+
+#: .\apps\reporting\exports.py
+msgid "Deliverable"
+msgstr "المُخرَج"
+
+#: .\apps\reporting\exports.py
+msgid "Deliverables"
+msgstr "المُخرَجات"
+
+#: .\apps\reporting\exports.py
+msgid "Priority"
+msgstr "الأولوية"
+
+#: .\apps\reporting\exports.py
+msgid "Work"
+msgstr "العمل"

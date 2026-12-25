@@ -6,13 +6,16 @@ They cover the whole team; their texts are in French or English only (the user's
 
 from datetime import datetime, timedelta
 
-from django.db.models import Count, Q
+from django.db.models import Case, Prefetch, Q, Value, When
 from django.utils import timezone, translation
 from django.utils.translation import gettext as _
 
 from apps.meetings.scores import presence_score
+from apps.projects.health import deliverable_counts
 from apps.projects.models import Project
-from apps.tasks.models import UNRESOLVED, Blocker, BlockerSeverity, Task, TaskStatus
+from apps.task_management.models import Assignment, BlockerSeverity, BlockerStatus, Priority
+from apps.task_management.services import figures
+from apps.task_management.services.progress import projects_progress
 
 from . import health
 
@@ -20,44 +23,63 @@ LANGUAGES = ("fr", "en")
 WEEK_DAYS = 7
 
 
-def task_row(task, today=None, *, include_ranking=False):
-    people = [f"{row.member.first_name} {row.member.last_name}" for row in task.assignees.all()]
-    unit = task.subsystem.org_unit if task.subsystem_id else task.project.org_unit
+def deliverable_row(deliverable, today=None):
+    work_order = deliverable.work_order
     row = {
-        "id": task.pk, "title": task.title, "project": task.project.name, "department": unit.name if unit else "",
-        "points": task.points, "quality_mark": task.quality_mark if include_ranking else None,
-        "due_date": task.due_date, "people": people,
+        "id": deliverable.pk, "title": deliverable.title,
+        "project": work_order.project.name if work_order.project_id else "", "department": work_order.department.name,
+        "priority": work_order.priority, "deadline": deliverable.deadline,
+        "people": [f"{row.member.first_name} {row.member.last_name}" for row in deliverable.team],
     }
-    if today is not None and task.due_date is not None:
-        row["days_late"] = (today - task.due_date).days
+    if today is not None and deliverable.deadline is not None:
+        row["days_late"] = (today - deliverable.deadline).days
     return row
 
 
-def with_people(tasks):
-    return tasks.select_related("project__org_unit", "subsystem__org_unit").prefetch_related("assignees__member")
+def with_people(deliverables):
+    team = Assignment.objects.filter(is_active=True).select_related("member")
+    return deliverables.select_related("work_order__project", "work_order__department").prefetch_related(
+        Prefetch("assignments", queryset=team, to_attr="team")
+    )
+
+
+def with_targets(blockers):
+    return blockers.select_related("deliverable", "work_order").order_by("reported_at", "pk")
 
 
 def blocker_row(blocker):
+    target = blocker.deliverable or blocker.work_order
     return {
-        "task": {"id": blocker.task_id, "title": blocker.task.title},
+        "target": {
+            "kind": "deliverable" if blocker.deliverable_id else "work_order", "id": target.pk,
+            "code": target.code or "", "title": target.title,
+        },
         "description": blocker.description, "severity": blocker.severity, "status": blocker.status,
         "reported_at": blocker.reported_at, "resolved_at": blocker.resolved_at,
     }
 
 
 def is_major(blocker):
-    """High or critical, or on a critical task."""
-    return blocker.severity in (BlockerSeverity.HIGH, BlockerSeverity.CRITICAL) or (
-        (blocker.task.points or 0) >= health.CRITICAL_POINTS
+    """High or critical, or on a work order of high priority."""
+    return (
+        blocker.severity in (BlockerSeverity.HIGH, BlockerSeverity.CRITICAL)
+        or blocker.work_order.priority == Priority.HIGH
     )
 
 
-def weekly(now, lang="fr", *, unit_ids=None, include_ranking=False):
+PRIORITY_ORDER = Case(
+    When(work_order__priority=Priority.HIGH, then=Value(0)),
+    When(work_order__priority=Priority.LOW, then=Value(2)),
+    default=Value(1),
+)
+
+
+def weekly(now, lang="fr", *, unit_ids=None):
     """The last 7 days, and the priorities of the next 7."""
     today = timezone.localdate(now)
     start = now - timedelta(days=WEEK_DAYS)
     board = health.dashboard(now, unit_ids)
-    tasks = health.tasks_in(unit_ids)
+    deliverables = health.deliverables_in(unit_ids)
     risks = [row for row in board["warnings"] if row["severity"] == "red"]
     with translation.override(lang):
         title = _("Weekly team report")
@@ -66,20 +88,15 @@ def weekly(now, lang="fr", *, unit_ids=None, include_ranking=False):
         "start": timezone.localdate(start), "end": today, "generated_at": now,
         "overall": board["overall"], "indicators": board["indicators"],
         "achievements": [
-            task_row(task, include_ranking=include_ranking) for task in with_people(
-                tasks.filter(status=TaskStatus.VALIDATED, validated_at__gte=start)
-            ).order_by("-validated_at", "pk")
+            deliverable_row(deliverable)
+            for deliverable in with_people(health.validated_between(deliverables, start)).order_by("-deadline", "pk")
         ],
         "delayed": [
-            task_row(task, today, include_ranking=include_ranking)
-            for task in with_people(health.overdue(tasks, today)).order_by("due_date", "pk")
+            deliverable_row(deliverable, today)
+            for deliverable in with_people(figures.overdue(deliverables, today)).order_by("deadline", "pk")
         ],
         "critical_blockers": [
-            blocker_row(blocker)
-            for blocker in Blocker.objects.filter(
-                task__in=tasks, status__in=UNRESOLVED
-            ).select_related("task").order_by("reported_at")
-            if is_major(blocker)
+            blocker_row(blocker) for blocker in with_targets(health.open_blockers_in(unit_ids)) if is_major(blocker)
         ],
         "attention": [
             row for row in board["members"] if row["status"] != "active" or row["overdue"] >= health.AT_RISK_OVERDUE
@@ -88,9 +105,11 @@ def weekly(now, lang="fr", *, unit_ids=None, include_ranking=False):
         "workload": [row for row in board["warnings"] if row["kind"] in ("workload", "knowledge_concentration")],
         "risks": risks,
         "priorities": [
-            task_row(task, include_ranking=include_ranking) for task in with_people(
-                health.not_done(tasks).filter(due_date__gt=today, due_date__lte=today + timedelta(days=WEEK_DAYS))
-            ).order_by("-points", "due_date", "pk")
+            deliverable_row(deliverable) for deliverable in with_people(
+                figures.not_done(deliverables).filter(
+                    deadline__gt=today, deadline__lte=today + timedelta(days=WEEK_DAYS)
+                )
+            ).order_by(PRIORITY_ORDER, "deadline", "pk")
         ],
     }
 
@@ -101,43 +120,31 @@ def month_bounds(year, month):
     return start, timezone.make_aware(following)
 
 
-def monthly(year, month, now, lang="fr", *, unit_ids=None, include_ranking=False):
+def monthly(year, month, now, lang="fr", *, unit_ids=None):
     """One calendar month: what each member and department delivered, the trends week by week, the
     major blockers, the projects' progress and the risks of today."""
     start, end = month_bounds(year, month)
     until = min(end, now)
-    scoped_tasks = health.tasks_in(unit_ids)
-    validated = scoped_tasks.filter(status=TaskStatus.VALIDATED, validated_at__gte=start, validated_at__lt=end)
+    deliverables = health.deliverables_in(unit_ids)
+    validated = health.validated_between(deliverables, start, end)
     statuses = health.member_statuses(now, unit_ids)
     members = []
     for row in statuses:
         member = row["member"]
-        mine = validated.filter(assignees__member=member).distinct()
-        delivered = (
-            round(sum((task.points or 0) * (task.quality_mark or 0) / 5 for task in mine), 1)
-            if include_ranking
-            else None
-        )
+        mine = Assignment.objects.filter(member=member, is_active=True)
         members.append({
             "member": health.summary(member), "units": row["units"], "status": row["status"],
-            "validated": mine.count(), "delivered_points": delivered,
-            "presence": presence_score(member, start, end), "open_tasks": row["open_tasks"],
+            "validated": validated.filter(pk__in=mine.values("deliverable_id")).count(),
+            "presence": presence_score(member, start, end), "open_deliverables": row["open_deliverables"],
         })
     departments = []
     for unit in health.departments_in(unit_ids):
         ids = unit.descendant_ids()
-        tasks = health.tasks_in(ids)
-        done = validated.filter(pk__in=tasks.values("pk"))
-        dept_delivered = (
-            round(sum((task.points or 0) * (task.quality_mark or 0) / 5 for task in done), 1)
-            if include_ranking
-            else None
-        )
+        theirs = health.deliverables_in(ids)
         departments.append({
             "unit": {"id": unit.pk, "name": unit.name, "type": unit.type},
-            "validated": done.count(),
-            "delivered_points": dept_delivered,
-            "overdue": health.overdue(tasks, timezone.localdate(now)).count(),
+            "validated": health.validated_between(theirs, start, end).count(),
+            "overdue": figures.overdue(theirs, timezone.localdate(now)).count(),
             "attendance_rate": health.attendance_rate(list(health.members_in(ids).values_list("pk", flat=True)),
                                                       start, end),
         })
@@ -149,26 +156,29 @@ def monthly(year, month, now, lang="fr", *, unit_ids=None, include_ranking=False
         trends.append({
             "start": timezone.localdate(week),
             "attendance_rate": health.attendance_rate(team, week, following),
-            "validated": validated.filter(validated_at__gte=week, validated_at__lt=following).count(),
-            "created": scoped_tasks.filter(created_at__gte=week, created_at__lt=following).count(),
+            "validated": health.validated_between(deliverables, week, following).count(),
+            "created": deliverables.filter(created_at__gte=week, created_at__lt=following).count(),
         })
         week = following
-    blockers = Blocker.objects.filter(task__in=scoped_tasks).filter(
+    blockers = with_targets(health.blockers_in(unit_ids).filter(
         Q(reported_at__gte=start, reported_at__lt=end) | Q(resolved_at__gte=start, resolved_at__lt=end)
-        | Q(status__in=UNRESOLVED, reported_at__lt=end)
-    ).select_related("task").order_by("reported_at")
+        | Q(status=BlockerStatus.OPEN, reported_at__lt=end)
+    ))
     project_qs = Project.objects.all()
     if unit_ids is not None:
         project_qs = project_qs.filter(org_unit_id__in=unit_ids)
-    projects = []
-    for project in project_qs.annotate(
-        total=Count("tasks"), done=Count("tasks", filter=Q(tasks__status=TaskStatus.VALIDATED))
-    ).order_by("name"):
-        if project.total:
-            projects.append({
-                "project": {"id": project.pk, "name": project.name}, "tasks": project.total,
-                "validated": project.done, "progress": round(project.done / project.total * 100, 1),
-            })
+    planned = list(
+        project_qs.annotate(**deliverable_counts(timezone.localdate(now)))
+        .filter(deliverables_total__gt=0).order_by("name")
+    )
+    progress = projects_progress(planned)
+    projects = [
+        {
+            "project": {"id": project.pk, "name": project.name}, "deliverables": project.deliverables_total,
+            "validated": project.deliverables_done, "progress": progress[project.pk],
+        }
+        for project in planned
+    ]
     with translation.override(lang):
         title = _("Monthly performance report")
     return {

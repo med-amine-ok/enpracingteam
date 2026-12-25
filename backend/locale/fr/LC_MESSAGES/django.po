@@ -281,8 +281,8 @@ msgid ""
 "The steps of the subsystem “%(subsystem)s” (project %(project)s) before "
 "“%(step)s” are done: it awaits your validation."
 msgstr ""
-"Les étapes du sous-système « %(subsystem)s » (projet %(project)s) avant "
-"« %(step)s » sont terminées : il attend votre validation."
+"Les étapes du sous-système « %(subsystem)s » (projet %(project)s) avant « "
+"%(step)s » sont terminées : il attend votre validation."
 
 #: .\apps\communication\emails.py
 #, python-format
@@ -422,8 +422,8 @@ msgid ""
 "%(actor)s declared a blocker (%(severity)s) on the task “%(task)s” (project "
 "%(project)s): “%(excerpt)s”. It awaits your decision."
 msgstr ""
-"%(actor)s a déclaré un blocage (%(severity)s) sur la tâche « %(task)s » "
-"(projet %(project)s) : « %(excerpt)s ». Il attend votre décision."
+"%(actor)s a déclaré un blocage (%(severity)s) sur la tâche « %(task)s "
+"» (projet %(project)s) : « %(excerpt)s ». Il attend votre décision."
 
 #: .\apps\communication\emails.py
 msgid "Your presence is mandatory: it counts in the presence score."
@@ -483,8 +483,8 @@ msgstr ""
 msgid ""
 "%(actor)s gave you an action after the session “%(meeting)s”: “%(excerpt)s”."
 msgstr ""
-"%(actor)s vous a confié une action après la séance « %(meeting)s » : "
-"« %(excerpt)s »."
+"%(actor)s vous a confié une action après la séance « %(meeting)s » : « "
+"%(excerpt)s »."
 
 #: .\apps\communication\emails.py
 #, python-format
@@ -505,8 +505,8 @@ msgstr "Prêt à décider : %(equipment)s"
 #, python-format
 msgid "%(actor)s asks to borrow “%(equipment)s” until %(date)s: “%(excerpt)s”."
 msgstr ""
-"%(actor)s demande à emprunter « %(equipment)s » jusqu'au %(date)s : "
-"« %(excerpt)s »."
+"%(actor)s demande à emprunter « %(equipment)s » jusqu'au %(date)s : « "
+"%(excerpt)s »."
 
 #: .\apps\communication\emails.py
 #, python-format
@@ -1244,8 +1244,8 @@ msgid ""
 "You can only warn the members of your own department or project (art. 27.1), "
 "never yourself."
 msgstr ""
-"Vous ne pouvez avertir que les membres de votre département ou de votre projet "
-"(art. 27.1), jamais vous-même."
+"Vous ne pouvez avertir que les membres de votre département ou de votre "
+"projet (art. 27.1), jamais vous-même."
 
 #: .\apps\discipline\views.py
 msgid "Only the member answers their warning."
@@ -4244,7 +4244,9 @@ msgstr "Vous n'êtes pas dans le classement : aucune appartenance en cours."
 msgid ""
 "Only the department heads, the Board, the Team Manager and the Bureau's "
 "positions see a team's table."
-msgstr "Seuls les chefs de département, le Board, le Team Manager et les postes du Bureau voient le tableau d'une équipe."
+msgstr ""
+"Seuls les chefs de département, le Board, le Team Manager et les postes du "
+"Bureau voient le tableau d'une équipe."
 
 #: .\apps\ranking\views.py
 msgid "Only the Team Manager publishes the ranking."
@@ -4326,22 +4328,6 @@ msgid "Attendance rate (30 days)"
 msgstr "Taux de présence (30 jours)"
 
 #: .\apps\reporting\exports.py
-msgid "Task completion rate (30 days)"
-msgstr "Taux de réalisation des tâches (30 jours)"
-
-#: .\apps\reporting\exports.py
-msgid "Overdue tasks"
-msgstr "Tâches en retard"
-
-#: .\apps\reporting\exports.py
-msgid "Blocked tasks"
-msgstr "Tâches bloquées"
-
-#: .\apps\reporting\exports.py
-msgid "Critical tasks"
-msgstr "Tâches critiques"
-
-#: .\apps\reporting\exports.py
 msgid "Members without active objectives"
 msgstr "Membres sans objectif en cours"
 
@@ -4380,42 +4366,6 @@ msgid "%(member)s: no activity for %(days)s days."
 msgstr "%(member)s : aucune activité depuis %(days)s jours."
 
 #: .\apps\reporting\exports.py
-#, python-format
-msgid "%(member)s is at risk: little recent activity or overdue tasks."
-msgstr ""
-"%(member)s est à risque : peu d'activité récente ou des tâches en retard."
-
-#: .\apps\reporting\exports.py
-#, python-format
-msgid "%(member)s has %(count)s overdue tasks."
-msgstr "%(member)s a %(count)s tâches en retard."
-
-#: .\apps\reporting\exports.py
-#, python-format
-msgid "%(member)s is the main person on %(count)s critical tasks."
-msgstr "%(member)s est la personne principale de %(count)s tâches critiques."
-
-#: .\apps\reporting\exports.py
-#, python-format
-msgid "%(member)s carries %(count)s open points, well above the team."
-msgstr "%(member)s porte %(count)s points ouverts, bien au-dessus de l'équipe."
-
-#: .\apps\reporting\exports.py
-#, python-format
-msgid "Critical task blocked: %(task)s."
-msgstr "Tâche critique bloquée : %(task)s."
-
-#: .\apps\reporting\exports.py
-#, python-format
-msgid "%(department)s has %(count)s overdue critical tasks."
-msgstr "%(department)s a %(count)s tâches critiques en retard."
-
-#: .\apps\reporting\exports.py
-#, python-format
-msgid "Due in %(days)s days and not finished: %(task)s."
-msgstr "Échéance dans %(days)s jours, pas terminée : %(task)s."
-
-#: .\apps\reporting\exports.py
 msgid "Achievements"
 msgstr "Réalisations"
 
@@ -4438,10 +4388,6 @@ msgstr "Points"
 #: .\apps\reporting\exports.py
 msgid "Quality"
 msgstr "Qualité"
-
-#: .\apps\reporting\exports.py
-msgid "Delayed tasks"
-msgstr "Tâches en retard"
 
 #: .\apps\reporting\exports.py
 msgid "People"
@@ -4476,10 +4422,6 @@ msgid "Members requiring attention"
 msgstr "Membres à suivre"
 
 #: .\apps\reporting\exports.py
-msgid "Open tasks"
-msgstr "Tâches ouvertes"
-
-#: .\apps\reporting\exports.py
 msgid "Workload problems"
 msgstr "Problèmes de charge"
 
@@ -4504,10 +4446,6 @@ msgid "Departments"
 msgstr "Départements"
 
 #: .\apps\reporting\exports.py
-msgid "Tasks validated"
-msgstr "Tâches validées"
-
-#: .\apps\reporting\exports.py
 msgid "Points delivered"
 msgstr "Points livrés"
 
@@ -4530,10 +4468,6 @@ msgstr "Tendances de présence et de réalisation"
 #: .\apps\reporting\exports.py
 msgid "Week of"
 msgstr "Semaine du"
-
-#: .\apps\reporting\exports.py
-msgid "Tasks created"
-msgstr "Tâches créées"
 
 #: .\apps\reporting\exports.py
 msgid "Major blockers"
@@ -4620,15 +4554,6 @@ msgstr "État général de l'équipe : %(status)s"
 
 #: .\apps\reporting\management\commands\send_weekly_report.py
 #, python-format
-msgid ""
-"%(delayed)s delayed tasks, %(blockers)s critical blockers, %(attention)s "
-"members requiring attention."
-msgstr ""
-"%(delayed)s tâches en retard, %(blockers)s blocages critiques, %(attention)s "
-"membres à suivre."
-
-#: .\apps\reporting\management\commands\send_weekly_report.py
-#, python-format
 msgid "The full report is attached (PDF); the dashboard is in the ERP: %(url)s"
 msgstr ""
 "Le rapport complet est joint (PDF) ; le tableau de bord est dans l'ERP : "
@@ -4658,13 +4583,17 @@ msgstr "Rapport mensuel de performance"
 msgid ""
 "The dashboard is for the Board, the Team Manager, the Bureau's positions and "
 "the leaders."
-msgstr "Le tableau de bord est réservé au Board, au Team Manager, aux postes du Bureau et aux chefs d'unité."
+msgstr ""
+"Le tableau de bord est réservé au Board, au Team Manager, aux postes du "
+"Bureau et aux chefs d'unité."
 
 #: .\apps\reporting\views.py
 msgid ""
 "The team's reports are for the Board, the Team Manager and the Bureau's "
 "positions."
-msgstr "Les rapports de l'équipe sont réservés au Board, au Team Manager et aux postes du Bureau."
+msgstr ""
+"Les rapports de l'équipe sont réservés au Board, au Team Manager et aux "
+"postes du Bureau."
 
 #: .\apps\reporting\views.py
 msgid "Choose pdf or xlsx."
@@ -5419,16 +5348,21 @@ msgid "Only a club admin changes a member's e-mail address."
 msgstr "Seul un admin du club change l'adresse e-mail d'un membre."
 
 msgid "You may only put the member in your departments' projects."
-msgstr "Vous ne pouvez inscrire le membre que dans les projets de vos départements."
+msgstr ""
+"Vous ne pouvez inscrire le membre que dans les projets de vos départements."
 
 msgid "A member with this e-mail already exists."
 msgstr "Un membre avec cet e-mail existe déjà."
 
-msgid "Only the Board, the Team Manager and the department heads change the members."
-msgstr "Seuls le Board, le Team Manager et les chefs de département modifient les membres."
+msgid ""
+"Only the Board, the Team Manager and the department heads change the members."
+msgstr ""
+"Seuls le Board, le Team Manager et les chefs de département modifient les "
+"membres."
 
 msgid "You may only change the members of the departments you head."
-msgstr "Vous ne pouvez modifier que les membres des départements que vous dirigez."
+msgstr ""
+"Vous ne pouvez modifier que les membres des départements que vous dirigez."
 
 msgid "Only a club admin ends this membership."
 msgstr "Seul un admin du club met fin à cette appartenance."
@@ -5437,7 +5371,8 @@ msgid "departments involved"
 msgstr "départements impliqués"
 
 msgid "Only club admins and unit leaders can create projects."
-msgstr "Seuls les admins du club et les chefs d'unité peuvent créer des projets."
+msgstr ""
+"Seuls les admins du club et les chefs d'unité peuvent créer des projets."
 
 msgid "You may only create projects for a unit you lead."
 msgstr "Vous ne pouvez créer des projets que pour une unité que vous dirigez."
@@ -5613,15 +5548,14 @@ msgstr ""
 
 #: .\apps\projects\services\wizard_service.py
 msgid ""
-"An active project needs a project manager. Choose one, or create the project"
-" as planned."
+"An active project needs a project manager. Choose one, or create the project "
+"as planned."
 msgstr ""
 "Un projet actif a besoin d'un chef de projet. Choisissez-en un, ou créez le "
 "projet comme planifié."
 
 #: .\apps\projects\services\wizard_service.py
-msgid ""
-"No project manager yet. The project needs one before it becomes active."
+msgid "No project manager yet. The project needs one before it becomes active."
 msgstr ""
 "Pas encore de chef de projet. Il en faudra un avant que le projet devienne "
 "actif."
@@ -5676,8 +5610,8 @@ msgstr "Choisissez ou ajoutez au moins une étape du cycle de vie."
 #: .\apps\projects\services\wizard_service.py
 #, python-format
 msgid ""
-"Charter, art. 13: %(member)s is in the preparatory classes and may only join"
-" the Media department."
+"Charter, art. 13: %(member)s is in the preparatory classes and may only join "
+"the Media department."
 msgstr ""
 "Charte, art. 13 : %(member)s est en classes préparatoires et ne peut "
 "rejoindre que le département Média."
@@ -5740,8 +5674,7 @@ msgstr ""
 #: .\apps\projects\services\wizard_service.py
 msgid "A Program always has its own new unit, under the Project Department."
 msgstr ""
-"Un Programme a toujours sa propre nouvelle unité, sous le Département "
-"Projet."
+"Un Programme a toujours sa propre nouvelle unité, sous le Département Projet."
 
 #: .\apps\projects\services\project_service.py
 msgid ""
@@ -5758,9 +5691,106 @@ msgstr "Vous ne pouvez ouvrir que vos propres brouillons."
 #: apps/projects/services/wizard_service.py
 #, python-format
 msgid "“%(unit)s” is led by its Team Lead: it has no head of department."
-msgstr "« %(unit)s » est dirigé par son Team Lead : il n'a pas de chef de département."
+msgstr ""
+"« %(unit)s » est dirigé par son Team Lead : il n'a pas de chef de "
+"département."
 
 #: apps/projects/services/wizard_service.py
 #, python-format
 msgid "The role “%(role)s” does not belong to “%(unit)s”."
 msgstr "Le rôle « %(role)s » n'appartient pas à « %(unit)s »."
+
+#: .\apps\reporting\exports.py
+msgid "Deliverable completion rate (30 days)"
+msgstr "Taux de validation des livrables (30 jours)"
+
+#: .\apps\reporting\exports.py
+msgid "Overdue deliverables"
+msgstr "Livrables en retard"
+
+#: .\apps\reporting\exports.py
+msgid "Blocked deliverables"
+msgstr "Livrables bloqués"
+
+#: .\apps\reporting\exports.py
+msgid "High-priority deliverables"
+msgstr "Livrables de priorité haute"
+
+#: .\apps\reporting\exports.py
+#, python-format
+msgid "%(member)s is at risk: little recent activity or overdue deliverables."
+msgstr ""
+"%(member)s est à risque : peu d'activité récente ou des livrables en retard."
+
+#: .\apps\reporting\exports.py
+#, python-format
+msgid "%(member)s has %(count)s overdue deliverables."
+msgstr "%(member)s a %(count)s livrables en retard."
+
+#: .\apps\reporting\exports.py
+#, python-format
+msgid "%(member)s leads %(count)s high-priority deliverables."
+msgstr "%(member)s mène %(count)s livrables de priorité haute."
+
+#: .\apps\reporting\exports.py
+#, python-format
+msgid "%(member)s carries %(count)s open deliverables, well above the team."
+msgstr ""
+"%(member)s porte %(count)s livrables ouverts, bien plus que le reste de "
+"l'équipe."
+
+#: .\apps\reporting\exports.py
+#, python-format
+msgid "High-priority deliverable blocked: %(deliverable)s."
+msgstr "Livrable de priorité haute bloqué : %(deliverable)s."
+
+#: .\apps\reporting\exports.py
+#, python-format
+msgid "%(department)s has %(count)s overdue high-priority deliverables."
+msgstr "%(department)s a %(count)s livrables de priorité haute en retard."
+
+#: .\apps\reporting\exports.py
+#, python-format
+msgid "Due in %(days)s days and not finished: %(deliverable)s."
+msgstr "Échéance dans %(days)s jours, pas terminé : %(deliverable)s."
+
+#: .\apps\reporting\exports.py
+msgid "Delayed deliverables"
+msgstr "Livrables en retard"
+
+#: .\apps\reporting\exports.py
+msgid "Open deliverables"
+msgstr "Livrables ouverts"
+
+#: .\apps\reporting\exports.py
+msgid "Deliverables validated"
+msgstr "Livrables validés"
+
+#: .\apps\reporting\exports.py
+msgid "Deliverables created"
+msgstr "Livrables créés"
+
+#: .\apps\reporting\management\commands\send_weekly_report.py
+#, python-format
+msgid ""
+"%(delayed)s delayed deliverables, %(blockers)s critical blockers, "
+"%(attention)s members requiring attention."
+msgstr ""
+"%(delayed)s livrables en retard, %(blockers)s blocages critiques, "
+"%(attention)s membres à suivre."
+
+#: .\apps\reporting\exports.py
+msgid "Deliverable"
+msgstr "Livrable"
+
+#: .\apps\reporting\exports.py
+msgid "Deliverables"
+msgstr "Livrables"
+
+#: .\apps\reporting\exports.py
+msgid "Priority"
+msgstr "Priorité"
+
+#: .\apps\reporting\exports.py
+msgid "Work"
+msgstr "Travail"

@@ -16,6 +16,8 @@ from reportlab.lib.units import mm
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 from xml.sax.saxutils import escape
 
+from apps.task_management.models import Priority
+
 NAVY = colors.HexColor("#11202c")
 STATUS_COLOURS = {"green": "#2f7a3d", "orange": "#c77700", "red": "#be1e2d", "neutral": "#5f6c78"}
 
@@ -34,8 +36,9 @@ def member_status_label(status):
     return {"active": _("Active"), "at_risk": _("At risk"), "inactive": _("Inactive")}[status]
 
 
-INDICATORS = ["active_members", "inactive_members", "attendance_rate", "completion_rate", "overdue_tasks",
-              "blocked_tasks", "critical_tasks", "members_without_objectives", "unresolved_blockers"]
+INDICATORS = ["active_members", "inactive_members", "attendance_rate", "completion_rate",
+              "overdue_deliverables", "blocked_deliverables", "priority_deliverables", "members_without_objectives",
+              "unresolved_blockers"]
 
 
 def indicator_label(key):
@@ -43,10 +46,10 @@ def indicator_label(key):
         "active_members": _("Active members"),
         "inactive_members": _("Inactive or at-risk members"),
         "attendance_rate": _("Attendance rate (30 days)"),
-        "completion_rate": _("Task completion rate (30 days)"),
-        "overdue_tasks": _("Overdue tasks"),
-        "blocked_tasks": _("Blocked tasks"),
-        "critical_tasks": _("Critical tasks"),
+        "completion_rate": _("Deliverable completion rate (30 days)"),
+        "overdue_deliverables": _("Overdue deliverables"),
+        "blocked_deliverables": _("Blocked deliverables"),
+        "priority_deliverables": _("High-priority deliverables"),
         "members_without_objectives": _("Members without active objectives"),
         "unresolved_blockers": _("Unresolved blockers"),
     }[key]
@@ -83,10 +86,14 @@ def severity_label(severity):
     }.get(severity, severity)
 
 
+def priority_label(priority):
+    return Priority(priority).label if priority else "—"
+
+
 def warning_text(row):
     values = {
         "member": name(row["member"]) if row["member"] else "",
-        "task": row["task"]["title"] if row["task"] else "",
+        "deliverable": row["deliverable"]["title"] if row["deliverable"] else "",
         "department": row["department"]["name"] if row["department"] else "",
         "count": row["count"], "days": row["days"],
     }
@@ -96,18 +103,18 @@ def warning_text(row):
             return _("%(member)s: no activity recorded in the ERP.") % values
         return _("%(member)s: no activity for %(days)s days.") % values
     if kind == "member_at_risk":
-        return _("%(member)s is at risk: little recent activity or overdue tasks.") % values
+        return _("%(member)s is at risk: little recent activity or overdue deliverables.") % values
     if kind == "member_overdue":
-        return _("%(member)s has %(count)s overdue tasks.") % values
+        return _("%(member)s has %(count)s overdue deliverables.") % values
     if kind == "knowledge_concentration":
-        return _("%(member)s is the main person on %(count)s critical tasks.") % values
+        return _("%(member)s leads %(count)s high-priority deliverables.") % values
     if kind == "workload":
-        return _("%(member)s carries %(count)s open points, well above the team.") % values
+        return _("%(member)s carries %(count)s open deliverables, well above the team.") % values
     if kind == "critical_blocked":
-        return _("Critical task blocked: %(task)s.") % values
+        return _("High-priority deliverable blocked: %(deliverable)s.") % values
     if kind == "department_overdue_critical":
-        return _("%(department)s has %(count)s overdue critical tasks.") % values
-    return _("Due in %(days)s days and not finished: %(task)s.") % values
+        return _("%(department)s has %(count)s overdue high-priority deliverables.") % values
+    return _("Due in %(days)s days and not finished: %(deliverable)s.") % values
 
 
 # --- The sections of each report: (title, header, rows) ---
@@ -116,47 +123,46 @@ def warning_text(row):
 def sections(report):
     if report["kind"] == "weekly":
         return [
-            (_("Achievements"), [_("Task"), _("Project"), _("Department"), _("Points"), _("Quality")],
-             [[row["title"], row["project"], row["department"], row["points"] or "—", row["quality_mark"] or "—"]
+            (_("Achievements"), [_("Deliverable"), _("Project"), _("Department"), _("People")],
+             [[row["title"], row["project"] or "—", row["department"], ", ".join(row["people"])]
               for row in report["achievements"]]),
-            (_("Delayed tasks"), [_("Task"), _("People"), _("Due date"), _("Days late")],
-             [[row["title"], ", ".join(row["people"]), day(row["due_date"]), row.get("days_late", "—")]
+            (_("Delayed deliverables"), [_("Deliverable"), _("People"), _("Due date"), _("Days late")],
+             [[row["title"], ", ".join(row["people"]), day(row["deadline"]), row.get("days_late", "—")]
               for row in report["delayed"]]),
-            (_("Critical blockers"), [_("Task"), _("Blocker"), _("Severity"), _("Declared")],
-             [[row["task"]["title"], row["description"], severity_label(row["severity"]),
+            (_("Critical blockers"), [_("Work"), _("Blocker"), _("Severity"), _("Declared")],
+             [[row["target"]["title"], row["description"], severity_label(row["severity"]),
                day(timezone.localdate(row["reported_at"]))] for row in report["critical_blockers"]]),
-            (_("Members requiring attention"), [_("Member"), _("Status"), _("Overdue tasks"), _("Open tasks")],
-             [[name(row["member"]), member_status_label(row["status"]), row["overdue"], row["open_tasks"]]
+            (_("Members requiring attention"), [_("Member"), _("Status"), _("Overdue deliverables"), _("Open deliverables")],
+             [[name(row["member"]), member_status_label(row["status"]), row["overdue"],
+               row["open_deliverables"]]
               for row in report["attention"]]),
             *department_section(report["departments"]),
             (_("Workload problems"), [_("Warning")], [[warning_text(row)] for row in report["workload"]]),
             (_("Main risks"), [_("Warning")], [[warning_text(row)] for row in report["risks"]]),
-            (_("Priorities for the following week"), [_("Task"), _("Due date"), _("Points"), _("People")],
-             [[row["title"], day(row["due_date"]), row["points"] or "—", ", ".join(row["people"])]
+            (_("Priorities for the following week"), [_("Deliverable"), _("Due date"), _("Priority"), _("People")],
+             [[row["title"], day(row["deadline"]), priority_label(row["priority"]), ", ".join(row["people"])]
               for row in report["priorities"]]),
         ]
     return [
         (_("Member contribution"),
-         [_("Member"), _("Departments"), _("Tasks validated"), _("Points delivered"), _("Presence"), _("Open tasks"),
-          _("Status")],
-         [[name(row["member"]), ", ".join(row["units"]), row["validated"], number(row["delivered_points"]),
-           percent(row["presence"]), row["open_tasks"], member_status_label(row["status"])]
+         [_("Member"), _("Departments"), _("Deliverables validated"), _("Presence"), _("Open deliverables"), _("Status")],
+         [[name(row["member"]), ", ".join(row["units"]), row["validated"], percent(row["presence"]),
+           row["open_deliverables"], member_status_label(row["status"])]
           for row in report["members"]]),
         (_("Department performance"),
-         [_("Department"), _("Tasks validated"), _("Points delivered"), _("Overdue tasks"), _("Attendance")],
-         [[row["unit"]["name"], row["validated"], number(row["delivered_points"]), row["overdue"],
-           percent(row["attendance_rate"])] for row in report["departments"]]),
-        (_("Attendance and task completion trends"), [_("Week of"), _("Attendance"), _("Tasks validated"),
-                                                      _("Tasks created")],
+         [_("Department"), _("Deliverables validated"), _("Overdue deliverables"), _("Attendance")],
+         [[row["unit"]["name"], row["validated"], row["overdue"], percent(row["attendance_rate"])] for row in report["departments"]]),
+        (_("Attendance and task completion trends"), [
+            _("Week of"), _("Attendance"), _("Deliverables validated"), _("Deliverables created")],
          [[day(row["start"]), percent(row["attendance_rate"]), row["validated"], row["created"]]
           for row in report["trends"]]),
-        (_("Major blockers"), [_("Task"), _("Blocker"), _("Severity"), _("Declared"), _("Resolved")],
-         [[row["task"]["title"], row["description"], severity_label(row["severity"]),
+        (_("Major blockers"), [_("Work"), _("Blocker"), _("Severity"), _("Declared"), _("Resolved")],
+         [[row["target"]["title"], row["description"], severity_label(row["severity"]),
            day(timezone.localdate(row["reported_at"])),
            day(timezone.localdate(row["resolved_at"])) if row["resolved_at"] else "—"]
           for row in report["major_blockers"]]),
-        (_("Development progress"), [_("Project"), _("Tasks"), _("Tasks validated"), _("Progress")],
-         [[row["project"]["name"], row["tasks"], row["validated"], percent(row["progress"])]
+        (_("Development progress"), [_("Project"), _("Deliverables"), _("Deliverables validated"), _("Progress")],
+         [[row["project"]["name"], row["deliverables"], row["validated"], percent(row["progress"])]
           for row in report["projects"]]),
         (_("Organizational risks"), [_("Warning")], [[warning_text(row)] for row in report["risks"]]),
     ]
@@ -165,9 +171,9 @@ def sections(report):
 def department_section(rows):
     return [(
         _("Department status"),
-        [_("Department"), _("Members"), _("Tasks validated"), _("Ongoing"), _("Overdue tasks"), _("Critical tasks"),
-         _("Blockers"), _("Attendance"), _("Status")],
-        [[row["unit"]["name"], row["members"], row["validated"], row["in_progress"], row["overdue"], row["critical"],
+        [_("Department"), _("Members"), _("Deliverables validated"), _("Ongoing"), _("Overdue deliverables"),
+         _("High-priority deliverables"), _("Blockers"), _("Attendance"), _("Status")],
+        [[row["unit"]["name"], row["members"], row["validated"], row["in_progress"], row["overdue"], row["priority"],
           row["blockers"], percent(row["attendance_rate"]), status_label(row["status"])] for row in rows],
     )]
 

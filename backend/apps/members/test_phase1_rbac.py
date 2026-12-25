@@ -524,7 +524,8 @@ class Phase1CanonicalProjectBSeedTests(APITestCase):
 
         with CaptureQueriesContext(connection) as queries:
             resp = self.client.get(f"/api/org-units/{dept_projet.id}/structure/")
-        self.assertLessEqual(len(queries), 10, f"Expected <=10 SQL queries, ran {len(queries)}")
+        # A fixed number, however many projects: 4 of them read the official progress of all of them at once.
+        self.assertLessEqual(len(queries), 14, f"Expected <=14 SQL queries, ran {len(queries)}")
         self.assertEqual(resp.status_code, 200)
         data = resp.json()
 

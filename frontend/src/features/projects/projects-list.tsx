@@ -235,7 +235,7 @@ function ProjectsTable({ projects }: { projects: Project[] }) {
                 <td className="px-4 py-3">
                   <div className="w-28 space-y-1">
                     <span className="font-display text-xs font-bold text-navy">{progress}%</span>
-                    <ProgressBar done={project.tasks_done} total={project.tasks_total} label={t("progressLabel")} />
+                    <ProgressBar done={progress} total={100} label={t("progressLabel")} />
                   </div>
                 </td>
                 <td className="px-4 py-3">
@@ -302,15 +302,18 @@ function ProjectCard({ project }: { project: Project }) {
           </p>
           <div className="flex items-baseline justify-between text-sm">
             <span className="font-medium text-ink">
-              {t("tasksDone", { done: String(project.tasks_done), total: String(project.tasks_total) })}
+              {t("deliverablesDone", {
+                done: String(project.deliverables_done),
+                total: String(project.deliverables_total),
+              })}
             </span>
-            {project.tasks_blocked > 0 ? (
+            {project.deliverables_blocked > 0 ? (
               <span className="text-xs font-medium text-racing-strong">
-                {t("blocked", { count: project.tasks_blocked, shown: String(project.tasks_blocked) })}
+                {t("blocked", { count: project.deliverables_blocked, shown: String(project.deliverables_blocked) })}
               </span>
             ) : null}
           </div>
-          <ProgressBar done={project.tasks_done} total={project.tasks_total} label={t("progressLabel")} />
+          <ProgressBar done={progress} total={100} label={t("progressLabel")} />
           {project.sub_projects.length > 0 ? (
             <p className="text-xs font-medium text-navy">
               {t("subProjectsCount", {

@@ -31,8 +31,9 @@ function monthsBetween(first: number, last: number) {
   return months;
 }
 
-export function progressOf(project: Project) {
-  return project.tasks_total ? Math.round((project.tasks_done / project.tasks_total) * 100) : 0;
+/** The project's official progress in whole %, as on the Work orders pages; 0 while nothing is planned. */
+export function progressOf(project: Pick<Project, "work_progress">) {
+  return Math.round(project.work_progress ?? 0);
 }
 
 /** The Figma's roadmap: each project with its dates as a bar on the months' scale, its progress inside it, and
