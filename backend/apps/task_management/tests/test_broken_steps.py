@@ -48,6 +48,18 @@ class BrokenStepsTests(Api, APITestCase):
         detail = self.call(self.t.lead, "get", f"work-orders/{work_order['id']}/", expect=200).json()
         self.assertEqual((detail["status"], detail["progress"]), ("completed", 100))
 
+    def test_a_refused_weight_leaves_nothing_behind(self):
+        t = self.t
+        work_order, item = self.draft_plan()  # its only Deliverable already weighs 100 %
+        body = {"work_order": work_order["id"], "title": "One more", "weight": "4", "member_ids": [t.engineer.pk]}
+        self.assertIn("104", str(self.call(t.lead, "post", "deliverables/", body, 400).json()))
+        self.assertEqual(Deliverable.objects.count(), 1)
+        self.call(t.lead, "post", "deliverables/", {**body, "weight": "0"}, 201)
+        # Editing: a refused detail does not keep the new weight either.
+        url = f"deliverables/{item['id']}/"
+        self.call(t.lead, "patch", url, {"weight": "60", "original_deadline": "2000-01-01"}, 400)
+        self.assertEqual(Deliverable.objects.get(pk=item["id"]).weight, 100)
+
     def test_activation_makes_the_complete_deliverables_ready(self):
         work_order, item = self.draft_plan()
         self.activate(work_order)

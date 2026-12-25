@@ -294,6 +294,20 @@ describe("MeetingView", () => {
     expect(screen.queryByRole("button", { name: "En faire un petit travail" })).not.toBeInTheDocument();
   });
 
+  it("offers a council's actions only to the people it invites", async () => {
+    show(
+      meetingDetail(5, "Conseil", {
+        ...PAST,
+        kind: "council",
+        attendances: [attendance(9, RAYAN)],
+        permissions: RUNS,
+      }),
+    );
+    const responsible = await screen.findByLabelText("Responsable");
+    expect(await within(responsible).findByRole("option", { name: "Rayan Demo" })).toBeInTheDocument();
+    expect(within(responsible).queryByRole("option", { name: "Karim Demo" })).not.toBeInTheDocument();
+  });
+
   it("says a cancelled session is cancelled, and why", async () => {
     show(meetingDetail(5, "Point électronique", { status: "cancelled", cancel_reason: "Semaine d'examens" }));
     expect(await screen.findByText("Séance annulée : Semaine d'examens")).toBeInTheDocument();

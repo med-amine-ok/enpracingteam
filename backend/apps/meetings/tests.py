@@ -481,6 +481,39 @@ class SmallJobFromActionTests(MeetingsTestCase):
         self.action(t.lead, meeting)
 
 
+class CouncilActionTests(MeetingsTestCase):
+    def test_a_councils_action_goes_only_to_the_people_it_invites(self):
+        t = self.t
+        meeting = self.schedule(organiser_id=t.chair.id)  # Electronics: the lead and the engineer are invited
+        Meeting.objects.filter(pk=meeting.id).update(kind=MeetingKind.COUNCIL, title="Council: Engineer Test")
+        base = f"/api/meetings/{meeting.id}/actions/"
+        Notification.objects.all().delete()
+        mail.outbox.clear()
+        for member in (t.chair, t.admin):  # who runs it, and an admin
+            self.assertEqual(
+                self.send(member, "post", base, {"description": "x", "responsible_id": t.outsider.id}).status_code, 400
+            )
+        self.assertFalse(MeetingAction.objects.exists())
+        action = self.ok(t.chair, "post", base, {"description": "x", "responsible_id": t.engineer.id}, status=201)
+        url = f"{base}{action['id']}/"
+        self.assertEqual(self.send(t.chair, "patch", url, {"responsible_id": t.outsider.id}).status_code, 400)
+        self.assertEqual(MeetingAction.objects.get().responsible, t.engineer)
+        self.assertFalse(Notification.objects.filter(member=t.outsider).exists())
+        self.assertEqual([to for sent in mail.outbox for to in sent.to], [t.engineer.email])
+        self.ok(t.chair, "patch", url, {"responsible_id": t.chair.id})  # who runs it
+        self.ok(t.chair, "patch", url, {"responsible_id": None})
+        # Given before this rule: still ticked and reworded.
+        MeetingAction.objects.update(responsible=t.outsider)
+        self.ok(t.chair, "patch", url, {"description": "y", "responsible_id": t.outsider.id})
+        self.ok(t.outsider, "patch", url, {"is_done": True})
+
+    def test_any_other_sessions_action_goes_to_anybody(self):
+        t = self.t
+        meeting = self.schedule(organiser_id=t.chair.id)
+        self.ok(t.chair, "post", f"/api/meetings/{meeting.id}/actions/",
+                {"description": "x", "responsible_id": t.outsider.id}, status=201)
+
+
 class ReminderTests(MeetingsTestCase):
     def test_mandatory_sessions_are_recalled_the_day_before_once(self):
         t = self.t

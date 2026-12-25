@@ -2846,6 +2846,10 @@ msgid "An action of a council stays in its session: it becomes neither a work or
 msgstr "يبقى إجراء المجلس داخل جلسته: لا يصبح أمر عمل ولا مهمة."
 
 #: .\apps\meetings\workflow.py
+msgid "Only the people invited to a council, and who runs it, are given its actions."
+msgstr "لا تُسند إجراءات المجلس إلا إلى المدعوّين إليه ومن يديره."
+
+#: .\apps\meetings\workflow.py
 msgid "This action is already a small job."
 msgstr "هذا الإجراء هو بالفعل عمل صغير."
 

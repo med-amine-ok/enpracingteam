@@ -369,6 +369,7 @@ class MeetingViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.Cr
         meeting = get_object_or_404(Meeting, pk=pk)
         self.require_run(meeting)
         data = self.valid(ActionWriteSerializer)
+        workflow.check_responsible(meeting, data.get("responsible"))
         with transaction.atomic():
             item = MeetingAction.objects.create(meeting=meeting, created_by=request.user, **data)
             if item.responsible is not None:
@@ -395,6 +396,8 @@ class MeetingViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.Cr
             self.require_run(meeting)
         require(access.can_tick(item), _("Only its responsible and who runs the session tick an action."))
         before = item.responsible_id
+        if "responsible" in data and (data["responsible"] and data["responsible"].pk) != before:
+            workflow.check_responsible(meeting, data["responsible"])
         for field, value in data.items():
             setattr(item, field, value)
         if "is_done" in data:

@@ -2901,6 +2901,10 @@ msgid "An action of a council stays in its session: it becomes neither a work or
 msgstr "Une action d'un conseil reste dans sa séance : elle ne devient ni un ordre de travail ni une tâche."
 
 #: .\apps\meetings\workflow.py
+msgid "Only the people invited to a council, and who runs it, are given its actions."
+msgstr "Seules les personnes invitées à un conseil, et qui l'anime, reçoivent ses actions."
+
+#: .\apps\meetings\workflow.py
 msgid "This action is already a small job."
 msgstr "Cette action est déjà un petit travail."
 

@@ -132,6 +132,17 @@ def decide_excuse(attendance, actor, accept, note, now):
 # --- Actions ---
 
 
+def check_responsible(meeting, member):
+    """A council's actions stay among the people it invites: its title names the member concerned, and whoever is
+    given an action is told of it."""
+    if meeting.kind != MeetingKind.COUNCIL or member is None or member.pk == meeting.organiser_id:
+        return
+    if not meeting.attendances.filter(member=member).exists():
+        raise ValidationError({"responsible_id": [
+            _("Only the people invited to a council, and who runs it, are given its actions.")
+        ]})
+
+
 def action_to_small_job(action, access, data):
     """The action becomes a small job: official at once when `access` heads its department, else a proposal. Its text
     is the description unless another is given. What a council decides about a member never leaves its session."""

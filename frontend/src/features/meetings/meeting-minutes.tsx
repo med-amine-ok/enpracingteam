@@ -193,12 +193,20 @@ function Actions({ meeting }: { meeting: MeetingDetail }) {
   const [description, setDescription] = useState("");
   const [responsible, setResponsible] = useState("");
   const [due, setDue] = useState("");
+  // A council's actions go only to the people it invites, and to who runs it (the API refuses anybody else).
+  const council = meeting.kind === "council";
   const people = useMemo(
     () =>
       (members.data ?? [])
         .filter((member) => member.status !== "alumni")
+        .filter(
+          (member) =>
+            !council ||
+            member.id === meeting.organiser.id ||
+            meeting.attendances.some((attendance) => attendance.member.id === member.id),
+        )
         .sort((a, b) => `${a.first_name} ${a.last_name}`.localeCompare(`${b.first_name} ${b.last_name}`)),
-    [members.data],
+    [members.data, council, meeting.organiser.id, meeting.attendances],
   );
   const add = useMutation({
     mutationFn: () =>

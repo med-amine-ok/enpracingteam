@@ -4,6 +4,7 @@ scoring_views.py. Every change goes through a service (services/), which checks 
 from collections import Counter
 from datetime import timedelta
 
+from django.db import transaction
 from django.db.models import Case, Prefetch, Q, Value, When
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -630,10 +631,11 @@ class DeliverableViewSet(Base, mixins.ListModelMixin, mixins.RetrieveModelMixin)
         for name in ("reason", "note"):
             data.pop(name, None)
         if self.access.heads(work_order.department_id) and request.query_params.get("proposal") != "1":
-            deliverable = deliverables.create(request.user, work_order, data, members)
-            if weight is not None:
-                deliverables.set_weights(request.user, work_order, {deliverable.pk: weight},
-                                         reason=request.data.get("reason", ""), partial=True)
+            with transaction.atomic():  # a refused weight leaves no Deliverable behind
+                deliverable = deliverables.create(request.user, work_order, data, members)
+                if weight is not None:
+                    deliverables.set_weights(request.user, work_order, {deliverable.pk: weight},
+                                             reason=request.data.get("reason", ""), partial=True)
         else:
             deliverable = deliverables.propose(request.user, work_order, data, justification=justification, submit=submit)
         return self.done(deliverable, code=status.HTTP_201_CREATED)
@@ -648,11 +650,13 @@ class DeliverableViewSet(Base, mixins.ListModelMixin, mixins.RetrieveModelMixin)
         serializer = s.DeliverableWriteSerializer(data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
         data = {key: value for key, value in serializer.validated_data.items() if key in deliverables.OFFICIAL_FIELDS}
-        if serializer.validated_data.get("weight") is not None:
-            self.access.require_head(deliverable.work_order.department_id)
-            deliverables.set_weights(request.user, deliverable.work_order, {deliverable.pk: serializer.validated_data["weight"]},
-                                     reason=serializer.validated_data.get("reason", ""), partial=True)
-        deliverables.update(request.user, deliverable, data, reason=serializer.validated_data.get("reason", ""))
+        weight, reason = serializer.validated_data.get("weight"), serializer.validated_data.get("reason", "")
+        with transaction.atomic():  # the weight and the details, or neither
+            if weight is not None:
+                self.access.require_head(deliverable.work_order.department_id)
+                deliverables.set_weights(request.user, deliverable.work_order, {deliverable.pk: weight},
+                                         reason=reason, partial=True)
+            deliverables.update(request.user, deliverable, data, reason=reason)
         return self.done(deliverable)
 
     def head_only(self, deliverable):
