@@ -142,7 +142,7 @@ describe("SubsystemsExplorer", () => {
         documents_count: 0,
         parts_count: 0,
         purchase_requests_count: 0,
-        tasks_count: 0,
+        deliverables_count: 0,
         telemetry_sessions_count: 0,
       },
       can_manage: true,

@@ -17,7 +17,12 @@ import { workMe, workOrderDetail } from "./test-fixtures";
 import { NewWorkOrder } from "./work-order-form";
 
 const replace = vi.fn();
+let search = "";
 
+vi.mock("next/navigation", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("next/navigation")>()),
+  useSearchParams: () => new URLSearchParams(search),
+}));
 vi.mock("@/i18n/navigation", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/i18n/navigation")>()),
   useRouter: () => ({ replace, back: vi.fn() }),
@@ -35,6 +40,7 @@ vi.mock("@/features/workflow/api", async (importOriginal) => ({
 
 describe("NewWorkOrder", () => {
   beforeEach(() => {
+    search = "";
     replace.mockReset();
     vi.mocked(fetchMe).mockResolvedValue(me());
     vi.mocked(fetchMembers).mockResolvedValue([]);
@@ -65,6 +71,22 @@ describe("NewWorkOrder", () => {
       true,
     );
     await vi.waitFor(() => expect(replace).toHaveBeenCalledWith("/work/orders/42"));
+  });
+
+  it.each([
+    ["7", 7],
+    ["99", null], // not a project of the season: never sent
+  ])("starts with the project of the page it comes from (%s)", async (given, sent) => {
+    search = `project=${given}`;
+    vi.mocked(fetchWorkMe).mockResolvedValue(workMe({ is_head: true, headed_department_ids: [10] }));
+    vi.mocked(fetchWorkProjects).mockResolvedValue([{ id: 7, name: "[DEMO] EV 2027" } as ProjectProgress]);
+    const user = userEvent.setup();
+    renderWithProviders(<NewWorkOrder />);
+    await screen.findByRole("option", { name: "[DEMO] EV 2027" });
+    await user.selectOptions(screen.getByLabelText("Département"), "10");
+    await user.type(screen.getByLabelText("Titre"), "Aéro arrière");
+    await user.click(screen.getByRole("button", { name: "Créer" }));
+    expect(createWorkOrder).toHaveBeenCalledWith(expect.objectContaining({ project: sent }), false);
   });
 
   it("can keep the proposal as a draft", async () => {

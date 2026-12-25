@@ -386,7 +386,7 @@ class SubsystemCountsSerializer(serializers.Serializer):
     documents_count = serializers.IntegerField()
     parts_count = serializers.IntegerField()
     purchase_requests_count = serializers.IntegerField()
-    tasks_count = serializers.IntegerField()
+    deliverables_count = serializers.IntegerField()
     telemetry_sessions_count = serializers.IntegerField()
 
 
@@ -611,7 +611,7 @@ class SubsystemDetailSerializer(SubsystemSerializer):
                 "documents_count": 0,
                 "parts_count": 0,
                 "purchase_requests_count": 0,
-                "tasks_count": 0,
+                "deliverables_count": 0,
                 "telemetry_sessions_count": 0,
             },
         )

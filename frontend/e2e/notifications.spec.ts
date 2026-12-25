@@ -5,6 +5,9 @@ import { waitForEmail } from "./support/mailbox";
 // seed_demo gives Lina 4 unread notifications (a comment, a purchase to approve, a blocked task, an overdue
 // task) and a read one.
 
+// One of Lina's tasks, not of Rayan's.
+const REVIEW = "Revue de conception EV (tous les départements)";
+
 test.describe("as Lina", () => {
   test.use({ storageState: sessionFile("lina") });
 
@@ -31,7 +34,7 @@ test.describe("as Lina", () => {
   });
 });
 
-test("Rayan's comment reaches Lina; the task Lina gives Rayan reaches him by e-mail", async ({ browser }) => {
+test("Rayan's comment reaches Lina; the task Lina assigns to Rayan reaches him by e-mail", async ({ browser }) => {
   const rayan = await (await browser.newContext({ storageState: sessionFile("rayan") })).newPage();
   const lina = await (await browser.newContext({ storageState: sessionFile("lina") })).newPage();
 
@@ -48,27 +51,27 @@ test("Rayan's comment reaches Lina; the task Lina gives Rayan reaches him by e-m
     lina.getByText("Rayan Demo a commenté « Simulation thermique du pack » : « Relu, c'est bon pour moi (E2E). »"),
   ).toBeVisible();
 
-  // Lina gives Rayan a task: he is told in the ERP and by e-mail, in his language, with a link.
+  // Lina assigns Rayan to a task: he is told in the ERP and by e-mail, in his language, with a link.
   const since = Date.now();
-  await lina.goto("/fr/projects");
-  await lina.getByRole("link", { name: /\[DEMO\] EV 2027/ }).click();
-  await lina.getByRole("link", { name: "Nouvelle tâche" }).click();
-  await lina.getByLabel("Titre").fill("Vérifier les fusibles (E2E)");
+  await lina.goto("/fr/tasks");
+  await lina.getByRole("link", { name: REVIEW }).click();
+  await expect(lina.getByRole("heading", { level: 1, name: REVIEW })).toBeVisible();
+  await lina.getByRole("button", { name: "Modifier" }).click();
   await lina.getByLabel("Ajouter une personne").fill("rayan");
   await lina.getByRole("button", { name: "Ajouter Rayan Demo" }).click();
-  await lina.getByRole("button", { name: "Créer la tâche" }).click();
-  await expect(lina.getByRole("heading", { level: 1, name: "Vérifier les fusibles (E2E)" })).toBeVisible();
+  await lina.getByRole("button", { name: "Enregistrer", exact: true }).click();
 
-  const email = await waitForEmail(DEMO.rayan.email, since, "Vérifier les fusibles (E2E)");
-  expect(email).toContain("Lina Demo vous a assigné la tâche « Vérifier les fusibles (E2E) » (projet [DEMO] EV 2027).");
+  const email = await waitForEmail(DEMO.rayan.email, since, REVIEW);
+  expect(email).toContain(`Lina Demo vous a assigné la tâche « ${REVIEW} » (projet [DEMO] EV 2027).`);
   expect(email).toContain(`${FRONTEND_URL}/fr/tasks/${lina.url().split("/").pop()}`);
   await rayan.goto("/fr");
   await expect(rayan.getByRole("button", { name: /Notifications : \d+ non lues?/ })).toBeVisible();
 
   // The demo as it was, for the next tests.
-  await lina.getByRole("button", { name: "Supprimer" }).click();
-  await lina.getByRole("button", { name: "Confirmer la suppression" }).click();
-  await expect(lina.getByRole("heading", { level: 1, name: "[DEMO] EV 2027" })).toBeVisible();
+  await lina.getByRole("button", { name: "Modifier" }).click();
+  await lina.getByRole("button", { name: "Retirer Rayan Demo" }).click();
+  await lina.getByRole("button", { name: "Enregistrer", exact: true }).click();
+  await expect(lina.getByRole("button", { name: "Modifier" })).toBeVisible();
   await rayan.goto("/fr/tasks");
   await rayan.getByRole("button", { name: "Toutes les tâches" }).click();
   await rayan.getByRole("link", { name: "Simulation thermique du pack" }).click();

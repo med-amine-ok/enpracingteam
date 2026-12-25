@@ -26,7 +26,6 @@ export type TaskDetail = Schemas["TaskDetail"];
 export type TaskComment = Schemas["TaskComment"];
 export type TaskStatus = Schemas["TaskStatusEnum"];
 export type TaskPriority = Schemas["PriorityEnum"];
-export type TaskWrite = Schemas["TaskWriteRequest"];
 export type TaskChange = Schemas["PatchedTaskWriteRequest"];
 export type TaskPoints = Schemas["PointsEnum"];
 export type TaskLinkType = Schemas["LinkTypeEnum"];
@@ -184,10 +183,6 @@ export async function fetchTask(id: number) {
   return dataOf(await call(() => api.GET("/api/tasks/{id}/", { params: { path: { id } } })));
 }
 
-export async function createTask(body: TaskWrite) {
-  return dataOf(await call(() => api.POST("/api/tasks/", { body })));
-}
-
 export async function updateTask(id: number, body: TaskChange) {
   return dataOf(await call(() => api.PATCH("/api/tasks/{id}/", { params: { path: { id } }, body })));
 }
@@ -201,15 +196,6 @@ export async function deleteTask(id: number) {
 /** Gives how far a task is, its current phase and its next step (the Figma's work order). */
 export async function updateProgress(id: number, body: ProgressUpdate) {
   return dataOf(await call(() => api.POST("/api/tasks/{id}/progress/", { params: { path: { id } }, body })));
-}
-
-/** The task a reference names ("EV27-007"), or null when no task has it. */
-export async function findTask(reference: string): Promise<Task | null> {
-  const result = await call(() => api.GET("/api/tasks/find/", { params: { query: { reference } } }));
-  if (result.response.status === 404) {
-    return null;
-  }
-  return ensureOk(result).data ?? null;
 }
 
 export async function startTask(id: number) {

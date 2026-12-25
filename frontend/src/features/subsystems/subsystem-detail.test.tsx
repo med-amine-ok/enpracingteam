@@ -116,7 +116,7 @@ const detailFixture: SubsystemDetail = {
     documents_count: 2,
     parts_count: 5,
     purchase_requests_count: 1,
-    tasks_count: 3,
+    deliverables_count: 3,
     telemetry_sessions_count: 0,
   },
   can_manage: true,

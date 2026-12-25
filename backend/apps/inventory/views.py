@@ -146,13 +146,13 @@ class StockItemViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewset
                 raise ValidationError({"quantity": [message]}) from None
         return self.detail_response(item)
 
-    @extend_schema(summary="Take parts out (stock managers): for a task, handed to a member", request=StockTakeSerializer,
+    @extend_schema(summary="Take parts out (stock managers): for a deliverable, handed to a member", request=StockTakeSerializer,
                    responses=StockItemDetailSerializer)
     @action(detail=True, methods=["post"])
     def take(self, request, pk=None):
         return self.moved(request, pk, StockTakeSerializer, lambda item, data: movements.record(
             item, Type.OUT, data["quantity"], by=request.user, moved_at=data.get("moved_at"),
-            notes=data.get("notes", ""), task=data.get("task"), deliverable=data.get("deliverable"),
+            notes=data.get("notes", ""), deliverable=data.get("deliverable"),
             handed_to=data.get("handed_to"),
         ))
 

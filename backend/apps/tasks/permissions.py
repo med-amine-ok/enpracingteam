@@ -11,8 +11,7 @@ WORKFLOW_ACTIONS = {
 
 
 class TaskPermission(BasePermission):
-    """Rights on an existing task. Creating one is checked in the view, once its project is known;
-    comments, steps, links and blockers in their own actions."""
+    """Rights on an existing task; comments, steps, links and blockers are checked in their own actions."""
 
     def has_object_permission(self, request, view, task):
         if request.method in SAFE_METHODS or view.action in ("comment", "delete_comment", *WORKFLOW_ACTIONS):

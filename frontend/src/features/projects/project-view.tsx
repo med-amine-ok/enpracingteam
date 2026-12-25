@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { CalendarRange, Copy, GitBranch, Layers, Link2, Plus, Trash2, UserRound, Users } from "lucide-react";
+import { CalendarRange, Copy, GitBranch, Layers, Link2, Plus, Trash2, UserRound, Users, Zap } from "lucide-react";
 import { useFormatter, useLocale, useTranslations } from "next-intl";
 import { useParams, useSearchParams } from "next/navigation";
 import { useState, type KeyboardEvent } from "react";
@@ -35,8 +35,9 @@ import {
 import { LifecycleSteps, ProgressBar } from "@/features/work/lifecycle-steps";
 import { ProjectKey } from "./project-key";
 import { progressOf } from "./project-roadmap";
-import { refreshWork, useProject, useSubsystems, useTasks, workKeys } from "@/features/work/queries";
-import { TaskBoard, useStartTask } from "@/features/work/task-board";
+import { refreshWork, useProject, useSubsystems } from "@/features/work/queries";
+import { WorkOrdersTable } from "@/features/workflow/orders/work-orders-list";
+import { useProjectOverview } from "@/features/workflow/queries";
 import { Link, useRouter } from "@/i18n/navigation";
 import { getDirection } from "@/i18n/routing";
 import { ApiError } from "@/lib/api/errors";
@@ -47,10 +48,10 @@ import { CloneBlueprintModal } from "@/features/subsystems/clone-blueprint-modal
 import { DepartmentsField, departmentChoices, programDepartmentChoices } from "./departments-field";
 import { ProjectTeamPanel } from "./project-team-panel";
 
-type Tab = "tasks" | "subsystems" | "team";
-const TABS: readonly string[] = ["tasks", "subsystems", "team"];
+type Tab = "work" | "subsystems" | "team";
+const TABS: readonly string[] = ["work", "subsystems", "team"];
 
-/** A project: its details, its tasks (kanban), its subsystems with their lifecycle, its team. */
+/** A project: its details, its work orders, its subsystems with their lifecycle, its team. */
 export function ProjectView() {
   const t = useTranslations("Projects");
   const tErrors = useTranslations("Errors");
@@ -61,7 +62,7 @@ export function ProjectView() {
   // ?tab=subsystems: the link of a notification about a subsystem opens its tab.
   const [tab, setTab] = useState<Tab>(() => {
     const wanted = params.get("tab");
-    return wanted && TABS.includes(wanted) ? (wanted as Tab) : "tasks";
+    return wanted && TABS.includes(wanted) ? (wanted as Tab) : "work";
   });
 
   if (project.isError) {
@@ -77,7 +78,7 @@ export function ProjectView() {
   }
   const data = project.data;
   const tabs: { key: Tab; label: string }[] = [
-    { key: "tasks", label: t("tabTasks") },
+    { key: "work", label: t("tabWork") },
     {
       key: "subsystems",
       label: t("tabSubsystems", { count: data.subsystems_count, shown: String(data.subsystems_count) }),
@@ -131,7 +132,7 @@ export function ProjectView() {
         ))}
       </div>
       <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`}>
-        {tab === "tasks" ? <ProjectTasks project={data} /> : null}
+        {tab === "work" ? <ProjectWork project={data} /> : null}
         {tab === "subsystems" ? <ProjectSubsystems project={data} /> : null}
         {tab === "team" ? <ProjectTeamPanel project={data} /> : null}
       </div>
@@ -391,7 +392,7 @@ function ProjectHeader({ project }: { project: ProjectDetail }) {
   );
 }
 
-/** Who leads the project chooses the departments taking part: their heads create and lead its tasks. */
+/** Who leads the project chooses the departments taking part: their heads create and lead its work orders. */
 function ProjectDepartments({ project }: { project: ProjectDetail }) {
   const t = useTranslations("Projects");
   const tErrors = useTranslations("Errors");
@@ -444,35 +445,41 @@ function ProjectDepartments({ project }: { project: ProjectDetail }) {
   );
 }
 
-function ProjectTasks({ project }: { project: ProjectDetail }) {
+/** Its work orders, and its parts' for a program. Whoever does not head the department proposes one. */
+function ProjectWork({ project }: { project: ProjectDetail }) {
   const t = useTranslations("Projects");
+  const tOrders = useTranslations("WorkOrders");
   const tErrors = useTranslations("Errors");
-  // The board shows the tasks; their subtasks are in each task's page.
-  const filters = { project: project.id, parent: "none" };
-  const tasks = useTasks(filters);
-  const start = useStartTask(workKeys.tasks(filters));
+  const overview = useProjectOverview(project.id);
+  const query = { project: project.id };
 
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm text-muted">{t("boardIntro")}</p>
-        {project.permissions.create_task ? (
-          <Link
-            href={{ pathname: "/tasks/new", query: { project: project.id } }}
-            className={buttonClassName("primary", "sm")}
-          >
-            <Plus className="size-4" aria-hidden="true" />
-            {t("newTask")}
+        <p className="text-sm text-muted">{t("workIntro")}</p>
+        <div className="flex flex-wrap items-center gap-2">
+          <Link href={{ pathname: "/work/orders/small-job", query }} className={buttonClassName("secondary", "sm")}>
+            <Zap className="size-4" aria-hidden="true" />
+            {tOrders("smallJob")}
           </Link>
-        ) : null}
+          <Link href={{ pathname: "/work/orders/new", query }} className={buttonClassName("primary", "sm")}>
+            <Plus className="size-4" aria-hidden="true" />
+            {tOrders("newWorkOrder")}
+          </Link>
+        </div>
       </div>
-      {start.isError ? <Alert tone="error">{errorText(start.error, tErrors)}</Alert> : null}
-      {tasks.isError ? (
-        <Alert tone="error">{errorText(tasks.error, tErrors)}</Alert>
-      ) : !tasks.data ? (
+      {overview.isError ? (
+        <Alert tone="error">{errorText(overview.error, tErrors)}</Alert>
+      ) : !overview.data ? (
         <LinesPlaceholder lines={4} />
       ) : (
-        <TaskBoard tasks={tasks.data} onStart={(task) => start.mutate(task)} />
+        <Card>
+          {overview.data.work_orders.length === 0 ? (
+            <p className="text-sm text-muted">{t("noWorkOrders")}</p>
+          ) : (
+            <WorkOrdersTable orders={overview.data.work_orders} withBudget={false} />
+          )}
+        </Card>
       )}
     </div>
   );

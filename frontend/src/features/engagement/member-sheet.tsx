@@ -25,6 +25,7 @@ import { StatusBadge } from "@/features/members/member-badges";
 import { currentMemberships } from "@/features/members/memberships";
 import { useScore } from "@/features/ranking/ranking-parts";
 import { MemberHealthBadge } from "@/features/team/team-parts";
+import { DeliverableStatusBadge } from "@/features/workflow/badges";
 import { Link } from "@/i18n/navigation";
 import { clubToday } from "@/lib/dates";
 import { errorText } from "@/lib/error-text";
@@ -79,7 +80,6 @@ export function MemberSheetView() {
 function SheetContent({ sheet }: { sheet: MemberSheet }) {
   const unitLivery = useUnitLivery();
   const t = useTranslations("Engagement");
-  const tWork = useTranslations("Work");
   const tMeetings = useTranslations("Meetings");
   const tRanking = useTranslations("Ranking");
   const tDiscipline = useTranslations("Discipline");
@@ -232,23 +232,27 @@ function SheetContent({ sheet }: { sheet: MemberSheet }) {
       </Card>
 
       <div className="grid gap-6 md:grid-cols-2">
-        <Card title={t("sheetTasksTitle")}>
+        <Card title={t("sheetDeliverablesTitle")}>
           <Figures
             items={[
-              [t("openTasks"), String(sheet.tasks.open)],
-              [t("overdueTasks"), String(sheet.tasks.overdue)],
-              [t("validatedTasks"), String(sheet.tasks.validated_recently)],
+              [t("openDeliverables"), String(sheet.deliverables.open)],
+              [t("overdueDeliverables"), String(sheet.deliverables.overdue)],
+              [t("validatedDeliverables"), String(sheet.deliverables.validated_recently)],
             ]}
           />
-          {sheet.tasks.current.length > 0 ? (
+          {sheet.deliverables.current.length > 0 ? (
             <ul className="mt-4 space-y-2">
-              {sheet.tasks.current.map((task) => (
-                <li key={task.id} className="flex flex-wrap items-center gap-2 text-sm">
-                  <Link href={`/tasks/${task.id}`} dir="auto" className="min-w-0 flex-1 text-ink hover:underline">
-                    {task.title}
+              {sheet.deliverables.current.map((item) => (
+                <li key={item.id} className="flex flex-wrap items-center gap-2 text-sm">
+                  <Link
+                    href={`/work/deliverables/${item.id}`}
+                    dir="auto"
+                    className="min-w-0 flex-1 text-ink hover:underline"
+                  >
+                    {item.title}
                   </Link>
-                  <Badge tone="neutral">{tWork(`taskStatus.${task.status}`)}</Badge>
-                  {task.overdue ? (
+                  <DeliverableStatusBadge status={item.status} />
+                  {item.overdue ? (
                     <Badge tone="danger">
                       <AlertTriangle className="size-3" aria-hidden="true" />
                       {t("late")}

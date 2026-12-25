@@ -10,7 +10,6 @@ from rest_framework.exceptions import NotFound, PermissionDenied, ValidationErro
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
-from apps.members.models import OrgUnit
 from apps.communication import notify
 from apps.projects.access import work_access_for
 
@@ -80,11 +79,6 @@ def at_step(task, statuses, message):
 @extend_schema_view(
     list=extend_schema(summary="Tasks (every member sees all of them), most urgent first", parameters=LIST_PARAMETERS),
     retrieve=extend_schema(summary="A task with its subtasks, comments, links, blockers, history and the viewer's rights"),
-    create=extend_schema(
-        summary="Create a task (people involved in the project; points and dates by a leader)",
-        request=TaskWriteSerializer,
-        responses={201: TaskDetailSerializer},
-    ),
     partial_update=extend_schema(
         summary="Change a task (its managers; the points and dates by a leader, before work starts)",
         request=TaskWriteSerializer,
@@ -95,16 +89,16 @@ def at_step(task, statuses, message):
 class TaskViewSet(
     mixins.ListModelMixin,
     mixins.RetrieveModelMixin,
-    mixins.CreateModelMixin,
     mixins.UpdateModelMixin,
     mixins.DestroyModelMixin,
     viewsets.GenericViewSet,
 ):
+    # No creation: new work is a work order (apps/task_management). The tasks already there are finished here.
     http_method_names = ["get", "post", "patch", "delete", "head", "options"]
     permission_classes = [IsAuthenticated, TaskPermission]
 
     def get_serializer_class(self):
-        if self.action in ("create", "partial_update"):
+        if self.action == "partial_update":
             return TaskWriteSerializer
         if self.action == "retrieve":
             return TaskDetailSerializer
@@ -206,39 +200,7 @@ class TaskViewSet(
             .prefetch_related(ASSIGNEES).get(pk=task.pk)
         )
 
-    # --- Creating and changing ---
-
-    def create(self, request, *args, **kwargs):
-        serializer = self.get_serializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        data = serializer.validated_data
-        access = work_access_for(request)
-        if not access.can_create_task(data["project"]):
-            raise PermissionDenied(_("You cannot create tasks in this project."))
-        if data.get("department") is None and data.get("parent_task") is not None:
-            data["department"] = data["parent_task"].department  # a subtask stays in its parent's department
-        if data.get("department") is None:
-            # A head's task goes to their department by default (the first they lead in this project).
-            choices = access.department_choices(data["project"]) & access.own_led_unit_ids
-            if choices and not (access.is_admin or access.manages(data["project"])
-                                or access.leads(data["project"].org_unit_id)):
-                data["department"] = OrgUnit.objects.filter(pk__in=choices).order_by("name").first()
-        elif data["department"].pk not in access.department_choices(data["project"]) and not (
-            data.get("parent_task") is not None and data["department"].pk == data["parent_task"].department_id
-        ):
-            raise ValidationError({"department_id": [_("You cannot give a task to this department.")]})
-        if any(data.get(field) is not None for field in ESTIMATE_FIELDS):
-            assigned = {member.pk for member in data.get("assignee_ids", [])}
-            require(
-                access.validates(data["project"], data.get("subsystem"), data.get("department"))
-                and (access.is_admin or request.user.pk not in assigned),
-                _("Only a leader of the task sets its points and dates."),
-            )
-        with transaction.atomic():
-            task = serializer.save()
-            workflow.created(task, request.user)
-        notify.task_assigned(task, notify.assignees(task), request.user)
-        return self.detail_response(task, status=201)
+    # --- Changing ---
 
     def update(self, request, *args, **kwargs):
         access = work_access_for(request)
@@ -283,7 +245,7 @@ class TaskViewSet(
                         {field: [_("Locked since work started: only a validated blocker moves the due date.")]
                          for field in estimated}
                     )
-                # As when creating: never on a task one is (or is being) assigned to, except the admins.
+                # Never on a task one is (or is being) assigned to, except the admins.
                 require(
                     access.is_validator(task) and (access.is_admin or request.user.pk not in assigned_after),
                     _("Only a leader of the task sets its points and dates."),

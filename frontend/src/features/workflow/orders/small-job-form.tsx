@@ -2,6 +2,7 @@
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
+import { useSearchParams } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { Alert } from "@/components/ui/alert";
 import { BackLink } from "@/components/ui/back-link";
@@ -130,7 +131,7 @@ function BudgetField({ value, onChange }: { value: string; onChange: (value: str
   );
 }
 
-type Initial = { title?: string; person?: string; deadline?: string; department?: string };
+type Initial = { title?: string; person?: string; deadline?: string; department?: string; project?: string };
 
 /** A whole small job on one short form. `save` sends it: to the work orders, or to the meeting it comes from. */
 export function SmallJobForm<Saved>({
@@ -151,7 +152,7 @@ export function SmallJobForm<Saved>({
   const { departments } = useDepartments();
   const projects = useWorkProjects(me.data?.current_season?.id);
   const [title, setTitle] = useState(initial.title ?? "");
-  const [project, setProject] = useState("");
+  const [projectChoice, setProject] = useState(initial.project ?? "");
   const [departmentChoice, setDepartment] = useState(initial.department ?? "");
   const [subsystem, setSubsystem] = useState("");
   const [budget, setBudget] = useState("1");
@@ -164,6 +165,8 @@ export function SmallJobForm<Saved>({
   }));
   const problemOf = useTermsProblem();
 
+  // A project given by the address counts only if it is one of the season's, as offered in the list.
+  const project = projects.data?.some((item) => String(item.id) === projectChoice) ? projectChoice : "";
   // A department suggested by the meeting counts only if it is one that takes work.
   const chosen = departments.find((unit) => String(unit.id) === departmentChoice);
   const department = chosen ? String(chosen.id) : "";
@@ -289,15 +292,18 @@ export function SmallJobForm<Saved>({
   );
 }
 
+/** ?project= (from a project's page): already chosen. */
 export function NewSmallJob() {
   const t = useTranslations("WorkOrders");
   const router = useRouter();
+  const params = useSearchParams();
   return (
     <div className="space-y-6">
       <BackLink href="/work/orders">{t("backToList")}</BackLink>
       <WorkflowHeader current="workOrders" title={t("smallJobTitle")} description={t("smallJobIntro")} />
       <Card className="mx-auto max-w-3xl">
         <SmallJobForm
+          initial={{ project: params.get("project") ?? "" }}
           save={createSmallJob}
           onSaved={(created) => router.replace(`/work/orders/${created.id}`)}
           onCancel={() => router.back()}

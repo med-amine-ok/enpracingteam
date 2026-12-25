@@ -114,12 +114,13 @@ export function WorkOrdersList() {
   );
 }
 
-export function WorkOrdersTable({ orders }: { orders: WorkOrder[] }) {
+/** `withBudget`: false on the pages outside the work module, where no budget is ever shown. */
+export function WorkOrdersTable({ orders, withBudget = true }: { orders: WorkOrder[]; withBudget?: boolean }) {
   const t = useTranslations("WorkOrders");
   const tFlow = useTranslations("Workflow");
   const day = useDay();
   // The budget is absent for whoever may not see it (guide §2.1): no column at all then, never an empty one.
-  const showBudget = orders.some((order) => "budget_tier" in order);
+  const showBudget = withBudget && orders.some((order) => "budget_tier" in order);
   const head = "px-3 py-2 text-start text-2xs font-semibold tracking-widest text-muted uppercase";
   return (
     <div className="-mx-2 overflow-x-auto">

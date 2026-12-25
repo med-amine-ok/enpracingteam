@@ -19,6 +19,7 @@ from apps.communication import notify
 from apps.members.models import Member
 from apps.projects.access import work_access_for
 from apps.projects.models import Project
+from apps.task_management.services import figures
 
 from .models import (
     LifecycleStep,
@@ -170,7 +171,7 @@ def _build_detail_context(subsystem: Subsystem, request, lifecycle_steps=None) -
         "purchase_requests_count": (
             subsystem.purchase_requests.count() if hasattr(subsystem, "purchase_requests") else 0
         ),
-        "tasks_count": subsystem.tasks.count() if hasattr(subsystem, "tasks") else 0,
+        "deliverables_count": figures.official_deliverables().filter(subsystem=subsystem).count(),
         "telemetry_sessions_count": (
             subsystem.telemetry_sessions.count() if hasattr(subsystem, "telemetry_sessions") else 0
         ),

@@ -2,6 +2,7 @@
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
+import { useSearchParams } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { Alert } from "@/components/ui/alert";
 import { BackLink } from "@/components/ui/back-link";
@@ -191,7 +192,8 @@ function DetailFields({
   );
 }
 
-/** A new Work Order: official when the viewer heads its department, a proposal to the Head otherwise (§3.1). */
+/** A new Work Order: official when the viewer heads its department, a proposal to the Head otherwise (§3.1).
+ * ?project= (from a project's page): already chosen. */
 export function NewWorkOrder() {
   const t = useTranslations("WorkOrders");
   const tErrors = useTranslations("Errors");
@@ -202,8 +204,14 @@ export function NewWorkOrder() {
   const { departments } = useDepartments();
   const [seasonChoice, setSeasonChoice] = useState<string | null>(null);
   const [department, setDepartment] = useState("");
-  const [details, setDetails] = useState<Details>(detailsOf());
+  const params = useSearchParams();
+  const [chosen, setDetails] = useState<Details>(() => ({ ...detailsOf(), project: params.get("project") ?? "" }));
   const season = seasonChoice ?? (me.data?.current_season ? String(me.data.current_season.id) : "");
+  // Only a project of the chosen season is offered, and kept.
+  const projects = useWorkProjects(season ? Number(season) : undefined);
+  const details = projects.data?.some((item) => String(item.id) === chosen.project)
+    ? chosen
+    : { ...chosen, project: "" };
   const selectedDept = departments.find((unit) => String(unit.id) === department);
   const isTechDept = selectedDept?.type === "technical_department";
   const heads =

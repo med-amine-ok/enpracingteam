@@ -41,8 +41,8 @@ test("tells each project's state, and draws the projects on a roadmap", async ({
   await expect(page.getByText(/^Aujourd'hui : /)).toBeVisible();
 });
 
-test("starts a task from the board, and it stays started", async ({ page }) => {
-  await openEvProject(page);
+test("starts a task from the board of her tasks, and it stays started", async ({ page }) => {
+  await page.goto("/fr/tasks");
   const column = (status: string) => page.getByRole("region", { name: status });
   await expect(column("Prévue").getByRole("link", { name: "Simulation thermique du pack" })).toBeVisible();
   // A task of before the points (the demo's): it starts without a leader's estimate.
@@ -76,8 +76,8 @@ test("is right to left in Arabic, with French names kept in order", async ({ pag
   await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
   // "[DEMO] EV 2027" would read "EV 2027 [DEMO]" without dir="auto".
   await expect(page.getByRole("heading", { level: 1 })).toHaveAttribute("dir", "auto");
-  await expect(page.getByRole("tab", { name: "المهام" })).toHaveAttribute("aria-selected", "true");
-  await expect(page.getByRole("region", { name: "مخطَّطة" })).toBeVisible(); // planned
+  await expect(page.getByRole("tab", { name: "أوامر العمل" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByText("لا يوجد أمر عمل في هذا المشروع.")).toBeVisible(); // the demo has none
   // The dates follow the reading direction.
   await expect(page.getByText(/\d ← \d/)).toBeVisible();
 });

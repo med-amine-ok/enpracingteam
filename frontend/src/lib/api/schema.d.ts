@@ -1825,7 +1825,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Take parts out (stock managers): for a task, handed to a member */
+        /** Take parts out (stock managers): for a deliverable, handed to a member */
         post: operations["inventory_items_take_create"];
         delete?: never;
         options?: never;
@@ -4258,8 +4258,7 @@ export interface paths {
         /** Tasks (every member sees all of them), most urgent first */
         get: operations["tasks_list"];
         put?: never;
-        /** Create a task (people involved in the project; points and dates by a leader) */
-        post: operations["tasks_create"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -9048,7 +9047,7 @@ export interface components {
             season: number;
             health: components["schemas"]["SheetHealth"];
             objectives: components["schemas"]["Goal"][];
-            tasks: components["schemas"]["SheetTasks"];
+            deliverables: components["schemas"]["SheetDeliverables"];
             presence: components["schemas"]["SheetPresence"];
             contributions: components["schemas"]["SheetContributions"] | null;
             warnings: components["schemas"]["SheetWarning"][];
@@ -12277,6 +12276,21 @@ export interface components {
             season_points: number;
             scores: components["schemas"]["SheetScore"][];
         };
+        SheetDeliverable: {
+            id: number;
+            title: string;
+            status: components["schemas"]["DeliverableStatusEnum"];
+            /** Format: date */
+            deadline: string | null;
+            overdue: boolean;
+        };
+        SheetDeliverables: {
+            open: number;
+            overdue: number;
+            /** @description Validated in the last 30 days. */
+            validated_recently: number;
+            current: components["schemas"]["SheetDeliverable"][];
+        };
         SheetHealth: {
             status: (components["schemas"]["SheetHealthStatusEnum"] | components["schemas"]["NullEnum"]) | null;
             /** Format: date-time */
@@ -12310,21 +12324,6 @@ export interface components {
             /** Format: date-time */
             starts_at: string;
             status: components["schemas"]["AttendanceStatusEnum"];
-        };
-        SheetTask: {
-            id: number;
-            title: string;
-            status: components["schemas"]["TaskStatusEnum"];
-            /** Format: date */
-            due_date: string | null;
-            overdue: boolean;
-        };
-        SheetTasks: {
-            open: number;
-            overdue: number;
-            /** @description Validated in the last 30 days. */
-            validated_recently: number;
-            current: components["schemas"]["SheetTask"][];
         };
         SheetVolunteering: {
             activities: components["schemas"]["SheetActivity"][];
@@ -12632,7 +12631,10 @@ export interface components {
             readonly unit: string;
             readonly location: string;
         };
-        /** @description One movement: an entry, an exit (for a task/deliverable, handed to a member) or a count. */
+        /**
+         * @description One movement: an entry, an exit (for a deliverable, handed to a member) or a count. `task`: exits of before
+         *     the work orders.
+         */
         StockMovement: {
             readonly id: number;
             readonly stock_item: components["schemas"]["StockLineSummary"];
@@ -12670,7 +12672,7 @@ export interface components {
             /** @description The viewer manages the stock. */
             can_manage: boolean;
         };
-        /** @description An exit, recorded by a stock manager: how many, for which task/deliverable, handed to whom (optional). */
+        /** @description An exit, recorded by a stock manager: how many, for which deliverable, handed to whom (optional). */
         StockTakeRequest: {
             /**
              * Format: date-time
@@ -12679,7 +12681,7 @@ export interface components {
             moved_at?: string;
             notes?: string;
             quantity: number;
-            task_id?: number | null;
+            /** @description An official one: neither cancelled nor only proposed. */
             deliverable_id?: number | null;
             handed_to_id?: number | null;
         };
@@ -12783,7 +12785,7 @@ export interface components {
             documents_count: number;
             parts_count: number;
             purchase_requests_count: number;
-            tasks_count: number;
+            deliverables_count: number;
             telemetry_sessions_count: number;
         };
         SubsystemCreateRequest: {
@@ -13271,42 +13273,6 @@ export interface components {
         TaskSummary: {
             readonly id: number;
             readonly title: string;
-        };
-        /**
-         * @description Create or change a task. The answer is the task as TaskDetailSerializer shows it. The status moves
-         *     through the steps of the task (start, submit, validate...), never here.
-         */
-        TaskWriteRequest: {
-            project_id: number;
-            parent_id?: number | null;
-            subsystem_id?: number | null;
-            /** @description The department doing it (default for a head: theirs). */
-            department_id?: number | null;
-            lifecycle_step_id?: number | null;
-            title: string;
-            description?: string;
-            priority?: (components["schemas"]["PriorityEnum"] | components["schemas"]["BlankEnum"] | components["schemas"]["NullEnum"]) | null;
-            /**
-             * @description 1 routine to 5 project-critical: set by a leader, before work starts.
-             *
-             *     * `1` - Routine
-             *     * `2` - Important
-             *     * `3` - Complex
-             *     * `4` - Critical
-             *     * `5` - Project-critical
-             */
-            points?: (components["schemas"]["PointsEnum"] | components["schemas"]["NullEnum"]) | null;
-            /** Format: date */
-            start_date?: string | null;
-            /** Format: date */
-            due_date?: string | null;
-            /** Expected deliverable */
-            deliverable?: string;
-            success_criteria?: string;
-            /** @description Everyone assigned to the task (replaces the current list). */
-            assignee_ids?: number[];
-            /** @description The main owner, one of the assignees (default: the current one, else the first). */
-            primary_assignee_id?: number | null;
         };
         TimeInput: {
             readonly id: number;
@@ -21833,31 +21799,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PaginatedTaskList"];
-                };
-            };
-        };
-    };
-    tasks_create: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["TaskWriteRequest"];
-                "application/x-www-form-urlencoded": components["schemas"]["TaskWriteRequest"];
-                "multipart/form-data": components["schemas"]["TaskWriteRequest"];
-            };
-        };
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TaskDetail"];
                 };
             };
         };

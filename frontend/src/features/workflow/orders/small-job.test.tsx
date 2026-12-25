@@ -23,10 +23,12 @@ import { workMe, workOrder, workOrderDetail } from "./test-fixtures";
 import { WorkOrderView } from "./work-order-view";
 
 const replace = vi.fn();
+let search = "";
 
 vi.mock("next/navigation", async (importOriginal) => ({
   ...(await importOriginal<typeof import("next/navigation")>()),
   useParams: () => ({ id: "42" }),
+  useSearchParams: () => new URLSearchParams(search),
 }));
 vi.mock("@/i18n/navigation", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/i18n/navigation")>()),
@@ -56,6 +58,7 @@ const JOB: SmallJob = {
 const PENDING = { proposal_status: "pending_review" as const, status: "draft" as const, is_small_job_proposal: true };
 
 beforeEach(() => {
+  search = "";
   vi.clearAllMocks();
   vi.mocked(fetchMe).mockResolvedValue(me());
   vi.mocked(fetchMembers).mockResolvedValue([member(2, "Rayan", "Demo"), member(3, "Karim", "Demo")]);
@@ -99,6 +102,23 @@ describe("NewSmallJob", () => {
     await user.click(screen.getByRole("button", { name: "Créer et démarrer" }));
     await waitFor(() => expect(vi.mocked(createSmallJob).mock.calls[0][0]).toEqual({ ...SENT, budget_tier: 2 }));
     await waitFor(() => expect(replace).toHaveBeenCalledWith("/work/orders/42"));
+  });
+
+  it("starts with the project of the page it comes from, unless the season does not have it", async () => {
+    vi.mocked(fetchWorkMe).mockResolvedValue(HEAD);
+    search = "project=7";
+    const { unmount } = renderWithProviders(<NewSmallJob />);
+    await waitFor(() => expect(screen.getByLabelText("Projet")).toHaveValue("7"));
+    unmount();
+
+    search = "project=99";
+    const user = userEvent.setup();
+    renderWithProviders(<NewSmallJob />);
+    await screen.findByRole("option", { name: "[DEMO] EV 2027" });
+    expect(screen.getByLabelText("Projet")).toHaveValue("");
+    await user.click(screen.getByRole("button", { name: "Créer et démarrer" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Projet"); // asked for, never sent as 99
+    expect(createSmallJob).not.toHaveBeenCalled();
   });
 
   it("sends a proposal for anybody else: a suggested deadline, and nothing about a budget", async () => {

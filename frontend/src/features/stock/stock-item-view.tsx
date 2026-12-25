@@ -13,8 +13,8 @@ import { Card, LinesPlaceholder } from "@/components/ui/card";
 import { SelectField } from "@/components/ui/select-field";
 import { TextField } from "@/components/ui/text-field";
 import { useMembers } from "@/features/members/use-members";
-import type { Task } from "@/features/work/api";
-import { useTasks } from "@/features/work/queries";
+import { DELIVERABLE_STATUSES, type Deliverable } from "@/features/workflow/api";
+import { useDeliverables } from "@/features/workflow/queries";
 import { Link } from "@/i18n/navigation";
 import { errorText } from "@/lib/error-text";
 import { addToStock, changeStockLine, countStock, takeFromStock, type StockItemDetail } from "./api";
@@ -244,7 +244,7 @@ function PanelButtons({
   );
 }
 
-/** An exit, recorded by a manager: how many, for which task, handed to whom. */
+/** An exit, recorded by a manager: how many, for which deliverable, handed to whom. */
 function TakeForm({
   item,
   pending,
@@ -255,7 +255,7 @@ function TakeForm({
   const t = useTranslations("Stock");
   const members = useMembers();
   const [quantity, setQuantity] = useState("1");
-  const [task, setTask] = useState<Task | null>(null);
+  const [deliverable, setDeliverable] = useState<Deliverable | null>(null);
   const [handedTo, setHandedTo] = useState("");
   const [notes, setNotes] = useState("");
   const notesId = useId();
@@ -267,7 +267,7 @@ function TakeForm({
     if (valid) {
       onSubmit({
         quantity: count,
-        task_id: task?.id ?? null,
+        deliverable_id: deliverable?.id ?? null,
         handed_to_id: handedTo ? Number(handedTo) : null,
         notes: notes.trim(),
       });
@@ -303,7 +303,7 @@ function TakeForm({
             ))}
         </SelectField>
       </div>
-      <TaskPicker task={task} onChange={setTask} />
+      <DeliverablePicker deliverable={deliverable} onChange={setDeliverable} />
       <div className="space-y-1.5">
         <label htmlFor={notesId} className="block text-xs font-semibold tracking-widest text-muted uppercase">
           {t("panels.notes")}
@@ -328,24 +328,36 @@ function TakeForm({
   );
 }
 
-/** The task the parts are taken for: searched by its title. */
-function TaskPicker({ task, onChange }: { task: Task | null; onChange: (task: Task | null) => void }) {
+/** The parts may still be recorded once the work is validated, never for a cancelled deliverable. */
+const TAKEN_FOR = DELIVERABLE_STATUSES.filter((status) => status !== "cancelled").join(",");
+
+const deliverableName = (item: Deliverable) => [item.code, item.title].filter(Boolean).join(" · ");
+
+/** The deliverable the parts are taken for: searched by its code or title. */
+function DeliverablePicker({
+  deliverable,
+  onChange,
+}: {
+  deliverable: Deliverable | null;
+  onChange: (deliverable: Deliverable | null) => void;
+}) {
   const t = useTranslations("Stock");
+  const tErrors = useTranslations("Errors");
   const [search, setSearch] = useState("");
   const words = useDeferredValue(search).trim();
-  const tasks = useTasks({ search: words }, words.length >= 2);
-  if (task) {
+  const found = useDeliverables({ search: words, status: TAKEN_FOR }, words.length >= 2);
+  if (deliverable) {
     return (
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line bg-surface px-4 py-3 text-sm">
         <p className="min-w-0">
-          {t("panels.forTask")} <bdi className="font-medium text-ink">{task.title}</bdi>
+          {t("panels.forDeliverable")} <bdi className="font-medium text-ink">{deliverableName(deliverable)}</bdi>
           <span className="text-muted">
             {" "}
-            · <bdi>{task.project.name}</bdi>
+            · <bdi>{deliverable.work_order.title}</bdi>
           </span>
         </p>
         <Button variant="ghost" size="sm" onClick={() => onChange(null)}>
-          {t("panels.otherTask")}
+          {t("panels.otherDeliverable")}
         </Button>
       </div>
     );
@@ -353,33 +365,33 @@ function TaskPicker({ task, onChange }: { task: Task | null; onChange: (task: Ta
   return (
     <div className="space-y-2">
       <TextField
-        label={t("panels.task")}
+        label={t("panels.deliverable")}
         type="search"
         icon={<Search />}
         value={search}
         onChange={(event) => setSearch(event.target.value)}
-        placeholder={t("panels.taskPlaceholder")}
+        placeholder={t("panels.deliverablePlaceholder")}
       />
-      {tasks.data && words.length >= 2 ? (
-        tasks.data.length === 0 ? (
-          <p className="text-sm text-muted">{t("panels.noTask")}</p>
-        ) : (
-          <ul className="divide-y divide-line rounded-lg border border-line bg-surface">
-            {tasks.data.slice(0, 6).map((found) => (
-              <li key={found.id}>
-                <button
-                  type="button"
-                  onClick={() => onChange(found)}
-                  className="flex w-full flex-col items-start px-4 py-2 text-start text-sm hover:bg-canvas"
-                >
-                  <bdi className="font-medium text-ink">{found.title}</bdi>
-                  <bdi className="text-xs text-muted">{found.project.name}</bdi>
-                </button>
-              </li>
-            ))}
-          </ul>
-        )
-      ) : null}
+      {words.length < 2 ? null : found.isError ? (
+        <Alert tone="error">{errorText(found.error, tErrors)}</Alert>
+      ) : !found.data ? null : found.data.length === 0 ? (
+        <p className="text-sm text-muted">{t("panels.noDeliverable")}</p>
+      ) : (
+        <ul className="divide-y divide-line rounded-lg border border-line bg-surface">
+          {found.data.slice(0, 6).map((item) => (
+            <li key={item.id}>
+              <button
+                type="button"
+                onClick={() => onChange(item)}
+                className="flex w-full flex-col items-start px-4 py-2 text-start text-sm hover:bg-canvas"
+              >
+                <bdi className="font-medium text-ink">{deliverableName(item)}</bdi>
+                <bdi className="text-xs text-muted">{item.work_order.title}</bdi>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }

@@ -13,6 +13,8 @@ from apps.meetings.access import TEAM_MANAGER_ROLE
 from apps.meetings.models import Meeting, MeetingKind
 from apps.members.models import MemberRoleType, Membership, Role, RoleScope
 from apps.projects.work_fixtures import build_team, person
+from apps.task_management.models import Assignment, DeliverableStatus, ProposalStatus
+from apps.task_management.tests.fixtures import official_deliverable
 
 from .models import Objective, ObjectiveStatus, Training, TrainingStatus, VolunteeringActivity, VolunteeringStatus
 
@@ -191,8 +193,32 @@ class SheetAndRightsTests(EngagementTestCase):
         self.assertEqual([row["topic"] for row in sheet["trainings"]], ["SolidWorks"])
         self.assertEqual(sheet["volunteering"]["months_covered"], [timezone.localdate().strftime("%Y-%m")])
         self.assertIn(sheet["health"]["status"], ("active", "at_risk", "inactive"))
-        for key in ("tasks", "presence", "contributions", "warnings"):
+        for key in ("deliverables", "presence", "contributions", "warnings"):
             self.assertIn(key, sheet)
+
+    def test_the_sheet_lists_the_members_official_deliverables(self):
+        t, today, now = self.t, timezone.localdate(), timezone.now()
+
+        def item(title, people=(t.engineer,), **fields):
+            return official_deliverable(t.ev, t.electronics, title, people=people, **fields)
+
+        late = item("Late", original_deadline=today - timedelta(days=2))
+        relieved = item("Relieved", original_deadline=today - timedelta(days=2),
+                        effective_deadline=today + timedelta(days=5))
+        item("Handed in", original_deadline=today - timedelta(days=1), status=DeliverableStatus.SUBMITTED)
+        item("Done", validated_at=now - timedelta(days=3))
+        item("Done long ago", validated_at=now - timedelta(days=60))
+        item("Cancelled", status=DeliverableStatus.CANCELLED)
+        item("Proposed", status=DeliverableStatus.DRAFT, proposal_status=ProposalStatus.PENDING_REVIEW)
+        item("Somebody else's", people=[t.teammate])
+        Assignment.objects.filter(deliverable=item("Taken away")).update(is_active=False)
+        work = self.ok(t.lead, "get", f"/api/engagement/sheet/{t.engineer.id}/")["deliverables"]
+        self.assertEqual((work["open"], work["overdue"], work["validated_recently"]), (3, 1, 1))
+        self.assertEqual([(row["title"], row["overdue"]) for row in work["current"]],
+                         [("Late", True), ("Handed in", False), ("Relieved", False)])
+        self.assertEqual(work["current"][0], {"id": late.id, "title": "Late", "status": "in_progress",
+                                              "deadline": str(today - timedelta(days=2)), "overdue": True})
+        self.assertEqual(work["current"][2]["deadline"], str(relieved.effective_deadline))
 
     def test_the_rights_and_the_members_each_one_follows(self):
         t = self.t

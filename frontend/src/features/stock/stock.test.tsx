@@ -2,9 +2,10 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fetchMembers } from "@/features/members/api";
-import { fetchTasks } from "@/features/work/api";
+import { fetchDeliverables } from "@/features/workflow/api";
+import { deliverable } from "@/features/workflow/hub/hub-fixtures";
 import { ApiError } from "@/lib/api/errors";
-import { member, stockItem, stockMovement, task } from "@/test/fixtures";
+import { member, stockItem, stockMovement } from "@/test/fixtures";
 import { renderWithProviders } from "@/test/render";
 import {
   addToStock,
@@ -38,9 +39,9 @@ vi.mock("@/features/members/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/features/members/api")>()),
   fetchMembers: vi.fn(),
 }));
-vi.mock("@/features/work/api", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/features/work/api")>()),
-  fetchTasks: vi.fn(),
+vi.mock("@/features/workflow/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/features/workflow/api")>()),
+  fetchDeliverables: vi.fn(),
 }));
 vi.mock("./api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./api")>()),
@@ -135,7 +136,7 @@ describe("StockItemView", () => {
 
   beforeEach(() => {
     vi.mocked(fetchMembers).mockResolvedValue([member(2, "Rayan", "Demo")]);
-    vi.mocked(fetchTasks).mockResolvedValue([task(7, "Câbler le BMS")]);
+    vi.mocked(fetchDeliverables).mockResolvedValue([deliverable(7, "Câbler le BMS")]);
   });
 
   it("shows how many are left and the history, and lets every member ask for a purchase", async () => {
@@ -153,6 +154,12 @@ describe("StockItemView", () => {
           }),
           stockMovement(2, { movement_type: "adjustment", quantity: -1, change: -1, notes: "Une vis abîmée" }),
           stockMovement(1, { purchase_request_id: 5 }),
+          stockMovement(4, {
+            movement_type: "out",
+            quantity: 2,
+            change: -2,
+            deliverable: { id: 9, code: "D-9", title: "Boîtier du pack" },
+          }),
         ],
       }),
       false,
@@ -170,7 +177,13 @@ describe("StockItemView", () => {
     const history = screen.getByRole("heading", { name: "Historique" }).closest("section")!;
     const items = within(history).getAllByRole("listitem");
     expect(items[0]).toHaveTextContent("-8 sortie enregistrée par Mehdi Demo · remise à Rayan Demo");
-    expect(within(items[0]).getByRole("link", { name: "Câbler le BMS" })).toHaveAttribute("href", "/fr/tasks/7");
+    // An exit of before the work orders keeps the name of its task, without a link.
+    expect(items[0]).toHaveTextContent("Pour la tâche Câbler le BMS");
+    expect(within(items[0]).queryByRole("link", { name: "Câbler le BMS" })).not.toBeInTheDocument();
+    expect(within(items[3]).getByRole("link", { name: "Livrable D-9 — Boîtier du pack" })).toHaveAttribute(
+      "href",
+      "/fr/work/deliverables/9",
+    );
     expect(items[0]).toHaveTextContent("« Pour le boîtier »");
     expect(items[1]).toHaveTextContent("-1 inventaire par Mehdi Demo");
     expect(items[2]).toHaveTextContent("+20 entrée enregistrée par Mehdi Demo");
@@ -180,7 +193,7 @@ describe("StockItemView", () => {
     );
   });
 
-  it("lets a manager take parts out, for a task, handed to a member", async () => {
+  it("lets a manager take parts out, for a deliverable, handed to a member", async () => {
     const user = userEvent.setup();
     vi.mocked(takeFromStock).mockResolvedValue(stockItem(1, "Vis M8 × 30", { quantity_available: 12 }));
     show(BOLTS, true);
@@ -194,14 +207,17 @@ describe("StockItemView", () => {
     await user.type(quantity, "8");
     await screen.findByRole("option", { name: "Rayan Demo" });
     await user.selectOptions(screen.getByRole("combobox", { name: "Remise à" }), "2");
-    await user.type(screen.getByRole("searchbox", { name: "Tâche (facultatif)" }), "bms");
+    await user.type(screen.getByRole("searchbox", { name: "Livrable (facultatif)" }), "bms");
     await user.click(await screen.findByRole("button", { name: /Câbler le BMS/ }));
-    expect(fetchTasks).toHaveBeenLastCalledWith({ search: "bms" });
+    expect(fetchDeliverables).toHaveBeenLastCalledWith({
+      search: "bms",
+      status: "draft,ready,in_progress,submitted,revision_requested,validated",
+    });
     await user.type(screen.getByRole("textbox", { name: "Remarques (facultatif)" }), "Pour le boîtier");
     await user.click(screen.getByRole("button", { name: "Enregistrer la sortie" }));
     expect(takeFromStock).toHaveBeenCalledWith(1, {
       quantity: 8,
-      task_id: 7,
+      deliverable_id: 7,
       handed_to_id: 2,
       notes: "Pour le boîtier",
     });

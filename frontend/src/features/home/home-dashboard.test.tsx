@@ -107,7 +107,6 @@ describe("HomeDashboard", () => {
       ["Organigramme", "/fr/org-chart"],
       ["Projets", "/fr/projects"],
       ["Mon travail", "/fr/work/my"],
-      ["Mes tâches", "/fr/tasks"],
       ["Réunions", "/fr/meetings"],
       ["Documents", "/fr/documents"],
       ["Atelier", "/fr/workshop"],
@@ -120,6 +119,7 @@ describe("HomeDashboard", () => {
     ]) {
       expect(shortcuts.getByRole("link", { name: new RegExp(`^${title}`) })).toHaveAttribute("href", href);
     }
+    expect(shortcuts.queryByRole("link", { name: /tâches$/ })).not.toBeInTheDocument();
     expect(shortcuts.queryByRole("link", { name: /^Classement/ })).not.toBeInTheDocument();
     expect(shortcuts.queryByRole("link", { name: /^Finance/ })).not.toBeInTheDocument();
     unmount();

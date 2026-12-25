@@ -9,7 +9,7 @@ import { Alert } from "@/components/ui/alert";
 import { Avatar } from "@/components/ui/avatar";
 import { BackLink } from "@/components/ui/back-link";
 import { Badge } from "@/components/ui/badge";
-import { Button, buttonClassName } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { Card, LinesPlaceholder } from "@/components/ui/card";
 import { SelectField } from "@/components/ui/select-field";
 import { TextField } from "@/components/ui/text-field";
@@ -271,20 +271,7 @@ function Subtasks({ task }: { task: TaskDetail }) {
     );
   }
   return (
-    <Card
-      title={t("subtasksTitle", { count: task.subtasks.length, shown: String(task.subtasks.length) })}
-      action={
-        task.permissions.edit ? (
-          <Link
-            href={{ pathname: "/tasks/new", query: { project: task.project.id, parent: task.id } }}
-            className={buttonClassName("secondary", "sm")}
-          >
-            <Plus className="size-4" aria-hidden="true" />
-            {t("addSubtask")}
-          </Link>
-        ) : null
-      }
-    >
+    <Card title={t("subtasksTitle", { count: task.subtasks.length, shown: String(task.subtasks.length) })}>
       {task.subtasks.length === 0 ? (
         <p className="text-sm text-muted">{t("noSubtasks")}</p>
       ) : (

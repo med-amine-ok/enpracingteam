@@ -17,7 +17,6 @@ import {
   HandHeart,
   House,
   Layers,
-  ListChecks,
   LoaderCircle,
   LogOut,
   Menu,
@@ -118,7 +117,6 @@ const NAVIGATION: { group: "main" | "team" | "execution" | "logistics"; items: N
       { key: "projects", icon: FolderKanban, href: "/projects" },
       { key: "subsystems", icon: Cpu, href: "/subsystems" },
       { key: "bom", icon: Layers, href: "/bom" },
-      { key: "tasks", icon: ListChecks, href: "/tasks" },
       { key: "work", icon: ClipboardList, href: "/work" },
       { key: "meetings", icon: CalendarDays, href: "/meetings" },
       { key: "documents", icon: FileText, href: "/documents" },
@@ -285,8 +283,12 @@ export function AppShell({ children }: { children: ReactNode }) {
  */
 function useCurrentSection(): NavKey {
   const pathname = usePathname();
-  // Pages reached from a section without being in the menu: a member's sheet belongs to the directory.
-  const page = pathname.startsWith("/members/") ? "/directory" : pathname;
+  // Pages reached without being in the menu: a member's sheet belongs to the directory, an old task to the work orders.
+  const page = pathname.startsWith("/members/")
+    ? "/directory"
+    : pathname === "/tasks" || pathname.startsWith("/tasks/")
+      ? "/work"
+      : pathname;
   const me = useMe();
   const work = useWorkMe();
   const key =

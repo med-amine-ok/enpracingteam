@@ -4,17 +4,13 @@ import { useMutation } from "@tanstack/react-query";
 import { Search } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useId, useState, type FormEvent } from "react";
-import { findTask } from "@/features/work/api";
 import { Link, useRouter } from "@/i18n/navigation";
 import { errorText } from "@/lib/error-text";
 import { searchWork } from "./api";
 
 type Match = { href: string; code: string | null; title: string };
 
-/**
- * The work orders and deliverables of these words, by code or title. When there are none, the task of this reference
- * ("EV27-007"): the Tasks page is still there, until the last stage of its replacement by the work orders.
- */
+/** The work orders and deliverables of these words, by code or title. */
 async function findWork(words: string): Promise<Match[]> {
   const found = await searchWork(words);
   const matches = [
@@ -22,14 +18,7 @@ async function findWork(words: string): Promise<Match[]> {
     ...found.deliverables.map((item) => ({ ...item, href: `/work/deliverables/${item.id}` })),
   ];
   const exact = matches.filter((item) => item.code?.toLowerCase() === words.toLowerCase());
-  if (exact.length === 1) {
-    return exact;
-  }
-  if (matches.length > 0) {
-    return matches;
-  }
-  const task = await findTask(words);
-  return task ? [{ href: `/tasks/${task.id}`, code: null, title: task.title }] : [];
+  return exact.length === 1 ? exact : matches;
 }
 
 /** The top bar's search: opens the work order or deliverable found, or lists them when there are several. */

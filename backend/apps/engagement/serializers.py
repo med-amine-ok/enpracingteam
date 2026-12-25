@@ -8,7 +8,7 @@ from apps.meetings.models import AttendanceStatus, Meeting, MeetingKind
 from apps.members.models import Member
 from apps.members.serializers import MemberDetailSerializer, MemberSummarySerializer, OrgUnitSummarySerializer
 from apps.ranking.models import Category
-from apps.tasks.models import TaskStatus
+from apps.task_management.models import DeliverableStatus
 
 from .access import engagement_access_for
 from .models import (
@@ -219,19 +219,19 @@ class SheetHealthSerializer(serializers.Serializer):
     idle_days = serializers.IntegerField(allow_null=True)
 
 
-class SheetTaskSerializer(serializers.Serializer):
+class SheetDeliverableSerializer(serializers.Serializer):
     id = serializers.IntegerField()
     title = serializers.CharField()
-    status = serializers.ChoiceField(choices=TaskStatus.choices)
-    due_date = serializers.DateField(allow_null=True)
+    status = serializers.ChoiceField(choices=DeliverableStatus.choices)
+    deadline = serializers.DateField(allow_null=True)
     overdue = serializers.BooleanField()
 
 
-class SheetTasksSerializer(serializers.Serializer):
+class SheetDeliverablesSerializer(serializers.Serializer):
     open = serializers.IntegerField()
     overdue = serializers.IntegerField()
     validated_recently = serializers.IntegerField(help_text="Validated in the last 30 days.")
-    current = SheetTaskSerializer(many=True)
+    current = SheetDeliverableSerializer(many=True)
 
 
 class SheetSessionSerializer(serializers.Serializer):
@@ -285,7 +285,7 @@ class MemberSheetSerializer(serializers.Serializer):
     season = serializers.IntegerField()
     health = SheetHealthSerializer()
     objectives = GoalSerializer(many=True)
-    tasks = SheetTasksSerializer()
+    deliverables = SheetDeliverablesSerializer()
     presence = SheetPresenceSerializer()
     contributions = SheetContributionsSerializer(allow_null=True)
     warnings = SheetWarningSerializer(many=True)

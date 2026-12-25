@@ -266,7 +266,7 @@ export function SubsystemDetailView() {
             {(
               [
                 ["children", sub.counts.children_count],
-                ["tasks", sub.counts.tasks_count],
+                ["deliverables", sub.counts.deliverables_count],
                 ["documents", sub.counts.documents_count],
                 ["parts", sub.counts.parts_count],
                 ["purchases", sub.counts.purchase_requests_count],

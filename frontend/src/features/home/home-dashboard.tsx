@@ -141,7 +141,6 @@ export function HomeDashboard() {
             text={t("shortcutProjectsText")}
           />
           <Shortcut href="/work/my" icon={<ClipboardList />} title={t("shortcutWork")} text={t("shortcutWorkText")} />
-          <Shortcut href="/tasks" icon={<ListChecks />} title={t("shortcutTasks")} text={t("shortcutTasksText")} />
           <Shortcut
             href="/meetings"
             icon={<CalendarDays />}

@@ -29,7 +29,7 @@ export function programDepartmentChoices(units: OrgUnit[], programUnitId: number
   return departmentChoices(units, programUnitId).filter((unit) => inProgram(unit.id) || chosen.includes(unit.id));
 }
 
-/** The departments taking part in a project: their heads create and lead its tasks. */
+/** The departments taking part in a project: their heads create and lead its work orders. */
 export function DepartmentsField({
   units,
   value,

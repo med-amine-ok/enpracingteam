@@ -41,7 +41,7 @@ const ICONS: Record<StockMovementType, LucideIcon> = {
   adjustment: ClipboardCheck,
 };
 
-/** One movement: what came in or went out, who did it, for which task or purchase, when. */
+/** One movement: what came in or went out, who did it, for which deliverable or purchase, when. */
 export function MovementItem({
   movement,
   showPart = false,
@@ -95,19 +95,16 @@ export function MovementItem({
           <p className="flex flex-wrap gap-x-2 text-muted">
             {task ? (
               <span>
-                {t("history.forTask")}{" "}
-                <Link href={`/tasks/${task.id}`} className="text-navy hover:underline">
-                  <bdi>{task.title}</bdi>
-                </Link>
+                {t("history.forTask")} <bdi>{task.title}</bdi>
               </span>
             ) : null}
             {movement.deliverable ? (
-              <span>
+              <Link href={`/work/deliverables/${movement.deliverable.id}`} className="text-navy hover:underline">
                 {t("history.forDeliverable", {
                   code: movement.deliverable.code ?? "",
                   title: movement.deliverable.title,
                 })}
-              </span>
+              </Link>
             ) : null}
             {movement.purchase_request_id ? (
               <Link href={`/purchasing/requests/${movement.purchase_request_id}`} className="text-navy hover:underline">

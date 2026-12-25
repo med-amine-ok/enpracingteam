@@ -45,9 +45,11 @@ class NotificationEventsTests(APITestCase):
         self.assertLess(response.status_code, 300, response.content)
         return response
 
-    def new_task(self, author, **fields):
-        body = {"project_id": self.t.ev.id, "title": "Wire the BMS", **fields}
-        return Task.objects.get(pk=self.act(author, "post", "/api/tasks/", body).json()["id"])
+    def new_task(self, author, **people):
+        """A task of `author`, who then assigns these people to it."""
+        task = Task.objects.create(project=self.t.ev, title="Wire the BMS", created_by=author)
+        self.act(author, "patch", f"/api/tasks/{task.id}/", people)
+        return task
 
     def test_people_assigned_are_told_but_not_who_assigned_them(self):
         t = self.t

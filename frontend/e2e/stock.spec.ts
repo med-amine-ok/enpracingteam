@@ -13,9 +13,7 @@ async function pageOf(browser: Browser, person: DemoPerson) {
   return (await browser.newContext({ storageState: sessionFile(person) })).newPage();
 }
 
-test("a stock manager takes parts out for a task; the other managers are told when it runs low", async ({
-  browser,
-}) => {
+test("a stock manager takes parts out; the other managers are told when it runs low", async ({ browser }) => {
   const mehdi = await pageOf(browser, "mehdi");
   await mehdi.goto("/fr/stock");
   await mehdi.getByRole("link", { name: CABLE }).click();
@@ -23,8 +21,9 @@ test("a stock manager takes parts out for a task; the other managers are told wh
   await mehdi.getByRole("button", { name: "Sortir des pièces" }).click();
   await mehdi.getByLabel("Quantité (disponible : 5)").fill("3");
   await mehdi.getByLabel("Remise à").selectOption({ label: DEMO.rayan.name });
-  await mehdi.getByLabel("Tâche (facultatif)").fill("boîtier");
-  await mehdi.getByRole("button", { name: /Boîtier et fixations/ }).click();
+  // The demo has no deliverable: the exit is recorded without one (src/features/stock/stock.test.tsx chooses one).
+  await mehdi.getByLabel("Livrable (facultatif)").fill("boîtier");
+  await expect(mehdi.getByText("Aucun livrable trouvé.")).toBeVisible();
   const since = Date.now();
   await mehdi.getByRole("button", { name: "Enregistrer la sortie" }).click();
   const history = mehdi.getByRole("heading", { name: "Historique" }).locator("xpath=ancestor::section[1]");
@@ -44,15 +43,6 @@ test("a stock manager takes parts out for a task; the other managers are told wh
   await expect(
     samia.getByText(`Stock bas : « ${CABLE} » (Armoire électronique (démo)) : il en reste 2, seuil 2.`),
   ).toBeVisible();
-
-  // Rayan finds what was taken for the task on its page.
-  const rayan = await pageOf(browser, "rayan");
-  await rayan.goto("/fr/tasks");
-  await rayan.getByRole("button", { name: "Toutes les tâches" }).click();
-  await rayan.getByRole("link", { name: "Boîtier et fixations" }).click();
-  const taken = rayan.getByRole("heading", { name: "Pièces sorties du stock" }).locator("xpath=ancestor::section[1]");
-  await expect(taken).toContainText(CABLE);
-  await expect(taken).toContainText("remise à Rayan Demo");
 });
 
 test("every member sees the stock, asks a manager for parts, and can ask for a purchase of a low part", async ({

@@ -1,15 +1,10 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  fetchProject,
-  fetchSubsystems,
-  fetchTasks,
-  tickStep,
-  updateProject,
-  type ProjectDetail,
-} from "@/features/work/api";
-import { lifecycleStep, project, stepState, subsystem, task } from "@/test/fixtures";
+import { fetchProject, fetchSubsystems, tickStep, updateProject, type ProjectDetail } from "@/features/work/api";
+import { fetchProjectOverview, type ProjectOverview } from "@/features/workflow/api";
+import { workOrder } from "@/features/workflow/orders/test-fixtures";
+import { lifecycleStep, project, stepState, subsystem } from "@/test/fixtures";
 import { renderWithProviders } from "@/test/render";
 import { ProjectView } from "./project-view";
 
@@ -27,10 +22,13 @@ vi.mock("@/i18n/navigation", async (importOriginal) => ({
 vi.mock("@/features/work/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/features/work/api")>()),
   fetchProject: vi.fn(),
-  fetchTasks: vi.fn(),
   fetchSubsystems: vi.fn(),
   updateProject: vi.fn(),
   tickStep: vi.fn(),
+}));
+vi.mock("@/features/workflow/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/features/workflow/api")>()),
+  fetchProjectOverview: vi.fn(),
 }));
 
 const ev: ProjectDetail = {
@@ -80,17 +78,27 @@ const battery = subsystem(2, "HV Battery & BMS", {
   steps: [stepState(lifecycleStep(1, "Étude & recherche"), { is_complete: true }), stepState(cad)],
 });
 
+const overview: ProjectOverview = {
+  id: 1,
+  name: "[DEMO] EV 2027",
+  status: "active",
+  season: 3,
+  progress: 45.4,
+  departments: [],
+  // Whoever sees budgets receives them here too: this page never shows them.
+  work_orders: [workOrder(5, "Pack batterie", { progress: 40, budget_tier: 4 })],
+  can_manage: false,
+};
+
 describe("ProjectView", () => {
   beforeEach(() => {
     search = "";
     vi.mocked(fetchProject).mockReset().mockResolvedValue(ev);
-    vi.mocked(fetchTasks)
-      .mockReset()
-      .mockResolvedValue([task(1, "Revue de conception")]);
+    vi.mocked(fetchProjectOverview).mockReset().mockResolvedValue(overview);
     vi.mocked(fetchSubsystems).mockReset().mockResolvedValue([battery]);
   });
 
-  it("shows the project, its progress and the board of its tasks", async () => {
+  it("shows the project, its progress and its work orders", async () => {
     renderWithProviders(<ProjectView />);
     expect(await screen.findByRole("heading", { level: 1, name: "[DEMO] EV 2027" })).toBeInTheDocument();
     expect(screen.getByText("Chef de projet : Lina Demo")).toBeInTheDocument();
@@ -98,10 +106,25 @@ describe("ProjectView", () => {
     expect(screen.getByText("45 %")).toBeInTheDocument(); // the work orders' own progress, not 3 out of 10
     expect(screen.getByText("3/10 livrables validés")).toBeInTheDocument();
     expect(screen.getByText("2 bloqués")).toBeInTheDocument();
-    expect(await screen.findByRole("link", { name: "Revue de conception" })).toBeInTheDocument();
-    // Only the tasks: their subtasks are in each task's page.
-    expect(fetchTasks).toHaveBeenCalledWith({ project: 1, parent: "none" });
-    expect(screen.getByRole("link", { name: "Nouvelle tâche" })).toHaveAttribute("href", "/fr/tasks/new?project=1");
+    expect(await screen.findByRole("link", { name: "Pack batterie" })).toHaveAttribute("href", "/fr/work/orders/5");
+    expect(screen.getByRole("progressbar", { name: /Pack batterie/ })).toHaveAttribute("aria-valuenow", "40");
+    expect(screen.queryByText(/budget/i)).not.toBeInTheDocument();
+    expect(fetchProjectOverview).toHaveBeenCalledWith(1);
+    // The project is already chosen in both forms.
+    expect(screen.getByRole("link", { name: "Nouvel ordre de travail" })).toHaveAttribute(
+      "href",
+      "/fr/work/orders/new?project=1",
+    );
+    expect(screen.getByRole("link", { name: "Petit travail" })).toHaveAttribute(
+      "href",
+      "/fr/work/orders/small-job?project=1",
+    );
+  });
+
+  it("says when the project has no work order yet", async () => {
+    vi.mocked(fetchProjectOverview).mockResolvedValue({ ...overview, work_orders: [] });
+    renderWithProviders(<ProjectView />);
+    expect(await screen.findByText("Aucun ordre de travail dans ce projet.")).toBeInTheDocument();
   });
 
   it("lets its manager change its status", async () => {
@@ -119,11 +142,11 @@ describe("ProjectView", () => {
     // Without a prefix, the references use P and the project's number, as the API does.
     expect(field).toHaveAttribute("placeholder", "P1");
     expect(
-      screen.getByText("2 à 10 majuscules ou chiffres ; les tâches seront numérotées P1-001, …"),
+      screen.getByText("2 à 10 majuscules ou chiffres ; les anciennes tâches sont numérotées P1-001, …"),
     ).toBeInTheDocument();
     await user.type(field, "ev27");
     expect(
-      screen.getByText("2 à 10 majuscules ou chiffres ; les tâches seront numérotées EV27-001, …"),
+      screen.getByText("2 à 10 majuscules ou chiffres ; les anciennes tâches sont numérotées EV27-001, …"),
     ).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Enregistrer" }));
     expect(await screen.findByText("Préfixe enregistré.")).toBeInTheDocument();
@@ -145,7 +168,6 @@ describe("ProjectView", () => {
     await screen.findByRole("heading", { level: 1 });
     expect(screen.queryByLabelText("Statut")).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Préfixe des références")).not.toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: "Nouvelle tâche" })).not.toBeInTheDocument();
   });
 
   it("ticks a step of a subsystem's lifecycle", async () => {
@@ -177,22 +199,22 @@ describe("ProjectView", () => {
   it("moves between tabs with the arrow keys, the other way round in Arabic", async () => {
     const user = userEvent.setup();
     const { unmount } = renderWithProviders(<ProjectView />);
-    const tasks = await screen.findByRole("tab", { name: "Tâches" });
-    expect(tasks).toHaveAttribute("tabindex", "0");
+    const work = await screen.findByRole("tab", { name: "Ordres de travail" });
+    expect(work).toHaveAttribute("tabindex", "0");
     expect(screen.getByRole("tab", { name: "Équipe" })).toHaveAttribute("tabindex", "-1");
-    tasks.focus();
+    work.focus();
     await user.keyboard("{ArrowRight}");
     expect(screen.getByRole("tab", { name: "Sous-systèmes (1)" })).toHaveFocus();
     expect(screen.getByRole("tab", { name: "Sous-systèmes (1)" })).toHaveAttribute("aria-selected", "true");
     await user.keyboard("{End}");
     expect(screen.getByRole("tab", { name: "Équipe" })).toHaveFocus();
     await user.keyboard("{Home}");
-    expect(screen.getByRole("tab", { name: "Tâches" })).toHaveFocus();
+    expect(screen.getByRole("tab", { name: "Ordres de travail" })).toHaveFocus();
     unmount();
 
     renderWithProviders(<ProjectView />, { locale: "ar" });
-    const arabicTasks = await screen.findByRole("tab", { name: "المهام" });
-    arabicTasks.focus();
+    const arabicWork = await screen.findByRole("tab", { name: "أوامر العمل" });
+    arabicWork.focus();
     await user.keyboard("{ArrowLeft}");
     expect(screen.getByRole("tab", { name: "الأنظمة الفرعية (1)" })).toHaveFocus();
   });

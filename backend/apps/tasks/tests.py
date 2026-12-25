@@ -24,8 +24,8 @@ NO_RIGHTS = {
 
 
 class TaskApiTests(APITestCase):
-    """/api/tasks/: every member sees every task; the rules of apps/projects/access.py decide who
-    creates, changes and deletes them."""
+    """/api/tasks/: every member sees every task; the rules of apps/projects/access.py decide who changes and deletes
+    them. No new one is created: new work is a work order."""
 
     @classmethod
     def setUpTestData(cls):
@@ -51,9 +51,6 @@ class TaskApiTests(APITestCase):
         response = self.client.get(f"/api/tasks/{query}")
         self.assertEqual(response.status_code, 200, response.content)
         return [task["title"] for task in response.json()["results"]]
-
-    def create(self, **data):
-        return self.client.post("/api/tasks/", {"project_id": self.t.ev.id, "title": "New task", **data}, format="json")
 
     def change(self, task, **data):
         return self.client.patch(f"/api/tasks/{task.id}/", data, format="json")
@@ -103,11 +100,10 @@ class TaskApiTests(APITestCase):
         # A custom step scoped to another project is refused for the EV project.
         engine_test = LifecycleStep.objects.create(step_order=20, name="Engine bench test", project=self.t.ic)
         self.as_member(self.t.manager)
-        refused = self.create(lifecycle_step_id=engine_test.id)
+        refused = self.change(self.design, lifecycle_step_id=engine_test.id)
         self.assertEqual(refused.status_code, 400)
         self.assertIn("lifecycle_step_id", refused.json())
-        self.assertEqual(self.change(self.design, lifecycle_step_id=engine_test.id).status_code, 400)
-        self.assertEqual(self.create(lifecycle_step_id=self.t.steps[2].id).status_code, 201)
+        self.assertEqual(self.change(self.design, lifecycle_step_id=self.t.steps[1].id).status_code, 200)
 
     def test_filters(self):
         self.as_member(self.t.engineer)
@@ -172,38 +168,17 @@ class TaskApiTests(APITestCase):
             Blocker.objects.create(task=task, description="Waiting")
         self.assertEqual(queries(), few)
 
-    # --- Creating ---
+    # --- No new task ---
 
-    def test_people_involved_in_the_project_create_tasks(self):
-        for member in (self.t.teammate, self.t.engineer, self.t.lead, self.t.manager, self.t.admin):
+    def test_nobody_creates_a_task_any_more(self):
+        before = Task.objects.count()
+        for member in (self.t.teammate, self.t.lead, self.t.manager, self.t.admin):
             self.as_member(member)
-            response = self.create(title=f"By {member.first_name}")
-            self.assertEqual(response.status_code, 201, member.first_name)
-            self.assertEqual(response.json()["created_by"]["id"], member.id)
-            self.assertEqual(response.json()["events"][0]["kind"], "created")
+            response = self.client.post("/api/tasks/", {"project_id": self.t.ev.id, "title": "New task"}, format="json")
+            self.assertEqual(response.status_code, 405, member.first_name)
+        self.assertEqual(Task.objects.count(), before)
 
-    def test_others_cannot_create_tasks(self):
-        self.as_member(self.t.outsider)
-        self.assertEqual(self.create().status_code, 403)
-        self.as_member(self.t.teammate)
-        self.assertEqual(self.create(project_id=self.t.ic.id).status_code, 403)  # not involved in IC
-
-    def test_creates_with_assignees_the_first_one_main(self):
-        self.as_member(self.t.teammate)
-        response = self.create(
-            subsystem_id=self.t.battery.id, lifecycle_step_id=self.t.steps[1].id, priority="medium",
-            deliverable="A wiring plan", assignee_ids=[self.t.engineer.id, self.t.teammate.id],
-        )
-        self.assertEqual(response.status_code, 201, response.content)
-        task = response.json()
-        self.assertEqual(
-            [(row["member"]["id"], row["is_primary"]) for row in task["assignees"]],
-            [(self.t.engineer.id, True), (self.t.teammate.id, False)],
-        )
-        self.assertEqual(
-            (task["status"], task["priority"], task["deliverable"], task["points"], task["scored"]),
-            ("planned", "medium", "A wiring plan", None, True),
-        )
+    # --- Changing ---
 
     def test_refuses_incoherent_tasks(self):
         self.as_member(self.t.manager)
@@ -217,19 +192,17 @@ class TaskApiTests(APITestCase):
             "due_date": {"start_date": "2026-11-10", "due_date": "2026-11-01"},
         }
         for field, data in cases.items():
-            response = self.create(**data)
+            response = self.change(self.wiring, **data)
             self.assertEqual(response.status_code, 400, field)
             self.assertIn(field, response.json(), field)
 
     def test_subtasks_have_one_level_only(self):
         self.as_member(self.t.manager)
-        self.assertEqual(self.create(parent_id=self.design.id).status_code, 201)
-        self.assertEqual(self.create(parent_id=self.cells.id).status_code, 400)  # a subtask of a subtask
+        self.assertEqual(self.change(self.wiring, parent_id=self.cells.id).status_code, 400)  # a subtask of a subtask
+        self.assertEqual(self.change(self.wiring, parent_id=self.design.id).status_code, 200)
         # A task with subtasks cannot become a subtask, nor move to another project.
         self.assertEqual(self.change(self.design, parent_id=self.wiring.id).status_code, 400)
         self.assertEqual(self.change(self.design, project_id=self.t.ic.id).status_code, 400)
-
-    # --- Changing ---
 
     def test_assignees_change_nothing_but_through_the_steps_of_the_task(self):
         self.as_member(self.t.engineer)
@@ -348,11 +321,6 @@ class TaskWorkflowTests(APITestCase):
         for member in (self.t.engineer, self.t.teammate):  # the assignee, someone of the project
             response = self.estimate(member)
             self.assertEqual(response.status_code, 403, member.first_name)
-        self.as_member(self.t.engineer)
-        response = self.client.post(
-            "/api/tasks/", {"project_id": self.t.ev.id, "title": "Mine", "points": 2}, format="json"
-        )
-        self.assertEqual(response.status_code, 403)  # a member cannot score their own work
         response = self.estimate()
         self.assertEqual(response.status_code, 200, response.content)
         task = response.json()

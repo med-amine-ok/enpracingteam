@@ -14,7 +14,6 @@ import { useMembers } from "@/features/members/use-members";
 import {
   TASK_POINTS,
   TASK_PRIORITIES,
-  createTask,
   stepsFor,
   updateTask,
   type TaskDetail,
@@ -27,19 +26,16 @@ import { textareaClass } from "./task-steps";
 
 type TaskFormProps = {
   projectId: number;
-  /** The parent task, for a new subtask: it starts in the same subsystem and step. */
-  parent?: TaskDetail;
-  /** The task to change; a new task when absent. */
-  task?: TaskDetail;
+  task: TaskDetail;
   onSaved: (task: TaskDetail) => void;
   onCancel?: () => void;
 };
 
 /**
- * Create or change a task: what, which subsystem and step, what it must deliver, who. Its points and
+ * Change a task (new work is a work order): what, which subsystem and step, what it must deliver, who. Its points and
  * dates are set by a leader (unit leader or project manager), before the work starts (decision D-012).
  */
-export function TaskForm({ projectId, parent, task, onSaved, onCancel }: TaskFormProps) {
+export function TaskForm({ projectId, task, onSaved, onCancel }: TaskFormProps) {
   const t = useTranslations("Tasks");
   const tWork = useTranslations("Work");
   const tErrors = useTranslations("Errors");
@@ -51,26 +47,21 @@ export function TaskForm({ projectId, parent, task, onSaved, onCancel }: TaskFor
   const deliverableId = useId();
   const criteriaId = useId();
 
-  const [title, setTitle] = useState(task?.title ?? "");
-  const [description, setDescription] = useState(task?.description ?? "");
-  const [priority, setPriority] = useState<TaskPriority | "">(task?.priority ?? "");
-  const [points, setPoints] = useState(task?.points ? String(task.points) : "");
-  const [startDate, setStartDate] = useState(task?.start_date ?? "");
-  const [dueDate, setDueDate] = useState(task?.due_date ?? "");
-  const [deliverable, setDeliverable] = useState(task?.deliverable ?? "");
-  const [criteria, setCriteria] = useState(task?.success_criteria ?? "");
-  const place = task ?? parent;
-  const [subsystem, setSubsystem] = useState(place?.subsystem ? String(place.subsystem.id) : "");
-  const [step, setStep] = useState(place?.lifecycle_step ? String(place.lifecycle_step.id) : "");
-  // The department doing it: a head's own by default (the API also defaults it).
+  const [title, setTitle] = useState(task.title);
+  const [description, setDescription] = useState(task.description ?? "");
+  const [priority, setPriority] = useState<TaskPriority | "">(task.priority ?? "");
+  const [points, setPoints] = useState(task.points ? String(task.points) : "");
+  const [startDate, setStartDate] = useState(task.start_date ?? "");
+  const [dueDate, setDueDate] = useState(task.due_date ?? "");
+  const [deliverable, setDeliverable] = useState(task.deliverable ?? "");
+  const [criteria, setCriteria] = useState(task.success_criteria ?? "");
+  const [subsystem, setSubsystem] = useState(task.subsystem ? String(task.subsystem.id) : "");
+  const [step, setStep] = useState(task.lifecycle_step ? String(task.lifecycle_step.id) : "");
   const departments = project.data?.task_departments ?? [];
-  const [department, setDepartment] = useState(place?.department ? String(place.department.id) : "");
-  const departmentValue =
-    department ||
-    (!task && !project.data?.permissions.estimate_tasks && departments.length > 0 ? String(departments[0].id) : "");
-  const [assignees, setAssignees] = useState<number[]>(task?.assignees.map(({ member }) => member.id) ?? []);
+  const [department, setDepartment] = useState(task.department ? String(task.department.id) : "");
+  const [assignees, setAssignees] = useState<number[]>(task.assignees.map(({ member }) => member.id));
   const [primary, setPrimary] = useState<number | null>(
-    task?.assignees.find((row) => row.is_primary)?.member.id ?? null,
+    task.assignees.find((row) => row.is_primary)?.member.id ?? null,
   );
   const chosen = subsystems.data?.find((item) => String(item.id) === subsystem);
   // Steps configured for the chosen subsystem (or global + project-owned steps); keep any existing step offered.
@@ -78,16 +69,11 @@ export function TaskForm({ projectId, parent, task, onSaved, onCancel }: TaskFor
     ? stepsFor(project.data?.id ?? projectId, steps.data, chosen?.steps)
     : chosen?.steps.map((state) => state.step);
   const offered =
-    baseOffered && task?.lifecycle_step && !baseOffered.some((item) => item.id === task.lifecycle_step!.id)
+    baseOffered && task.lifecycle_step && !baseOffered.some((item) => item.id === task.lifecycle_step!.id)
       ? [...baseOffered, ...(steps.data?.filter((item) => item.id === task.lifecycle_step!.id) ?? [])]
       : baseOffered;
-  // A leader of the task, before work starts: of its subsystem if it has one, else of the project.
-  const canEstimate = task
-    ? task.permissions.estimate
-    : chosen
-      ? chosen.permissions.estimate_tasks
-      : !!project.data?.permissions.estimate_tasks ||
-        (!!departmentValue && departments.some((item) => String(item.id) === departmentValue));
+  // A leader of the task, before work starts.
+  const canEstimate = task.permissions.estimate;
 
   const save = useMutation({
     mutationFn: () => {
@@ -105,20 +91,16 @@ export function TaskForm({ projectId, parent, task, onSaved, onCancel }: TaskFor
             }
           : {}),
         subsystem_id: subsystem ? Number(subsystem) : null,
-        ...(departmentValue !== String(task?.department?.id ?? "")
-          ? { department_id: departmentValue ? Number(departmentValue) : null }
+        ...(department !== String(task.department?.id ?? "")
+          ? { department_id: department ? Number(department) : null }
           : {}),
         // Sent when changed only: the API refuses a step that no longer applies to the project, even
         // one the task already has, and any other change of the task would fail with it.
-        ...(!task || step !== String(task.lifecycle_step?.id ?? "")
-          ? { lifecycle_step_id: step ? Number(step) : null }
-          : {}),
+        ...(step !== String(task.lifecycle_step?.id ?? "") ? { lifecycle_step_id: step ? Number(step) : null } : {}),
         assignee_ids: assignees,
         primary_assignee_id: primary !== null && assignees.includes(primary) ? primary : null,
       };
-      return task
-        ? updateTask(task.id, body)
-        : createTask({ ...body, project_id: projectId, parent_id: parent?.id ?? null });
+      return updateTask(task.id, body);
     },
     onSuccess: async (saved) => {
       await refreshWork(queryClient);
@@ -210,7 +192,7 @@ export function TaskForm({ projectId, parent, task, onSaved, onCancel }: TaskFor
           </div>
         ) : (
           <p className="text-sm text-muted">
-            {task && task.status !== "planned" ? t("estimateLocked") : t("estimateByLeader")}
+            {task.status !== "planned" ? t("estimateLocked") : t("estimateByLeader")}
           </p>
         )}
       </fieldset>
@@ -230,13 +212,13 @@ export function TaskForm({ projectId, parent, task, onSaved, onCancel }: TaskFor
         {departments.length > 0 ? (
           <SelectField
             label={t("departmentLabel")}
-            value={departmentValue}
+            value={department}
             onChange={(event) => setDepartment(event.target.value)}
           >
-            {project.data?.permissions.estimate_tasks || !departmentValue ? (
+            {project.data?.permissions.estimate_tasks || !department ? (
               <option value="">{t("noDepartment")}</option>
             ) : null}
-            {task?.department && !departments.some((item) => item.id === task.department?.id) ? (
+            {task.department && !departments.some((item) => item.id === task.department?.id) ? (
               <option value={task.department.id}>{task.department.name}</option>
             ) : null}
             {departments.map((item) => (
@@ -287,7 +269,7 @@ export function TaskForm({ projectId, parent, task, onSaved, onCancel }: TaskFor
       />
       <div className="flex flex-wrap gap-3">
         <Button type="submit" loading={save.isPending}>
-          {task ? t("save") : t("create")}
+          {t("save")}
         </Button>
         {onCancel ? (
           <Button variant="secondary" onClick={onCancel} disabled={save.isPending}>

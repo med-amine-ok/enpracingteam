@@ -1,18 +1,7 @@
-import type { Metadata } from "next";
-import { getTranslations } from "next-intl/server";
-import { Suspense } from "react";
-import { NewTask } from "@/features/tasks/new-task";
+import { getLocale } from "next-intl/server";
+import { redirect } from "@/i18n/navigation";
 
-export async function generateMetadata(): Promise<Metadata> {
-  const t = await getTranslations("Tasks");
-  return { title: t("newTitle") };
-}
-
-// ?project= and ?parent= are only known when the page is visited: read inside Suspense.
-export default function Page() {
-  return (
-    <Suspense>
-      <NewTask />
-    </Suspense>
-  );
+/** New work is a work order; this address stays for links people kept, until the Tasks pages are deleted. */
+export default async function Page() {
+  redirect({ href: "/work/orders/small-job", locale: await getLocale() });
 }

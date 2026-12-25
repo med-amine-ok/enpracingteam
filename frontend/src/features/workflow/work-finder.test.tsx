@@ -1,8 +1,6 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { findTask } from "@/features/work/api";
-import { task } from "@/test/fixtures";
 import { renderWithProviders } from "@/test/render";
 import { searchWork } from "./api";
 import { WorkFinder } from "./work-finder";
@@ -12,10 +10,6 @@ const router = { push: vi.fn() };
 vi.mock("@/i18n/navigation", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/i18n/navigation")>()),
   useRouter: () => router,
-}));
-vi.mock("@/features/work/api", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/features/work/api")>()),
-  findTask: vi.fn(),
 }));
 vi.mock("./api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./api")>()),
@@ -39,7 +33,6 @@ describe("WorkFinder", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(searchWork).mockResolvedValue(NOTHING);
-    vi.mocked(findTask).mockResolvedValue(null);
   });
 
   it("opens the only work order or deliverable found", async () => {
@@ -47,7 +40,6 @@ describe("WorkFinder", () => {
     await search("câbler");
     await waitFor(() => expect(router.push).toHaveBeenCalledWith("/work/deliverables/7"));
     expect(searchWork).toHaveBeenCalledWith("câbler");
-    expect(findTask).not.toHaveBeenCalled();
   });
 
   it("opens the one with this exact code, even when others contain it", async () => {
@@ -65,12 +57,6 @@ describe("WorkFinder", () => {
     expect(router.push).not.toHaveBeenCalled();
     await user.type(box, "{Escape}");
     expect(screen.queryByRole("list", { name: "Résultats" })).not.toBeInTheDocument();
-  });
-
-  it("still opens a task by its reference, while the Tasks page exists", async () => {
-    vi.mocked(findTask).mockResolvedValue(task(7, "Ancienne tâche"));
-    await search("ev27-007");
-    await waitFor(() => expect(router.push).toHaveBeenCalledWith("/tasks/7"));
   });
 
   it("says when nothing matches", async () => {

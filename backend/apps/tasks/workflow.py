@@ -47,12 +47,6 @@ def is_ready(task):
     return not task.scored or all(getattr(task, field) is not None for field in ESTIMATE_FIELDS)
 
 
-def created(task, actor):
-    record(task, Event.CREATED, actor)
-    if any(getattr(task, field) is not None for field in ESTIMATE_FIELDS):
-        record(task, Event.ESTIMATED, actor, **estimate_data(task))
-
-
 def start(task, actor):
     task.status = TaskStatus.IN_PROGRESS
     task.started_at = timezone.now()

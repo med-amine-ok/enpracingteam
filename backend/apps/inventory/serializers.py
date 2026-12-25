@@ -8,6 +8,7 @@ from apps.members.serializers import MemberSummarySerializer
 from apps.purchasing.models import Part
 from apps.purchasing.serializers import NewPartSerializer, PartSerializer
 from apps.task_management.models import Deliverable
+from apps.task_management.services import figures
 from apps.tasks.models import Task
 
 from .models import StockItem, StockMovement
@@ -60,7 +61,8 @@ class StockLineSummarySerializer(serializers.ModelSerializer):
 
 
 class StockMovementSerializer(serializers.ModelSerializer):
-    """One movement: an entry, an exit (for a task/deliverable, handed to a member) or a count."""
+    """One movement: an entry, an exit (for a deliverable, handed to a member) or a count. `task`: exits of before
+    the work orders."""
 
     moved_by = MemberSummarySerializer(read_only=True)
     handed_to = MemberSummarySerializer(read_only=True, allow_null=True)
@@ -155,12 +157,12 @@ class MovementInputSerializer(serializers.Serializer):
 
 
 class StockTakeSerializer(MovementInputSerializer):
-    """An exit, recorded by a stock manager: how many, for which task/deliverable, handed to whom (optional)."""
+    """An exit, recorded by a stock manager: how many, for which deliverable, handed to whom (optional)."""
 
     quantity = serializers.IntegerField(min_value=1)
-    task_id = serializers.PrimaryKeyRelatedField(source="task", queryset=Task.objects.all(), required=False, allow_null=True)
     deliverable_id = serializers.PrimaryKeyRelatedField(
-        source="deliverable", queryset=Deliverable.objects.all(), required=False, allow_null=True
+        source="deliverable", queryset=figures.official_deliverables(), required=False, allow_null=True,
+        help_text="An official one: neither cancelled nor only proposed.",
     )
     handed_to_id = serializers.PrimaryKeyRelatedField(
         source="handed_to", queryset=Member.objects.filter(is_active=True), required=False, allow_null=True

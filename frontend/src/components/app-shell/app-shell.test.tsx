@@ -79,6 +79,13 @@ describe("AppShell", () => {
     expect(within(screen.getByRole("banner")).getByText("Annuaire")).toBeInTheDocument();
   });
 
+  it("has no Tasks entry; an old task's page counts in the work orders", async () => {
+    address.page = "/tasks/7";
+    renderShell();
+    expect(await screen.findByRole("link", { name: "Ordres de travail" })).toHaveAttribute("aria-current", "page");
+    expect(screen.queryByRole("link", { name: "Tâches" })).not.toBeInTheDocument();
+  });
+
   it("leaves the menu and the top bar off a printed page (the tasks' report)", async () => {
     renderShell();
     const menu = await screen.findByRole("link", { name: "Réunions" });
