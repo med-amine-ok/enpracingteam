@@ -25,6 +25,7 @@ from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 from django.utils.text import slugify
+from django.utils.translation import gettext as _
 
 from apps.members.models import (
     Member,
@@ -80,6 +81,17 @@ def _subtree_height(subsystem_id: int) -> int:
 
 class SubsystemService:
     """Service layer for Subsystem CRUD, lifecycle status, blueprint cloning, and hierarchy rollups."""
+
+    @staticmethod
+    def _check_name_is_free(name: str, project_id: int, org_unit_id: int, *, exclude_id: int | None = None) -> None:
+        """A name is used once per department of a project; another project may use it (Wiring EV, Wiring IC)."""
+        if (
+            Subsystem.objects.filter(project_id=project_id, org_unit_id=org_unit_id, name__iexact=name)
+            .exclude(pk=exclude_id)
+            .exists()
+        ):
+            message = _("This project already has a subsystem named “%(name)s” in this department.") % {"name": name}
+            raise ValidationError({"name": [message]})
 
     @staticmethod
     @transaction.atomic
@@ -138,6 +150,8 @@ class SubsystemService:
             raise PermissionDenied(
                 "You must be a Technical Team admin or the head of this technical department."
             )
+
+        SubsystemService._check_name_is_free(name, project.id, org_unit.id)
 
         raw_code = (data.get("code") or "").strip() or None
         if raw_code and Subsystem.objects.filter(code=raw_code).exists():
@@ -227,6 +241,9 @@ class SubsystemService:
             if not new_name:
                 raise ValidationError({"name": ["Subsystem name cannot be blank."]})
             if new_name != sub.name:
+                SubsystemService._check_name_is_free(
+                    new_name, sub.project_id, data.get("org_unit_id") or sub.org_unit_id, exclude_id=sub.id
+                )
                 sub.name = new_name
                 update_fields.append("name")
 

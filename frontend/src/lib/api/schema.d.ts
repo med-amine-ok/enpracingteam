@@ -2818,7 +2818,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Load wizard bootstrap catalogs (Club System Admins only)
+         * Load wizard bootstrap catalogs and what the viewer may create
          * @description Single-shot catalog load for the Club & Technical Project Creation Wizard.
          */
         get: operations["projects_wizard_bootstrap_retrieve"];
@@ -11074,7 +11074,7 @@ export interface components {
             unit_ids: number[];
             /** @description May name the project manager (club admins). */
             can_name_manager: boolean;
-            /** @description May launch the resumable multi-step Project Creation Wizard (club system admins). */
+            /** @description May open the project creation wizard (same people as can_create). */
             can_use_wizard: boolean;
         };
         ProjectDeleteBlocked: {
@@ -13483,6 +13483,7 @@ export interface components {
             }[];
         };
         WizardBootstrapResponse: {
+            rights: components["schemas"]["WizardRights"];
             seasons: components["schemas"]["WizardSeason"][];
             org_units: {
                 [key: string]: unknown;
@@ -13542,7 +13543,7 @@ export interface components {
             member_id: number;
             first_name: string;
             last_name: string;
-            /** Format: email */
+            /** @description Empty unless the viewer is a club admin. */
             email: string;
             role_id: number;
             role_name: string;
@@ -13612,6 +13613,18 @@ export interface components {
             department: components["schemas"]["WizardTeamBoardDepartmentDefault"];
             team_lead_role: components["schemas"]["WizardTeamBoardRoleDefault"];
             team_manager_role: components["schemas"]["WizardTeamBoardRoleDefault"];
+        };
+        /** @description What the viewer may create with the wizard. */
+        WizardRights: {
+            can_create_programs: boolean;
+            can_create_parts: boolean;
+            can_create_club_projects: boolean;
+            can_create_units: boolean;
+            can_create_roles: boolean;
+            can_name_manager: boolean;
+            unit_ids: number[];
+            member_unit_ids: number[];
+            assignable_role_ids: number[];
         };
         WizardSeason: {
             id: number;
@@ -13685,6 +13698,15 @@ export interface components {
             org_unit_id: number;
             org_unit_name: string;
             status: string;
+        };
+        WizardValidateInputRequest: {
+            /**
+             * @description The status the project will be created with (an active project needs its manager).
+             *
+             *     * `planned` - Planned
+             *     * `active` - Active
+             */
+            target_status?: components["schemas"]["TargetStatusEnum"];
         };
         WizardValidationResponse: {
             is_valid: boolean;
@@ -19486,7 +19508,13 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["WizardValidateInputRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["WizardValidateInputRequest"];
+                "multipart/form-data": components["schemas"]["WizardValidateInputRequest"];
+            };
+        };
         responses: {
             200: {
                 headers: {

@@ -23,6 +23,9 @@ export function StepOrgStructure({ isTech, basics, orgStep, bootstrap, flatUnits
   const tW = useTranslations("Projects.wizard");
 
   const clubUnits = flatUnits.filter((u) => u.type === "club_department" || u.type === "club_pole");
+  const { rights } = bootstrap;
+  // A unit's leader creates projects for the units they lead, not for the others.
+  const owningUnits = rights.can_create_units ? clubUnits : clubUnits.filter((u) => rights.unit_ids.includes(u.id));
   const clubDepartments = flatUnits.filter((u) => u.type === "club_department");
   const projectDept = flatUnits.find((u) => u.id === bootstrap.defaults.project_department_id);
 
@@ -73,7 +76,7 @@ export function StepOrgStructure({ isTech, basics, orgStep, bootstrap, flatUnits
 
   return (
     <div className="space-y-5">
-      {!isTechProgram ? (
+      {!isTechProgram && rights.can_create_units ? (
         <div className="flex flex-wrap gap-3">
           <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-line bg-canvas/60 px-3.5 py-2 text-sm hover:border-navy">
             <input
@@ -127,7 +130,7 @@ export function StepOrgStructure({ isTech, basics, orgStep, bootstrap, flatUnits
             }
           >
             <option value="">{t("newChooseUnit")}</option>
-            {clubUnits.map((u) => (
+            {owningUnits.map((u) => (
               <option key={u.id} value={u.id}>
                 {u.name}
               </option>
@@ -136,9 +139,7 @@ export function StepOrgStructure({ isTech, basics, orgStep, bootstrap, flatUnits
         </div>
       ) : (
         <div className="space-y-4 rounded-lg border border-line bg-canvas/40 p-4">
-          {isTechProgram ? (
-            <p className="text-sm font-semibold text-ink">{tW("orgModeNew")}</p>
-          ) : null}
+          {isTechProgram ? <p className="text-sm font-semibold text-ink">{tW("orgModeNew")}</p> : null}
           <p className="text-xs text-muted">
             {isTech
               ? tW("newTechTeamParentInfo", { parent: projectDept?.name ?? "Project Department" })

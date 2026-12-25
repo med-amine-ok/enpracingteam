@@ -7,6 +7,7 @@ import { Avatar } from "@/components/ui/avatar";
 import { BackLink } from "@/components/ui/back-link";
 import { Card, LinesPlaceholder } from "@/components/ui/card";
 import { LoadError } from "@/components/ui/load-error";
+import { subsystemLabel } from "@/features/subsystems/subsystem-label";
 import { Link } from "@/i18n/navigation";
 import { DependencyStateBadge, DeliverableStatusBadge, ExecutionStateBadge } from "../badges";
 import type { DeliverableDetail } from "../api";
@@ -153,7 +154,11 @@ function Context({ deliverable }: { deliverable: DeliverableDetail }) {
   return (
     <Card title={t("deadlinesTitle")}>
       <dl className="grid gap-3">
-        {deliverable.subsystem ? <Detail label={t("subsystem")}>{deliverable.subsystem.name}</Detail> : null}
+        {deliverable.subsystem ? (
+          <Detail label={t("subsystem")}>
+            {subsystemLabel(deliverable.subsystem.name, deliverable.work_order.project?.name)}
+          </Detail>
+        ) : null}
         {deliverable.lifecycle_step ? (
           <Detail label={t("lifecycleStep")}>
             {deliverable.lifecycle_step.step_order}. {deliverable.lifecycle_step.name}

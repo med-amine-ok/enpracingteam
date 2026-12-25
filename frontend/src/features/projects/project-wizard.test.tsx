@@ -1,14 +1,16 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fetchMe } from "@/features/auth/api";
 import { fetchMembers, fetchOrgUnits } from "@/features/members/api";
-import { lifecycleStep, me, member, membership, project, role, unit } from "@/test/fixtures";
+import { fetchProjectCreating } from "@/features/work/api";
+import { lifecycleStep, member, membership, project, role, unit } from "@/test/fixtures";
 import { renderWithProviders } from "@/test/render";
 import { ProjectWizardEditor, ProjectWizardHub } from "./project-wizard";
 import {
   commitWizardDraft,
+  checkWizardEmails,
   createWizardDraft,
+  discardWizardDraft,
   fetchWizardBootstrap,
   fetchWizardDraft,
   fetchWizardDrafts,
@@ -28,9 +30,9 @@ vi.mock("@/i18n/navigation", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/i18n/navigation")>()),
   useRouter: () => router,
 }));
-vi.mock("@/features/auth/api", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/features/auth/api")>()),
-  fetchMe: vi.fn(),
+vi.mock("@/features/work/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/features/work/api")>()),
+  fetchProjectCreating: vi.fn(),
 }));
 vi.mock("@/features/members/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/features/members/api")>()),
@@ -54,7 +56,12 @@ const rootUnit = unit(1, "ENP Racing Team", { code: "enp-racing-team", type: "ro
 const deptProjet = unit(4, "Project Department", { code: "dept-projet", type: "club_department", parent: 1 });
 const deptMedia = unit(6, "Media Department", { code: "dept-media", type: "club_department", parent: 1 });
 const fsTeam = unit(10, "Formula Student Team", { code: "fs-team", type: "technical_team", parent: 4 });
-const fsElec = unit(15, "Electronics", { code: "fs-electronics", type: "technical_department", parent: 10, member_count: 8 });
+const fsElec = unit(15, "Electronics", {
+  code: "fs-electronics",
+  type: "technical_department",
+  parent: 10,
+  member_count: 8,
+});
 const fsTeamBoard = unit(17, "Team Board", {
   code: "fs-team-board",
   type: "technical_department",
@@ -123,7 +130,21 @@ const clubDraft: WizardDraft = {
   updated_at: "2026-10-01T10:00:00Z",
 };
 
+const adminRights: WizardBootstrap["rights"] = {
+  can_create_programs: true,
+  can_create_parts: true,
+  can_create_club_projects: true,
+  can_create_units: true,
+  can_create_roles: true,
+  can_name_manager: true,
+  unit_ids: [4, 6, 10, 16],
+  member_unit_ids: [4, 6, 10, 15, 16, 17],
+  assignable_role_ids: [14, 19, 20, 27, 32],
+};
+const mayCreate = { can_create: true, can_name_manager: true, can_use_wizard: true, unit_ids: [4, 6, 10, 16] };
+
 const sampleBootstrap: WizardBootstrap = {
+  rights: adminRights,
   seasons: [{ id: 1, code: "s2026-2027", year: 2027, label: "2026-2027", is_active: true }],
   org_units: [
     {
@@ -430,384 +451,525 @@ const sampleBootstrap: WizardBootstrap = {
   },
 };
 
+const technicalSteps = ["basics", "org_structure", "child_departments", "subsystems", "roles", "members_assignments"];
+
+/** A Part of Formula Student 2026-2027 that already uses its Electronics department. */
+const partDraft: WizardDraft = {
+  ...clubDraft,
+  workflow_type: "technical",
+  allowed_steps: technicalSteps,
+  payload: {
+    basics: {
+      name: "FS IC 2027",
+      project_type: "technical",
+      hierarchy_role: "part",
+      parent_project_id: 1,
+      season_id: 1,
+    },
+    org_structure: { mode: "existing", existing_org_unit_id: 10, new_org_unit: null, participating_org_unit_ids: [] },
+    child_departments: { existing_org_unit_ids: [15], new_departments: [] },
+    subsystems: { selected_existing_subsystems: [], new_subsystems: [] },
+    roles: { selected_roles: [], new_roles: [] },
+    members_assignments: {},
+  },
+};
+
+const programDraft: WizardDraft = {
+  ...clubDraft,
+  workflow_type: "technical",
+  allowed_steps: technicalSteps,
+  payload: { basics: { name: "Solar Drone 2028", project_type: "technical", hierarchy_role: "program" } },
+};
+
+const emptyValidation = {
+  is_valid: true,
+  errors: [],
+  errors_by_step: {},
+  warnings: [],
+  creation_summary: {},
+  preview_tree: {},
+};
+
+/** The server keeps each saved step and answers with the new draft. */
+function openDraft(draft: WizardDraft, stepErrors: Record<string, string> = {}) {
+  let current = draft;
+  vi.mocked(fetchWizardDraft).mockImplementation(async () => current);
+  vi.mocked(saveWizardStep).mockImplementation(async (_id, stepKey, version, data) => {
+    expect(version).toBe(current.version);
+    current = {
+      ...current,
+      version: version + 1,
+      current_step: stepKey,
+      payload: { ...(current.payload as Record<string, unknown>), [stepKey]: data },
+    };
+    const message = stepErrors[stepKey];
+    return {
+      draft: current,
+      step_errors: message ? [{ step_key: stepKey, field: "raw_field", message, item_ref: null }] : [],
+      step_warnings: [],
+    };
+  });
+  return renderWithProviders(<ProjectWizardEditor />);
+}
+
+const goTo = (user: ReturnType<typeof userEvent.setup>, name: RegExp) =>
+  user.click(screen.getByRole("button", { name }));
+const lastSaved = (stepKey: string) =>
+  vi
+    .mocked(saveWizardStep)
+    .mock.calls.filter((call) => call[1] === stepKey)
+    .at(-1)?.[3];
+
 describe("ProjectWizard", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.mocked(fetchMe).mockResolvedValue(
-      me({ capabilities: { ...me().capabilities, is_club_admin: true, is_system_admin: true } }),
-    );
+    vi.mocked(fetchProjectCreating).mockResolvedValue(mayCreate);
     vi.mocked(fetchMembers).mockResolvedValue([ibrahim, yanir, youcef, aimen, lina]);
     vi.mocked(fetchOrgUnits).mockResolvedValue([rootUnit, deptProjet, deptMedia, fsTeam, fsElec, fsTeamBoard, rovTeam]);
     vi.mocked(fetchWizardDrafts).mockResolvedValue([clubDraft]);
     vi.mocked(createWizardDraft).mockResolvedValue(clubDraft);
     vi.mocked(fetchWizardBootstrap).mockResolvedValue(sampleBootstrap);
     vi.mocked(fetchWizardDraft).mockResolvedValue(clubDraft);
+    vi.mocked(validateWizardDraft).mockResolvedValue(emptyValidation);
+    vi.mocked(checkWizardEmails).mockResolvedValue({ existing: [], available: [], invalid: [] });
   });
 
-  it("blocks non-club-admins on the wizard hub", async () => {
-    vi.mocked(fetchMe).mockResolvedValue(me());
+  it("keeps people who create no project out of the hub", async () => {
+    vi.mocked(fetchProjectCreating).mockResolvedValue({
+      can_create: false,
+      can_name_manager: false,
+      can_use_wizard: false,
+      unit_ids: [],
+    });
     renderWithProviders(<ProjectWizardHub />);
     expect(
-      await screen.findByText("Seuls les administrateurs du club peuvent lancer l'assistant de création de projet."),
+      await screen.findByText("Seuls le Board, le Team Manager et les chefs d'unité créent les projets."),
     ).toBeInTheDocument();
+    expect(fetchWizardBootstrap).not.toHaveBeenCalled();
   });
 
-  it("lets club admins start a draft from the hub and lists existing drafts", async () => {
+  it("starts a project and asks before discarding a draft", async () => {
     const user = userEvent.setup();
     renderWithProviders(<ProjectWizardHub />);
     expect(await screen.findByRole("link", { name: "Reprendre" })).toHaveAttribute(
       "href",
       "/fr/projects/wizard/draft-uuid-1",
     );
-    await user.click(screen.getByRole("button", { name: "Nouveau brouillon Projet Technique" }));
+    await user.click(screen.getByRole("button", { name: "Abandonner" }));
+    expect(discardWizardDraft).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Garder le brouillon" }));
+    expect(screen.queryByRole("button", { name: "Abandonner le brouillon" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Abandonner" }));
+    await user.click(screen.getByRole("button", { name: "Abandonner le brouillon" }));
+    await waitFor(() => expect(discardWizardDraft).toHaveBeenCalledWith("draft-uuid-1"));
+
+    await user.click(screen.getByRole("button", { name: "Nouveau projet technique" }));
     await waitFor(() => expect(createWizardDraft).toHaveBeenCalledWith("technical"));
     expect(router.push).toHaveBeenCalledWith("/projects/wizard/draft-uuid-1");
   });
 
-  it("locks Club project type, hides hierarchy, offers Related To technical projects, and renders Review Tree + Commit", async () => {
+  it("offers a team manager only the Parts of their Programs", async () => {
+    vi.mocked(fetchWizardBootstrap).mockResolvedValue({
+      ...sampleBootstrap,
+      rights: {
+        ...adminRights,
+        can_create_programs: false,
+        can_create_club_projects: false,
+        can_create_units: false,
+        can_create_roles: false,
+      },
+    });
+    const hub = renderWithProviders(<ProjectWizardHub />);
+    expect(await screen.findByRole("button", { name: "Nouveau projet technique" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Nouveau projet club" })).not.toBeInTheDocument();
+    hub.unmount();
+
     const user = userEvent.setup();
-    vi.mocked(saveWizardStep).mockResolvedValue({
-      draft: {
-        ...clubDraft,
-        version: 2,
-        current_step: "basics",
-        payload: {
-          basics: {
-            name: "Sponsoring EV",
-            project_type: "club",
-            hierarchy_role: null,
-            related_technical_project_id: 3,
-          },
-        },
-      },
-      step_errors: [],
-      step_warnings: [],
-    });
-    vi.mocked(validateWizardDraft).mockResolvedValue({
-      is_valid: true,
-      errors: [],
-      errors_by_step: {},
-      warnings: [],
-      creation_summary: {},
-      preview_tree: {
-        project: {
-          name: "Sponsoring EV",
-          code: null,
-          key: "",
-          project_type: "club",
-          hierarchy_role: null,
-          parent_program: null,
-          related_technical_project: { id: 3, name: "Formula Student EV 2027", hierarchy_role: "part" },
-          project_manager: { ref: 1, name: "Lina Media", role_name: null, is_new: false },
-        },
-        owning_org_unit: {
-          ref: 6,
-          name: "Media Department",
-          type: "club_department",
-          is_new: false,
-          parent_name: "ENP Racing Team",
-        },
-        departments: [
-          {
-            ref: 6,
-            name: "Media Department",
-            type: "club_department",
-            is_new: false,
-            heads: [{ member_ref: 1, name: "Lina Media", role_name: "Lead", is_new_member: false }],
-            members: [{ member_ref: 58, name: "Yanir Louni", role_name: "Producer", is_new_member: false }],
-            roles: [],
-            has_head: true,
-            has_member: true,
-            subsystems: [],
-          },
-        ],
-      },
-    });
+    openDraft({ ...partDraft, payload: {} });
+    const hierarchy = await screen.findByLabelText("Hiérarchie");
+    expect([...hierarchy.querySelectorAll("option")].map((o) => o.value)).toEqual(["part"]);
+    await user.selectOptions(screen.getByLabelText("Programme technique parent"), "1");
+    await goTo(user, /3\. Départements/);
+    await user.click(await screen.findByRole("checkbox", { name: /Electronics/ }));
+    await goTo(user, /5\. Rôles/);
+    expect(await screen.findByText("Electronics Engineer")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Nom du rôle")).not.toBeInTheDocument();
+  });
+
+  it("creates a club project linked to a technical one", async () => {
+    const user = userEvent.setup();
     vi.mocked(commitWizardDraft).mockResolvedValue({
       idempotent_replay: false,
       project: project(99, "Sponsoring EV", { project_type: "club" }),
       summary: {},
     });
-
-    renderWithProviders(<ProjectWizardEditor />);
-    const nameField = await screen.findByLabelText("Nom du projet");
-    // Project Type is locked (no editable dropdown) and Hierarchy is hidden on Club drafts
-    expect(screen.queryByLabelText("Type de projet")).not.toBeInTheDocument();
+    openDraft(clubDraft);
+    const name = await screen.findByLabelText("Nom du projet");
     expect(screen.queryByLabelText("Hiérarchie")).not.toBeInTheDocument();
-
-    // Related To dropdown offers None + Technical Programs + Parts
-    const relatedSelect = screen.getByLabelText("Lié à (projet technique)");
-    expect(within(relatedSelect).getByRole("option", { name: /Formula Student 2026-2027/ })).toBeInTheDocument();
-    expect(within(relatedSelect).getByRole("option", { name: /Formula Student EV 2027/ })).toBeInTheDocument();
-    expect(within(relatedSelect).getByRole("option", { name: /MATE ROV Pioneer 2027/ })).toBeInTheDocument();
-
-    await user.type(nameField, "Sponsoring EV");
-    await user.selectOptions(relatedSelect, "3");
+    await user.type(name, "Sponsoring EV");
+    await user.selectOptions(screen.getByLabelText("Lié à (projet technique)"), "3");
     await user.click(screen.getByRole("button", { name: "Enregistrer et continuer" }));
-    await waitFor(() =>
-      expect(saveWizardStep).toHaveBeenCalledWith(
-        "draft-uuid-1",
-        "basics",
-        1,
-        expect.objectContaining({
-          name: "Sponsoring EV",
-          project_type: "club",
-          hierarchy_role: null,
-          related_technical_project_id: 3,
-        }),
-      ),
-    );
+    expect(await screen.findByLabelText("Unité responsable")).toBeInTheDocument();
+    expect(lastSaved("basics")).toMatchObject({
+      name: "Sponsoring EV",
+      project_type: "club",
+      hierarchy_role: null,
+      related_technical_project_id: 3,
+    });
 
-    // Jump to Review & Launch step -> auto-runs dry-run validation & renders Tree Preview!
-    await user.click(screen.getByRole("button", { name: /Revue & Lancement/ }));
-    expect(await screen.findByText("Validation réussie. Prêt pour la création atomique.")).toBeInTheDocument();
-    expect(screen.getByText("Schéma arborescent du projet et de l'organigramme")).toBeInTheDocument();
-    expect(screen.getByText("Lié à : Formula Student EV 2027")).toBeInTheDocument();
-
-    await user.click(screen.getByRole("button", { name: "Créer et lancer le projet" }));
+    await goTo(user, /Revue & Lancement/);
+    expect(await screen.findByText("Tout est prêt, vous pouvez créer le projet.")).toBeInTheDocument();
+    expect(validateWizardDraft).toHaveBeenLastCalledWith("draft-uuid-1", "active");
+    await user.selectOptions(screen.getByLabelText("Statut au lancement"), "planned");
+    await waitFor(() => expect(validateWizardDraft).toHaveBeenLastCalledWith("draft-uuid-1", "planned"));
+    await user.click(await screen.findByRole("button", { name: "Créer le projet" }));
     expect(await screen.findByText("Le projet « Sponsoring EV » a été créé avec succès.")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Ouvrir le projet" })).toHaveAttribute("href", "/fr/projects/99");
   });
 
-  it("supports Technical Part (Programs-only parent, existing subsystems + custom new lifecycle, auto-role assignment on existing members)", async () => {
+  it("saves the step when it is left, even backwards or with errors, but Next waits for a right step", async () => {
     const user = userEvent.setup();
-    const techDraft: WizardDraft = {
-      ...clubDraft,
-      workflow_type: "technical",
-      allowed_steps: ["basics", "org_structure", "child_departments", "subsystems", "roles", "members_assignments"],
-      payload: {
-        basics: {
-          name: "FS Autonomous 2028",
-          project_type: "technical",
-          hierarchy_role: "part",
-          parent_project_id: 1,
-        },
-        org_structure: {
-          mode: "existing",
-          existing_org_unit_id: 10,
-          new_org_unit: null,
-          participating_org_unit_ids: [],
-        },
-        child_departments: {
-          existing_org_unit_ids: [15],
-          new_departments: [],
-        },
-      },
-    };
-    vi.mocked(fetchWizardDraft).mockResolvedValue(techDraft);
-    vi.mocked(saveWizardStep).mockImplementation(async (_id, stepKey, version, data) => ({
-      draft: {
-        ...techDraft,
-        version: version + 1,
-        current_step: stepKey,
-        payload: { ...(techDraft.payload as Record<string, unknown>), [stepKey]: data },
-      },
-      step_errors: [],
-      step_warnings: [],
-    }));
+    openDraft(partDraft, { basics: "La date de fin est avant le début." });
+    await user.type(await screen.findByLabelText("Description (facultative)"), "Voiture thermique");
+    await user.click(screen.getByRole("button", { name: "Enregistrer et continuer" }));
+    expect(await screen.findByText("La date de fin est avant le début.")).toBeInTheDocument();
+    expect(screen.queryByText(/raw_field/)).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Description (facultative)")).toHaveValue("Voiture thermique");
 
-    renderWithProviders(<ProjectWizardEditor />);
+    await user.type(screen.getByLabelText("Description (facultative)"), " 2027");
+    await goTo(user, /3\. Départements/);
+    expect(await screen.findByRole("checkbox", { name: /Electronics/ })).toBeChecked();
+    expect(lastSaved("basics")).toMatchObject({ description: "Voiture thermique 2027", season_id: null });
 
-    // Step 1 Basics: Project Type locked, Hierarchy offers ONLY Program & Part, Parent Program lists ONLY Programs (NOT EV Part!)
-    const hierarchySelect = await screen.findByLabelText("Hiérarchie");
-    expect([...hierarchySelect.querySelectorAll("option")].map((o) => o.value)).toEqual(["program", "part"]);
-    const parentSelect = screen.getByLabelText("Programme technique parent");
-    expect(parentSelect).toBeRequired();
-    expect(within(parentSelect).getByRole("option", { name: /Formula Student 2026-2027/ })).toBeInTheDocument();
-    expect(within(parentSelect).getByRole("option", { name: /MATE ROV Pioneer 2027/ })).toBeInTheDocument();
-    expect(within(parentSelect).queryByRole("option", { name: /Formula Student EV 2027/ })).not.toBeInTheDocument();
-
-    // Step 2 Org Structure: inherited and locked to Formula Student Team
-    await user.click(screen.getByRole("button", { name: /2\. Structure/ }));
+    const saves = vi.mocked(saveWizardStep).mock.calls.length;
+    await user.click(screen.getByRole("button", { name: "Retour" }));
     expect(await screen.findByText("Équipe technique héritée du Programme parent")).toBeInTheDocument();
-
-    // Step 3 Departments: 1-click "Select parent Program departments" helper is visible
-    await user.click(screen.getByRole("button", { name: /3\. Départements/ }));
-    expect(
-      await screen.findByRole("button", { name: /Sélectionner les départements du Programme parent/ }),
-    ).toBeInTheDocument();
-
-    // Step 4 Subsystems: pick existing HV Battery & BMS (read-only inherited steps) + add new subsystem with lifecycle editor
-    await user.click(screen.getByRole("button", { name: /4\. Sous-systèmes/ }));
-    await user.click(await screen.findByRole("button", { name: /HV Battery & BMS/ }));
-    expect(screen.getByText(/Cycle de vie hérité \(2 étapes/)).toBeInTheDocument();
-
-    await user.type(screen.getByLabelText("Nom du sous-système"), "LiDAR Perception");
-    await user.selectOptions(screen.getByLabelText("Département"), "15");
-    await user.click(screen.getByRole("button", { name: "Ajouter un sous-système" }));
-    // Only the new subsystem opens lifecycle configuration!
-    expect(screen.getByText("Cycle standard par défaut (7 étapes)")).toBeInTheDocument();
-
-    // Step 5 Roles: linked roles of Electronics shown + create new subsystem-scoped role
-    await user.click(screen.getByRole("button", { name: /5\. Rôles/ }));
-    expect(await screen.findByText("Rôles liés aux départements sélectionnés")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Electronics Lead Engineer/ })).toBeInTheDocument();
-
-    // Step 6 Members & Assignments: adding Yanir Louni auto-assigns his Electronics Engineer role AND HV Battery & BMS subsystem!
-    await user.click(screen.getByRole("button", { name: /6\. Membres & Affectations/ }));
-    const yanirSpans = await screen.findAllByText("Yanir Louni", { selector: "span" });
-    const yanirRow = yanirSpans[0].closest("div")?.parentElement?.parentElement;
-    expect(yanirRow).toBeTruthy();
-    await user.click(within(yanirRow!).getByRole("button", { name: "Ajouter" }));
-
-    // Roster card immediately shows Yanir's auto-assigned role AND subsystem!
-    const rosterTitle = screen.getByText("Membres du projet et affectations (1)");
-    expect(rosterTitle).toBeInTheDocument();
-    const rosterSection = rosterTitle.parentElement!;
-    expect(within(rosterSection).getByText("Electronics Engineer")).toBeInTheDocument();
-    expect(within(rosterSection).getByText("HV Battery & BMS")).toBeInTheDocument();
+    expect(saveWizardStep).toHaveBeenCalledTimes(saves);
   });
 
-  it("handles Create New Org Unit (mode='new') on an Executable Technical Program including subsystems", async () => {
+  it("saves what changed when the page is left through the menu", async () => {
     const user = userEvent.setup();
-    const newOrgDraft: WizardDraft = {
-      ...clubDraft,
-      workflow_type: "technical",
-      allowed_steps: ["basics", "org_structure", "child_departments", "subsystems", "roles", "members_assignments"],
+    const view = openDraft(partDraft);
+    await user.type(await screen.findByLabelText("Description (facultative)"), "Essai");
+    expect(saveWizardStep).not.toHaveBeenCalled();
+    view.unmount();
+    await waitFor(() => expect(lastSaved("basics")).toMatchObject({ description: "Essai" }));
+  });
+
+  it("warns about a name typed in an Add form but not added", async () => {
+    const user = userEvent.setup();
+    openDraft(partDraft);
+    await screen.findByLabelText("Nom du projet");
+    await goTo(user, /3\. Départements/);
+    await user.type(await screen.findByLabelText("Nom du département"), "Moteur");
+    await goTo(user, /4\. Sous-systèmes/);
+    expect(screen.getByText(/« Moteur » est saisi mais pas encore ajouté/)).toBeInTheDocument();
+    expect(screen.getByLabelText("Nom du département")).toHaveValue("Moteur");
+    await user.click(screen.getByRole("button", { name: "Continuer sans l'ajouter" }));
+    expect(await screen.findByLabelText("Nom du sous-système")).toBeInTheDocument();
+  });
+
+  it("takes the unit and the season of the Program for a Part", async () => {
+    openDraft(partDraft);
+    const user = userEvent.setup();
+    const parent = await screen.findByLabelText("Programme technique parent");
+    expect(within(parent).queryByRole("option", { name: /Formula Student EV 2027/ })).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Saison")).toHaveValue("2026-2027");
+    expect(screen.getByLabelText("Saison")).toHaveAttribute("readonly");
+    // Another Program has another unit: the departments of the first one go.
+    await user.selectOptions(parent, "4");
+    await goTo(user, /3\. Départements/);
+    expect(await screen.findByText(/n'a pas encore de départements/)).toBeInTheDocument();
+    expect(lastSaved("child_departments")).toMatchObject({ existing_org_unit_ids: [] });
+  });
+
+  it("makes a chosen subsystem a separate one and refuses the same name twice in a department", async () => {
+    const user = userEvent.setup();
+    openDraft(partDraft);
+    await screen.findByLabelText("Nom du projet");
+    await goTo(user, /4\. Sous-systèmes/);
+    const choice = await screen.findByRole("button", { name: /HV Battery & BMS \(Formula Student EV 2027\)/ });
+    await user.click(choice);
+    expect(screen.getByText("Séparé de Formula Student EV 2027")).toBeInTheDocument();
+    await user.type(screen.getByLabelText("Nom du sous-système"), "hv battery & bms");
+    await user.selectOptions(screen.getByLabelText("Département"), "15");
+    expect(screen.getByText(/existe déjà dans ce département pour ce projet/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Ajouter un sous-système" })).toBeDisabled();
+    await user.clear(screen.getByLabelText("Nom du sous-système"));
+    await goTo(user, /5\. Rôles/);
+    await waitFor(() =>
+      expect(lastSaved("subsystems")).toMatchObject({
+        selected_existing_subsystems: [{ source_subsystem_id: 18, org_unit_ref: 15 }],
+      }),
+    );
+  });
+
+  it("keeps the head of an existing department and lets members be ticked with their role", async () => {
+    const user = userEvent.setup();
+    openDraft({
+      ...partDraft,
       payload: {
-        basics: { name: "Solar Drone 2028", project_type: "technical", hierarchy_role: "program" },
-        org_structure: {
-          mode: "new",
-          existing_org_unit_id: null,
-          new_org_unit: {
-            temp_id: "tmp-org-1",
-            name: "Drone Team",
-            short_name: "DRN",
-            type: "technical_team",
-            parent_id: 4,
-          },
-          participating_org_unit_ids: [],
+        ...(partDraft.payload as Record<string, unknown>),
+        subsystems: {
+          selected_existing_subsystems: [],
+          new_subsystems: [
+            { temp_id: "tmp-sub-1", name: "Wiring", org_unit_ref: 15, lifecycle_steps: { mode: "default" } },
+          ],
         },
-        child_departments: { existing_org_unit_ids: [], new_departments: [] },
       },
-    };
-    vi.mocked(fetchWizardDraft).mockResolvedValue(newOrgDraft);
+    });
+    await screen.findByLabelText("Nom du projet");
+    await goTo(user, /5\. Rôles/);
+    const roles = await screen.findByRole("region", { name: "Electronics" });
+    expect(within(roles).getByText("Electronics Lead Engineer")).toBeInTheDocument();
+    expect(within(roles).getByText("Ne change pas")).toBeInTheDocument();
+    expect(screen.queryByLabelText(/^Sous-système/)).not.toBeInTheDocument();
+    // Only member roles can be added to a department that has its head.
+    await user.selectOptions(screen.getByLabelText("Département"), "15");
+    expect(screen.getByRole("radio", { name: /^Membre/ })).toBeChecked();
+    expect(screen.getByRole("radio", { name: /déjà son rôle de chef : Electronics Lead Engineer/ })).toBeDisabled();
+    expect(screen.getByRole("radio", { name: /^Administrateur|^Admin/ })).toBeDisabled();
 
-    renderWithProviders(<ProjectWizardEditor />);
-    // Step 2 Org Structure on a Technical Program: "Use existing org unit" option is removed; shows Create New Team directly
-    await user.click(await screen.findByRole("button", { name: /2\. Structure/ }));
+    await goTo(user, /6\. Membres & Affectations/);
+    const team = await screen.findByRole("region", { name: "Electronics" });
+    expect(within(team).getByText("Ibrahim Khial")).toBeInTheDocument();
+    expect(within(team).queryByRole("checkbox", { name: "Ibrahim Khial" })).not.toBeInTheDocument();
+    expect(within(team).queryByText("Chef à désigner")).not.toBeInTheDocument();
+    expect(within(team).queryByRole("button", { name: "Wiring" })).not.toBeInTheDocument();
+    await user.click(within(team).getByRole("checkbox", { name: "Yanir Louni" }));
+    await user.click(within(team).getByRole("button", { name: "Wiring" }));
+    expect(within(team).getByRole("button", { name: "Wiring" })).toHaveAttribute("aria-pressed", "true");
+    // Nobody can be made head or admin there.
+    expect(within(team).queryByLabelText(/Chef du département/)).not.toBeInTheDocument();
+    await user.click(within(team).getByRole("button", { name: "Ajouter des membres" }));
+    expect(within(team).getByText("Rôle donné : Electronics Engineer")).toBeInTheDocument();
+    expect(within(team).queryByRole("checkbox", { name: /Ibrahim/ })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Enregistrer et continuer" }));
+    await waitFor(() =>
+      expect(lastSaved("members_assignments")).toMatchObject({
+        existing_member_ids: [58],
+        org_memberships: [{ member_ref: 58, org_unit_ref: 15, role_ref: 32, member_level: "main" }],
+        subsystem_assignments: [{ member_ref: 58, subsystem_ref: "tmp-sub-1", member_level: "main" }],
+      }),
+    );
+  });
+
+  it("gives a department its own roles only, and asks no head of a Team Board", async () => {
+    const user = userEvent.setup();
+    const tree = structuredClone(sampleBootstrap.org_units) as Array<Record<string, unknown>>;
+    const children = (node: Record<string, unknown>) => node.children as Array<Record<string, unknown>>;
+    const team = children(children(tree[0])[0])[0];
+    children(team)[1].is_team_board = true;
+    children(team).push({ id: 18, name: "Aero", type: "technical_department", parent: 10, children: [] });
+    vi.mocked(fetchWizardBootstrap).mockResolvedValue({
+      ...sampleBootstrap,
+      org_units: tree as WizardBootstrap["org_units"],
+    });
+    openDraft({
+      ...partDraft,
+      payload: {
+        ...(partDraft.payload as Record<string, unknown>),
+        child_departments: { existing_org_unit_ids: [17, 18], new_departments: [] },
+        // An older draft gave the Team Board a head with a title from another department.
+        members_assignments: {
+          existing_member_ids: [58],
+          org_memberships: [{ member_ref: 58, org_unit_ref: 17, role_ref: 27, member_level: null }],
+        },
+      },
+    });
+    await screen.findByLabelText("Nom du projet");
+    await goTo(user, /6\. Membres & Affectations/);
+    const board = await screen.findByRole("region", { name: "Team Board" });
+    expect(within(board).queryByLabelText(/Chef du département/)).not.toBeInTheDocument();
+    expect(within(board).queryByText("Chef à désigner")).not.toBeInTheDocument();
+    expect(within(board).getByText(/n'a pas de rôle de membre/)).toBeInTheDocument();
+    await user.click(within(board).getByRole("button", { name: "Retirer Yanir Louni" }));
+    expect(within(board).queryByText("Electronics Lead Engineer")).not.toBeInTheDocument();
+    const aero = screen.getByRole("region", { name: "Aero" });
+    expect(within(aero).getByText(/n'a pas de rôle de chef/)).toBeInTheDocument();
+    expect(within(aero).queryByRole("combobox")).not.toBeInTheDocument();
+
+    // The missing roles are added in the Roles step.
+    await goTo(user, /5\. Rôles/);
+    const boardRoles = await screen.findByRole("region", { name: "Team Board" });
+    expect(within(boardRoles).queryByRole("button", { name: /Team Manager/ })).not.toBeInTheDocument();
+    await user.click(within(boardRoles).getByRole("button", { name: "Ajouter le rôle « Team Board Member »" }));
+    await user.click(
+      within(screen.getByRole("region", { name: "Aero" })).getByRole("button", { name: /Aero Lead.*Aero Member/ }),
+    );
+    await goTo(user, /6\. Membres & Affectations/);
+    await user.click(
+      within(await screen.findByRole("region", { name: "Team Board" })).getByRole("button", {
+        name: "Ajouter des membres",
+      }),
+    );
+    expect(screen.getByText("Rôle donné : Team Board Member")).toBeInTheDocument();
+    expect(screen.getByLabelText("Chef du département (Aero Lead)")).toBeInTheDocument();
+  });
+
+  it("asks for the head and the members of a new department of a Part", async () => {
+    const user = userEvent.setup();
+    openDraft(partDraft);
+    await screen.findByLabelText("Nom du projet");
+    await goTo(user, /3\. Départements/);
+    await user.type(await screen.findByLabelText("Nom du département"), "Moteur");
+    await user.click(screen.getByRole("button", { name: "Ajouter un nouveau département enfant" }));
+    await goTo(user, /6\. Membres & Affectations/);
+    const team = await screen.findByRole("region", { name: "Moteur" });
+    expect(within(team).getByText("Chef à désigner")).toBeInTheDocument();
+    expect(within(team).getByText("Membre à ajouter")).toBeInTheDocument();
+    // One head only: someone else takes the place.
+    const head = within(team).getByLabelText("Chef du département (Moteur Lead)");
+    await user.selectOptions(head, "9");
+    await user.selectOptions(head, "6");
+    expect(head).toHaveValue("6");
+    await user.click(within(team).getByRole("button", { name: "Ajouter des membres" }));
+    await user.type(within(team).getByLabelText("Chercher des personnes"), "producer");
+    await user.click(within(team).getByRole("checkbox", { name: /Lina Media/ }));
+    await user.clear(within(team).getByLabelText("Chercher des personnes"));
+    await user.click(within(team).getByRole("checkbox", { name: /Yanir Louni/ }));
+    expect(within(team).queryByText("Chef à désigner")).not.toBeInTheDocument();
+    expect(within(team).queryByText("Membre à ajouter")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Enregistrer et continuer" }));
+    await waitFor(() =>
+      expect(lastSaved("members_assignments")).toMatchObject({
+        existing_member_ids: [6, 1, 58],
+        org_memberships: [
+          { member_ref: 6, member_level: null },
+          { member_ref: 1, member_level: "main" },
+          { member_ref: 58, member_level: "main" },
+        ],
+      }),
+    );
+
+    // Removing the department takes its roles and its people away.
+    await goTo(user, /3\. Départements/);
+    await user.click(await screen.findByRole("button", { name: "Retirer" }));
+    await goTo(user, /Revue/);
+    await screen.findByText("Tout est prêt, vous pouvez créer le projet.");
+    expect(lastSaved("roles")).toMatchObject({ new_roles: [] });
+    expect(lastSaved("members_assignments")).toMatchObject({ org_memberships: [], project_members: [] });
+  });
+
+  it("keeps the role and the manager when an invited person is already a member", async () => {
+    const user = userEvent.setup();
+    vi.mocked(checkWizardEmails).mockResolvedValue({
+      existing: [{ email: "lina@example.invalid", member_id: 1, first_name: "Lina", last_name: "Media" }],
+      available: [],
+      invalid: [],
+    } as unknown as Awaited<ReturnType<typeof checkWizardEmails>>);
+    openDraft(partDraft);
+    await screen.findByLabelText("Nom du projet");
+    await goTo(user, /6\. Membres & Affectations/);
+    await user.type(await screen.findByLabelText("Prénom"), "Lina");
+    await user.type(screen.getByLabelText("Nom"), "M");
+    await user.type(screen.getByLabelText("E-mail"), "Lina@example.invalid");
+    await user.click(screen.getByRole("button", { name: "Ajouter l'invitation" }));
+    await user.selectOptions(screen.getByLabelText(/Chef de projet/), "tmp-mem-1");
+    const team = screen.getByRole("region", { name: "Electronics" });
+    await user.click(within(team).getByRole("button", { name: "Ajouter des membres" }));
+    await user.click(within(team).getByRole("checkbox", { name: /^Lina M(?!edia)/ }));
+    await user.click(await screen.findByRole("button", { name: "Utiliser le membre existant" }));
+    await user.click(screen.getByRole("button", { name: "Enregistrer et continuer" }));
+    await waitFor(() =>
+      expect(lastSaved("members_assignments")).toMatchObject({
+        existing_member_ids: [1],
+        new_members: [],
+        project_manager_ref: 1,
+        org_memberships: [{ member_ref: 1, org_unit_ref: 15, role_ref: 32 }],
+      }),
+    );
+  });
+
+  it("creates a Program in its own new unit, named after it", async () => {
+    const user = userEvent.setup();
+    openDraft(programDraft);
+    const name = await screen.findByLabelText("Nom du projet");
+    await user.clear(name);
+    await user.type(name, "Drone 2028");
+    await goTo(user, /2\. Structure/);
+    expect(await screen.findByLabelText("Nom de la nouvelle unité")).toHaveValue("Drone 2028");
     expect(screen.queryByText("Utiliser une unité existante")).not.toBeInTheDocument();
-    expect(screen.getByText("Créer une nouvelle unité sous le Département Projet")).toBeInTheDocument();
-    expect(screen.getByLabelText("Nom de la nouvelle unité")).toHaveValue("Drone Team");
 
-    await user.click(screen.getByRole("button", { name: /3\. Départements/ }));
-    // Automatic mandatory Team Board is displayed and locked; no existing FS departments shown
-    expect(screen.getByText("Team Board")).toBeInTheDocument();
-    expect(screen.getByText("Automatique · Obligatoire")).toBeInTheDocument();
+    await goTo(user, /3\. Départements/);
+    expect(await screen.findByText("Automatique · Obligatoire")).toBeInTheDocument();
     expect(screen.queryByText("Electronics")).not.toBeInTheDocument();
-    expect(screen.getByText(/Comme « Drone Team » est une nouvelle équipe technique/)).toBeInTheDocument();
-
     await user.type(screen.getByLabelText("Nom du département"), "Avionics");
     await user.click(screen.getByRole("button", { name: "Ajouter un nouveau département enfant" }));
-    expect(screen.getByText("Avionics")).toBeInTheDocument();
 
-    // Executable Technical Program CAN add subsystems directly (no longer blocked!)
-    await user.click(screen.getByRole("button", { name: /4\. Sous-systèmes/ }));
-    expect(
-      await screen.findByText(/Un Programme technique peut posséder directement des sous-systèmes/),
-    ).toBeInTheDocument();
-    await user.type(screen.getByLabelText("Nom du sous-système"), "Flight Controller");
+    await goTo(user, /4\. Sous-systèmes/);
+    await user.type(await screen.findByLabelText("Nom du sous-système"), "Flight Controller");
     await user.selectOptions(screen.getByLabelText("Département"), "tmp-org-dept-1");
     await user.click(screen.getByRole("button", { name: "Ajouter un sous-système" }));
     expect(screen.getByText("Flight Controller", { selector: "span" })).toBeInTheDocument();
 
-    // Step 5 Roles on a new Technical Program:
-    // - "Reusable club & team catalog roles" section is REMOVED
-    // - Only predefined Team Board roles appear: Team Lead (mandatory/locked) + Team Manager (optional)
-    // - Quick-add only targets operational departments (Avionics), never Team Board!
-    await user.click(screen.getByRole("button", { name: /5\. Rôles/ }));
-    expect(screen.queryByText("Rôles réutilisables du catalogue")).not.toBeInTheDocument();
-    expect(screen.getByText("Rôles prédéfinis — Team Board")).toBeInTheDocument();
-    expect(screen.getAllByText("Team Lead").length).toBeGreaterThan(0);
-    expect(screen.getAllByText("Obligatoire · Chef de projet").length).toBeGreaterThan(0);
-    expect(screen.getAllByText("Team Manager").length).toBeGreaterThan(0);
-    expect(screen.getAllByText("Facultatif").length).toBeGreaterThan(0);
-    expect(screen.getByRole("button", { name: /Ajouter Chef \+ Membre pour Avionics/ })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Ajouter Chef \+ Membre pour Team Board/ })).not.toBeInTheDocument();
+    await goTo(user, /5\. Rôles/);
+    // A new department has its head and member roles; a second head role is not offered.
+    const avionics = await screen.findByRole("region", { name: "Avionics" });
+    expect(within(avionics).getByText("Avionics Lead")).toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText("Département"), "tmp-org-dept-1");
+    expect(screen.getByRole("radio", { name: /déjà son rôle de chef : Avionics Lead/ })).toBeDisabled();
+    await user.type(screen.getByLabelText("Titre affiché"), "Pilot");
+    await user.click(screen.getByRole("button", { name: "Ajouter un rôle" }));
+    await user.click(within(avionics).getByRole("button", { name: "Retirer Avionics Lead" }));
+    expect(screen.getByRole("radio", { name: /^Chef de département/ })).toBeEnabled();
+    await user.click(within(avionics).getByRole("button", { name: "Ajouter le rôle « Avionics Lead »" }));
+    expect(screen.queryByLabelText(/^Sous-système/)).not.toBeInTheDocument();
 
-    // Step 6 Members & Assignments: Team Lead = Project Manager (mandatory), Team Manager = optional (distinct from Team Lead!)
-    await user.click(screen.getByRole("button", { name: /6\. Membres & Affectations/ }));
-    const leadSelect = await screen.findByLabelText("Team Lead — Chef de projet (obligatoire)");
-    const mgrSelect = screen.getByLabelText("Team Manager (facultatif)");
-    expect(mgrSelect).not.toBeRequired();
-    await user.selectOptions(leadSelect, "6");
-    // Youcef (id=6) is now Team Lead (PM) -> excluded from Team Manager dropdown and satisfies Team Board coverage alone!
-    expect(within(mgrSelect).queryByRole("option", { name: "Youcef Bengoumida" })).not.toBeInTheDocument();
-    expect(screen.getByText("Team Lead ✓")).toBeInTheDocument();
+    await goTo(user, /6\. Membres & Affectations/);
+    await user.selectOptions(await screen.findByLabelText("Team Lead — Chef de projet (obligatoire)"), "6");
+    const manager = screen.getByLabelText("Team Manager (facultatif)");
+    expect(within(manager).queryByRole("option", { name: "Youcef Bengoumida" })).not.toBeInTheDocument();
+    expect(screen.queryByText("Team Lead à désigner")).not.toBeInTheDocument();
+
+    // One person can hold several roles, and keeps their subsystems while one of them is a member role.
+    const team = screen.getByRole("region", { name: "Avionics" });
+    expect(within(team).getByText(/Personne pour l'instant sur : Flight Controller/)).toBeInTheDocument();
+    await user.click(within(team).getByRole("button", { name: "Ajouter des membres" }));
+    await user.click(within(team).getByRole("checkbox", { name: /Yanir Louni/ }));
+    await user.selectOptions(within(team).getByLabelText("Rôle à donner"), "Pilot (Membre)");
+    await user.click(within(team).getByRole("checkbox", { name: /Yanir Louni/ }));
+    await user.click(within(team).getByRole("button", { name: "Flight Controller" }));
+    await user.selectOptions(within(team).getByLabelText("Niveau de Yanir Louni"), "junior");
+    await user.click(within(team).getByRole("button", { name: "Retirer le rôle Avionics Member de Yanir Louni" }));
+    await user.click(screen.getByRole("button", { name: "Enregistrer et continuer" }));
+    await waitFor(() => {
+      const saved = lastSaved("members_assignments") as {
+        project_manager_ref: number;
+        org_memberships: { member_ref: number; member_level: string | null }[];
+      };
+      expect(saved).toMatchObject({
+        project_manager_ref: 6,
+        subsystem_assignments: [{ member_ref: 58, member_level: "junior" }],
+      });
+      expect(saved.org_memberships.map((row) => [row.member_ref, row.member_level])).toEqual([
+        [6, null],
+        [58, "junior"],
+      ]);
+    });
   });
 
-  it("loads all Team Board members and their exact roles on 1-click even if one was already in the roster and updates live coverage", async () => {
-    const user = userEvent.setup();
-    const tbDraft: WizardDraft = {
-      ...clubDraft,
-      workflow_type: "technical",
-      current_step: "members_assignments",
-      allowed_steps: ["basics", "org_structure", "child_departments", "subsystems", "roles", "members_assignments"],
-      payload: {
-        basics: {
-          name: "FS EV 2028",
-          project_type: "technical",
-          hierarchy_role: "part",
-          parent_project_id: 1,
-        },
-        org_structure: { mode: "existing", existing_org_unit_id: 10, participating_org_unit_ids: [] },
-        child_departments: { existing_org_unit_ids: [15, 17], new_departments: [] },
-        subsystems: {
-          selected_existing_subsystems: [{ clone_ref: "tmp-clone-sub-18", source_subsystem_id: 18, org_unit_ref: 15 }],
-          new_subsystems: [],
-        },
-        roles: { selected_roles: [], new_roles: [] },
-        members_assignments: {
-          // Youcef (id 6) is ALREADY in the roster without his Team Board role yet!
-          existing_member_ids: [6],
-          new_members: [],
-          org_memberships: [],
-          project_members: [],
-          subsystem_assignments: [],
-        },
+  it("does not say a head is missing in an existing club unit that has one", async () => {
+    vi.mocked(fetchWizardBootstrap).mockResolvedValue({
+      ...sampleBootstrap,
+      department_members: {
+        ...sampleBootstrap.department_members,
+        "6": [
+          { ...sampleBootstrap.department_members["15"][0], role_name: "Head of Media" },
+          sampleBootstrap.department_members["15"][1],
+        ],
       },
-    };
-    vi.mocked(fetchWizardDraft).mockResolvedValue(tbDraft);
-
-    renderWithProviders(<ProjectWizardEditor />);
-    const tbButton = await screen.findByRole("button", { name: /Team Board.*\(0\/2\)/ });
-    await user.click(tbButton);
-
-    // Both Youcef (already in roster!) AND Aimen get their Team Board roles assigned, button updates to (2/2),
-    // and live coverage flips Team Board to Head ✓ · Member ✓!
-    expect(screen.getByRole("button", { name: /Team Board.*\(2\/2\)/ })).toBeInTheDocument();
-    const rosterTitle = screen.getByText("Membres du projet et affectations (2)");
-    const rosterSection = rosterTitle.parentElement!;
-    expect(within(rosterSection).getByText("Youcef Bengoumida")).toBeInTheDocument();
-    expect(within(rosterSection).getByText("Aimen Hamour")).toBeInTheDocument();
-    expect(within(rosterSection).getByText("Team Lead")).toBeInTheDocument();
-    expect(within(rosterSection).getByText("Chief Engineer")).toBeInTheDocument();
-    const tbCoverageBadge = screen.getByText("Team Board:").parentElement;
-    expect(tbCoverageBadge).toHaveTextContent("Head ✓ · Member ✓");
-
-    // Inline role assignment editor: BOTH Level (Main/Junior) AND Subsystem checkboxes are ONLY visible
-    // when a role with role_type='member' is selected (never for head_of_department or admin)!
-    const firstAssignBtn = within(rosterSection).getAllByRole("button", { name: "Attribuer un rôle" })[0];
-    await user.click(firstAssignBtn);
-    await user.selectOptions(within(rosterSection).getByLabelText("Département"), "15");
-    expect(within(rosterSection).queryByLabelText("Niveau")).not.toBeInTheDocument();
-    expect(within(rosterSection).queryByLabelText("HV Battery & BMS")).not.toBeInTheDocument();
-    // Choosing head_of_department or admin keeps BOTH Level and Subsystems hidden
-    await user.selectOptions(within(rosterSection).getByLabelText("Nom du rôle"), "27");
-    expect(within(rosterSection).queryByLabelText("Niveau")).not.toBeInTheDocument();
-    expect(within(rosterSection).queryByLabelText("HV Battery & BMS")).not.toBeInTheDocument();
-    await user.selectOptions(within(rosterSection).getByLabelText("Nom du rôle"), "19");
-    expect(within(rosterSection).queryByLabelText("Niveau")).not.toBeInTheDocument();
-    expect(within(rosterSection).queryByLabelText("HV Battery & BMS")).not.toBeInTheDocument();
-    // Choosing a member role reveals BOTH Level (Main / Junior) and Subsystems (HV Battery & BMS)
-    await user.selectOptions(within(rosterSection).getByLabelText("Nom du rôle"), "32");
-    expect(within(rosterSection).getByLabelText("Niveau")).toBeInTheDocument();
-    expect(within(rosterSection).getByLabelText("HV Battery & BMS")).toBeInTheDocument();
-
-    // Step 5 Roles: Target Subsystem dropdown is ALSO hidden for non-member permission groups!
-    await user.click(screen.getByRole("button", { name: /5\. Rôles/ }));
-    expect(await screen.findByLabelText("Affecter le rôle au sous-système (facultatif)")).toBeInTheDocument();
-    await user.selectOptions(screen.getByLabelText("Groupe de permissions"), "1");
-    expect(screen.queryByLabelText("Affecter le rôle au sous-système (facultatif)")).not.toBeInTheDocument();
+    });
+    const user = userEvent.setup();
+    openDraft({
+      ...clubDraft,
+      payload: {
+        basics: { name: "Vidéo", project_type: "club" },
+        org_structure: { mode: "existing", existing_org_unit_id: 6, participating_org_unit_ids: [] },
+      },
+    });
+    await screen.findByLabelText("Nom du projet");
+    await goTo(user, /4\. Membres & Affectations/);
+    expect((await screen.findByText("Media Department:")).parentElement).toHaveTextContent("Chef ✓ · Membre ✓");
   });
 });

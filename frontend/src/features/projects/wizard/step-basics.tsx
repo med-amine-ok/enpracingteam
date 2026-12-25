@@ -2,6 +2,7 @@
 
 import { GitBranch, Link2, Lock } from "lucide-react";
 import { useTranslations } from "next-intl";
+import { useId } from "react";
 import { Badge } from "@/components/ui/badge";
 import { SelectField } from "@/components/ui/select-field";
 import { TextField } from "@/components/ui/text-field";
@@ -20,8 +21,13 @@ export function StepBasics({ isTech, basics, bootstrap, onChange }: StepBasicsPr
   const tWork = useTranslations("Work");
   const tW = useTranslations("Projects.wizard");
 
+  const descriptionId = useId();
+
   const technicalPrograms = bootstrap.technical_programs;
   const technicalProjects = bootstrap.technical_projects ?? [];
+  const isPart = isTech && basics.hierarchy_role === "part";
+  const parentProgram = technicalPrograms.find((p) => p.id === basics.parent_project_id);
+  const programSeason = bootstrap.seasons.find((s) => s.id === parentProgram?.season_id);
 
   return (
     <div className="space-y-5">
@@ -91,27 +97,38 @@ export function StepBasics({ isTech, basics, bootstrap, onChange }: StepBasicsPr
                 });
               }}
             >
-              <option value="program">{tWork("hierarchyRole.program")}</option>
+              {bootstrap.rights.can_create_programs ? (
+                <option value="program">{tWork("hierarchyRole.program")}</option>
+              ) : null}
               <option value="part">{tWork("hierarchyRole.part")}</option>
             </SelectField>
 
-            <SelectField
-              label={tW("seasonLabel")}
-              value={basics.season_id != null ? String(basics.season_id) : ""}
-              onChange={(e) =>
-                onChange({
-                  ...basics,
-                  season_id: e.target.value ? Number(e.target.value) : null,
-                })
-              }
-            >
-              <option value="">{tW("chooseSeason")}</option>
-              {bootstrap.seasons.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.label}
-                </option>
-              ))}
-            </SelectField>
+            {isPart ? (
+              <TextField
+                label={tW("seasonLabel")}
+                readOnly
+                value={programSeason?.label ?? ""}
+                placeholder={tW("seasonFromProgram")}
+              />
+            ) : (
+              <SelectField
+                label={tW("seasonLabel")}
+                value={basics.season_id != null ? String(basics.season_id) : ""}
+                onChange={(e) =>
+                  onChange({
+                    ...basics,
+                    season_id: e.target.value ? Number(e.target.value) : null,
+                  })
+                }
+              >
+                <option value="">{tW("chooseSeason")}</option>
+                {bootstrap.seasons.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.label}
+                  </option>
+                ))}
+              </SelectField>
+            )}
 
             {basics.hierarchy_role === "part" ? (
               <div className="sm:col-span-2">
@@ -188,10 +205,11 @@ export function StepBasics({ isTech, basics, bootstrap, onChange }: StepBasicsPr
           onChange={(e) => onChange({ ...basics, end_date: e.target.value })}
         />
         <div className="space-y-1.5 sm:col-span-2">
-          <label className="block text-xs font-semibold tracking-widest text-muted uppercase">
+          <label htmlFor={descriptionId} className="block text-xs font-semibold tracking-widest text-muted uppercase">
             {t("newDescription")}
           </label>
           <textarea
+            id={descriptionId}
             rows={3}
             value={basics.description}
             onChange={(e) => onChange({ ...basics, description: e.target.value })}

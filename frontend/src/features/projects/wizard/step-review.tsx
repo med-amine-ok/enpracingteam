@@ -9,12 +9,15 @@ import { ApiError } from "@/lib/api/errors";
 import { errorText } from "@/lib/error-text";
 import type { WizardValidationResponse } from "../wizard-api";
 import { WizardReviewTree } from "./wizard-review-tree";
+import { asWizardStepKey } from "./wizard-state";
 import type { WizardPreviewTree, WizardStepKey } from "./wizard-types";
 
 type StepReviewProps = {
   validation: WizardValidationResponse | null;
   validating: boolean;
   targetStatus: "active" | "planned";
+  /** False for someone who cannot name the project manager, which an active project needs. */
+  canLaunch: boolean;
   sendInvites: boolean;
   committing: boolean;
   commitError: unknown;
@@ -29,6 +32,7 @@ export function StepReview({
   validation,
   validating,
   targetStatus,
+  canLaunch,
   sendInvites,
   committing,
   commitError,
@@ -75,17 +79,11 @@ export function StepReview({
                 <p className="font-semibold">{tW("validationFailed")}</p>
                 <ul className="space-y-1.5 text-xs">
                   {validation.errors.map((e, i) => {
-                    const normalizedStep =
-                      e.step_key === "roster" || e.step_key === "assignments"
-                        ? "members_assignments"
-                        : (e.step_key as WizardStepKey);
+                    const normalizedStep = asWizardStepKey(e.step_key);
                     return (
                       <li key={i} className="flex flex-wrap items-center justify-between gap-2">
                         <span>
-                          <strong>
-                            [{e.step_key}] {e.field}:
-                          </strong>{" "}
-                          {e.message}
+                          <strong>{tW(`steps.${normalizedStep}`)}:</strong> {e.message}
                         </span>
                         <Button
                           type="button"
@@ -129,7 +127,7 @@ export function StepReview({
           value={targetStatus}
           onChange={(e) => onChangeTargetStatus(e.target.value as "active" | "planned")}
         >
-          <option value="active">{tWork("projectStatus.active")}</option>
+          {canLaunch ? <option value="active">{tWork("projectStatus.active")}</option> : null}
           <option value="planned">{tWork("projectStatus.planned")}</option>
         </SelectField>
         <label className="flex items-center gap-2 self-end pb-2 text-sm text-ink">
@@ -144,7 +142,7 @@ export function StepReview({
 
       <Button type="button" loading={committing} onClick={onCommit}>
         <Rocket className="size-4" aria-hidden="true" />
-        {tW("commitAction")}
+        {targetStatus === "active" ? tW("commitAction") : tW("commitPlannedAction")}
       </Button>
     </div>
   );

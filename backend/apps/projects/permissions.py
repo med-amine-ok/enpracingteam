@@ -103,20 +103,30 @@ class IsProjectAdminOrManager(BasePermission):
         return can_manage_project_team(user, project)
 
 
+class CanCreateProjects(BasePermission):
+    """Club admins and the leaders who may create a project (`WorkAccess.can_create_project`)."""
+
+    message = _("Only club admins and unit leaders can create projects.")
+
+    def has_permission(self, request, view):
+        user = request.user
+        return bool(user and user.is_authenticated) and work_access_for(request).can_create_project()
+
+
 class IsDraftOwnerOrSuperuser(BasePermission):
     """
-    Grants access strictly to Club System Admins who own the target ProjectWizardDraft
+    Grants access strictly to the owner of the target ProjectWizardDraft, while they may create projects
     (or Django Superusers, who may inspect/manage all drafts).
     """
 
-    message = _("You must be the club administrator who owns this draft (or a superuser).")
+    message = _("You can only open your own drafts.")
 
     def has_permission(self, request, view):
-        return is_club_system_admin(request.user)
+        return CanCreateProjects().has_permission(request, view)
 
     def has_object_permission(self, request, view, obj):
         user = request.user
-        if not is_club_system_admin(user):
+        if not self.has_permission(request, view):
             return False
         if user.is_superuser:
             return True

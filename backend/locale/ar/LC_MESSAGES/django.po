@@ -5363,3 +5363,285 @@ msgstr "لا يمكنك حذف حسابك الخاص."
 
 msgid "Only a superuser deletes a superuser."
 msgstr "لا يحذف المستخدمَ الخارق إلا مستخدم خارق."
+
+#: .\apps\projects\services\wizard_service.py
+msgid "A role belongs to a department, never to a subsystem."
+msgstr "الدور يتبع قسمًا، وليس نظامًا فرعيًا أبدًا."
+
+#: .\apps\projects\services\wizard_service.py
+msgid "Only the club admins create Programs."
+msgstr "مسؤولو النادي وحدهم ينشئون البرامج."
+
+#: .\apps\projects\services\wizard_service.py
+msgid "Only the club admins create a new unit for a project."
+msgstr "مسؤولو النادي وحدهم ينشئون وحدة جديدة لمشروع."
+
+#: .\apps\projects\services\wizard_service.py
+msgid "Only the club admins create new roles."
+msgstr "مسؤولو النادي وحدهم ينشئون أدوارًا جديدة."
+
+#: .\apps\projects\services\wizard_service.py
+msgid "You may only add members to a unit you lead."
+msgstr "يمكنك إضافة أعضاء فقط إلى وحدة تقودها."
+
+#: .\apps\projects\services\wizard_service.py
+msgid "You may not give this role."
+msgstr "لا يمكنك منح هذا الدور."
+
+#: .\apps\projects\services\wizard_service.py
+msgid "Give the project a name."
+msgstr "أعطِ المشروع اسمًا."
+
+#: .\apps\projects\services\wizard_service.py
+msgid "Cannot discard a draft that has already been committed."
+msgstr "استُخدمت هذه المسودة لإنشاء مشروع، ولا يمكن حذفها."
+
+#: .\apps\projects\services\wizard_service.py
+msgid "The code needs letters or digits."
+msgstr "يجب أن يحتوي الرمز على حروف أو أرقام."
+
+#: .\apps\projects\services\wizard_service.py
+msgid "Choose the Program this Part belongs to."
+msgstr "اختر البرنامج الذي ينتمي إليه هذا الجزء."
+
+#: .\apps\projects\services\wizard_service.py
+msgid "The chosen season does not exist."
+msgstr "الموسم المختار غير موجود."
+
+#: .\apps\projects\services\wizard_service.py
+msgid "Give the unit a name."
+msgstr "أعطِ الوحدة اسمًا."
+
+#: .\apps\projects\services\wizard_service.py
+msgid "Choose the unit in charge of the project."
+msgstr "اختر الوحدة المسؤولة عن المشروع."
+
+#: .\apps\projects\services\wizard_service.py
+msgid "No department yet. You can add them after the launch."
+msgstr "لا توجد أقسام بعد. يمكنك إضافتها بعد الإطلاق."
+
+#: .\apps\projects\services\wizard_service.py
+msgid "Give the role a name."
+msgstr "أعطِ الدور اسمًا."
+
+#: .\apps\projects\services\wizard_service.py
+msgid "Give an email address."
+msgstr "أدخل عنوان بريد إلكتروني."
+
+#: .\apps\projects\services\wizard_service.py
+msgid "Give a first name."
+msgstr "أدخل الاسم الأول."
+
+#: .\apps\projects\services\wizard_service.py
+msgid "Give a last name."
+msgstr "أدخل اسم العائلة."
+
+#: .\apps\projects\services\wizard_service.py
+#, python-format
+msgid "“%(member)s” keeps their role in “%(unit)s”: %(role)s."
+msgstr "يحتفظ «%(member)s» بدوره في «%(unit)s»: %(role)s."
+
+#: .\apps\projects\services\wizard_service.py
+msgid "The Team Board can have only one Team Lead."
+msgstr "لا يمكن أن يكون لمكتب الفريق سوى قائد فريق واحد."
+
+#: .\apps\projects\services\wizard_service.py
+msgid "The Team Lead and the Team Manager must be two different people."
+msgstr "يجب أن يكون قائد الفريق ومدير الفريق شخصين مختلفين."
+
+#: .\apps\projects\services\wizard_service.py
+msgid "Choose the Team Lead: every Program needs one."
+msgstr "اختر قائد الفريق: كل برنامج يحتاج إلى واحد."
+
+#: .\apps\projects\services\wizard_service.py
+msgid "P followed by digits is reserved for projects without a key."
+msgstr "الحرف P متبوعًا بأرقام محجوز للمشاريع التي ليس لها رمز."
+
+#: .\apps\projects\services\project_service.py
+#: .\apps\projects\services\wizard_service.py
+msgid "A Part has the same season as its Program."
+msgstr "للجزء نفس موسم برنامجه."
+
+#: .\apps\projects\services\wizard_service.py
+msgid "Give the subsystem a name."
+msgstr "أعطِ النظام الفرعي اسمًا."
+
+#: .\apps\projects\services\wizard_service.py
+msgid "Choose one of the project's departments for this subsystem."
+msgstr "اختر أحد أقسام المشروع لهذا النظام الفرعي."
+
+#: .\apps\projects\services\wizard_service.py
+msgid "The parent subsystem must be in the same department."
+msgstr "يجب أن يكون النظام الفرعي الأصل في القسم نفسه."
+
+#: .\apps\projects\services\wizard_service.py
+#: .\apps\subsystems\services\subsystem_service.py
+#, python-format
+msgid ""
+"This project already has a subsystem named “%(name)s” in this department."
+msgstr "يوجد في هذا المشروع نظام فرعي باسم «%(name)s» في هذا القسم."
+
+#: .\apps\projects\services\wizard_service.py
+#, python-format
+msgid ""
+"“%(email)s” is already the address of %(name)s. Choose the existing member "
+"instead."
+msgstr ""
+"العنوان «%(email)s» يخص %(name)s بالفعل. اختر العضو الموجود بدلًا من ذلك."
+
+#: .\apps\projects\services\wizard_service.py
+#, python-format
+msgid "The head and the admins of “%(unit)s” cannot be changed from a Part."
+msgstr "لا يمكن تغيير رئيس «%(unit)s» ومسؤوليه من خلال جزء."
+
+#: .\apps\projects\services\wizard_service.py
+msgid ""
+"Heads and admins cover the whole department, so they are not assigned to a "
+"subsystem."
+msgstr "الرؤساء والمسؤولون يغطون القسم كله، لذلك لا يُعيَّنون في نظام فرعي."
+
+#: .\apps\projects\services\wizard_service.py
+msgid ""
+"An active project needs a project manager. Choose one, or create the project"
+" as planned."
+msgstr ""
+"المشروع النشط يحتاج إلى مدير مشروع. اختر واحدًا، أو أنشئ المشروع بحالة "
+"«مخطط»."
+
+#: .\apps\projects\services\wizard_service.py
+msgid ""
+"No project manager yet. The project needs one before it becomes active."
+msgstr "لا يوجد مدير مشروع بعد. يحتاج المشروع إلى واحد قبل أن يصبح نشطًا."
+
+#: .\apps\projects\services\wizard_service.py
+#, python-format
+msgid "“%(unit)s” can have only one head."
+msgstr "لا يمكن أن يكون لـ«%(unit)s» سوى رئيس واحد."
+
+#: .\apps\projects\services\wizard_service.py
+#, python-format
+msgid "“%(unit)s” already has a head role: %(role)s."
+msgstr "لدى «%(unit)s» دور رئيس بالفعل: %(role)s."
+
+#: .\apps\projects\services\wizard_service.py
+#, python-format
+msgid "“%(unit)s” has no head yet."
+msgstr "ليس لـ«%(unit)s» رئيس بعد."
+
+#: .\apps\projects\services\wizard_service.py
+#, python-format
+msgid "Nobody from “%(unit)s” is in the project team yet."
+msgstr "لا أحد من «%(unit)s» في فريق المشروع بعد."
+
+#: .\apps\projects\services\wizard_service.py
+#, python-format
+msgid "Nobody works on “%(subsystem)s” (%(unit)s) yet."
+msgstr "لا أحد يعمل على «%(subsystem)s» (%(unit)s) بعد."
+
+#: .\apps\projects\services\wizard_service.py
+#, python-format
+msgid "The code “%(code)s” is already used."
+msgstr "الرمز «%(code)s» مستخدم بالفعل."
+
+#: .\apps\projects\services\wizard_service.py
+msgid "Choose a Program that exists."
+msgstr "اختر برنامجًا موجودًا."
+
+#: .\apps\projects\services\wizard_service.py
+#, python-format
+msgid "The name “%(name)s” is used twice."
+msgstr "الاسم «%(name)s» مستخدم مرتين."
+
+#: .\apps\projects\services\wizard_service.py
+msgid "Give the step a name."
+msgstr "أعطِ الخطوة اسمًا."
+
+#: .\apps\projects\services\wizard_service.py
+msgid "Choose or add at least one lifecycle step."
+msgstr "اختر أو أضف خطوة واحدة على الأقل من دورة الحياة."
+
+#: .\apps\projects\services\wizard_service.py
+#, python-format
+msgid ""
+"Charter, art. 13: %(member)s is in the preparatory classes and may only join"
+" the Media department."
+msgstr ""
+"الميثاق، المادة 13: %(member)s في الأقسام التحضيرية ويمكنه الانضمام إلى قسم "
+"الإعلام فقط."
+
+#: .\apps\projects\services\wizard_service.py
+#, python-format
+msgid ""
+"Charter, art. 14: %(member)s cannot be in the Project Department and in the "
+"Business & Innovation Department at the same time."
+msgstr ""
+"الميثاق، المادة 14: لا يمكن أن يكون %(member)s في قسم المشاريع وقسم الأعمال "
+"والابتكار في آن واحد."
+
+#: .\apps\projects\services\wizard_service.py
+#, python-format
+msgid "%(member)s keeps their current main unit."
+msgstr "يحتفظ %(member)s بوحدته الرئيسية الحالية."
+
+#: .\apps\projects\services\wizard_service.py
+#, python-format
+msgid "“%(unit)s” needs its Team Lead."
+msgstr "«%(unit)s» يحتاج إلى قائد فريقه."
+
+#: .\apps\projects\services\wizard_service.py
+#, python-format
+msgid "The prefix “%(key)s” is already used."
+msgstr "البادئة «%(key)s» مستخدمة بالفعل."
+
+#: .\apps\projects\services\wizard_service.py
+#, python-format
+msgid "“%(name)s” already exists here. Choose it, or give another name."
+msgstr "«%(name)s» موجود هنا بالفعل. اختره، أو أعطِ اسمًا آخر."
+
+#: .\apps\projects\services\wizard_service.py
+#, python-format
+msgid "“%(email)s” is not a valid email address."
+msgstr "«%(email)s» ليس عنوان بريد إلكتروني صالحًا."
+
+#: .\apps\projects\services\wizard_service.py
+#, python-format
+msgid "The address “%(email)s” is used twice."
+msgstr "العنوان «%(email)s» مستخدم مرتين."
+
+#: .\apps\projects\services\wizard_service.py
+#, python-format
+msgid "%(member)s must be a member of “%(unit)s” to work on “%(subsystem)s”."
+msgstr "يجب أن يكون %(member)s عضوًا في «%(unit)s» للعمل على «%(subsystem)s»."
+
+#: .\apps\projects\services\wizard_service.py
+#, python-format
+msgid ""
+"%(member)s leads the whole department “%(unit)s”, so they are not assigned "
+"to a subsystem."
+msgstr "%(member)s يقود قسم «%(unit)s» كله، ولذلك لا يُعيَّن في نظام فرعي."
+
+#: .\apps\projects\services\wizard_service.py
+msgid "A Program always has its own new unit, under the Project Department."
+msgstr "للبرنامج دائمًا وحدته الجديدة الخاصة، تحت قسم المشاريع."
+
+#: .\apps\projects\services\project_service.py
+msgid ""
+"This unit already has its Program. Create a Part in that Program, or a new "
+"Program with its own unit."
+msgstr ""
+"لهذه الوحدة برنامجها بالفعل. أنشئ جزءًا في هذا البرنامج، أو برنامجًا جديدًا "
+"بوحدته الخاصة."
+
+#: .\apps\projects\permissions.py
+msgid "You can only open your own drafts."
+msgstr "يمكنك فتح مسوداتك فقط."
+
+#: apps/projects/services/wizard_service.py
+#, python-format
+msgid "“%(unit)s” is led by its Team Lead: it has no head of department."
+msgstr "«%(unit)s» يقوده قائد الفريق: ليس له رئيس قسم."
+
+#: apps/projects/services/wizard_service.py
+#, python-format
+msgid "The role “%(role)s” does not belong to “%(unit)s”."
+msgstr "الدور «%(role)s» لا ينتمي إلى «%(unit)s»."

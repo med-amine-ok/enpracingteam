@@ -201,6 +201,17 @@ class ProjectMemberService:
 
         return scope_type, org_unit
 
+    @staticmethod
+    def _holds_role(member: Member | None, role: Role, org_unit: OrgUnit | None) -> bool:
+        """A department shared by several Parts brings its people in the role they hold there."""
+        return (
+            member is not None
+            and org_unit is not None
+            and Membership.objects.filter(
+                member=member, role=role, org_unit=org_unit, end_date__isnull=True
+            ).exists()
+        )
+
     @classmethod
     def add_member(
         cls,
@@ -253,7 +264,7 @@ class ProjectMemberService:
             if role_ref.project_id is not None and role_ref.project_id not in {
                 project.id,
                 project.parent_project_id,
-            }:
+            } and not cls._holds_role(member, role_ref, org_unit):
                 errors["role_ref_id"] = _(
                     "Role '%(role)s' belongs to another project and cannot be assigned here."
                 ) % {"role": role_ref.name}

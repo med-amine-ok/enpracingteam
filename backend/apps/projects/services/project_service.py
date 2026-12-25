@@ -212,6 +212,20 @@ class ProjectService:
             hierarchy_role == ProjectHierarchyRole.PROGRAM
             and org_unit.type == OrgUnitType.TECHNICAL_TEAM
         ):
+            if instance is None:
+                # A Program has its own unit: a new season is a new Program with a new unit.
+                if Project.objects.filter(
+                    org_unit=org_unit, hierarchy_role=ProjectHierarchyRole.PROGRAM
+                ).exists():
+                    raise ValidationError(
+                        {
+                            "org_unit_id": _(
+                                "This unit already has its Program. Create a Part in that Program, "
+                                "or a new Program with its own unit."
+                            )
+                        }
+                    )
+                return
             conflict_qs = Project.objects.filter(
                 org_unit=org_unit,
                 hierarchy_role=ProjectHierarchyRole.PROGRAM,
@@ -225,8 +239,7 @@ class ProjectService:
                 conflict_qs = conflict_qs.filter(season=season)
             else:
                 conflict_qs = conflict_qs.filter(season__isnull=True)
-            if instance is not None:
-                conflict_qs = conflict_qs.exclude(pk=instance.pk)
+            conflict_qs = conflict_qs.exclude(pk=instance.pk)
             if conflict_qs.exists():
                 raise ValidationError(
                     {
@@ -236,6 +249,15 @@ class ProjectService:
                         )
                     }
                 )
+
+    @staticmethod
+    def season_for_new_project(parent_project: Project | None, season):
+        """The season of a project being created: a Part has the one of its Program."""
+        if parent_project is None:
+            return season
+        if season is not None and season.pk != parent_project.season_id:
+            raise ValidationError({"season_id": _("A Part has the same season as its Program.")})
+        return parent_project.season
 
     @staticmethod
     def sync_departments(project: Project, departments) -> None:
@@ -700,6 +722,7 @@ class ProjectService:
 
         payload["project_type"] = project_type
         payload["hierarchy_role"] = hierarchy_role
+        payload["season"] = cls.season_for_new_project(parent_project, payload.get("season"))
 
         cls.validate_type_and_hierarchy(
             project_type, hierarchy_role, parent_project, org_unit=org_unit
@@ -714,7 +737,6 @@ class ProjectService:
                 hierarchy_role,
                 org_unit,
                 parent_project,
-                season=payload.get("season"),
             )
 
         with transaction.atomic():

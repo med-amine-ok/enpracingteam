@@ -20,8 +20,15 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { SelectField } from "@/components/ui/select-field";
 import { TextField } from "@/components/ui/text-field";
+import { subsystemLabel } from "@/features/subsystems/subsystem-label";
 import type { WizardBootstrap, WizardExistingSubsystem } from "../wizard-api";
-import { defaultLifecycleSpec, type ParticipatingDeptOption } from "./wizard-state";
+import { usePendingInput } from "./pending-input";
+import {
+  defaultLifecycleSpec,
+  subsystemNameTaken,
+  type ParticipatingDeptOption,
+  type UnifiedSubsystemOption,
+} from "./wizard-state";
 import {
   nextTempId,
   type BasicsState,
@@ -38,6 +45,7 @@ type StepSubsystemsProps = {
   subsStep: SubsystemsState;
   bootstrap: WizardBootstrap;
   participatingDepts: ParticipatingDeptOption[];
+  allSubsystems: UnifiedSubsystemOption[];
   onChange: (next: SubsystemsState) => void;
 };
 
@@ -47,6 +55,7 @@ export function StepSubsystems({
   subsStep,
   bootstrap,
   participatingDepts,
+  allSubsystems,
   onChange,
 }: StepSubsystemsProps) {
   const t = useTranslations("Projects");
@@ -54,6 +63,9 @@ export function StepSubsystems({
 
   const [newSubName, setNewSubName] = useState("");
   const [newSubDept, setNewSubDept] = useState("");
+  usePendingInput(newSubName);
+  const newNameTaken =
+    Boolean(newSubName.trim() && newSubDept) && subsystemNameTaken(allSubsystems, newSubDept, newSubName);
   const [newSubParent, setNewSubParent] = useState("");
   const [expandedLifecycleId, setExpandedLifecycleId] = useState<string | null>(null);
   const [showCrossProjectCopy, setShowCrossProjectCopy] = useState(false);
@@ -134,7 +146,7 @@ export function StepSubsystems({
 
   function addNewSubsystem() {
     const cleaned = newSubName.trim();
-    if (!cleaned || !newSubDept) return;
+    if (!cleaned || !newSubDept || newNameTaken) return;
     const parsedDept: OrgRef = /^\d+$/.test(newSubDept) ? Number(newSubDept) : newSubDept;
     const tid = nextTempId(
       "tmp-sub-",
@@ -226,12 +238,16 @@ export function StepSubsystems({
                   <div className="grid gap-2 sm:grid-cols-2">
                     {subs.map((sub) => {
                       const picked = selectedSourceIds.has(sub.id);
+                      const taken = !picked && subsystemNameTaken(allSubsystems, deptId, sub.name);
                       return (
                         <button
                           key={sub.id}
                           type="button"
+                          aria-pressed={picked}
+                          disabled={taken}
+                          title={taken ? tW("subsystemNameTaken", { name: sub.name }) : undefined}
                           onClick={() => toggleExistingSubsystem(sub, deptId)}
-                          className={`flex items-start justify-between gap-2 rounded-lg border px-3 py-2 text-start text-xs transition-colors ${
+                          className={`flex items-start justify-between gap-2 rounded-lg border px-3 py-2 text-start text-xs transition-colors disabled:opacity-50 ${
                             picked
                               ? "border-navy bg-navy/10 text-ink"
                               : "border-line bg-surface text-ink hover:border-navy/50"
@@ -240,10 +256,9 @@ export function StepSubsystems({
                           <div className="min-w-0 space-y-0.5">
                             <p className="font-medium">
                               {sub.parent_subsystem_id ? "↳ " : ""}
-                              {sub.name}
+                              {subsystemLabel(sub.name, sub.project_name)}
                             </p>
                             <p className="text-2xs text-muted">
-                              {sub.project_name} ·{" "}
                               {tW("lifecycleStepsCount", { count: String(sub.lifecycle_steps.length) })}
                             </p>
                           </div>
@@ -327,12 +342,16 @@ export function StepSubsystems({
                   {crossProjectSubs.map((sub) => {
                     const picked = selectedSourceIds.has(sub.id);
                     const targetRef: OrgRef = /^\d+$/.test(crossTargetDept) ? Number(crossTargetDept) : crossTargetDept;
+                    const taken = !picked && subsystemNameTaken(allSubsystems, targetRef, sub.name);
                     return (
                       <button
                         key={sub.id}
                         type="button"
+                        aria-pressed={picked}
+                        disabled={taken}
+                        title={taken ? tW("subsystemNameTaken", { name: sub.name }) : undefined}
                         onClick={() => toggleExistingSubsystem(sub, targetRef)}
-                        className={`flex items-center justify-between gap-2 rounded-lg border px-3 py-2 text-start text-xs ${
+                        className={`flex items-center justify-between gap-2 rounded-lg border px-3 py-2 text-start text-xs disabled:opacity-50 ${
                           picked
                             ? "border-navy bg-navy/10 text-ink"
                             : "border-line bg-surface text-ink hover:border-navy/50"
@@ -406,11 +425,14 @@ export function StepSubsystems({
                 ))}
               </SelectField>
             </div>
+            {newNameTaken ? (
+              <p className="text-xs text-racing">{tW("subsystemNameTaken", { name: newSubName.trim() })}</p>
+            ) : null}
             <Button
               type="button"
               variant="secondary"
               size="sm"
-              disabled={!newSubName.trim() || !newSubDept}
+              disabled={!newSubName.trim() || !newSubDept || newNameTaken}
               onClick={addNewSubsystem}
             >
               <Plus className="size-4" aria-hidden="true" />
@@ -550,6 +572,7 @@ function NewSubsystemLifecycleEditor({
   const tW = useTranslations("Projects.wizard");
   const [customName, setCustomName] = useState("");
   const [customValidation, setCustomValidation] = useState(false);
+  usePendingInput(customName);
 
   const templateById = new Map(bootstrap.lifecycle_steps.map((s) => [s.id, s]));
   const customByTid = new Map(spec.custom_steps.map((c) => [c.temp_id, c]));

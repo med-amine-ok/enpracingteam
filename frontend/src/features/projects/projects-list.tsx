@@ -1,7 +1,7 @@
 "use client";
 
 import { useUnitLivery } from "@/features/members/use-members";
-import { FolderKanban, FolderPlus, GitBranch, Layers, Link2, Sparkles, UserRound } from "lucide-react";
+import { FolderKanban, FolderPlus, GitBranch, Layers, Link2, UserRound } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { Alert } from "@/components/ui/alert";
@@ -48,20 +48,12 @@ export function ProjectsList() {
   return (
     <div className="mx-auto max-w-6xl space-y-6">
       <PageHeader eyebrow={t("eyebrow")} title={t("title")} description={t("intro")}>
-        <div className="flex flex-wrap gap-2">
-          {creating.data?.can_use_wizard ? (
-            <Link href="/projects/wizard" className={buttonClassName("secondary", "md")}>
-              <Sparkles className="size-4" aria-hidden="true" />
-              {t("wizardButton")}
-            </Link>
-          ) : null}
-          {creating.data?.can_create ? (
-            <Link href="/projects/new" className={buttonClassName("primary", "md")}>
-              <FolderPlus className="size-4" aria-hidden="true" />
-              {t("newProject")}
-            </Link>
-          ) : null}
-        </div>
+        {creating.data?.can_create ? (
+          <Link href="/projects/wizard" className={buttonClassName("primary", "md")}>
+            <FolderPlus className="size-4" aria-hidden="true" />
+            {t("newProject")}
+          </Link>
+        ) : null}
       </PageHeader>
       <div className="space-y-4">
         <div className="flex flex-wrap items-end justify-between gap-4">

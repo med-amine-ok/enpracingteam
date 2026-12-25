@@ -43,7 +43,7 @@ import { errorText } from "@/lib/error-text";
 import { Button, buttonClassName } from "@/components/ui/button";
 import { useOrgUnits } from "@/features/members/use-members";
 import { CloneBlueprintModal } from "@/features/subsystems/clone-blueprint-modal";
-import { DepartmentsField, departmentChoices } from "./departments-field";
+import { DepartmentsField, departmentChoices, programDepartmentChoices } from "./departments-field";
 import { ProjectTeamPanel } from "./project-team-panel";
 
 type Tab = "tasks" | "subsystems" | "team";
@@ -411,7 +411,15 @@ function ProjectDepartments({ project }: { project: ProjectDetail }) {
     <div className="space-y-3 rounded-lg border border-line p-4">
       {units.data ? (
         <DepartmentsField
-          units={departmentChoices(units.data, project.org_unit.id)}
+          units={
+            project.project_type === "technical"
+              ? programDepartmentChoices(
+                  units.data,
+                  project.org_unit.id,
+                  project.departments.map((unit) => unit.id),
+                )
+              : departmentChoices(units.data, project.org_unit.id)
+          }
           value={chosen}
           onChange={setChosen}
         />

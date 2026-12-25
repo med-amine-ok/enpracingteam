@@ -11,6 +11,7 @@ import { SelectField } from "@/components/ui/select-field";
 import { TextField } from "@/components/ui/text-field";
 import { useMembers } from "@/features/members/use-members";
 import { useSubsystemsList } from "@/features/subsystems/queries";
+import { subsystemLabel } from "@/features/subsystems/subsystem-label";
 import { useRouter } from "@/i18n/navigation";
 import { errorText } from "@/lib/error-text";
 import {
@@ -116,7 +117,7 @@ function DetailFields({
             <option value="">{t("noSubsystem")}</option>
             {(subsystems.data ?? []).map((sub) => (
               <option key={sub.id} value={sub.id}>
-                {sub.name}
+                {details.project ? sub.name : subsystemLabel(sub.name, sub.project.name)}
               </option>
             ))}
           </SelectField>

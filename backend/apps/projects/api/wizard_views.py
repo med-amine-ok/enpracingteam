@@ -5,7 +5,6 @@ from rest_framework import generics, status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from apps.members.permissions import IsClubSystemAdmin
 from apps.projects.api.wizard_serializers import (
     WizardBootstrapResponseSerializer,
     WizardCheckEmailsResponseSerializer,
@@ -17,10 +16,11 @@ from apps.projects.api.wizard_serializers import (
     WizardDraftSerializer,
     WizardStepUpdateResponseSerializer,
     WizardStepUpdateSerializer,
+    WizardValidateInputSerializer,
     WizardValidationResponseSerializer,
 )
 from apps.projects.models import ProjectWizardDraft, WizardDraftStatus
-from apps.projects.permissions import IsDraftOwnerOrSuperuser
+from apps.projects.permissions import CanCreateProjects, IsDraftOwnerOrSuperuser
 from apps.projects.serializers import ProjectSerializer
 from apps.projects.services import (
     ProjectWizardService,
@@ -33,10 +33,10 @@ from apps.projects.views import annotated_project_queryset
 class WizardBootstrapView(APIView):
     """Single-shot catalog load for the Club & Technical Project Creation Wizard."""
 
-    permission_classes = [IsClubSystemAdmin]
+    permission_classes = [CanCreateProjects]
 
     @extend_schema(
-        summary="Load wizard bootstrap catalogs (Club System Admins only)",
+        summary="Load wizard bootstrap catalogs and what the viewer may create",
         responses={200: WizardBootstrapResponseSerializer},
     )
     def get(self, request):
@@ -47,7 +47,7 @@ class WizardBootstrapView(APIView):
 class WizardDraftListCreateView(generics.ListCreateAPIView):
     """List caller's drafts (superuser sees all) or create a new resumable ProjectWizardDraft."""
 
-    permission_classes = [IsClubSystemAdmin]
+    permission_classes = [CanCreateProjects]
     serializer_class = WizardDraftSerializer
     pagination_class = None
 
@@ -211,13 +211,17 @@ class WizardDraftValidateView(APIView):
 
     @extend_schema(
         summary="Run read-only dry-run validation on a project wizard draft",
-        request=None,
+        request=WizardValidateInputSerializer,
         responses={200: WizardValidationResponseSerializer},
     )
     def post(self, request, draft_id):
         draft = get_object_or_404(ProjectWizardDraft, pk=draft_id)
         self.check_object_permissions(request, draft)
-        result = ProjectWizardService.validate_draft(request.user, draft)
+        inp = WizardValidateInputSerializer(data=request.data)
+        inp.is_valid(raise_exception=True)
+        result = ProjectWizardService.validate_draft(
+            request.user, draft, target_status=inp.validated_data.get("target_status")
+        )
         return Response(result, status=status.HTTP_200_OK)
 
 

@@ -252,7 +252,7 @@ CORS_ALLOW_CREDENTIALS = True
 CORS_ALLOWED_ORIGINS = env.list("CORS_ALLOWED_ORIGINS", default=["http://localhost:3000"])
 # The frontend sends X-CSRF-Token (double-submit, see authentication.py) on unsafe methods; the
 # browser blocks those cross-origin requests unless the CORS preflight answer lists the header.
-CORS_ALLOW_HEADERS = (*default_headers, "x-csrf-token")
+CORS_ALLOW_HEADERS = (*default_headers, "x-csrf-token", "idempotency-key")
 CSRF_TRUSTED_ORIGINS = env.list("CSRF_TRUSTED_ORIGINS", default=["http://localhost:3000"])
 
 # --- Redis cache, used for all rate limiting (atomic INCR is why Redis specifically) ---

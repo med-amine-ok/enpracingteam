@@ -29,6 +29,7 @@ from .services import (
     ProjectService,
     give_manager_role,
 )
+from .services.project_service import LAUNCHED_STATUSES
 
 __all__ = [
     "PROJECT_DEPARTMENT",
@@ -454,6 +455,18 @@ class ProjectSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError(
                 {"org_unit_id": _("A Part project must share its parent Program's owning org_unit.")}
             )
+
+        if self.instance is None and org_unit is not None:
+            attrs["season"] = ProjectService.season_for_new_project(parent_project, attrs.get("season"))
+            ProjectService.validate_org_unit_ownership(project_type, hierarchy_role, org_unit, parent_project)
+            if attrs.get("status") in LAUNCHED_STATUSES and attrs.get("project_manager") is None:
+                raise serializers.ValidationError(
+                    {
+                        "project_manager_id": _(
+                            "A designated project_manager_id is required when creating an active or launched project."
+                        )
+                    }
+                )
 
         if (
             self.instance is None

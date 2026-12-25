@@ -352,7 +352,8 @@ describe("Phase 7 deliverable subsystem, FCSS lock, and assignment history", () 
         first_complete_submission_at: "2026-11-20T10:00:00Z",
       }),
     );
-    expect(await screen.findByText("HV Battery & BMS")).toBeInTheDocument();
+    // With its project: another car may have a subsystem of the same name.
+    expect(await screen.findByText("HV Battery & BMS (Voiture 2027)")).toBeInTheDocument();
     expect(screen.getByText("2. Conception CAD")).toBeInTheDocument();
     expect(screen.getByTestId("assignments-locked")).toBeInTheDocument();
 

@@ -559,12 +559,15 @@ class Phase2ProjectWizardTests(APITestCase):
             last_name="Admin",
         )
 
+    def setUp(self):
+        self.client.credentials(HTTP_ACCEPT_LANGUAGE="en")
+
     def as_member(self, member):
         self.client.force_authenticate(member)
 
     def test_wizard_permissions_optimistic_lock_and_email_check(self):
-        # Non-club-admins blocked from bootstrap and drafts
-        for who in (self.t.outsider, self.t.lead, self.t.manager):
+        # Members who may not create a project are blocked from bootstrap and drafts
+        for who in (self.t.outsider, self.t.engineer, self.t.lead):
             self.as_member(who)
             self.assertEqual(self.client.get("/api/projects/wizard/bootstrap/").status_code, 403)
             self.assertEqual(self.client.post("/api/projects/wizard/drafts/", {}, format="json").status_code, 403)
@@ -889,7 +892,6 @@ class Phase2ProjectWizardTests(APITestCase):
                             "scope": RoleScope.TECHNICAL,
                             "permission_group_id": self.members_group.id,
                             "org_unit_ref": "tmp-org-av",
-                            "subsystem_ref": "tmp-sub-2",
                         },
                     ]
                 },
@@ -968,10 +970,10 @@ class Phase2ProjectWizardTests(APITestCase):
         self.assertEqual(proj.org_unit.type, OrgUnitType.TECHNICAL_TEAM)
         self.assertEqual(Subsystem.objects.filter(project=proj).count(), 3)
         self.assertEqual(MemberSubsystem.objects.filter(subsystem__project=proj).count(), 2)
-        # Subsystem-scoped Role (C4 -> C5 ordering) persisted cleanly!
+        # A role belongs to a department, never to a subsystem.
         av_role = Role.objects.get(project=proj, name="Avionics Engineer")
         self.assertEqual(av_role.org_unit.name, "Avionics")
-        self.assertEqual(av_role.subsystem.name, "IMU Module")
+        self.assertIsNone(av_role.subsystem)
         # Multi-subsystem ProjectMember rows with SAME role_ref succeeded without unique clash!
         self.assertEqual(
             ProjectMember.objects.filter(project=proj, member=self.t.engineer, role_ref=av_role, is_active=True).count(),
@@ -1060,8 +1062,10 @@ class Phase2ProjectWizardTests(APITestCase):
         self.assertEqual(club_org.json()["step_errors"], [], club_org.json())
         cv = club_org.json()["draft"]["version"]
 
-        # Missing head & member in the new club pole -> blocked at /validate/ and /commit/!
-        val_missing = self.client.post(f"/api/projects/wizard/drafts/{cid}/validate/").json()
+        # Missing head & member in the new club pole, and no manager for an active project -> blocked!
+        val_missing = self.client.post(
+            f"/api/projects/wizard/drafts/{cid}/validate/", {"target_status": "active"}, format="json"
+        ).json()
         self.assertFalse(val_missing["is_valid"])
         err_fields = {e["field"] for e in val_missing["errors"]}
         self.assertIn("department_head", err_fields)
@@ -1101,7 +1105,7 @@ class Phase2ProjectWizardTests(APITestCase):
         self.assertTrue(any(e["field"] == "parent_project_id" for e in bad_parent.json()["step_errors"]))
         tv = bad_parent.json()["draft"]["version"]
 
-        # Set Program -> pick existing FS Team + Electronics -> then switch to mode='new'!
+        # A Program on an existing team is refused; switching to its own new unit drops the stale departments.
         s1 = self.client.patch(
             f"/api/projects/wizard/drafts/{tid}/steps/basics/",
             {"version": tv, "data": {"name": "New Rover", "project_type": "technical", "hierarchy_role": "program"}},
@@ -1113,6 +1117,7 @@ class Phase2ProjectWizardTests(APITestCase):
             {"version": tv, "data": {"mode": "existing", "existing_org_unit_id": self.t.fs_team.id}},
             format="json",
         )
+        self.assertTrue(any(e["field"] == "mode" for e in s2.json()["step_errors"]))
         tv = s2.json()["draft"]["version"]
         s3 = self.client.patch(
             f"/api/projects/wizard/drafts/{tid}/steps/child_departments/",
@@ -1209,9 +1214,11 @@ class Phase2ProjectWizardTests(APITestCase):
         val_tech = self.client.post(f"/api/projects/wizard/drafts/{tid}/validate/").json()
         self.assertFalse(val_tech["is_valid"])
         err_msgs = " ".join(e["message"] for e in val_tech["errors"])
-        self.assertIn("Charter Art. 14", err_msgs)
-        self.assertIn("Head of Department", err_msgs)
-        self.assertIn("Robotic Arm", err_msgs)
+        self.assertIn("Charter, art. 14", err_msgs)
+        # The head and the people of a Program's subsystems can be added later.
+        warn_msgs = " ".join(w["message"] for w in val_tech["warnings"])
+        self.assertIn("“Robotics” has no head yet.", warn_msgs)
+        self.assertIn("Robotic Arm", warn_msgs)
         # Preview tree reflects the automatic Team Board + new Robotics department, custom 2-step lifecycle, and missing-member flags!
         tree_dept = next(d for d in val_tech["preview_tree"]["departments"] if d["ref"] == "tmp-org-d1")
         self.assertTrue(tree_dept["is_new"])
@@ -1455,7 +1462,7 @@ class Phase2ProjectWizardTests(APITestCase):
 
         r1 = self.client.patch(
             f"/api/projects/wizard/drafts/{did}/steps/basics/",
-            {"version": v, "data": {"name": "FS Board Car", "code": "fs-board-car", "project_type": "technical", "hierarchy_role": "program", "season_id": self.season.id}},
+            {"version": v, "data": {"name": "FS Board Car", "code": "fs-board-car", "project_type": "technical", "hierarchy_role": "part", "parent_project_id": self.t.ev.id}},
             format="json",
         )
         v = r1.json()["draft"]["version"]
@@ -1472,7 +1479,7 @@ class Phase2ProjectWizardTests(APITestCase):
         )
         v = r3.json()["draft"]["version"]
 
-        # Program Team Board with ONLY its mandatory Team Lead (no Team Manager / 2nd member) -> VALID!
+        # The Team Board of a Part, listed with one of its admins only: the others come with it -> VALID!
         r6_one = self.client.patch(
             f"/api/projects/wizard/drafts/{did}/steps/members_assignments/",
             {
@@ -1966,59 +1973,28 @@ class ProjectClassificationProgramPartContainmentTests(APITestCase):
             403,
         )
 
-    def test_season_scoped_program_uniqueness_on_technical_team(self):
+    def test_a_program_has_its_own_unit_whatever_the_season(self):
         from rest_framework.exceptions import ValidationError as DRFValidationError
 
         from apps.projects.services import ProjectService
 
-        # Same technical_team + same season -> rejected uniformly for BOTH MATE ROV and Formula Student!
-        for team_unit, dup_name in (
-            (self.rov_team, "Duplicate ROV 2027 Program"),
-            (self.t.fs_team, "Duplicate FS 2027 Program"),
-        ):
-            with self.assertRaises(DRFValidationError) as ctx:
-                ProjectService.create(
-                    self.t.admin,
-                    {
-                        "name": dup_name,
-                        "project_type": ProjectType.TECHNICAL,
-                        "hierarchy_role": ProjectHierarchyRole.PROGRAM,
-                        "org_unit": team_unit,
-                        "season": self.season_27,
-                        "project_manager": self.t.manager,
-                        "status": ProjectStatus.PLANNED,
-                    },
-                )
-            self.assertIn("org_unit_id", ctx.exception.detail)
-
-        # Different season on same technical_team -> allowed for BOTH MATE ROV and Formula Student!
-        fs_28 = ProjectService.create(
-            self.t.admin,
-            {
-                "name": "Formula Student 2028 Program",
-                "project_type": ProjectType.TECHNICAL,
-                "hierarchy_role": ProjectHierarchyRole.PROGRAM,
-                "org_unit": self.t.fs_team,
-                "season": self.season_28,
-                "project_manager": self.t.manager,
-                "status": ProjectStatus.PLANNED,
-            },
-        )
-        self.assertEqual(fs_28.hierarchy_role, ProjectHierarchyRole.PROGRAM)
-
-        rov_28 = ProjectService.create(
-            self.t.admin,
-            {
-                "name": "MATE ROV 2028 Program",
-                "project_type": ProjectType.TECHNICAL,
-                "hierarchy_role": ProjectHierarchyRole.PROGRAM,
-                "org_unit": self.rov_team,
-                "season": self.season_28,
-                "project_manager": self.t.manager,
-                "status": ProjectStatus.PLANNED,
-            },
-        )
-        self.assertEqual(rov_28.hierarchy_role, ProjectHierarchyRole.PROGRAM)
+        # A new season is a new Program with a new unit: a team that has its Program takes no other one.
+        for team_unit in (self.rov_team, self.t.fs_team):
+            for season in (self.season_27, self.season_28):
+                with self.assertRaises(DRFValidationError) as ctx:
+                    ProjectService.create(
+                        self.t.admin,
+                        {
+                            "name": f"Another Program {season.code}",
+                            "project_type": ProjectType.TECHNICAL,
+                            "hierarchy_role": ProjectHierarchyRole.PROGRAM,
+                            "org_unit": team_unit,
+                            "season": season,
+                            "project_manager": self.t.manager,
+                            "status": ProjectStatus.PLANNED,
+                        },
+                    )
+                self.assertIn("org_unit_id", ctx.exception.detail)
 
         # Child Part under existing active Program on technical_team -> allowed!
         rov_part = ProjectService.create(
@@ -2102,6 +2078,9 @@ class ProgramTeamBoardGovernanceTests(APITestCase):
             is_leadership=True,
             is_system_seeded=True,
         )
+
+    def setUp(self):
+        self.client.credentials(HTTP_ACCEPT_LANGUAGE="en")
 
     def test_direct_program_creation_enforces_team_board_and_mandatory_team_lead_without_redundancy(self):
         from rest_framework.exceptions import ValidationError as DRFValidationError
@@ -2360,7 +2339,7 @@ class ProgramTeamBoardGovernanceTests(APITestCase):
             format="json",
         )
         v = r_same.json()["draft"]["version"]
-        self.assertTrue(any("distinct" in e["message"].lower() for e in r_same.json()["step_errors"]))
+        self.assertTrue(any("two different people" in e["message"] for e in r_same.json()["step_errors"]))
 
         # 4b. Assigning conflicting PM != Team Lead -> rejected!
         r_conflict = self.client.patch(

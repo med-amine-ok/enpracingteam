@@ -9,7 +9,6 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from apps.members.access import is_club_system_admin
 from apps.subsystems.models import Subsystem
 from apps.tasks.models import UNRESOLVED, Task, TaskStatus
 
@@ -267,7 +266,7 @@ class ProjectViewSet(
                 ),
                 "can_name_manager": serializers.BooleanField(help_text="May name the project manager (club admins)."),
                 "can_use_wizard": serializers.BooleanField(
-                    help_text="May launch the resumable multi-step Project Creation Wizard (club system admins)."
+                    help_text="May open the project creation wizard (same people as can_create)."
                 ),
             },
         ),
@@ -281,7 +280,7 @@ class ProjectViewSet(
                 "can_create": can_create,
                 "unit_ids": sorted(access.project_unit_ids()) if can_create else [],
                 "can_name_manager": access.is_admin or bool(access.ctx.team_admin_root_ids),
-                "can_use_wizard": is_club_system_admin(request.user),
+                "can_use_wizard": can_create,
             }
         )
 
