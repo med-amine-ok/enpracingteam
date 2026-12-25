@@ -10,10 +10,10 @@ from ..models import (
     Action, Assignment, DeliverableStatus, EntityType, FcssMember, FirstCompleteSubmissionSnapshot, QualityDataStatus,
     QualityInput, Review, ReviewDecision, ReviewRevisionRequest, Submission, SubmissionEvidence,
 )
-from . import dependencies, notify, work_orders
+from . import blockers, dependencies, notify, work_orders
 from .activity import log, scoring_audit
 from .common import refuse
-from .deliverables import locked, set_status
+from .deliverables import finish_progress, locked, set_status
 
 SUBMITTABLE = (DeliverableStatus.IN_PROGRESS, DeliverableStatus.REVISION_REQUESTED)
 
@@ -131,10 +131,12 @@ def review(access, submission, data):
             deliverable=deliverable)
         notify.deliverable_event("deliverable_revision_requested", deliverable, notify.assignees(deliverable), actor)
         return review
+    finish_progress(actor, deliverable)
     set_status(actor, deliverable, DeliverableStatus.VALIDATED, action=Action.VALIDATED)
     log(EntityType.REVIEW, review.pk, Action.VALIDATED, actor, reason=review.review_note, deliverable=deliverable)
     if data.get("raw_quality") is not None:
         set_quality(actor, deliverable, data["raw_quality"], QualityDataStatus.COMPLETE, "")
+    blockers.close_open(actor, deliverable, validated=True)
     dependencies.evaluate_from(deliverable, actor)
     work_orders.follow_deliverables(deliverable.work_order, actor)
     notify.deliverable_event("deliverable_validated", deliverable, notify.assignees(deliverable), actor)

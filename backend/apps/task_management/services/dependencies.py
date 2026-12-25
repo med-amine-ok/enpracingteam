@@ -5,7 +5,7 @@ from django.db.models import Q
 from rest_framework.exceptions import PermissionDenied
 
 from ..models import (
-    Action, Deliverable, DeliverableStatus, DepProposalAction, DependencyLink, DependencyMilestoneRelease,
+    Action, BlockerStatus, Deliverable, DeliverableStatus, DepProposalAction, DependencyLink, DependencyMilestoneRelease,
     DependencyProposal, DependencyState, EntityType, FirstCompleteSubmissionSnapshot, LinkStatus, LinkType,
     ManualDependencyReleaseAudit, ProposalStatus, ReleaseCondition, ReliefInterval, ReliefStatus,
 )
@@ -161,10 +161,19 @@ def decide(actor, proposal, approve, note=""):
                 proposal.proposed_prerequisite, proposal.proposed_dependent,
                 proposal.proposed_link_type, condition, milestone, exclude_link_id=link.pk,
             )
+            changed = (link.link_type, link.release_condition, link.release_milestone_id) != (
+                proposal.proposed_link_type, condition, milestone.pk if milestone else None
+            )
             link.link_type = proposal.proposed_link_type
             link.release_condition = condition
             link.release_milestone = milestone
-            link.save(update_fields=["link_type", "release_condition", "release_milestone", "updated_at"])
+            # Released under the earlier condition: it waits again unless the new one is met too. A Head's manual
+            # release stays (§10, rule 6).
+            if changed and link.released_at and not link.manually_released and not condition_met(link):
+                link.released_at = None
+            link.save(update_fields=[
+                "link_type", "release_condition", "release_milestone", "released_at", "updated_at",
+            ])
             if condition == ReleaseCondition.MILESTONE_COMPLETED and milestone is not None:
                 DependencyMilestoneRelease.objects.update_or_create(
                     dependency_link=link,
@@ -354,6 +363,8 @@ def claim(actor, deliverable, data):
         refuse("Relief comes only from a blocking dependency of this Deliverable (§9.2).", "dependency_link")
     if blocker and blocker.deliverable_id != deliverable.pk:
         refuse("This blocker concerns another Deliverable.", "blocker")
+    if blocker and blocker.status == BlockerStatus.CANCELLED:
+        refuse("This blocker is cancelled: it gives no relief.", "blocker")
     if link and blocker is None and link.link_status != LinkStatus.ACTIVE and not link.released_at:
         refuse("This dependency was cancelled before it was released.", "dependency_link")
     if data["waiting_started_at"] < data["needed_at"]:
@@ -379,6 +390,8 @@ def approve_relief(actor, interval, start, end, note=""):
         refuse("Relief is granted only when the team had done the work it could and the missing prerequisite "
                "directly prevented progress; otherwise reject the claim.")
     if interval.blocker_id:
+        if interval.blocker.status == BlockerStatus.CANCELLED:
+            refuse("This blocker is cancelled: it gives no relief.")
         validation = getattr(interval.blocker, "validation", None)
         if validation is None or not validation.impact_confirmed:
             refuse("Validate the blocker's impact on delivery first.")

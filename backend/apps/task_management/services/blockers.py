@@ -1,14 +1,17 @@
 """Blockers (specification §11). A blocker report never lowers anything and never moves a deadline by itself."""
 
+from datetime import timedelta
+
 from django.db import transaction
 
 from ..models import (
     Action, Blocker, BlockerImpact, BlockerInvolvement, BlockerResolution, BlockerStatus, BlockerValidation,
-    Deliverable, EntityType, ExecutionState, InvolvementRole,
+    Deliverable, DeliverableStatus, EntityType, ExecutionState, InvolvementRole, ReliefInterval,
+    ReliefStatus,
 )
-from . import notify
+from . import dependencies, notify
 from .activity import log
-from .common import now, refuse, require_reason
+from .common import club_day, now, refuse, require_reason
 
 EDITABLE = ("severity", "impact", "description", "required_action", "responsible_unit", "resolver", "origin")
 
@@ -44,6 +47,11 @@ def report(actor, data):
     """Any member reports an obstacle; no approval needed (§11.3)."""
     deliverable = data.get("deliverable")
     if deliverable is not None:
+        deliverable = data["deliverable"] = Deliverable.objects.select_for_update(of=("self",)).select_related(
+            "work_order"
+        ).get(pk=deliverable.pk)
+        if deliverable.status in (DeliverableStatus.VALIDATED, DeliverableStatus.CANCELLED):
+            refuse("This Deliverable is validated or cancelled: nothing blocks it any more.", "deliverable")
         data["work_order"] = deliverable.work_order
     if data.get("milestone") and data["milestone"].deliverable_id != getattr(deliverable, "pk", None):
         refuse("The Milestone must belong to the affected Deliverable.", "milestone")
@@ -130,6 +138,17 @@ def cancel(actor, blocker, reason):
     return blocker
 
 
+def close_open(actor, deliverable, *, validated, reason=""):
+    """A finished Deliverable is no longer blocked: its open blockers are resolved once it is validated, which
+    leaves their impact to confirm, and cancelled with it if it is cancelled."""
+    for blocker in Blocker.objects.filter(deliverable=deliverable, status=BlockerStatus.OPEN).order_by("pk"):
+        if validated:
+            resolve(actor, blocker, "Closed automatically: the Deliverable was validated.")
+        else:
+            cancel(actor, blocker, f"Closed automatically: the Deliverable was cancelled. {reason}".strip())
+    refresh_execution(deliverable)
+
+
 @transaction.atomic
 def validate_impact(actor, blocker, confirmed, note="", *, relief_approved=False, relief_days=0):
     """The Head's verdict on the blocker's real impact on delivery, required before any relief (§11.3).
@@ -137,12 +156,16 @@ def validate_impact(actor, blocker, confirmed, note="", *, relief_approved=False
     blocker = locked(blocker)
     if hasattr(blocker, "validation"):
         refuse("This blocker's impact is already validated.")
+    if blocker.status == BlockerStatus.CANCELLED:
+        refuse("This blocker is cancelled: it has no impact to confirm and gives no relief.")
     if confirmed and blocker.deliverable_id is None:
         refuse("Relief concerns a Deliverable: this blocker is on a Work Order.")
     eff_relief_approved = bool(confirmed and relief_approved)
     eff_relief_days = int(relief_days or 0) if eff_relief_approved else 0
     if eff_relief_days < 0:
         refuse("Relief days cannot be negative.", "relief_days")
+    if eff_relief_approved and eff_relief_days == 0:
+        refuse("Give the number of relief days, 1 or more.", "relief_days")
     validation = BlockerValidation.objects.create(
         blocker=blocker, validated_by=actor, impact_confirmed=confirmed, impact_note=note or "",
         relief_approved=eff_relief_approved, relief_days=eff_relief_days,
@@ -151,7 +174,32 @@ def validate_impact(actor, blocker, confirmed, note="", *, relief_approved=False
     log(EntityType.BLOCKER, blocker.pk, Action.IMPACT_VALIDATED, actor,
         new={"impact_confirmed": confirmed, "relief_approved": eff_relief_approved, "relief_days": eff_relief_days},
         reason=note, deliverable=blocker.deliverable, work_order=blocker.work_order)
+    if eff_relief_approved:
+        grant_relief(actor, blocker, eff_relief_days, note)
     return validation
+
+
+def grant_relief(actor, blocker, days, note=""):
+    """Moves the Deliverable's deadline by the days approved with the blocker's impact. They count from the day it
+    was reported, as an approved ReliefInterval: days already relieved for another reason count once (§9.4)."""
+    deliverable = blocker.deliverable
+    start = club_day(blocker.reported_at)
+    end = start + timedelta(days=days)
+    before = deliverable.effective_deadline
+    interval = ReliefInterval.objects.create(
+        deliverable=deliverable, blocker=blocker, needed_at=start, waiting_started_at=start,
+        impact_description=blocker.description, team_ready=True, directly_prevented=True,
+        status=ReliefStatus.APPROVED, claimed_by=blocker.reported_by, approved_start=start, approved_end=end,
+        approved_days=days, decided_by=actor, decided_at=now(), decision_note=note or "",
+    )
+    dependencies.recompute_relief(deliverable)
+    log(EntityType.RELIEF, interval.pk, Action.RELIEF_APPROVED, actor, old={"effective_deadline": before},
+        new={"approved_start": start, "approved_end": end, "days": days,
+             "effective_deadline": deliverable.effective_deadline},
+        reason=note, deliverable=deliverable)
+    notify.deliverable_event("relief_approved", deliverable, notify.assignees(deliverable), actor,
+                             effective_deadline=str(deliverable.effective_deadline))
+    return interval
 
 
 @transaction.atomic

@@ -10,13 +10,15 @@ from ..models import (
     DeliverableStatus, EntityType, FirstCompleteSubmissionSnapshot, Milestone, MilestoneHistory, ProposalStatus,
     RUNNING_WO_STATUSES, WorkOrder, WorkOrderStatus,
 )
-from . import _subsystem_helpers, dependencies, formulas, notify, work_orders
+from . import _subsystem_helpers, blockers, dependencies, formulas, notify, work_orders
 from .activity import log
 from .common import now, refuse, require_reason
 
 OFFICIAL_FIELDS = (
     "title", "description", "acceptance_criteria", "start_date", "original_deadline", "subsystem", "lifecycle_step",
 )
+# What its author may send for a decision: a draft, or a rejected proposal once corrected.
+RESUBMITTABLE = (ProposalStatus.DRAFT, ProposalStatus.REJECTED)
 CLOSED = (DeliverableStatus.CANCELLED, DeliverableStatus.VALIDATED)
 # Cancellation (§4.3 rule 4; §17.3 left open): not while a submission awaits its review, and a validated
 # Deliverable must first be reopened (an explicit, audited action).
@@ -136,13 +138,26 @@ def propose(actor, work_order, data, *, justification="", submit=True):
 @transaction.atomic
 def submit_proposal(actor, deliverable):
     deliverable = locked(deliverable)
-    if deliverable.proposed_by_id != actor.pk or deliverable.proposal_status != ProposalStatus.DRAFT:
-        refuse("Only its author submits a draft proposal.")
+    if deliverable.proposed_by_id != actor.pk or deliverable.proposal_status not in RESUBMITTABLE:
+        refuse("Only its author submits a draft or rejected proposal.")
+    open_work_order(deliverable.work_order)
+    again = deliverable.proposal_status == ProposalStatus.REJECTED
     deliverable.proposal_status = ProposalStatus.PENDING_REVIEW
     deliverable.proposal_submitted_at = now()
-    deliverable.save(update_fields=["proposal_status", "proposal_submitted_at", "updated_at"])
+    # The earlier decision stays in the activity log.
+    deliverable.proposal_decided_at = None
+    deliverable.proposal_decided_by = None
+    deliverable.proposal_note = ""
+    deliverable.save(update_fields=[
+        "proposal_status", "proposal_submitted_at", "proposal_decided_at", "proposal_decided_by", "proposal_note",
+        "updated_at",
+    ])
+    if again:
+        log(EntityType.DELIVERABLE, deliverable.pk, Action.PROPOSED, actor, new=values(deliverable),
+            deliverable=deliverable)
     DeliverableProposal.objects.filter(deliverable=deliverable).update(
-        status=ProposalStatus.PENDING_REVIEW, proposed_title=deliverable.title, proposed_desc=deliverable.description,
+        status=ProposalStatus.PENDING_REVIEW, decided_by=None, decided_at=None, decision_note="",
+        proposed_title=deliverable.title, proposed_desc=deliverable.description,
         proposed_criteria=deliverable.acceptance_criteria, proposed_deadline=deliverable.original_deadline,
     )
     notify.deliverable_event(
@@ -229,8 +244,10 @@ def update(actor, deliverable, data, *, reason=""):
     deliverable = locked(deliverable)
     if deliverable.status in CLOSED:
         refuse("A validated or cancelled Deliverable no longer changes.")
-    if deliverable.proposal_status in (ProposalStatus.REJECTED, ProposalStatus.CANCELLED):
-        refuse("A rejected or cancelled proposal no longer changes.")
+    if deliverable.proposal_status == ProposalStatus.CANCELLED:
+        refuse("A cancelled proposal no longer changes.")
+    if deliverable.proposal_status == ProposalStatus.REJECTED and deliverable.proposed_by_id != actor.pk:
+        refuse("Only its author corrects a rejected proposal.")
     data = dict(data)
     if "subsystem" in data or "lifecycle_step" in data:
         work_order = deliverable.work_order
@@ -344,18 +361,25 @@ def set_status(actor, deliverable, status, reason="", action=Action.STATUS_CHANG
         reason=reason, deliverable=deliverable)
 
 
-@transaction.atomic
-def mark_ready(actor, deliverable):
-    deliverable = locked(deliverable)
-    if deliverable.status != DeliverableStatus.DRAFT or not deliverable.is_official:
-        refuse("Only an official draft becomes ready.")
-    missing = [
+def missing_for_ready(deliverable):
+    """What an official draft still needs before its members can start it."""
+    return [
         label for label, ok in (
             ("acceptance criteria", deliverable.acceptance_criteria.strip()),
             ("start date", deliverable.start_date), ("deadline", deliverable.original_deadline),
             ("an assigned member", deliverable.assignments.filter(is_active=True).exists()),
         ) if not ok
     ]
+
+
+@transaction.atomic
+def mark_ready(actor, deliverable):
+    deliverable = locked(deliverable)
+    if deliverable.status == DeliverableStatus.READY:
+        return deliverable  # already done, by the activation of its Work Order for example
+    if deliverable.status != DeliverableStatus.DRAFT or not deliverable.is_official:
+        refuse("Only an official draft becomes ready.")
+    missing = missing_for_ready(deliverable)
     if missing:
         refuse("Before it is ready, set: " + ", ".join(missing) + ".")
     set_status(actor, deliverable, DeliverableStatus.READY)
@@ -412,6 +436,7 @@ def close(actor, deliverable, reason, *, share_weight=True):
     if share_weight:
         redistribute(actor, deliverable, reason)
     dependencies.cancel_links_of(actor, deliverable, reason, incoming=True)
+    blockers.close_open(actor, deliverable, validated=False, reason=reason)
     notify.deliverable_event("deliverable_cancelled", deliverable, recipients, actor)
 
 
@@ -464,6 +489,19 @@ def update_progress(actor, deliverable, progress, note=""):
             "deliverable_finished", deliverable, notify.heads_of(deliverable.work_order.department), actor
         )
     return deliverable
+
+
+def finish_progress(actor, deliverable):
+    """Validated work is done: its progress is 100 %, whatever the last estimate of the team was."""
+    if deliverable.progress == 100:
+        return
+    old = deliverable.progress
+    deliverable.progress = 100
+    deliverable.progress_updated_at = now()
+    deliverable.save(update_fields=["progress", "progress_updated_at", "updated_at"])
+    DeliverableProgressLog.objects.create(deliverable=deliverable, progress_pct=100, recorded_by=actor)
+    log(EntityType.DELIVERABLE, deliverable.pk, Action.PROGRESS_UPDATED, actor, old={"progress": old},
+        new={"progress": 100}, deliverable=deliverable)
 
 
 # --- Assignments (§4.5, D-4 hard FCSS freeze) ---

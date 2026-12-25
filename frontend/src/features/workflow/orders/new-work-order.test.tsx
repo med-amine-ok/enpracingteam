@@ -4,7 +4,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fetchMe } from "@/features/auth/api";
 import { fetchMembers, fetchOrgUnits } from "@/features/members/api";
 import { fetchSubsystemsList } from "@/features/subsystems/api";
-import { createWorkOrder, fetchSeasons, fetchWorkMe, fetchWorkProjects } from "@/features/workflow/api";
+import {
+  createWorkOrder,
+  fetchSeasons,
+  fetchWorkMe,
+  fetchWorkProjects,
+  type ProjectProgress,
+} from "@/features/workflow/api";
 import { me, unit } from "@/test/fixtures";
 import { renderWithProviders } from "@/test/render";
 import { workMe, workOrderDetail } from "./test-fixtures";
@@ -69,6 +75,18 @@ describe("NewWorkOrder", () => {
     await user.type(screen.getByLabelText("Titre"), "Aéro arrière");
     await user.click(screen.getByRole("button", { name: "Enregistrer en brouillon" }));
     expect(createWorkOrder).toHaveBeenCalledWith(expect.objectContaining({ submit: false }), true);
+  });
+
+  it("offers only the subsystems of the chosen project itself, the only ones a Work Order accepts", async () => {
+    vi.mocked(fetchWorkMe).mockResolvedValue(workMe());
+    vi.mocked(fetchWorkProjects).mockResolvedValue([{ id: 7, name: "Formula Student 2027" } as ProjectProgress]);
+    const user = userEvent.setup();
+    renderWithProviders(<NewWorkOrder />);
+    await user.selectOptions(await screen.findByLabelText("Département"), "10");
+    await user.selectOptions(screen.getByLabelText(/^Projet/), "7");
+    await vi.waitFor(() =>
+      expect(fetchSubsystemsList).toHaveBeenLastCalledWith({ org_unit: 10, project: 7, direct_only: true }),
+    );
   });
 
   it("creates an official Work Order in a department the viewer heads", async () => {

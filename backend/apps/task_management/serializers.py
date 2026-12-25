@@ -253,7 +253,8 @@ def work_order_rights(access, work_order):
     head = access.heads(work_order.department_id)
     open_ = work_order.status not in (WorkOrderStatus.COMPLETED, WorkOrderStatus.CANCELLED)
     pending = work_order.proposal_status == ProposalStatus.PENDING_REVIEW
-    draft = work_order.proposal_status == ProposalStatus.DRAFT
+    sendable = work_order.proposal_status in (ProposalStatus.DRAFT, ProposalStatus.REJECTED)
+    rejected = work_order.proposal_status == ProposalStatus.REJECTED
     mine = work_order.proposed_by_id == access.user.pk
     active = [item for item in work_order.deliverables.all() if item.is_active]
     can_complete = (
@@ -265,10 +266,10 @@ def work_order_rights(access, work_order):
     )
     return {
         "edit": open_
-        and (head or (mine and (draft or pending)))
-        and work_order.proposal_status not in (ProposalStatus.REJECTED, ProposalStatus.CANCELLED),
+        and ((head and not rejected) or (mine and (sendable or pending)))
+        and work_order.proposal_status != ProposalStatus.CANCELLED,
         "decide": head and pending and not mine,
-        "submit_proposal": mine and draft,
+        "submit_proposal": mine and sendable,
         "plan": head and open_ and work_order.is_official,
         "activate": head and work_order.is_official and work_order.status in (WorkOrderStatus.DRAFT, WorkOrderStatus.PLANNING),
         "complete": can_complete,
@@ -546,13 +547,17 @@ def deliverable_rights(access, deliverable):
     official = deliverable.is_official
     pending = deliverable.proposal_status == ProposalStatus.PENDING_REVIEW
     mine = deliverable.proposed_by_id == access.user.pk
+    sendable = deliverable.proposal_status in (ProposalStatus.DRAFT, ProposalStatus.REJECTED)
+    rejected = deliverable.proposal_status == ProposalStatus.REJECTED
     running = work_order.status in RUNNING_WO_STATUSES
     contributor = any(a.member_id == access.user.pk and a.is_contributor for a in deliverable.assignments.all())
     fcss_frozen = getattr(deliverable, "first_complete", None) is not None
     return {
-        "edit": open_ and (head or (mine and deliverable.proposal_status in (ProposalStatus.DRAFT, ProposalStatus.PENDING_REVIEW))),
+        "edit": open_ and ((head and not rejected) or (mine and (sendable or pending))),
         "decide": head and pending and not mine,
-        "submit_proposal": mine and deliverable.proposal_status == ProposalStatus.DRAFT,
+        "submit_proposal": mine and sendable and work_order.status not in (
+            WorkOrderStatus.COMPLETED, WorkOrderStatus.CANCELLED
+        ),
         "assign": head and open_ and official and not fcss_frozen,
         "mark_ready": head and official and status == DeliverableStatus.DRAFT,
         "start": (head or assigned) and running and status in (DeliverableStatus.READY, DeliverableStatus.REVISION_REQUESTED),
@@ -574,7 +579,7 @@ def deliverable_rights(access, deliverable):
         "propose_dependency": official and status != DeliverableStatus.CANCELLED,
         "claim_relief": (head or assigned) and official,
         "decide_relief": head,
-        "report_blocker": (head or assigned) and official and status != DeliverableStatus.CANCELLED,
+        "report_blocker": (head or assigned) and official and open_,
         **(
             {"enter_quality": True}
             if access.can_enter_quality(work_order.department_id)
@@ -959,7 +964,9 @@ class WorkBlockerSerializer(serializers.ModelSerializer):
             "edit": open_ and (head or blocker.reported_by_id == access.user.pk),
             "resolve": open_ and (head or blocker.resolver_id == access.user.pk),
             "cancel": open_ and (head or blocker.reported_by_id == access.user.pk),
-            "validate_impact": head and getattr(blocker, "validation", None) is None,
+            "validate_impact": (
+                head and getattr(blocker, "validation", None) is None and blocker.status != BlockerStatus.CANCELLED
+            ),
             "manage_involvement": open_ and head,
         }
 
