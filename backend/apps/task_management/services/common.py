@@ -1,6 +1,10 @@
+from datetime import timedelta
+
 from django.db import connection
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError
+
+WEEKEND = {4, 5}  # Friday and Saturday in Algeria (Monday is 0)
 
 
 def refuse(message, field="detail"):
@@ -21,6 +25,16 @@ def now():
 def club_day(moment):
     """The day of `moment` in the club's timezone (Africa/Algiers): days are counted there (plan OQ-2)."""
     return timezone.localdate(moment)
+
+
+def working_days_between(start, end):
+    """The working days after `start`, up to `end` included."""
+    days, day = 0, start
+    while day < end:
+        day += timedelta(days=1)
+        if day.weekday() not in WEEKEND:
+            days += 1
+    return days
 
 
 def lock_dependency_graph():

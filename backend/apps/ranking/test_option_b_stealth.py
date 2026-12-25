@@ -201,6 +201,23 @@ class OptionBStrictRankingStealthTests(APITestCase):
                 for leak in ("ranking", "classement", "team manager", "scoring"):
                     self.assertNotIn(leak, body_lower, f"Leaked '{leak}' to {actor.email} on {path}")
 
+    def test_only_the_head_of_that_department_gives_a_blind_quality_mark(self):
+        from apps.task_management.access import Access
+
+        fs, rov = self.fs_elec.pk, self.rov_mech.pk
+        media, ops = self.dept_media.pk, self.dept_ops.pk
+        may = {
+            self.tech_head: {fs}, self.club_head: {media}, self.ops_head: {ops}, self.fs_team_lead: {fs},
+            self.fs_team_mgr: {fs}, self.superuser: {fs, rov, media, ops},
+            # The Team Board leads departments, a club admin leads them all: neither is their Head.
+            self.chief_eng: set(), self.workshop_lead: set(), self.club_admin: set(), self.treasurer: set(),
+            self.regular: set(),
+        }
+        for actor, expected in may.items():
+            access = Access(actor)
+            allowed = {pk for pk in (fs, rov, media, ops) if access.marks_on_validation(pk)}
+            self.assertEqual(allowed, expected, actor.email)
+
     def test_zero_indirect_ranking_leaks_across_me_sheet_tasks_work_reports_roles_and_notifications(self):
         for actor in self.unauthorized_users:
             self.auth(actor)

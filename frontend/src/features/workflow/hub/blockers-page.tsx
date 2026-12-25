@@ -3,7 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
 import { useSearchParams } from "next/navigation";
-import { useTranslations } from "next-intl";
+import { useNow, useTranslations } from "next-intl";
 import { useId, useMemo, useState } from "react";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -12,9 +12,11 @@ import { Card, LinesPlaceholder } from "@/components/ui/card";
 import { LoadError } from "@/components/ui/load-error";
 import { Segmented } from "@/components/ui/segmented";
 import { SelectField } from "@/components/ui/select-field";
+import { TextField } from "@/components/ui/text-field";
 import { useMe } from "@/features/auth/use-me";
 import { useMembers, useOrgUnits } from "@/features/members/use-members";
 import { Link } from "@/i18n/navigation";
+import { clubToday } from "@/lib/dates";
 import {
   BLOCKER_IMPACTS,
   BLOCKER_ORIGINS,
@@ -121,6 +123,8 @@ function ReportForm({ onClose }: { onClose: () => void }) {
   const [description, setDescription] = useState("");
   const [requiredAction, setRequiredAction] = useState("");
   const [previous, setPrevious] = useState("");
+  const [knownSince, setKnownSince] = useState("");
+  const today = clubToday(useNow());
   const targetQuery: BlockerQuery = target
     ? target.kind === "deliverable"
       ? { deliverable: target.id, status: "resolved" }
@@ -143,6 +147,7 @@ function ReportForm({ onClose }: { onClose: () => void }) {
         impact,
         description: description.trim(),
         required_action: requiredAction.trim(),
+        known_since: knownSince || null,
       }),
     onSuccess: async () => {
       onClose();
@@ -206,6 +211,13 @@ function ReportForm({ onClose }: { onClose: () => void }) {
         </div>
         <TextArea label={t("blockers.description")} value={description} onChange={setDescription} required rows={3} />
         <TextArea label={t("blockers.requiredAction")} value={requiredAction} onChange={setRequiredAction} required />
+        <TextField
+          label={t("blockers.knownSinceOptional")}
+          type="date"
+          max={today}
+          value={knownSince}
+          onChange={(event) => setKnownSince(event.target.value)}
+        />
         {target && earlier.data && earlier.data.length > 0 ? (
           <SelectField
             label={t("blockers.previous")}
@@ -230,7 +242,7 @@ type Mode = null | "edit" | "resolve" | "cancel" | "impact";
 function BlockerCard({ blocker }: { blocker: Blocker }) {
   const t = useTranslations("WorkHub");
   const tWorkflow = useTranslations("Workflow");
-  const { moment } = useDates();
+  const { day, moment } = useDates();
   const me = useMe();
   const workMe = useWorkMe();
   const queryClient = useQueryClient();
@@ -239,6 +251,7 @@ function BlockerCard({ blocker }: { blocker: Blocker }) {
   const [confirmed, setConfirmed] = useState<"" | "yes" | "no">("");
   const [reliefApproved, setReliefApproved] = useState(false);
   const [reliefDays, setReliefDays] = useState("0");
+  const [knownSince, setKnownSince] = useState(blocker.known_since ?? "");
   const done = async () => {
     setMode(null);
     setText("");
@@ -250,15 +263,14 @@ function BlockerCard({ blocker }: { blocker: Blocker }) {
   const cancel = useMutation({ mutationFn: () => cancelBlocker(blocker.id, text.trim()), onSuccess: done });
   const impact = useMutation({
     mutationFn: () =>
-      reliefApproved
-        ? validateBlockerImpact(
-            blocker.id,
-            confirmed === "yes",
-            text.trim(),
-            true,
-            Math.max(0, Number(reliefDays) || 0),
-          )
-        : validateBlockerImpact(blocker.id, confirmed === "yes", text.trim()),
+      validateBlockerImpact(
+        blocker.id,
+        confirmed === "yes",
+        text.trim(),
+        reliefApproved,
+        reliefApproved ? Math.max(0, Number(reliefDays) || 0) : 0,
+        knownSince || null,
+      ),
     onSuccess: done,
   });
   const open = (next: Mode) => {
@@ -267,6 +279,7 @@ function BlockerCard({ blocker }: { blocker: Blocker }) {
     impact.reset();
     setText("");
     setConfirmed("");
+    setKnownSince(blocker.known_since ?? "");
     setMode(next);
   };
   const reporter = !!me.data && blocker.reported_by?.id === me.data.id;
@@ -305,6 +318,7 @@ function BlockerCard({ blocker }: { blocker: Blocker }) {
         <Detail label={t("blockers.reported")}>
           {t("byOn", { name: personName(blocker.reported_by), date: moment(blocker.reported_at) })}
         </Detail>
+        {blocker.known_since ? <Detail label={t("blockers.knownSince")}>{day(blocker.known_since)}</Detail> : null}
         <Detail label={t("blockers.resolver")}>{personName(blocker.resolver) || t("blockers.nobody")}</Detail>
         <Detail label={t("blockers.unit")}>{blocker.responsible_unit?.name || t("blockers.nobody")}</Detail>
         <Detail label={t("blockers.updated")}>{moment(blocker.updated_at)}</Detail>
@@ -431,6 +445,13 @@ function BlockerCard({ blocker }: { blocker: Blocker }) {
               </label>
             ))}
           </fieldset>
+          <TextField
+            label={t("blockers.knownSinceConfirm")}
+            type="date"
+            max={clubToday(new Date(blocker.reported_at))}
+            value={knownSince}
+            onChange={(event) => setKnownSince(event.target.value)}
+          />
           <TextArea label={t("noteOptional")} value={text} onChange={setText} />
           {confirmed === "yes" ? (
             <div className="flex flex-wrap items-center gap-4 text-sm">

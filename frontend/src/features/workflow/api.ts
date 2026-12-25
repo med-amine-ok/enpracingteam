@@ -491,6 +491,7 @@ export async function validateBlockerImpact(
   impactNote = "",
   reliefApproved = false,
   reliefDays = 0,
+  knownSince: string | null = null,
 ) {
   return dataOf(
     await call(() =>
@@ -501,6 +502,7 @@ export async function validateBlockerImpact(
           impact_note: impactNote,
           relief_approved: reliefApproved,
           relief_days: reliefDays,
+          known_since: knownSince,
         },
       }),
     ),

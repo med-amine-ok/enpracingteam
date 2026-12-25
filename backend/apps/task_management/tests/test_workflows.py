@@ -4,9 +4,12 @@ reviews, dependencies, relief and blockers (specification §3–12)."""
 from datetime import date, timedelta
 from decimal import Decimal
 
+from django.utils import timezone
 from rest_framework.test import APITestCase
 
-from ..models import ActivityLog, Deliverable, DependencyLink, FirstCompleteSubmissionSnapshot, WorkOrder
+from ..models import ActivityLog, Blocker, Deliverable, DependencyLink, FirstCompleteSubmissionSnapshot, WorkOrder
+from ..services.blockers import declared_late
+from ..services.common import club_day
 from .fixtures import build
 
 START, DEADLINE = date(2026, 6, 1), date(2026, 6, 20)
@@ -283,6 +286,29 @@ class BlockerTests(Api, APITestCase):
     @classmethod
     def setUpTestData(cls):
         cls.t = build()
+
+    def test_the_day_a_blocker_was_known_is_reported_then_confirmed_or_corrected_by_the_head(self):
+        _, (item,) = self.active_plan()
+        today = club_day(timezone.now())
+        report = {"deliverable": item["id"], "severity": "high", "description": "Supplier late"}
+        self.call(self.t.engineer, "post", "blockers/", {**report, "known_since": str(today + timedelta(days=1))}, 400)
+        self.assertIsNone(self.call(self.t.engineer, "post", "blockers/", report, 201).json()["known_since"])
+        week_ago = today - timedelta(days=7)
+        ids = [
+            self.call(self.t.engineer, "post", "blockers/", {**report, "known_since": str(week_ago)}, 201).json()["id"]
+            for _ in range(3)
+        ]
+        self.assertFalse(declared_late(Blocker.objects.get(pk=ids[0])))  # not confirmed yet
+        url = "blockers/{}/validate-impact/"
+        self.call(self.t.lead, "post", url.format(ids[0]), {"impact_confirmed": False}, 200)
+        self.assertTrue(declared_late(Blocker.objects.get(pk=ids[0])))
+        late = {"impact_confirmed": False, "known_since": str(today + timedelta(days=1))}
+        self.call(self.t.lead, "post", url.format(ids[1]), late, 400)
+        corrected = self.call(self.t.lead, "post", url.format(ids[1]), {**late, "known_since": str(today)}, 200).json()
+        self.assertEqual(corrected["known_since"], str(today))
+        self.assertFalse(declared_late(Blocker.objects.get(pk=ids[1])))
+        self.call(self.t.lead, "post", url.format(ids[2]), {"impact_confirmed": False, "known_since": None}, 200)
+        self.assertFalse(declared_late(Blocker.objects.get(pk=ids[2])))
 
     def test_blockers_set_the_execution_state_and_resolving_is_terminal(self):
         _, (item,) = self.active_plan()

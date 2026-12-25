@@ -136,6 +136,7 @@ export function blocker(id: number, overrides: Partial<Blocker> = {}): Blocker {
     involvements: [],
     reported_by: RAYAN,
     reported_at: "2026-11-10T08:00:00Z",
+    known_since: null,
     resolved_by: null,
     updated_at: "2026-11-10T08:00:00Z",
     validation: null,

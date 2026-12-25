@@ -20,7 +20,7 @@ from apps.members.permissions import RankingStealthPermission
 
 from . import scoring, workflow
 from .access import ranking_access_for
-from .models import ContributionPoint, ContributionStatus, MonthlyAssessment, MonthlyScore, RankingPublication
+from .models import ContributionPoint, ContributionStatus, MonthlyAssessment, MonthlyScore
 from .serializers import (
     AssessmentWriteSerializer, ContributionCreateSerializer, ContributionSerializer, MemberMonthSerializer,
     MonthTableSerializer, MyRankingSerializer, RankingRightsSerializer, RejectSerializer,
@@ -55,14 +55,10 @@ def requested_month(request):
     return month_from(text) if text else scoring.month_of(timezone.localdate())
 
 
-def is_published(month):
-    return RankingPublication.objects.filter(month=month.first).exists()
-
-
 def score_of(row, month, published):
     return {
         "month": month.key, **{name: row[name] for name in SCORE_FIELDS},
-        "provisional": row["provisional"] or not published, "details": row["result"].details(),
+        "provisional": row["provisional"] or not published, "details": row["details"],
     }
 
 
@@ -71,7 +67,8 @@ def member_month(request, member, month):
     if row is None:
         raise NotFound(_("This member is not in the ranking: no membership in progress."))
     access = ranking_access_for(request)
-    published = is_published(month)
+    publication = scoring.publication_of(month)
+    published = publication is not None
     contributions = ContributionPoint.objects.filter(
         member=member, occurred_on__gte=month.first, occurred_on__lte=month.last
     ).select_related("member", "proposed_by", "decided_by")
@@ -88,7 +85,9 @@ def member_month(request, member, month):
         "score": score_of(row, month, published),
         "assessment": assessment,
         "contributions": contributions,
-        "permissions": {"assess": access.can_assess(member)},
+        "permissions": {
+            "assess": access.can_assess(member) and not (publication is not None and publication.is_closed),
+        },
     }
     return MemberMonthSerializer(data, context={"request": request}).data
 
@@ -117,7 +116,7 @@ class RankingViewSet(viewsets.ViewSet):
         row = scoring.member_row(month, request.user.pk)
         if row is None:
             raise NotFound(_("You are not in the ranking: no membership in progress."))
-        published = is_published(month)
+        published = scoring.publication_of(month) is not None
         history = [
             {
                 "month": score.publication.month.strftime("%Y-%m"), "delivery": score.delivery,
@@ -142,15 +141,18 @@ class RankingViewSet(viewsets.ViewSet):
         access = self._require_monthly_access(request)
         if not access.sees_a_team():
             raise NotFound(_("Not found."))
-        publication = RankingPublication.objects.filter(month=month.first).select_related("published_by").first()
+        publication = scoring.publication_of(month)
         rows = scoring.month_rows(month, access.scope())
         current = scoring.month_of(timezone.localdate())
+        closed = publication is not None and publication.is_closed
         data = {
             "month": month.key,
             "published_at": publication.published_at if publication else None,
             "published_by": publication.published_by if publication else None,
             "rows": [{**row, "provisional": row["provisional"] or publication is None} for row in rows],
-            "permissions": {"publish": access.can_publish() and month.first < current.first},
+            "missing_quality": len({item["id"] for row in rows for item in row["details"]["unmarked"]}),
+            "closed": closed,
+            "permissions": {"publish": access.can_publish() and month.first < current.first and not closed},
         }
         return MonthTableSerializer(data).data
 

@@ -66,7 +66,11 @@ function score(overrides: Partial<Score> = {}): Score {
     category: "A",
     rank: null,
     details: {
-      tasks: [{ id: 7, title: "Modéliser le pack", points: 3, quality: 5, timing: 1.1, not_delivered: false }],
+      deliverables: [
+        { id: 7, title: "Modéliser le pack", points: 1.25, quality: 4.5, timing: 1.1, not_delivered: false },
+      ],
+      unmarked: [{ id: 9, title: "Câbler le boîtier" }],
+      tasks: [],
       delivered_points: 5.6,
       reference_load: 1.9,
       weeks_in_progress: 4,
@@ -192,12 +196,41 @@ describe("MyRanking", () => {
     ).toBeInTheDocument();
     const team = screen.getByText("Contribution à l'équipe").closest("li")!;
     expect(within(team).getByText("Événements : N/A (Aucun événement)")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Modéliser le pack" })).toHaveAttribute("href", "/fr/tasks/7");
+    expect(screen.getByRole("link", { name: "Modéliser le pack" })).toHaveAttribute(
+      "href",
+      "/fr/work/deliverables/7",
+    );
+    expect(screen.getByText("1,25 pts · qualité 4,5/5 · délai × 1,1")).toBeInTheDocument();
+    expect(screen.getByText("En attente d'une note de qualité")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Câbler le boîtier" })).toHaveAttribute(
+      "href",
+      "/fr/work/deliverables/9",
+    );
     const published = screen.getByText("Rang : 3").closest("li")!;
     expect(within(published).getByText("septembre 2026")).toBeInTheDocument();
     expect(within(published).getByText("B — Très bien")).toBeInTheDocument();
     expect(fetchMyRanking).toHaveBeenCalledWith(undefined); // the current month
     expect(screen.queryByRole("link", { name: "Équipe" })).not.toBeInTheDocument();
+  });
+});
+
+describe("A month published when tasks were scored", () => {
+  it("keeps its tasks and says that its scores no longer change", async () => {
+    const kept = score({ provisional: false });
+    kept.details = {
+      ...kept.details,
+      deliverables: [],
+      unmarked: [],
+      tasks: [{ id: 7, title: "Ancienne tâche", points: 3, quality: 5, timing: 1, not_delivered: false }],
+    };
+    vi.mocked(fetchMemberMonth).mockResolvedValue(
+      memberMonth({ published: true, score: kept, permissions: { assess: false } }),
+    );
+    renderWithProviders(<MemberRanking />);
+    expect(await screen.findByRole("link", { name: "Ancienne tâche" })).toHaveAttribute("href", "/fr/tasks/7");
+    expect(screen.getByText(/ses notes sont conservées et ne changent plus/)).toBeInTheDocument();
+    expect(screen.queryByText("Livrables comptés")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Enregistrer l'évaluation" })).not.toBeInTheDocument();
   });
 });
 
@@ -221,6 +254,8 @@ describe("TeamRanking", () => {
         rank: 1,
       },
     ],
+    missing_quality: 0,
+    closed: false,
     permissions: { publish: true },
     ...overrides,
   });
@@ -249,6 +284,20 @@ describe("TeamRanking", () => {
     await user.click(screen.getByRole("button", { name: "Confirmer la publication" }));
     await waitFor(() => expect(publishMonth).toHaveBeenCalledWith(last));
     expect(await screen.findByText(/Publié le .* par Lina Demo/)).toBeInTheDocument();
+  });
+
+  it("says how many deliverables wait for a quality mark, and when a month is closed", async () => {
+    vi.mocked(fetchRankingRights).mockResolvedValue({ team: true, publish: true });
+    vi.mocked(fetchMonthTable).mockResolvedValue(table({ missing_quality: 2 }));
+    const { unmount } = renderWithProviders(<TeamRanking />);
+    expect(await screen.findByText(/2 livrables validés attendent leur note de qualité/)).toBeInTheDocument();
+    unmount();
+    vi.mocked(fetchMonthTable).mockResolvedValue(
+      table({ closed: true, published_at: "2026-10-02T09:00:00Z", permissions: { publish: false } }),
+    );
+    renderWithProviders(<TeamRanking />);
+    expect(await screen.findByText(/ses notes sont conservées et ne changent plus/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Republier/ })).not.toBeInTheDocument();
   });
 
   it("shows no publish button to a department head", async () => {

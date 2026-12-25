@@ -1209,6 +1209,7 @@ class BlockerViewSet(Base, mixins.ListModelMixin, mixins.RetrieveModelMixin):
         blockers.validate_impact(
             request.user, blocker, data["impact_confirmed"], data["impact_note"],
             relief_approved=data["relief_approved"], relief_days=data["relief_days"],
+            **{name: data[name] for name in ("known_since",) if name in data},
         )
         return self.done(blocker)
 

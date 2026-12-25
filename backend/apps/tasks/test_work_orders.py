@@ -162,17 +162,12 @@ class WorkOrderTests(APITestCase):
         self.assertEqual(self.update(next_step="Finir C").status_code, 200)  # the rest stays theirs
 
     def test_an_update_that_changes_nothing_is_refused_and_counts_for_nothing(self):
-        # Sending the same figures again every week must not pass for a weekly update in the ranking.
+        # Sending the same figures again must not pass for an update.
         self.assertEqual(self.update(progress=40, current_phase="Câblage").status_code, 200)
         response = self.update(progress=40, current_phase="Câblage")
         self.assertEqual(response.status_code, 400, response.content)
         self.assertEqual(TaskEvent.objects.filter(task=self.task, kind=TaskEventKind.PROGRESS).count(), 1)
         self.assertEqual(self.update(current_phase="Câblage", next_step="Tester").status_code, 200)
-
-    def test_a_progress_update_counts_as_a_meaningful_update_for_the_ranking(self):
-        from apps.ranking.scoring import MEANINGFUL
-
-        self.assertIn(TaskEventKind.PROGRESS, MEANINGFUL)
 
     # --- The health ---
 

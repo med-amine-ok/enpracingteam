@@ -2302,7 +2302,7 @@
   },
   "Ranking": {
     "title": "Classement",
-    "intro": "Votre note du mois, calculée à partir de vos tâches, de vos présences et de vos contributions.",
+    "intro": "Votre note du mois, calculée à partir de vos livrables, de vos présences et de vos contributions.",
     "neverSanction": "Le classement sert au suivi et à la progression : il ne déclenche jamais de sanction automatique. Un premier mois en D ou E mène à une discussion avec votre chef.",
     "tabsNav": "Parties du classement",
     "mineTab": "Ma note",
@@ -2335,11 +2335,10 @@
     "performance": "Performance : {value}",
     "load": "Charge : {value} (référence : {reference} points)",
     "tasksTitle": "Tâches comptées",
-    "noTasks": "Aucune tâche comptée ce mois-ci.",
-    "taskLine": "{points} pts · qualité {quality}/5 · délai × {timing}",
-    "notDelivered": "Non livrée",
+    "workLine": "{points} pts · qualité {quality}/5 · délai × {timing}",
+    "notDelivered": "Non livré",
     "updates": "Mises à jour : {updated} semaines sur {weeks}",
-    "noWeeks": "Aucune semaine avec une tâche en cours.",
+    "noWeeks": "Aucune semaine avec un livrable en cours.",
     "communication": "Communication : {mark}/5",
     "communicationCap": "plafonnée à {cap} : {count, plural, one {# blocage déclaré en retard} other {# blocages déclarés en retard}}",
     "noCommunication": "Communication : pas encore notée",
@@ -2383,7 +2382,7 @@
     "assessedBy": "Évalué par {name}",
     "saved": "Évaluation enregistrée.",
     "contributionsTitle": "Points de contribution",
-    "contributionsIntro": "Aide, résolution de problème, partage de savoir ou initiative au-delà de ses propres tâches. Proposés par le membre ou par la personne aidée, validés par le chef.",
+    "contributionsIntro": "Aide, résolution de problème, partage de savoir ou initiative au-delà de ses propres livrables. Proposés par le membre ou par la personne aidée, validés par le chef.",
     "proposeTitle": "Proposer des points",
     "beneficiaryLabel": "Pour qui",
     "myself": "Moi-même",
@@ -2413,7 +2412,14 @@
     "decisionNote": "Motif : {note}",
     "cancel": "Annuler",
     "retry": "Réessayer",
-    "labelled": "{label} : {value}"
+    "labelled": "{label} : {value}",
+    "deliverablesTitle": "Livrables comptés",
+    "noDeliverables": "Aucun livrable compté ce mois-ci.",
+    "unmarkedTitle": "En attente d'une note de qualité",
+    "unmarkedHint": "Ces livrables validés ne comptent pas encore : la note reste provisoire jusqu'à la saisie de leur note de qualité.",
+    "missingQuality": "{count, plural, one {# livrable validé attend sa note de qualité et ne compte pas encore.} other {# livrables validés attendent leur note de qualité et ne comptent pas encore.}}",
+    "closedMonth": "Ce mois a été publié quand les tâches étaient notées : ses notes sont conservées et ne changent plus.",
+    "publishedAssessment": "Ce mois est publié : une modification ne comptera qu'après une nouvelle publication."
   },
   "Discipline": {
     "title": "Avertissements",
@@ -3563,7 +3569,7 @@
     "decisionValidate": "Valider",
     "decisionRevision": "Demander une révision",
     "qualityMark": "Note de qualité finale (0 à 5, facultative)",
-    "qualityMarkHint": "Votre évaluation finale du travail au regard des critères d’acceptation. Elle peut aussi être saisie plus tard.",
+    "qualityMarkHint": "Votre évaluation finale du travail au regard des critères d’acceptation. Vérifiez-la : une fois envoyée, elle ne vous sera plus affichée ici. Laissée vide, elle pourra être saisie plus tard par le responsable d’équipe.",
     "revisionSeverity": "Gravité de la révision",
     "revisionSeverityHint": "Une seule gravité pour l’ensemble de ce tour de révision.",
     "issuesHint": "Ce qui ne répond pas aux critères d’acceptation, pour l’ensemble du tour.",
@@ -3727,7 +3733,9 @@
     "involvementNote": "Note (facultative)",
     "noInvolvements": "Aucun autre membre indiqué.",
     "blockerResolvedBy": "Résolu par {name} le {date}",
-    "blockerReliefApproved": "Report de délai approuvé : {days} jour(s)"
+    "blockerReliefApproved": "Report de délai approuvé : {days} jour(s)",
+    "knownSince": "Connu depuis",
+    "knownSinceOptional": "Connu depuis (facultatif)"
   },
   "WorkHub": {
     "all": "Tous",
@@ -3893,7 +3901,10 @@
       "noInvolvements": "Aucun membre ajouté.",
       "reliefApproved": "Approuver un report de délai",
       "reliefDays": "Jours de report",
-      "reliefSummary": "Report approuvé : {days} jour(s)"
+      "reliefSummary": "Report approuvé : {days} jour(s)",
+      "knownSince": "Connu depuis",
+      "knownSinceOptional": "Connu depuis (facultatif)",
+      "knownSinceConfirm": "Connu depuis (à confirmer ou corriger)"
     },
     "reports": {
       "intro": "L’avancement opérationnel par saison, projet, département et ordre de travail.",

@@ -4,7 +4,12 @@ The monthly score of the Ranking System (decision D-017, knowledge base: PROJECT
     Final score = 0.55 × Delivery + 0.15 × Presence + 0.15 × Reliability + 0.15 × Team contribution
 
 Every part is out of 100, None when it is not calculable (its weight then goes to the others and the score is
-"provisional"). Computed on demand from the records of the month; the Team Manager publishes it (workflow.py).
+"provisional"). Computed on demand from the records of the month; the Team Manager publishes it (workflow.py), and a
+published month then shows the scores kept that day, never recalculated ones.
+
+Delivery and Reliability read the official Deliverables of the Work Orders. Points, weights and quality marks are
+confidential: they leave this module only through the ranking pages (access.py). The season scoring
+(task_management/services/scoring.py) is a separate score.
 """
 
 import math
@@ -12,13 +17,21 @@ import statistics
 from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta
 
+from django.db.models import Min, Q
 from django.utils import timezone
 
 from apps.meetings.scores import presence_score
 from apps.members.models import Member, Membership, MemberStatus, OrgUnitType
-from apps.tasks.models import Blocker, BlockerStatus, Task, TaskEvent, TaskEventKind, TaskStatus
+from apps.task_management.models import (
+    Action, ActivityLog, Assignment, Blocker, BlockerStatus, Deliverable, DeliverableStatus, EntityType,
+    ReviewDecision,
+)
+from apps.task_management.services import formulas
+from apps.task_management.services.blockers import declared_late
+from apps.task_management.services.figures import official_deliverables
+from apps.task_management.services.scoring import SCORED_WO_STATUSES, USABLE_QUALITY
 
-from .models import Category, ContributionPoint, ContributionStatus, MonthlyAssessment, MonthlyScore
+from .models import Category, ContributionPoint, ContributionStatus, MonthlyAssessment, MonthlyScore, RankingPublication
 
 WEIGHTS = {"delivery": 0.55, "presence": 0.15, "reliability": 0.15, "team": 0.15}
 DEPARTMENT_TYPES = (OrgUnitType.TECHNICAL_DEPARTMENT, OrgUnitType.CLUB_DEPARTMENT)
@@ -30,10 +43,12 @@ CONTRIBUTION_POINTS_FULL = 6  # §6 Points score = points ÷ 6 × 100
 UNPROVEN_EFFORT_MAX = 2  # §6.4 effort without evidence
 CATEGORY_A_LOAD = 60  # §7.2 category A needs an average Load score of 60
 RANKING_MONTHS = 3  # §1.1 the last three calculable monthly scores
-# §5.2 a meaningful update: the member's own action on a task.
+# §5.2 a meaningful update: the member's own action on a Deliverable they are assigned to. Starting it counts too
+# (a status change to "in progress"), and so does declaring a blocker anywhere (see `update_days`).
 MEANINGFUL = (
-    TaskEventKind.STARTED, TaskEventKind.SUBMITTED, TaskEventKind.BLOCKER_DECLARED, TaskEventKind.BLOCKER_RESOLVED,
-    TaskEventKind.COMMENTED, TaskEventKind.LINK_ADDED, TaskEventKind.PROGRESS,
+    (EntityType.SUBMISSION, Action.SUBMITTED), (EntityType.DELIVERABLE, Action.PROGRESS_UPDATED),
+    (EntityType.MILESTONE, Action.COMPLETED), (EntityType.BLOCKER, Action.RESOLVED),
+    (EntityType.RELIEF, Action.RELIEF_CLAIMED),
 )
 
 
@@ -92,34 +107,82 @@ def round1(value):
 # --- Delivery (§3) ---
 
 
-def frozen_at(task, moment):
-    """A validated blocker froze the task's due date at this moment."""
-    for blocker in task.blockers.all():
-        if blocker.decided_at is None or blocker.status not in (BlockerStatus.VALIDATED, BlockerStatus.RESOLVED):
-            continue
-        if blocker.decided_at <= moment and (blocker.resolved_at is None or blocker.resolved_at > moment):
-            return True
-    return False
+def scored_deliverables():
+    """The Deliverables the month may score, with what it reads of them."""
+    return (
+        official_deliverables()
+        .filter(work_order__status__in=SCORED_WO_STATUSES)
+        .exclude(status=DeliverableStatus.DRAFT)
+        .select_related("work_order", "first_complete", "quality_input")
+        .prefetch_related("first_complete__members", "assignments", "submissions__review", "weight_snapshots")
+        .order_by("pk")
+    )
 
 
-def planned_days(task):
-    """From its start to its due date before any blocker moved it."""
-    due = task.initial_due_date or task.due_date
-    if task.start_date and due:
-        return max(1, (due - task.start_date).days)
+def allocated_points(deliverable):
+    """Its share of the Work Order's budget: the credit plan in force (kept up to date when a cancelled
+    Deliverable's weight is shared out), else budget × weight ÷ 100."""
+    for snapshot in deliverable.weight_snapshots.all():
+        if snapshot.work_order_id == deliverable.work_order_id:
+            return float(snapshot.allocated_points)
+    if deliverable.work_order.budget_tier is None:
+        return 0.0
+    return float(formulas.allocated_points(deliverable.work_order.budget_tier, deliverable.weight))
+
+
+def first_submission(deliverable):
+    """The first complete submission, as in the season scoring: the time a review takes never makes a member late."""
+    return getattr(deliverable, "first_complete", None)
+
+
+def submitted_day(deliverable):
+    first = first_submission(deliverable)
+    return local_day(first.first_submitted_at) if first else None
+
+
+def validated_day(deliverable):
+    if deliverable.status != DeliverableStatus.VALIDATED:
+        return None
+    reviews = [submission.review for submission in deliverable.submissions.all() if hasattr(submission, "review")]
+    moments = [review.reviewed_at for review in reviews if review.decision == ReviewDecision.VALIDATED]
+    return local_day(max(moments)) if moments else None
+
+
+def credited_members(deliverable):
+    """Who shares its points equally: the members frozen at its first complete submission; before one, those
+    assigned today. Never everyone who was assigned one day (`is_contributor` only keeps reviewers independent)."""
+    first = first_submission(deliverable)
+    if first is not None:
+        return [row.member_id for row in first.members.all()]
+    return [row.member_id for row in deliverable.assignments.all() if row.is_active]
+
+
+def quality_mark(deliverable):
+    """The confirmed quality mark, 0 to 5; None while it is missing, which is never a 0."""
+    quality = getattr(deliverable, "quality_input", None)
+    if quality is None or quality.raw_quality is None or quality.data_status not in USABLE_QUALITY:
+        return None
+    return float(quality.raw_quality)
+
+
+def planned_days(deliverable):
+    """From its start to its deadline before any relief moved it."""
+    if deliverable.start_date and deliverable.original_deadline:
+        return max(1, (deliverable.original_deadline - deliverable.start_date).days)
     return None
 
 
-def timing_factor(task, quality):
-    """§3.2, from its last submission."""
-    submitted_at = task.submitted_at or task.validated_at
-    if submitted_at is None or task.due_date is None or frozen_at(task, submitted_at):
+def timing_factor(deliverable, quality):
+    """§3.2, from its first complete submission. The deadline in force already includes the approved relief, which
+    protects from lateness but never earns the early bonus."""
+    submitted = submitted_day(deliverable)
+    if submitted is None or deliverable.deadline is None:
         return 1.0
-    planned = planned_days(task)
-    late = (local_day(submitted_at) - task.due_date).days
+    planned = planned_days(deliverable)
+    late = (submitted - deliverable.deadline).days
     if late <= 0:
-        early_by = max(1, EARLY_SHARE * (planned or MIN_PLANNED_DAYS))
-        return 1.1 if -late >= early_by and quality >= 4 else 1.0
+        early = ((deliverable.original_deadline or deliverable.deadline) - submitted).days
+        return 1.1 if early >= max(1, EARLY_SHARE * (planned or MIN_PLANNED_DAYS)) and quality >= 4 else 1.0
     ratio = late / max(MIN_PLANNED_DAYS, planned or 0)
     if ratio <= 0.25:
         return 0.8
@@ -128,27 +191,29 @@ def timing_factor(task, quality):
     return 0.2
 
 
-def not_delivered_month(task):
-    """The month at whose end the task was still open and late by more than 50 % (§1.1), or None."""
-    if task.due_date is None:
+def not_delivered_month(deliverable):
+    """The month at whose end nothing complete was submitted and it was late by more than 50 % (§1.1), or None.
+    Work handed in and waiting for its review is delivered."""
+    if deliverable.deadline is None:
         return None
-    planned = max(MIN_PLANNED_DAYS, planned_days(task) or 0)
-    threshold = task.due_date + timedelta(days=math.floor(planned * NOT_DELIVERED_LATENESS) + 1)
+    planned = max(MIN_PLANNED_DAYS, planned_days(deliverable) or 0)
+    threshold = deliverable.deadline + timedelta(days=math.floor(planned * NOT_DELIVERED_LATENESS) + 1)
+    if threshold > timezone.localdate():
+        return None
     month = month_of(threshold)
-    validated = local_day(task.validated_at) if task.status == TaskStatus.VALIDATED else None
-    if validated is not None and validated <= month.last:
-        return None
-    if frozen_at(task, month.end):
-        return None
-    return month
+    submitted = submitted_day(deliverable)
+    return None if submitted is not None and submitted <= month.last else month
 
 
 @dataclass
-class TaskEntry:
-    task: Task
-    quality: int
+class Entry:
+    """A Deliverable a member is scored on: `points` is the member's share."""
+
+    deliverable: Deliverable
+    points: float
+    quality: float
     timing: float
-    not_delivered: bool
+    not_delivered: bool = False
 
     @property
     def score(self):
@@ -156,44 +221,44 @@ class TaskEntry:
 
     def as_dict(self):
         return {
-            "id": self.task.pk, "title": self.task.title, "points": self.task.points, "quality": self.quality,
-            "timing": self.timing, "not_delivered": self.not_delivered,
+            "id": self.deliverable.pk, "title": self.deliverable.title, "points": round(self.points, 2),
+            "quality": self.quality, "timing": self.timing, "not_delivered": self.not_delivered,
         }
 
 
-def task_entries(tasks, month):
-    """The tasks a member is scored on in the month."""
-    entries = []
-    for task in tasks:
-        late_month = not_delivered_month(task)
+def month_entries(member_ids, month):
+    """Per member: what they are scored on in the month, and the validated Deliverables left out until their quality
+    mark is entered."""
+    entries = {member_id: [] for member_id in member_ids}
+    unmarked = {member_id: [] for member_id in member_ids}
+    for deliverable in scored_deliverables():
+        validated = validated_day(deliverable)
+        late_month = not_delivered_month(deliverable)
         if late_month is not None:
-            if late_month == month:
-                if task.status == TaskStatus.VALIDATED:  # delivered since: its real score, timing 0.2
-                    entries.append(TaskEntry(task, task.quality_mark or 0, 0.2, False))
-                else:
-                    entries.append(TaskEntry(task, 0, 0.0, True))
+            if late_month != month:
+                continue
+        elif validated is None or not month.first <= validated <= month.last or submitted_day(deliverable) is None:
             continue
-        validated = local_day(task.validated_at) if task.status == TaskStatus.VALIDATED else None
-        if validated is not None and month.first <= validated <= month.last:
-            quality = task.quality_mark or 0
-            entries.append(TaskEntry(task, quality, timing_factor(task, quality), False))
-    return entries
-
-
-def scored_tasks_by_member(member_ids):
-    """The tasks that can be scored (scored, with points), for each of their assignees."""
-    tasks = (
-        Task.objects.filter(scored=True, points__isnull=False, assignees__member_id__in=member_ids)
-        .prefetch_related("blockers", "assignees")
-        .order_by("pk")
-        .distinct()
-    )
-    by_member = {member_id: [] for member_id in member_ids}
-    for task in tasks:
-        for assignee in task.assignees.all():
-            if assignee.member_id in by_member:
-                by_member[assignee.member_id].append(task)
-    return by_member
+        members = credited_members(deliverable)
+        points = allocated_points(deliverable)
+        if not members or points <= 0:
+            continue
+        if validated is None:
+            entry = Entry(deliverable, points / len(members), 0.0, 0.0, True)
+        else:
+            quality = quality_mark(deliverable)
+            if quality is None:
+                for member_id in members:
+                    if member_id in unmarked:
+                        unmarked[member_id].append(deliverable)
+                continue
+            # Delivered after the month it was missing from: its real score there, timing 0.2.
+            timing = 0.2 if late_month is not None else timing_factor(deliverable, quality)
+            entry = Entry(deliverable, points / len(members), quality, timing)
+        for member_id in members:
+            if member_id in entries:
+                entries[member_id].append(entry)
+    return entries, unmarked
 
 
 # --- Departments ---
@@ -235,8 +300,9 @@ class MemberMonth:
     month: Month
     department: object = None
     entries: list = field(default_factory=list)
+    unmarked: list = field(default_factory=list)
     delivered_points: float = 0.0
-    assigned_points: int = 0
+    assigned_points: float = 0.0
     performance: float | None = None
     load: float | None = None
     reference_load: float | None = None
@@ -261,9 +327,11 @@ class MemberMonth:
 
     def details(self):
         return {
-            "tasks": [entry.as_dict() for entry in self.entries],
+            "deliverables": [entry.as_dict() for entry in self.entries],
+            "unmarked": [{"id": item.pk, "title": item.title} for item in self.unmarked],
+            "tasks": [],  # only the months published when tasks were scored have some
             "delivered_points": round(self.delivered_points, 2),
-            "reference_load": round1(self.reference_load),
+            "reference_load": None if self.reference_load is None else round(self.reference_load, 2),
             "weeks_in_progress": self.weeks_in_progress,
             "weeks_updated": self.weeks_updated,
             "update_rate": round1(self.update_rate),
@@ -300,16 +368,16 @@ def compute_month(month, members=None):
     results = {member.pk: MemberMonth(member, month, department_of(member)) for member in everyone}
     ids = list(results)
     assessments = {a.member_id: a for a in MonthlyAssessment.objects.filter(member_id__in=ids, month=month.first)}
-    tasks = scored_tasks_by_member(ids)
+    entries, unmarked = month_entries(ids, month)
 
-    # Delivery: the tasks of the month, then the load against the department's median.
+    # Delivery: the Deliverables of the month, then the load against the department's median.
     for member_id, result in results.items():
         result.assessment = assessments.get(member_id)
-        result.entries = task_entries(tasks[member_id], month)
-        result.assigned_points = sum(entry.task.points for entry in result.entries)
-        result.delivered_points = sum(entry.task.points * entry.quality / 5 for entry in result.entries)
+        result.entries, result.unmarked = entries[member_id], unmarked[member_id]
+        result.assigned_points = sum(entry.points for entry in result.entries)
+        result.delivered_points = sum(entry.points * entry.quality / 5 for entry in result.entries)
         if result.assigned_points:
-            score = sum(entry.task.points * entry.score for entry in result.entries) / result.assigned_points
+            score = sum(entry.points * entry.score for entry in result.entries) / result.assigned_points
             result.performance = min(100.0, score * 100)
     team_median = statistics.median([r.delivered_points for r in results.values()]) if results else 0
     by_department = {}
@@ -345,6 +413,7 @@ def compute_month(month, members=None):
         assessment = result.assessment
         result.provisional = (
             any(value is None for value in parts.values())
+            or bool(result.unmarked)
             or assessment is None
             or assessment.communication_mark is None
             or bool(result.workshop.get("missing"))
@@ -353,32 +422,63 @@ def compute_month(month, members=None):
     return wanted
 
 
+def work_spans(member, month):
+    """The days each Deliverable of the member was in progress for them: from its start (or their assignment, if
+    later) to its validation or the end of their assignment. None: still going on."""
+    rows = list(
+        Assignment.objects.filter(member=member, deliverable__in=official_deliverables(), assigned_at__lt=month.end)
+        .select_related("deliverable").prefetch_related("deliverable__submissions__review")
+    )
+    started = dict(
+        ActivityLog.objects.filter(
+            deliverable_id__in=[row.deliverable_id for row in rows], entity_type=EntityType.DELIVERABLE,
+            action=Action.STATUS_CHANGED, new_value__status=DeliverableStatus.IN_PROGRESS,
+        ).order_by().values_list("deliverable_id").annotate(first=Min("occurred_at"))
+    )
+    spans = []
+    for row in rows:
+        if row.deliverable_id not in started:
+            continue
+        ends = [day for day in (validated_day(row.deliverable), local_day(row.unassigned_at)) if day is not None]
+        start = max(local_day(started[row.deliverable_id]), local_day(row.assigned_at))
+        spans.append((start, min(ends) if ends else None))
+    return spans
+
+
+def update_days(member, month):
+    """The days of the month with a meaningful update of the member (§5.2)."""
+    own = Assignment.objects.filter(member=member).values("deliverable_id")
+    on_own_work = Q(entity_type=EntityType.DELIVERABLE, action=Action.STATUS_CHANGED,
+                    new_value__status=DeliverableStatus.IN_PROGRESS)
+    for entity, action in MEANINGFUL:
+        on_own_work |= Q(entity_type=entity, action=action)
+    moments = ActivityLog.objects.filter(
+        (on_own_work & Q(deliverable_id__in=own)) | Q(entity_type=EntityType.BLOCKER, action=Action.CREATED),
+        actor=member, occurred_at__gte=month.start, occurred_at__lt=month.end,
+    ).values_list("occurred_at", flat=True)
+    return {local_day(moment) for moment in moments}
+
+
 def reliability(result, month):
-    """§5: the share of the weeks with a task in progress that had a meaningful update, and the communication
+    """§5: the share of the weeks with a Deliverable in progress that had a meaningful update, and the communication
     mark capped by the blockers declared late in the month."""
     member = result.member
-    started = Task.objects.filter(assignees__member=member, started_at__isnull=False, started_at__lt=month.end)
-    spans = [
-        (local_day(task.started_at), local_day(task.validated_at) if task.status == TaskStatus.VALIDATED else None)
-        for task in started.distinct()
-    ]
-    update_days = {
-        local_day(moment)
-        for moment in TaskEvent.objects.filter(
-            actor=member, kind__in=MEANINGFUL, created_at__gte=month.start, created_at__lt=month.end
-        ).values_list("created_at", flat=True)
-    }
+    spans = work_spans(member, month)
+    updated = update_days(member, month)
     for first, last in month.weeks():
         if any(start <= last and (end is None or end >= first) for start, end in spans):
             result.weeks_in_progress += 1
-            if any(first <= day <= last for day in update_days):
+            if any(first <= day <= last for day in updated):
                 result.weeks_updated += 1
     if result.weeks_in_progress:
         result.update_rate = result.weeks_updated / result.weeks_in_progress * 100
 
-    declared = Blocker.objects.filter(reported_by=member, reported_at__gte=month.start, reported_at__lt=month.end)
-    total = declared.count()
-    result.late_blockers = declared.filter(is_late=True).count()
+    declared = list(
+        Blocker.objects.filter(reported_by=member, reported_at__gte=month.start, reported_at__lt=month.end)
+        .exclude(status=BlockerStatus.CANCELLED).select_related("validation")
+    )
+    total = len(declared)
+    result.late_blockers = sum(declared_late(blocker) for blocker in declared)
     if result.late_blockers >= 2 or (total and result.late_blockers > total / 2):
         result.communication_cap = 2
     elif result.late_blockers == 1:
@@ -474,6 +574,9 @@ def rank(rows):
     return rows
 
 
+SAVED_PARTS = ("delivery", "performance", "load", "presence", "reliability", "team", "final", "ranking_score", "rank")
+
+
 def row_of(result, month):
     score, load = ranking_score(result.member.pk, month, round1(result.final), round1(result.load))
     return {
@@ -481,29 +584,67 @@ def row_of(result, month):
         "performance": round1(result.performance), "load": round1(result.load),
         "presence": round1(result.presence), "reliability": round1(result.reliability),
         "team": round1(result.team), "final": round1(result.final), "provisional": result.provisional,
-        "ranking_score": round1(score), "category": category(round1(score), load), "result": result,
+        "ranking_score": round1(score), "category": category(round1(score), load), "details": result.details(),
     }
 
 
+def publication_of(month):
+    return RankingPublication.objects.filter(month=month.first).select_related("published_by").first()
+
+
+def empty_details(member, month):
+    blank = MemberMonth(member, month, workshop=mark_or_na(None, ""), events=mark_or_na(None, ""))
+    return blank.details()
+
+
+def saved_row(score, month):
+    """A published score exactly as it was kept."""
+    return {
+        "member": score.member, "department": department_of(score.member),
+        **{name: getattr(score, name) for name in SAVED_PARTS}, "provisional": score.provisional,
+        "category": score.category, "details": {**empty_details(score.member, month), **score.details},
+    }
+
+
+def saved_scores(publication):
+    return publication.scores.select_related("member").prefetch_related(
+        "member__memberships__org_unit__parent__parent__parent"
+    )
+
+
 def member_row(month, member_id):
-    """One member's month, without computing the others' (their rank is the published one, if any); None when
-    the member is not ranked."""
+    """One member's month: the score kept if the month is published, else computed now, without the others' (so
+    without a rank). None when the member is not ranked."""
+    publication = publication_of(month)
+    if publication is not None:
+        saved = saved_scores(publication).filter(member_id=member_id).first()
+        if saved is not None:
+            return saved_row(saved, month)
+        member = ranked_members().filter(pk=member_id).first()
+        if member is None:
+            return None
+        # In the team now, but not when the month was published: no score.
+        return {
+            "member": member, "department": department_of(member), **dict.fromkeys(SAVED_PARTS), "provisional": False,
+            "category": "", "details": empty_details(member, month),
+        }
     result = compute_month(month, members=[member_id]).get(member_id)
-    if result is None:
-        return None
-    row = row_of(result, month)
-    published = MonthlyScore.objects.filter(publication__month=month.first, member_id=member_id).first()
-    row["rank"] = published.rank if published else None
-    return row
+    return None if result is None else {**row_of(result, month), "rank": None}
+
+
+def computed_rows(month):
+    """Every member's month computed now, with their rank among the whole team."""
+    return rank([row_of(result, month) for result in compute_month(month).values()])
 
 
 def month_rows(month, member_ids=None):
     """The table of a month: every member's parts, final, ranking score, category and rank (rank among the whole
-    team, then cut to `member_ids`)."""
-    computed = compute_month(month)
-    rows = [row_of(result, month) for result in computed.values()]
-    rank(rows)
+    team, then cut to `member_ids`). The scores kept if the month is published, else computed now."""
+    publication = publication_of(month)
+    if publication is not None:
+        rows = [saved_row(score, month) for score in saved_scores(publication)]
+    else:
+        rows = computed_rows(month)
     if member_ids is not None:
         rows = [row for row in rows if row["member"].pk in member_ids]
     return rows
-

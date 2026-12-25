@@ -1,7 +1,7 @@
 "use client";
 
 import { OctagonAlert, UserMinus, UserPlus } from "lucide-react";
-import { useTranslations } from "next-intl";
+import { useNow, useTranslations } from "next-intl";
 import { useMemo, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -9,6 +9,7 @@ import { Card } from "@/components/ui/card";
 import { SelectField } from "@/components/ui/select-field";
 import { TextField } from "@/components/ui/text-field";
 import { useMembers } from "@/features/members/use-members";
+import { clubToday } from "@/lib/dates";
 import { BlockerStatusBadge, ImpactBadge, SeverityBadge } from "../badges";
 import {
   BLOCKER_IMPACTS,
@@ -59,7 +60,7 @@ export function Blockers({ deliverable }: { deliverable: DeliverableDetail }) {
 function BlockerItem({ deliverable, blocker }: { deliverable: DeliverableDetail; blocker: Blocker }) {
   const t = useTranslations("Deliverables");
   const tWorkflow = useTranslations("Workflow");
-  const { moment } = useDates();
+  const { day, moment } = useDates();
   const [addingMember, setAddingMember] = useState(false);
   const milestone = deliverable.milestones.find((item) => item.id === blocker.milestone);
   const link = deliverable.dependencies.prerequisites.find((item) => item.id === blocker.dependency_link);
@@ -94,6 +95,9 @@ function BlockerItem({ deliverable, blocker }: { deliverable: DeliverableDetail;
         {t("reportedBy", { name: memberName(blocker.reported_by) || t("someone"), date: moment(blocker.reported_at) })}
         {blocker.responsible_unit ? ` · ${blocker.responsible_unit.name}` : ""}
       </p>
+      {blocker.known_since ? (
+        <p className="text-xs text-muted">{t("pair", { label: t("knownSince"), value: day(blocker.known_since) })}</p>
+      ) : null}
       {blocker.validation?.relief_approved ? (
         <p className="text-xs text-ink">
           <Badge tone="info">{t("blockerReliefApproved", { days: blocker.validation.relief_days })}</Badge>
@@ -230,6 +234,8 @@ function ReportBlocker({ deliverable, onClose }: { deliverable: DeliverableDetai
   const [requiredAction, setRequiredAction] = useState("");
   const [milestone, setMilestone] = useState("");
   const [link, setLink] = useState("");
+  const [knownSince, setKnownSince] = useState("");
+  const today = clubToday(useNow());
   const report = useWorkMutation(
     () =>
       reportBlocker({
@@ -241,6 +247,7 @@ function ReportBlocker({ deliverable, onClose }: { deliverable: DeliverableDetai
         required_action: requiredAction.trim(),
         milestone: milestone ? Number(milestone) : null,
         dependency_link: link ? Number(link) : null,
+        known_since: knownSince || null,
       }),
     onClose,
   );
@@ -294,6 +301,13 @@ function ReportBlocker({ deliverable, onClose }: { deliverable: DeliverableDetai
       </div>
       <TextArea label={t("blockerDescription")} value={description} onChange={setDescription} required />
       <TextArea label={t("requiredAction")} value={requiredAction} onChange={setRequiredAction} rows={2} />
+      <TextField
+        label={t("knownSinceOptional")}
+        type="date"
+        max={today}
+        value={knownSince}
+        onChange={(event) => setKnownSince(event.target.value)}
+      />
       {milestones.length > 0 ? (
         <SelectField
           label={t("contextMilestoneOptional")}

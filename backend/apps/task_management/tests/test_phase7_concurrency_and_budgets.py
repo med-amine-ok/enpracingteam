@@ -562,12 +562,10 @@ class Phase7FeaturesAndConstraintsTests(Api, APITestCase):
             201,
         )
 
-        # Submission 3 -> Department Head validates operationally (cannot submit raw_quality under Option B);
-        # Ranking Admin / Superuser records quality 4.5.
+        # Submission 3 -> the Department Head validates it with a blind mark; the Ranking Admin overrides it with 4.5.
         s3 = self.call(self.t.engineer, "post", f"deliverables/{item['id']}/submit/", {"evidence": EVIDENCE}, 201).json()
         sub3_id = s3["submissions"][2]["id"]
-        self.call(self.t.lead, "post", f"submissions/{sub3_id}/review/", {"decision": "validated", "raw_quality": "4.5"}, 403)
-        self.call(self.t.lead, "post", f"submissions/{sub3_id}/review/", {"decision": "validated"}, 201)
+        self.call(self.t.lead, "post", f"submissions/{sub3_id}/review/", {"decision": "validated", "raw_quality": "2.0"}, 201)
         self.scoring(self.t.scorer, f"quality-inputs/{item['id']}/", "put", {"raw_quality": "4.5", "data_status": "complete"})
 
         run = self.scoring(self.t.scorer, "runs/", "post", {"season": self.t.season.pk}, expect=201)

@@ -1,12 +1,13 @@
 """The confidential scoring: invisible to members (guide §2.1, plan §4.4), the Heads' quality inputs, and a full
 calculation run reproducing the specification's worked example (§13.1)."""
 
+import re
 from datetime import datetime, timedelta
 from decimal import Decimal
 
 from rest_framework.test import APITestCase
 
-from ..models import FirstCompleteSubmissionSnapshot, ScoreSnapshot, Season, Submission
+from ..models import ActivityLog, FirstCompleteSubmissionSnapshot, QualityInput, ScoreSnapshot, Season, Submission
 from .fixtures import ALGIERS, build
 from .test_workflows import DEADLINE, EVIDENCE, Api
 
@@ -15,6 +16,11 @@ SCORING_ADMIN_ONLY = [
 ]
 SCORING = ["quality-inputs/", *SCORING_ADMIN_ONLY]
 FORBIDDEN = ("score", "ranking", "points", "quality_factor", "time_factor", "penalty", "formula", "budget", "weight")
+
+
+def shows(text, mark):
+    """The mark as a value of its own, not digits inside a time such as 19:18:53.789."""
+    return re.search(rf"(?<![\d.]){re.escape(mark)}0*(?!\d)", text) is not None
 
 
 class ConfidentialityTests(Api, APITestCase):
@@ -72,14 +78,30 @@ class ConfidentialityTests(Api, APITestCase):
         self.assertNotIn("scoring", self.call(self.t.club_admin, "get", "me/", expect=200).json())
         self.assertEqual(self.call(self.t.scorer, "get", "me/", expect=200).json()["scoring"]["publish"], True)
 
-    def test_the_quality_mark_is_entered_by_own_head_or_ranking_admin_and_never_reaches_the_team(self):
+    def test_the_blind_mark_of_the_head_is_never_read_back_and_the_ranking_admin_may_override_it(self):
         url = f"deliverables/{self.item['id']}/"
         self.call(self.t.engineer, "post", url + "start/", None, 200)
         detail = self.call(self.t.engineer, "post", url + "submit/", {"evidence": EVIDENCE}, 201).json()
-        # Option B: enter_quality key is structurally omitted from rights for non-ranking users
+        # Option B: enter_quality key is structurally omitted from the rights of the members
         self.assertNotIn("enter_quality", detail["rights"])
-        self.call(self.t.lead, "post", f"submissions/{detail['submissions'][0]['id']}/review/",
-                  {"decision": "validated"}, 201)
+        submission = f"submissions/{detail['submissions'][0]['id']}/review/"
+        self.assertTrue(self.call(self.t.lead, "get", url, expect=200).json()["rights"]["enter_quality"])
+        for wrong in ("5.1", "-1", "3.25"):
+            self.call(self.t.lead, "post", submission, {"decision": "validated", "raw_quality": wrong}, 400)
+        given = self.call(self.t.lead, "post", submission, {"decision": "validated", "raw_quality": "3.7"}, 201)
+        self.assertEqual(given.content, b"")
+        mark = QualityInput.objects.get(deliverable_id=self.item["id"])
+        self.assertEqual((str(mark.raw_quality), mark.data_status, mark.entered_by), ("3.7", "complete", self.t.lead))
+        # Nothing the Head can open shows it, not even the history.
+        for page in (url, f"work-orders/{self.wo['id']}/", "deliverables/", "dashboard/", "reports/"):
+            body = self.call(self.t.lead, "get", page, expect=200).content.decode()
+            self.assertFalse(shows(body, "3.7") or "raw_quality" in body, page)
+        self.assertFalse(shows(str(list(ActivityLog.objects.values_list("old_value", "new_value", "reason"))), "3.7"))
+        self.assertTrue(shows('{"mark":"3.7"}', "3.7") and shows('{"mark":3.70}', "3.7"))  # the check itself works
+        # Who manages the marks sees it, and who gave it.
+        row = next(row for row in self.scoring(self.t.scorer, "quality-inputs/").json()
+                   if row["deliverable"]["id"] == self.item["id"])
+        self.assertEqual((row["raw_quality"], row["entered_by"]["id"]), ("3.7", self.t.lead.pk))
         # Department Heads (own or foreign) and bare Club Admins get 404 under Option B.
         for denied in (self.t.lead, self.t.aero_lead, self.t.club_admin):
             self.assertEqual(
@@ -92,8 +114,8 @@ class ConfidentialityTests(Api, APITestCase):
         response = self.scoring(self.t.scorer, f"quality-inputs/{self.item['id']}/", "put",
                                 {"raw_quality": "4.5", "data_status": "complete"})
         self.assertEqual((response.status_code, response.json()["raw_quality"]), (200, "4.5"))
-        body = self.call(self.t.engineer, "get", url, expect=200).content.decode()
-        self.assertNotIn("4.5", body)
+        for reader in (self.t.engineer, self.t.lead):
+            self.assertFalse(shows(self.call(reader, "get", url, expect=200).content.decode(), "4.5"), reader.email)
 
 
 class RunTests(Api, APITestCase):

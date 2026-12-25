@@ -119,7 +119,7 @@ class Command(BaseCommand):
         work_orders.activate(head, pack)
         cells, cad, thermal, integration = items
 
-        # Cell selection: submitted, validated (with quality mark when reviewer has Option B ranking access).
+        # Cell selection: submitted, validated (with the reviewer's quality mark when they may give one).
         deliverables.start(lina, cells)
         deliverables.update_progress(lina, cells, 100, "Cells chosen")
         evidence = [{"url": "https://drive.example.invalid/cells-study", "label": "Cell study", "link_type": "report"}]
@@ -129,7 +129,7 @@ class Command(BaseCommand):
 
         reviewer_access = Access(reviewer)
         review_payload = {"decision": "validated"}
-        if reviewer_access.can_enter_quality(electronics.pk):
+        if reviewer_access.marks_on_validation(electronics.pk):
             review_payload["raw_quality"] = "4.5"
         submissions.review(reviewer_access, cells.submissions.get(), review_payload)
 

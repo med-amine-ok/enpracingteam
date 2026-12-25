@@ -4223,6 +4223,14 @@ msgstr "publié par"
 msgid "published at"
 msgstr "publié le"
 
+#: .\apps\ranking\workflow.py
+msgid "This month was published when tasks were scored: its scores no longer change."
+msgstr "Ce mois a été publié quand les tâches étaient notées : ses notes ne changent plus."
+
+#: .\apps\ranking\models.py
+msgid "work scored"
+msgstr "travail noté"
+
 #: .\apps\ranking\models.py
 msgid "published ranking"
 msgstr "classement publié"

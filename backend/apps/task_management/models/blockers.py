@@ -46,6 +46,8 @@ class Blocker(models.Model):
     resolution_note = models.TextField(_("resolution"), blank=True)
     reported_by = models.ForeignKey(MEMBER, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
     reported_at = models.DateTimeField(auto_now_add=True)
+    # Never after the day it was reported. The Head confirms or corrects it with the blocker's impact.
+    known_since = models.DateField(_("known since"), null=True, blank=True)
     resolved_by = models.ForeignKey(MEMBER, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
     resolved_at = models.DateTimeField(null=True, blank=True)
     updated_at = models.DateTimeField(auto_now=True)

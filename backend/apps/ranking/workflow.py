@@ -17,7 +17,17 @@ from .models import ContributionPoint, ContributionStatus, MonthlyAssessment, Mo
 NA_CRITERIA = (("workshop_mark", "workshop_na_reason"), ("events_mark", "events_na_reason"))
 
 
+def check_open(month):
+    """A month published when tasks were scored keeps its scores for good."""
+    publication = scoring.publication_of(month)
+    if publication is not None and publication.is_closed:
+        raise ValidationError(
+            {"detail": _("This month was published when tasks were scored: its scores no longer change.")}
+        )
+
+
 def save_assessment(member, month, data, actor):
+    check_open(month)
     for mark, reason in NA_CRITERIA:
         if data.get(mark) is not None and (data.get(reason) or "").strip():
             raise ValidationError({reason: [_("Give a mark or a reason for N/A, not both.")]})
@@ -57,7 +67,8 @@ def publish(month, actor):
     """Keeps the scores of a past month as they are today; the members with a score are told."""
     if month.first >= scoring.month_of(timezone.localdate()).first:
         raise ValidationError({"detail": _("A month is published once it is over.")})
-    rows = scoring.month_rows(month)
+    check_open(month)
+    rows = scoring.computed_rows(month)
     publication, _created = RankingPublication.objects.update_or_create(
         month=month.first, defaults={"published_by": actor, "published_at": timezone.now()}
     )
@@ -68,7 +79,7 @@ def publish(month, actor):
             performance=row["performance"], load=row["load"], presence=row["presence"],
             reliability=row["reliability"], team=row["team"], final=row["final"], provisional=row["provisional"],
             ranking_score=row["ranking_score"], category=row["category"], rank=row["rank"],
-            details=row["result"].details(),
+            details=row["details"],
         )
         for row in rows
     ])

@@ -161,7 +161,7 @@ class DeliverableRightsSerializer(serializers.Serializer):
     decide_relief = serializers.BooleanField()
     report_blocker = serializers.BooleanField()
     enter_quality = serializers.BooleanField(
-        help_text="May give the final quality mark (Ranking Admins or active Head of this department)."
+        help_text="May give the quality mark while validating (who manages the marks, or the Head of this department)."
     )
 
 
@@ -668,7 +668,7 @@ def deliverable_rights(access, deliverable):
         "report_blocker": (head or assigned) and official and open_,
         **(
             {"enter_quality": True}
-            if access.can_enter_quality(work_order.department_id)
+            if access.marks_on_validation(work_order.department_id)
             else {}
         ),
     }
@@ -845,7 +845,7 @@ class ReviewWriteSerializer(serializers.Serializer):
     attribution_reason = serializers.CharField(required=False, allow_blank=True, default="")
     raw_quality = serializers.DecimalField(
         max_digits=3, decimal_places=1, min_value=0, max_value=5, required=False, allow_null=True,
-        help_text="Final quality mark (0–5) of a validated Deliverable (Ranking Admins or own Department Head).",
+        help_text="Quality mark (0–5) given with the validation; write-only: no response of this API returns it.",
     )
 
 
@@ -1011,7 +1011,7 @@ class WorkBlockerSerializer(serializers.ModelSerializer):
         fields = [
             "id", "deliverable", "work_order", "target", "milestone", "dependency_link", "previous", "origin",
             "severity", "impact", "description", "required_action", "responsible_unit", "resolver", "status",
-            "resolution_note", "reported_by", "reported_at", "resolved_by", "resolved_at", "updated_at",
+            "resolution_note", "reported_by", "reported_at", "known_since", "resolved_by", "resolved_at", "updated_at",
             "validation", "resolution", "involvements", "rights",
         ]
 
@@ -1072,6 +1072,9 @@ class WorkBlockerWriteSerializer(serializers.Serializer):
     impact = serializers.ChoiceField(choices=BlockerImpact.choices, default=BlockerImpact.PARTIAL)
     description = serializers.CharField()
     required_action = serializers.CharField(required=False, allow_blank=True, default="")
+    known_since = serializers.DateField(
+        required=False, allow_null=True, help_text="When the problem was first known: the day of the report at the latest."
+    )
 
     def validate(self, attrs):
         if not attrs.get("deliverable") and not attrs.get("work_order"):
@@ -1096,6 +1099,9 @@ class ImpactSerializer(serializers.Serializer):
     impact_note = serializers.CharField(required=False, allow_blank=True, default="")
     relief_approved = serializers.BooleanField(required=False, default=False)
     relief_days = serializers.IntegerField(min_value=0, required=False, default=0)
+    known_since = serializers.DateField(
+        required=False, allow_null=True, help_text="Corrects the day it was known; left out, the reported day is confirmed."
+    )
 
 
 class DeliverableLinksSerializer(serializers.Serializer):

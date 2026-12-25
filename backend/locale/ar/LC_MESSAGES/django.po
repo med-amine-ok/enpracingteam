@@ -4145,6 +4145,14 @@ msgstr "نشره"
 msgid "published at"
 msgstr "تاريخ النشر"
 
+#: .\apps\ranking\workflow.py
+msgid "This month was published when tasks were scored: its scores no longer change."
+msgstr "نُشر هذا الشهر حين كانت المهام هي المحسوبة: لن تتغير نقاطه."
+
+#: .\apps\ranking\models.py
+msgid "work scored"
+msgstr "العمل المحسوب"
+
 #: .\apps\ranking\models.py
 msgid "published ranking"
 msgstr "ترتيب منشور"

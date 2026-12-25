@@ -7440,7 +7440,7 @@ export interface components {
             claim_relief: boolean;
             decide_relief: boolean;
             report_blocker: boolean;
-            /** @description May give the final quality mark (Ranking Admins or active Head of this department). */
+            /** @description May give the quality mark while validating (who manages the marks, or the Head of this department). */
             enter_quality: boolean;
         };
         /**
@@ -8350,6 +8350,11 @@ export interface components {
             relief_approved: boolean;
             /** @default 0 */
             relief_days: number;
+            /**
+             * Format: date
+             * @description Corrects the day it was known; left out, the reported day is confirmed.
+             */
+            known_since?: string | null;
         };
         Indicator: {
             /** Format: double */
@@ -9372,6 +9377,10 @@ export interface components {
             published_at: string | null;
             published_by: components["schemas"]["MemberSummary"] | null;
             rows: components["schemas"]["MonthRow"][];
+            /** @description The validated Deliverables of these members left out: no quality mark yet. */
+            missing_quality: number;
+            /** @description Published when tasks were scored: never calculated again. */
+            closed: boolean;
             permissions: components["schemas"]["MonthTablePermissions"];
         };
         MonthTablePermissions: {
@@ -11885,7 +11894,7 @@ export interface components {
             attribution_reason: string;
             /**
              * Format: decimal
-             * @description Final quality mark (0–5) of a validated Deliverable (Ranking Admins or own Department Head).
+             * @description Quality mark (0–5) given with the validation; write-only: no response of this API returns it.
              */
             raw_quality?: string | null;
         };
@@ -12049,7 +12058,11 @@ export interface components {
             work_order: components["schemas"]["ScoreWorkOrderBrief"];
         };
         ScoreDetails: {
-            tasks: components["schemas"]["TaskEntry"][];
+            deliverables: components["schemas"]["ScoredWork"][];
+            /** @description Validated, left out of the score until their quality mark is entered. */
+            unmarked: components["schemas"]["UnmarkedWork"][];
+            /** @description Only in the months published when tasks were scored. */
+            tasks: components["schemas"]["ScoredWork"][];
             /** Format: double */
             delivered_points: number;
             /** Format: double */
@@ -12111,6 +12124,26 @@ export interface components {
             id: number;
             code: string | null;
             title: string;
+        };
+        ScoredWork: {
+            id: number;
+            title: string;
+            /**
+             * Format: double
+             * @description The member's share of its points.
+             */
+            points: number;
+            /**
+             * Format: double
+             * @description 0 to 5; 0 when not delivered.
+             */
+            quality: number;
+            /**
+             * Format: double
+             * @description 1.1 early, 1.0 on time, 0.8 / 0.5 / 0.2 late, 0 not delivered.
+             */
+            timing: number;
+            not_delivered: boolean;
         };
         ScoringCapabilitiesOut: {
             admin: boolean;
@@ -13149,19 +13182,6 @@ export interface components {
             readonly blockers: components["schemas"]["Blocker"][];
             readonly events: components["schemas"]["TaskEvent"][];
         };
-        TaskEntry: {
-            id: number;
-            title: string;
-            points: number;
-            /** @description 0 to 5; 0 when not delivered. */
-            quality: number;
-            /**
-             * Format: double
-             * @description 1.1 early, 1.0 on time, 0.8 / 0.5 / 0.2 late, 0 not delivered.
-             */
-            timing: number;
-            not_delivered: boolean;
-        };
         TaskEvent: {
             readonly id: number;
             readonly kind: components["schemas"]["TaskEventKindEnum"];
@@ -13401,6 +13421,10 @@ export interface components {
             id: number;
             name: string;
             type: string;
+        };
+        UnmarkedWork: {
+            id: number;
+            title: string;
         };
         ValidateRequest: {
             /** @description 0 unusable to 5 ready to use (Ranking System §3.1). */
@@ -13852,6 +13876,8 @@ export interface components {
             readonly reported_by: components["schemas"]["MemberSummary"] | null;
             /** Format: date-time */
             readonly reported_at: string;
+            /** Format: date */
+            known_since?: string | null;
             readonly resolved_by: components["schemas"]["MemberSummary"] | null;
             /** Format: date-time */
             resolved_at?: string | null;
@@ -13893,6 +13919,11 @@ export interface components {
             description: string;
             /** @default  */
             required_action: string;
+            /**
+             * Format: date
+             * @description When the problem was first known: the day of the report at the latest.
+             */
+            known_since?: string | null;
         };
         WorkDashboard: {
             member: components["schemas"]["MemberDashboard"];

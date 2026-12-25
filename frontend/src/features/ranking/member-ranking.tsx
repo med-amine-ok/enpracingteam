@@ -86,6 +86,11 @@ function MemberRankingContent() {
       </Card>
       {memberMonth.permissions.assess ? (
         <Card title={t("assessTitle")} description={t("assessIntro")}>
+          {memberMonth.published ? (
+            <div className="mb-4">
+              <Alert tone="info">{t("publishedAssessment")}</Alert>
+            </div>
+          ) : null}
           <AssessmentForm memberMonth={memberMonth} />
         </Card>
       ) : null}

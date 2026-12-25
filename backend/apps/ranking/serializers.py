@@ -10,13 +10,18 @@ from .access import ranking_access_for
 from .models import Category, ContributionPoint, MonthlyAssessment
 
 
-class TaskEntrySerializer(serializers.Serializer):
+class ScoredWorkSerializer(serializers.Serializer):
     id = serializers.IntegerField()
     title = serializers.CharField()
-    points = serializers.IntegerField()
-    quality = serializers.IntegerField(help_text="0 to 5; 0 when not delivered.")
+    points = serializers.FloatField(help_text="The member's share of its points.")
+    quality = serializers.FloatField(help_text="0 to 5; 0 when not delivered.")
     timing = serializers.FloatField(help_text="1.1 early, 1.0 on time, 0.8 / 0.5 / 0.2 late, 0 not delivered.")
     not_delivered = serializers.BooleanField()
+
+
+class UnmarkedWorkSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    title = serializers.CharField()
 
 
 class CriterionSerializer(serializers.Serializer):
@@ -29,7 +34,11 @@ class CriterionSerializer(serializers.Serializer):
 
 
 class ScoreDetailsSerializer(serializers.Serializer):
-    tasks = TaskEntrySerializer(many=True)
+    deliverables = ScoredWorkSerializer(many=True)
+    unmarked = UnmarkedWorkSerializer(
+        many=True, help_text="Validated, left out of the score until their quality mark is entered."
+    )
+    tasks = ScoredWorkSerializer(many=True, help_text="Only in the months published when tasks were scored.")
     delivered_points = serializers.FloatField()
     reference_load = serializers.FloatField(allow_null=True)
     weeks_in_progress = serializers.IntegerField()
@@ -184,6 +193,10 @@ class MonthTableSerializer(serializers.Serializer):
     published_at = serializers.DateTimeField(allow_null=True)
     published_by = MemberSummarySerializer(allow_null=True)
     rows = MonthRowSerializer(many=True)
+    missing_quality = serializers.IntegerField(
+        help_text="The validated Deliverables of these members left out: no quality mark yet."
+    )
+    closed = serializers.BooleanField(help_text="Published when tasks were scored: never calculated again.")
     permissions = MonthTablePermissionsSerializer()
 
 

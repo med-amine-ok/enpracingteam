@@ -10,7 +10,9 @@
   - Regular Members, Club/Technical Department Heads, Other Team Board Members (4C), Treasurer,
     Operations, and non-Superuser Club Admins without Ranking roles receive HTTP 404 on ALL
     `/api/scoring/*` endpoints (including `/api/scoring/quality-inputs/*`) and see zero scoring/ranking
-    metadata (`enter_quality`, `scoring_cutoff_at`, `scoring` capability block).
+    metadata (`scoring_cutoff_at`, `scoring` capability block).
+  - One write-only exception: a Department Head may give a blind quality mark while validating a Deliverable of
+    their own department (`marks_on_validation`). No response ever sends it back to them.
 """
 
 from django.db.models import Q
@@ -152,6 +154,10 @@ class Access:
     def can_enter_quality(self, department_id):
         """Option B: Global for Superuser / Ranking Admins; own `TECHNICAL_TEAM` subtree for Team Lead / Team Manager."""
         return self.ctx.can_enter_quality_for_department(department_id)
+
+    def marks_on_validation(self, department_id):
+        """`can_enter_quality`, or the Head of that very department: a blind mark, given with the validation only."""
+        return self.ctx.can_mark_quality_on_validation(department_id)
 
     def sees_budget(self, department_id):
         """Work Order budgets, weights and allocated points:

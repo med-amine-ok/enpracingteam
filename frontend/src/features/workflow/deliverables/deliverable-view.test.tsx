@@ -274,9 +274,10 @@ describe("the review form", () => {
     });
   }, 15_000);
 
-  it("offers the quality mark only to a club admin, and sends it only from them", async () => {
+  it("lets the Head of the department give a quality mark, saying it is not shown again", async () => {
     show(detail({ status: "submitted", submissions: [submission(21, 1)] }, { review: true, enter_quality: true }));
     const mark = await screen.findByLabelText(/Note de qualité/);
+    expect(screen.getByText(/ne vous sera plus affichée/)).toBeInTheDocument();
     fireEvent.change(mark, { target: { value: "4.5" } });
     vi.mocked(reviewSubmission).mockResolvedValue(undefined);
     const validate = screen.getAllByRole("button", { name: "Valider" });
@@ -289,7 +290,7 @@ describe("the review form", () => {
     );
   }, 15_000);
 
-  it("lets a Head who is not an admin validate without a quality mark", async () => {
+  it("lets a reviewer without that right validate without a quality mark", async () => {
     show(detail({ status: "submitted", submissions: [submission(21, 1)] }, { review: true, enter_quality: false }));
     await screen.findByText("Décision");
     expect(screen.queryByLabelText(/Note de qualité/)).not.toBeInTheDocument();

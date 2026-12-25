@@ -277,8 +277,8 @@ type Decision = "validated" | "revision_requested";
 
 /**
  * The Head's review of the latest unreviewed submission (guide §11.5): validate, or request a revision with one
- * severity and one attribution decision for the whole round. The optional final quality mark is given only by a
- * club admin (`rights.enter_quality`): a Head who is not one validates without it.
+ * severity and one attribution decision for the whole round. The optional quality mark (`rights.enter_quality`) is
+ * blind: sent with the validation and never shown again here, so the hint says so.
  */
 export function ReviewPanel({ deliverable }: { deliverable: DeliverableDetail }) {
   const t = useTranslations("Deliverables");

@@ -108,7 +108,7 @@ def review(access, submission, data):
         refuse("Only the latest submission awaiting review is reviewed.")
     decision = data["decision"]
     # Option B Stealth: never leak "Ranking Admin" or scoring terminology to unauthorized callers.
-    if data.get("raw_quality") is not None and not access.can_enter_quality(deliverable.work_order.department_id):
+    if data.get("raw_quality") is not None and not access.marks_on_validation(deliverable.work_order.department_id):
         raise PermissionDenied("You are not authorized to set this field.")
     if decision == ReviewDecision.VALIDATED and not submission.is_complete:
         refuse("An incomplete submission cannot be validated: request a revision.", "decision")

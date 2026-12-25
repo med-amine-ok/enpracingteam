@@ -554,6 +554,14 @@ class AccessContext:
             return True
         return department_id is not None and department_id in self.ranking_team_unit_ids
 
+    def can_mark_quality_on_validation(self, department_id: int | None) -> bool:
+        """Who may give the 0-5 quality mark while validating a Deliverable: those who manage the marks, and the Head
+        of that very department. The Head's mark is blind: written once with the validation, never read back, and it
+        opens no scoring surface (still 404). Neither the Team Board (4C) nor a bare Club Admin has this right."""
+        if self.can_enter_quality_for_department(department_id):
+            return True
+        return department_id is not None and department_id in (self.club_headed_unit_ids | self.tech_headed_unit_ids)
+
     @property
     def is_ranking_stealth_denied(self) -> bool:
         """True for everyone NOT authorized under Option B — triggers 404 stealth and field stripping."""

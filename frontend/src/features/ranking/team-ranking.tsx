@@ -84,6 +84,10 @@ function TeamRankingContent() {
           </Button>
         ) : null}
       </div>
+      {data?.closed ? <Alert tone="info">{t("closedMonth")}</Alert> : null}
+      {data && !data.published_at && data.missing_quality > 0 ? (
+        <Alert tone="info">{t("missingQuality", { count: data.missing_quality })}</Alert>
+      ) : null}
       {confirming ? (
         <div className="flex flex-wrap items-center gap-3 rounded-lg border border-line bg-canvas p-3">
           <p className="text-sm text-ink">{t("publishConfirm", { month: monthName(month) })}</p>

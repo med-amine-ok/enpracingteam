@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fetchMe } from "@/features/auth/api";
@@ -64,7 +64,7 @@ describe("BlockersPage", () => {
   it("approves deadline relief only with at least one day", async () => {
     const user = userEvent.setup();
     vi.mocked(fetchBlockers).mockResolvedValue([
-      blocker(8, { rights: { ...blocker(8).rights, validate_impact: true } }),
+      blocker(8, { known_since: "2026-11-02", rights: { ...blocker(8).rights, validate_impact: true } }),
     ]);
     vi.mocked(validateBlockerImpact).mockResolvedValue(blocker(8));
     renderWithProviders(<BlockersPage />);
@@ -76,7 +76,12 @@ describe("BlockersPage", () => {
     const days = screen.getByLabelText(messages.WorkHub.blockers.reliefDays);
     await user.clear(days);
     await user.type(days, "4");
+    // The Head confirms the day the reporter gave, or corrects it.
+    const known = screen.getByLabelText(messages.WorkHub.blockers.knownSinceConfirm);
+    expect(known).toHaveValue("2026-11-02");
+    expect(known).toHaveAttribute("max", "2026-11-10");
+    fireEvent.change(known, { target: { value: "2026-11-09" } });
     await user.click(confirm);
-    await waitFor(() => expect(validateBlockerImpact).toHaveBeenCalledWith(8, true, "", true, 4));
+    await waitFor(() => expect(validateBlockerImpact).toHaveBeenCalledWith(8, true, "", true, 4, "2026-11-09"));
   });
 });

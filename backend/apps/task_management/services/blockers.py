@@ -11,9 +11,10 @@ from ..models import (
 )
 from . import dependencies, notify
 from .activity import log
-from .common import club_day, now, refuse, require_reason
+from .common import club_day, now, refuse, require_reason, working_days_between
 
 EDITABLE = ("severity", "impact", "description", "required_action", "responsible_unit", "resolver", "origin")
+LATE_AFTER_WORKING_DAYS = 2
 
 
 def refresh_execution(deliverable):
@@ -42,6 +43,19 @@ def department_of(blocker):
     return (blocker.deliverable.work_order if blocker.deliverable_id else blocker.work_order).department
 
 
+def check_known_since(known_since, reported_on):
+    if known_since is not None and known_since > reported_on:
+        refuse("A blocker is known at the latest on the day it is reported.", "known_since")
+
+
+def declared_late(blocker):
+    """Declared more than 2 working days after it was known (Ranking System §5.1). Only once the Head has confirmed
+    the date with the blocker's impact, and never without a date."""
+    if blocker.known_since is None or not hasattr(blocker, "validation"):
+        return False
+    return working_days_between(blocker.known_since, club_day(blocker.reported_at)) > LATE_AFTER_WORKING_DAYS
+
+
 @transaction.atomic
 def report(actor, data):
     """Any member reports an obstacle; no approval needed (§11.3)."""
@@ -58,6 +72,7 @@ def report(actor, data):
     link = data.get("dependency_link")
     if link and deliverable and deliverable.pk not in (link.dependent_id, link.prerequisite_id):
         refuse("This dependency does not concern the affected Deliverable.", "dependency_link")
+    check_known_since(data.get("known_since"), club_day(now()))
     previous = data.get("previous")
     if previous and previous.status == BlockerStatus.OPEN:
         refuse("The earlier blocker is still open: update it instead.", "previous")
@@ -150,9 +165,10 @@ def close_open(actor, deliverable, *, validated, reason=""):
 
 
 @transaction.atomic
-def validate_impact(actor, blocker, confirmed, note="", *, relief_approved=False, relief_days=0):
+def validate_impact(actor, blocker, confirmed, note="", *, relief_approved=False, relief_days=0, **known):
     """The Head's verdict on the blocker's real impact on delivery, required before any relief (§11.3).
-    Resolving a blocker does not validate its impact (§14)."""
+    Resolving a blocker does not validate its impact (§14). `known_since`, when given, corrects the day it was known
+    (None: no date); left out, the reported one is confirmed."""
     blocker = locked(blocker)
     if hasattr(blocker, "validation"):
         refuse("This blocker's impact is already validated.")
@@ -166,6 +182,14 @@ def validate_impact(actor, blocker, confirmed, note="", *, relief_approved=False
         refuse("Relief days cannot be negative.", "relief_days")
     if eff_relief_approved and eff_relief_days == 0:
         refuse("Give the number of relief days, 1 or more.", "relief_days")
+    if "known_since" in known and known["known_since"] != blocker.known_since:
+        check_known_since(known["known_since"], club_day(blocker.reported_at))
+        old, blocker.known_since = blocker.known_since, known["known_since"]
+        blocker.save(update_fields=["known_since", "updated_at"])
+        log(EntityType.BLOCKER, blocker.pk, Action.UPDATED, actor,
+            old={"known_since": old and str(old)},
+            new={"known_since": blocker.known_since and str(blocker.known_since)},
+            deliverable=blocker.deliverable, work_order=blocker.work_order)
     validation = BlockerValidation.objects.create(
         blocker=blocker, validated_by=actor, impact_confirmed=confirmed, impact_note=note or "",
         relief_approved=eff_relief_approved, relief_days=eff_relief_days,

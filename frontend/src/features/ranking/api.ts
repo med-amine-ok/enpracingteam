@@ -9,6 +9,7 @@ type Schemas = components["schemas"];
 export type MyRanking = Schemas["MyRanking"];
 export type Score = Schemas["Score"];
 export type ScoreDetails = Schemas["ScoreDetails"];
+export type ScoredWork = Schemas["ScoredWork"];
 export type Criterion = Schemas["Criterion"];
 export type History = Schemas["History"];
 export type MonthTable = Schemas["MonthTable"];

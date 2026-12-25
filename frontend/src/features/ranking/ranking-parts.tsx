@@ -12,7 +12,7 @@ import { useMe } from "@/features/auth/use-me";
 import { Link } from "@/i18n/navigation";
 import { ApiError } from "@/lib/api/errors";
 import { CLUB_TIME_ZONE } from "@/lib/dates";
-import { PARTS, type Criterion, type RankingCategory, type Score } from "./api";
+import { PARTS, type Criterion, type RankingCategory, type Score, type ScoredWork } from "./api";
 import { useRankingRights } from "./queries";
 
 /** Generic 404 alert used for Option B confidentiality stealth (never reveals ranking exists). */
@@ -144,10 +144,42 @@ export function RankingTabs({ current }: { current: "mine" | "team" | "contribut
   return <PageTabs label={t("tabsNav")} tabs={tabs} current={current} />;
 }
 
+/** What the delivery part counts, each with its points, quality and timing. */
+function ScoredWorkList({ items, hrefOf }: { items: ScoredWork[]; hrefOf: (id: number) => string }) {
+  const t = useTranslations("Ranking");
+  const format = useFormatter();
+  const number = (value: number) => format.number(value, { maximumFractionDigits: 2, numberingSystem: "latn" });
+  return (
+    <ul className="divide-y divide-line rounded-lg border border-line">
+      {items.map((item) => (
+        <li key={item.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-sm">
+          <Link href={hrefOf(item.id)} className="min-w-0 font-medium text-navy hover:underline">
+            <bdi>{item.title}</bdi>
+          </Link>
+          <span className="flex items-center gap-2 text-xs text-muted">
+            {item.not_delivered ? <Badge tone="danger">{t("notDelivered")}</Badge> : null}
+            {t("workLine", {
+              points: number(item.points),
+              quality: number(item.quality),
+              timing: number(item.timing),
+            })}
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+const deliverableHref = (id: number) => `/work/deliverables/${id}`;
+
 /** The month's score: the final one, the ranking score and category, then each part and how it was made. */
 export function ScoreBreakdown({ score }: { score: Score }) {
   const t = useTranslations("Ranking");
+  const format = useFormatter();
   const formatScore = useScore();
+  // Shares of a budget: often below 1, so with their second decimal.
+  const formatPoints = (value: number | null) =>
+    value == null ? "—" : format.number(value, { maximumFractionDigits: 2, numberingSystem: "latn" });
   const { details } = score;
   const criterion = (label: string, value: Criterion) =>
     value.mark != null
@@ -159,7 +191,7 @@ export function ScoreBreakdown({ score }: { score: Score }) {
     delivery: [
       ...(score.performance != null ? [t("performance", { value: formatScore(score.performance) })] : []),
       ...(score.load != null
-        ? [t("load", { value: formatScore(score.load), reference: formatScore(details.reference_load) })]
+        ? [t("load", { value: formatScore(score.load), reference: formatPoints(details.reference_load) })]
         : []),
     ],
     presence: [],
@@ -233,30 +265,37 @@ export function ScoreBreakdown({ score }: { score: Score }) {
           </li>
         ))}
       </ul>
-      <div className="space-y-2">
-        <h3 className="text-sm font-semibold text-ink">{t("tasksTitle")}</h3>
-        {details.tasks.length === 0 ? (
-          <p className="text-sm text-muted">{t("noTasks")}</p>
-        ) : (
-          <ul className="divide-y divide-line rounded-lg border border-line">
-            {details.tasks.map((task) => (
-              <li key={task.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-sm">
-                <Link href={`/tasks/${task.id}`} className="min-w-0 font-medium text-navy hover:underline">
-                  <bdi>{task.title}</bdi>
+      {details.tasks.length > 0 ? (
+        <div className="space-y-2">
+          <h3 className="text-sm font-semibold text-ink">{t("tasksTitle")}</h3>
+          <p className="text-xs text-muted">{t("closedMonth")}</p>
+          <ScoredWorkList items={details.tasks} hrefOf={(id) => `/tasks/${id}`} />
+        </div>
+      ) : (
+        <div className="space-y-2">
+          <h3 className="text-sm font-semibold text-ink">{t("deliverablesTitle")}</h3>
+          {details.deliverables.length === 0 ? (
+            <p className="text-sm text-muted">{t("noDeliverables")}</p>
+          ) : (
+            <ScoredWorkList items={details.deliverables} hrefOf={deliverableHref} />
+          )}
+        </div>
+      )}
+      {details.unmarked.length > 0 ? (
+        <div className="space-y-2">
+          <h3 className="text-sm font-semibold text-ink">{t("unmarkedTitle")}</h3>
+          <p className="text-xs text-muted">{t("unmarkedHint")}</p>
+          <ul className="space-y-1 text-sm">
+            {details.unmarked.map((item) => (
+              <li key={item.id}>
+                <Link href={deliverableHref(item.id)} className="font-medium text-navy hover:underline">
+                  <bdi>{item.title}</bdi>
                 </Link>
-                <span className="flex items-center gap-2 text-xs text-muted">
-                  {task.not_delivered ? <Badge tone="danger">{t("notDelivered")}</Badge> : null}
-                  {t("taskLine", {
-                    points: String(task.points),
-                    quality: String(task.quality),
-                    timing: String(task.timing),
-                  })}
-                </span>
               </li>
             ))}
           </ul>
-        )}
-      </div>
+        </div>
+      ) : null}
     </div>
   );
 }

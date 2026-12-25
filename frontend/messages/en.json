@@ -2302,7 +2302,7 @@
   },
   "Ranking": {
     "title": "Ranking",
-    "intro": "Your score of the month, computed from your tasks, attendance and contributions.",
+    "intro": "Your score of the month, computed from your deliverables, attendance and contributions.",
     "neverSanction": "The ranking supports feedback and development: it never triggers a sanction by itself. A first month in D or E leads to a talk with your department head.",
     "tabsNav": "Parts of the ranking",
     "mineTab": "My score",
@@ -2335,11 +2335,10 @@
     "performance": "Performance: {value}",
     "load": "Load: {value} (reference: {reference} points)",
     "tasksTitle": "Tasks counted",
-    "noTasks": "No task counted this month.",
-    "taskLine": "{points} pts · quality {quality}/5 · timing × {timing}",
+    "workLine": "{points} pts · quality {quality}/5 · timing × {timing}",
     "notDelivered": "Not delivered",
     "updates": "Updates: {updated} weeks out of {weeks}",
-    "noWeeks": "No week with a task in progress.",
+    "noWeeks": "No week with a deliverable in progress.",
     "communication": "Communication: {mark}/5",
     "communicationCap": "capped at {cap}: {count, plural, one {# blocker declared late} other {# blockers declared late}}",
     "noCommunication": "Communication: not marked yet",
@@ -2383,7 +2382,7 @@
     "assessedBy": "Assessed by {name}",
     "saved": "Assessment saved.",
     "contributionsTitle": "Contribution points",
-    "contributionsIntro": "Help, problem solving, knowledge sharing or initiatives beyond one's own tasks. Proposed by the member or by the person helped, validated by the department head.",
+    "contributionsIntro": "Help, problem solving, knowledge sharing or initiatives beyond one's own deliverables. Proposed by the member or by the person helped, validated by the department head.",
     "proposeTitle": "Propose points",
     "beneficiaryLabel": "For whom",
     "myself": "Myself",
@@ -2413,7 +2412,14 @@
     "decisionNote": "Reason: {note}",
     "cancel": "Cancel",
     "retry": "Try again",
-    "labelled": "{label}: {value}"
+    "labelled": "{label}: {value}",
+    "deliverablesTitle": "Deliverables counted",
+    "noDeliverables": "No deliverable counted this month.",
+    "unmarkedTitle": "Waiting for a quality mark",
+    "unmarkedHint": "These validated deliverables do not count yet: the score stays provisional until their quality mark is entered.",
+    "missingQuality": "{count, plural, one {# validated deliverable is waiting for its quality mark and does not count yet.} other {# validated deliverables are waiting for their quality mark and do not count yet.}}",
+    "closedMonth": "This month was published when tasks were scored: its scores are kept and no longer change.",
+    "publishedAssessment": "This month is published: a change only counts once it is published again."
   },
   "Discipline": {
     "title": "Warnings",
@@ -3563,7 +3569,7 @@
     "decisionValidate": "Validate",
     "decisionRevision": "Request a revision",
     "qualityMark": "Final quality mark (0 to 5, optional)",
-    "qualityMarkHint": "Your final assessment of the work against the acceptance criteria. It can also be entered later.",
+    "qualityMarkHint": "Your final assessment of the work against the acceptance criteria. Check it: once sent, it is not shown here again. Left empty, the team lead can enter it later.",
     "revisionSeverity": "Revision severity",
     "revisionSeverityHint": "A single severity for this whole revision round.",
     "issuesHint": "What does not meet the acceptance criteria, for the whole round.",
@@ -3727,7 +3733,9 @@
     "involvementNote": "Note (optional)",
     "noInvolvements": "No additional members listed.",
     "blockerResolvedBy": "Resolved by {name} on {date}",
-    "blockerReliefApproved": "Deadline relief approved: {days} day(s)"
+    "blockerReliefApproved": "Deadline relief approved: {days} day(s)",
+    "knownSince": "Known since",
+    "knownSinceOptional": "Known since (optional)"
   },
   "WorkHub": {
     "all": "All",
@@ -3893,7 +3901,10 @@
       "noInvolvements": "No members added yet.",
       "reliefApproved": "Approve deadline relief",
       "reliefDays": "Relief days",
-      "reliefSummary": "Relief approved: {days} day(s)"
+      "reliefSummary": "Relief approved: {days} day(s)",
+      "knownSince": "Known since",
+      "knownSinceOptional": "Known since (optional)",
+      "knownSinceConfirm": "Known since (confirm or correct)"
     },
     "reports": {
       "intro": "Operational progress by season, project, department and Work Order.",
