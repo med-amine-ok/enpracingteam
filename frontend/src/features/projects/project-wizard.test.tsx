@@ -754,6 +754,59 @@ describe("ProjectWizard", () => {
     );
   });
 
+  it("gives a department its own roles only, and asks no head of a Team Board", async () => {
+    const user = userEvent.setup();
+    const tree = structuredClone(sampleBootstrap.org_units) as Array<Record<string, unknown>>;
+    const children = (node: Record<string, unknown>) => node.children as Array<Record<string, unknown>>;
+    const team = children(children(tree[0])[0])[0];
+    children(team)[1].is_team_board = true;
+    children(team).push({ id: 18, name: "Aero", type: "technical_department", parent: 10, children: [] });
+    vi.mocked(fetchWizardBootstrap).mockResolvedValue({
+      ...sampleBootstrap,
+      org_units: tree as WizardBootstrap["org_units"],
+    });
+    openDraft({
+      ...partDraft,
+      payload: {
+        ...(partDraft.payload as Record<string, unknown>),
+        child_departments: { existing_org_unit_ids: [17, 18], new_departments: [] },
+        // An older draft gave the Team Board a head with a title from another department.
+        members_assignments: {
+          existing_member_ids: [58],
+          org_memberships: [{ member_ref: 58, org_unit_ref: 17, role_ref: 27, member_level: null }],
+        },
+      },
+    });
+    await screen.findByLabelText("Nom du projet");
+    await goTo(user, /6\. Membres & Affectations/);
+    const board = await screen.findByRole("region", { name: "Team Board" });
+    expect(within(board).queryByLabelText(/Chef du département/)).not.toBeInTheDocument();
+    expect(within(board).queryByText("Chef à désigner")).not.toBeInTheDocument();
+    expect(within(board).getByText(/n'a pas de rôle de membre/)).toBeInTheDocument();
+    await user.click(within(board).getByRole("button", { name: "Retirer Yanir Louni" }));
+    expect(within(board).queryByText("Electronics Lead Engineer")).not.toBeInTheDocument();
+    const aero = screen.getByRole("region", { name: "Aero" });
+    expect(within(aero).getByText(/n'a pas de rôle de chef/)).toBeInTheDocument();
+    expect(within(aero).queryByRole("combobox")).not.toBeInTheDocument();
+
+    // The missing roles are added in the Roles step.
+    await goTo(user, /5\. Rôles/);
+    const boardRoles = await screen.findByRole("region", { name: "Team Board" });
+    expect(within(boardRoles).queryByRole("button", { name: /Team Manager/ })).not.toBeInTheDocument();
+    await user.click(within(boardRoles).getByRole("button", { name: "Ajouter le rôle « Team Board Member »" }));
+    await user.click(
+      within(screen.getByRole("region", { name: "Aero" })).getByRole("button", { name: /Aero Lead.*Aero Member/ }),
+    );
+    await goTo(user, /6\. Membres & Affectations/);
+    await user.click(
+      within(await screen.findByRole("region", { name: "Team Board" })).getByRole("button", {
+        name: "Ajouter des membres",
+      }),
+    );
+    expect(screen.getByText("Rôle donné : Team Board Member")).toBeInTheDocument();
+    expect(screen.getByLabelText("Chef du département (Aero Lead)")).toBeInTheDocument();
+  });
+
   it("asks for the head and the members of a new department of a Part", async () => {
     const user = userEvent.setup();
     openDraft(partDraft);

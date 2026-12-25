@@ -14,6 +14,7 @@ export type FlatOrgNode = {
   parent: number | null;
   head_member: { id: number; first_name: string; last_name: string } | null;
   member_count: number;
+  is_team_board: boolean;
 };
 
 export type BasicsState = {

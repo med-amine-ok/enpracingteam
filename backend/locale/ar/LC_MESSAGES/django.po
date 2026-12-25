@@ -5635,3 +5635,13 @@ msgstr ""
 #: .\apps\projects\permissions.py
 msgid "You can only open your own drafts."
 msgstr "يمكنك فتح مسوداتك فقط."
+
+#: apps/projects/services/wizard_service.py
+#, python-format
+msgid "“%(unit)s” is led by its Team Lead: it has no head of department."
+msgstr "«%(unit)s» يقوده قائد الفريق: ليس له رئيس قسم."
+
+#: apps/projects/services/wizard_service.py
+#, python-format
+msgid "The role “%(role)s” does not belong to “%(unit)s”."
+msgstr "الدور «%(role)s» لا ينتمي إلى «%(unit)s»."

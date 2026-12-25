@@ -139,6 +139,10 @@ GROUP_TO_DEFAULT_ROLE_TYPE: dict[str, str] = {
 }
 
 
+def _team_board_has_no_head(unit_name: str) -> str:
+    return _("“%(unit)s” is led by its Team Lead: it has no head of department.") % {"unit": unit_name}
+
+
 def _role_not_on_subsystem() -> str:
     return _("A role belongs to a department, never to a subsystem.")
 
@@ -2958,7 +2962,14 @@ class ProjectWizardService:
                 "is_project_specific": is_proj_specific,
             }
 
-        # A technical department has one head, so one head role.
+        # A technical department has one head, so one head role. A Team Board has none: its Team Lead leads it.
+        team_board_refs: set[int | str] = set(
+            OrgUnit.objects.filter(
+                pk__in=[ref for ref in valid_org_refs if isinstance(ref, int)], is_team_board=True
+            ).values_list("pk", flat=True)
+        )
+        if program_team_board_ref is not None:
+            team_board_refs.add(program_team_board_ref)
         if is_tech:
             head_role_by_unit: dict[int | str, str] = {}
             for unit_id, role_name in Membership.objects.filter(
@@ -2970,6 +2981,14 @@ class ProjectWizardService:
             for tid, rspec in staged_roles_by_tid.items():
                 oref = rspec["resolved_org_ref"]
                 if rspec["role_type"] != MemberRoleType.HEAD_OF_DEPARTMENT or oref is None:
+                    continue
+                if oref in team_board_refs:
+                    add_err(
+                        "roles",
+                        "role_type",
+                        _team_board_has_no_head(org_meta_by_ref.get(oref, {}).get("name", str(oref))),
+                        item_ref=tid,
+                    )
                     continue
                 if oref in head_role_by_unit:
                     add_err(
@@ -3253,6 +3272,51 @@ class ProjectWizardService:
             department_holders[ms.org_unit_id].append(ms)
         leading_types = (MemberRoleType.HEAD_OF_DEPARTMENT, MemberRoleType.ADMIN)
         fixed_roles_reported: set[tuple[Any, Any]] = set()
+        # The roles of each existing department: made for it, or already held in it.
+        department_role_ids: dict[int, set[int]] = defaultdict(set)
+        if is_tech:
+            existing_dept_ids = [ref for ref in participating_dept_refs if isinstance(ref, int)]
+            for rows in (
+                Membership.objects.filter(org_unit_id__in=existing_dept_ids, end_date__isnull=True).values_list(
+                    "org_unit_id", "role_id"
+                ),
+                ProjectMember.objects.filter(
+                    org_unit_id__in=existing_dept_ids,
+                    is_active=True,
+                    end_date__isnull=True,
+                    role_ref__isnull=False,
+                ).values_list("org_unit_id", "role_ref_id"),
+                Role.objects.filter(org_unit_id__in=existing_dept_ids).values_list("org_unit_id", "id"),
+            ):
+                for unit_id, role_id in rows:
+                    department_role_ids[unit_id].add(role_id)
+
+        def _check_role_of_department(oref: Any, robj: Any, iref: str) -> bool:
+            """A technical department gives its own roles only, and a Team Board has no head."""
+            if not is_tech or robj is None or oref not in participating_dept_refs:
+                return True
+            unit_name = org_meta_by_ref.get(oref, {}).get("name", str(oref))
+            if isinstance(robj, Role):
+                if isinstance(oref, int):
+                    own = robj.id in department_role_ids[oref]
+                else:  # whoever cannot create roles staffs a new department with the general ones
+                    own = not actor_is_club_admin
+            else:
+                own = robj.get("resolved_org_ref") in (None, oref)
+            role_name, role_type = _role_meta(robj)
+            if role_type == MemberRoleType.HEAD_OF_DEPARTMENT and oref in team_board_refs and not (
+                own and isinstance(robj, Role)
+            ):
+                message = _team_board_has_no_head(unit_name)
+            elif not own:
+                message = _("The role “%(role)s” does not belong to “%(unit)s”.") % {
+                    "role": role_name,
+                    "unit": unit_name,
+                }
+            else:
+                return True
+            add_err(assign_step_key, "role_ref", message, item_ref=iref)
+            return False
 
         def _check_department_kept_as_is(mref: Any, oref: Any, robj: Any, iref: str) -> None:
             """A Part takes its Program's departments as they are: it adds members, nothing else changes."""
@@ -3361,7 +3425,8 @@ class ProjectWizardService:
                     )
 
                 if robj is not None:
-                    _check_department_kept_as_is(mref, oref, robj, iref)
+                    if _check_role_of_department(oref, robj, iref):
+                        _check_department_kept_as_is(mref, oref, robj, iref)
                     rname, rtype = _role_meta(robj)
                     planned_member_dept_role_types[(mref, oref)].add(rtype)
                     _record_dept_role(
@@ -3437,7 +3502,8 @@ class ProjectWizardService:
                 )
 
             if mref is not None and robj is not None and resolved_pm_ou is not None:
-                _check_department_kept_as_is(mref, resolved_pm_ou, robj, iref)
+                if _check_role_of_department(resolved_pm_ou, robj, iref):
+                    _check_department_kept_as_is(mref, resolved_pm_ou, robj, iref)
                 rname, rtype = _role_meta(robj)
                 planned_member_dept_role_types[(mref, resolved_pm_ou)].add(rtype)
                 if sub_ref is not None and rtype != MemberRoleType.MEMBER:

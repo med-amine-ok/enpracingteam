@@ -229,20 +229,22 @@ function DepartmentTeam({
   const memberRoleRefs = refsOfType("member");
   const headRoleRefs = refsOfType("head_of_department");
 
-  const lead = dept.is_team_board ? newRoles.find(isTeamBoardLeadRoleSpec) : undefined;
-  const manager = dept.is_team_board ? newRoles.find(isTeamBoardManagerRoleSpec) : undefined;
+  const lead = dept.is_new && dept.is_team_board ? newRoles.find(isTeamBoardLeadRoleSpec) : undefined;
+  const manager = dept.is_new && dept.is_team_board ? newRoles.find(isTeamBoardManagerRoleSpec) : undefined;
   const board = lead
     ? { org_unit_ref: dept.ref, lead_role_ref: lead.temp_id, manager_role_ref: manager?.temp_id ?? null }
     : null;
 
   const rows = ma.org_memberships.filter((row) => String(row.org_unit_ref) === String(dept.ref));
   const holderOf = (refs: Set<string>) => rows.find((row) => refs.has(String(row.role_ref)))?.member_ref ?? null;
-  const head = holderOf(headRoleRefs);
   const fixedHead = leaders.some((r) => r.role_type === "head_of_department");
   const hasMember = rows.some((row) => memberRoleRefs.has(String(row.role_ref)));
 
+  const canCreateRoles = bootstrap.rights.can_create_roles;
   const choices = roleChoices(dept, bootstrap, newRoles);
   const headRoles = choices.filter((r) => r.role_type === "head_of_department");
+  const offeredHeadRefs = new Set(headRoles.map((r) => String(r.ref)));
+  const head = holderOf(offeredHeadRefs);
   const headRole =
     headRoles.find((r) => String(r.ref) === headRoleRef) ??
     headRoles.find((r) => rows.some((row) => String(row.role_ref) === String(r.ref))) ??
@@ -257,7 +259,9 @@ function DepartmentTeam({
   const newcomers = people.filter((p) => !heldIds.has(p.ref));
 
   // Everyone chosen here who is not listed above with the department's own people, with all their roles.
-  const soleRefs = new Set([...headRoleRefs, ...[lead?.temp_id, manager?.temp_id].filter((ref) => ref !== undefined)]);
+  // A role the department does not offer is listed too, so that it can be removed.
+  const headFieldRefs = dept.is_team_board || fixedHead ? [] : offeredHeadRefs;
+  const soleRefs = new Set([...headFieldRefs, ...[lead?.temp_id, manager?.temp_id].filter((ref) => ref !== undefined)]);
   const teamRows = rows.filter((row) => !heldIds.has(row.member_ref) && !soleRefs.has(String(row.role_ref)));
   const team = [...new Set(teamRows.map((row) => row.member_ref))];
   const nameOf = new Map(people.map((p) => [p.ref, p.name]));
@@ -337,7 +341,9 @@ function DepartmentTeam({
           ) : null
         ) : (
           <>
-            {!fixedHead && head == null ? <Badge tone="warning">{tW("missingHead")}</Badge> : null}
+            {!dept.is_team_board && !fixedHead && head == null ? (
+              <Badge tone="warning">{tW("missingHead")}</Badge>
+            ) : null}
             {dept.is_new && !hasMember ? <Badge tone="warning">{tW("missingMember")}</Badge> : null}
           </>
         )}
@@ -423,11 +429,11 @@ function DepartmentTeam({
             ) : null}
           </div>
         ) : (
-          <p className="text-xs text-muted">{tW("noHeadRole")}</p>
+          <p className="text-xs text-muted">{tW(canCreateRoles ? "noHeadRole" : "noHeadRoleAskAdmin")}</p>
         )
       ) : null}
 
-      {!dept.is_team_board || teamRoles.length > 0 ? (
+      {!board || teamRoles.length > 0 ? (
         <div className="space-y-3 border-t border-line pt-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h4 className="text-xs font-semibold tracking-wider text-muted uppercase">
@@ -546,7 +552,7 @@ function DepartmentTeam({
           ) : null}
 
           {teamRoles.length === 0 ? (
-            <p className="text-xs text-muted">{tW("noMemberRole")}</p>
+            <p className="text-xs text-muted">{tW(canCreateRoles ? "noMemberRole" : "noMemberRoleAskAdmin")}</p>
           ) : adding ? (
             <PeoplePicker
               deptName={dept.name}
@@ -670,7 +676,10 @@ function PeoplePicker({
   );
 }
 
-/** The roles that can be given in this department: its own first; the general ones only when it has none. */
+/**
+ * The roles that can be given in this department: its own only. Whoever cannot create roles still needs the general
+ * ones to staff a department they create.
+ */
 function roleChoices(
   dept: ParticipatingDeptOption,
   bootstrap: WizardBootstrap,
@@ -684,8 +693,7 @@ function roleChoices(
       .map((r) => ({ ref: r.id, name: r.name, role_type: r.role_type })),
     ...newRoles.map((r) => ({ ref: r.temp_id, name: r.name, role_type: r.role_type })),
   ];
-  // Whoever can create roles gives a new department its own.
-  if (dept.is_new && isAdmin) return own;
+  if (!dept.is_new || isAdmin) return own;
   const general = bootstrap.roles.filter(
     (r) =>
       r.scope === "technical" &&

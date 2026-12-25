@@ -202,6 +202,7 @@ export function flattenOrgTree(nodes: Array<Record<string, unknown>>): FlatOrgNo
           ? { id: Number(hm.id), first_name: String(hm.first_name), last_name: String(hm.last_name) }
           : null,
         member_count: Number(node.member_count ?? 0),
+        is_team_board: Boolean(node.is_team_board),
       });
       const children = node.children as Array<Record<string, unknown>> | undefined;
       if (Array.isArray(children) && children.length > 0) {
@@ -519,7 +520,7 @@ export function getParticipatingDepartments(
     const out: ParticipatingDeptOption[] = [];
     for (const id of state.child_departments.existing_org_unit_ids) {
       const u = byId.get(id);
-      if (u) out.push({ ref: id, name: u.name, is_new: false, type: u.type });
+      if (u) out.push({ ref: id, name: u.name, is_new: false, type: u.type, is_team_board: u.is_team_board });
     }
     for (const d of state.child_departments.new_departments) {
       out.push({

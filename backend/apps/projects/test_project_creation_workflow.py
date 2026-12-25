@@ -250,6 +250,41 @@ class ProjectCreationWorkflowTests(APITestCase):
         self.assertEqual(problems((head, "tmp-org-bat"), (head, "tmp-org-bat")), ["role_type"])
         self.assertEqual(problems((head, unit.id)), ["role_type"])  # held by its head already
 
+    def test_a_department_gives_its_own_roles_only_and_a_team_board_has_no_head(self):
+        self.client.credentials(HTTP_ACCEPT_LANGUAGE="en")
+        program = self.program()
+        board = program.departments.get()
+        unit = self.electrical(program)
+        elsewhere = Role.objects.create(
+            code="t-aero", name="Aerodynamics Engineer", role_type=MemberRoleType.MEMBER, scope=RoleScope.TECHNICAL
+        )
+        made_for_it = Role.objects.create(
+            name="Wiring Engineer", role_type=MemberRoleType.MEMBER, scope=RoleScope.TECHNICAL,
+            project=program, org_unit=unit,
+        )
+
+        def problems(department, role=None, new_role=None):
+            steps = self.part("EV", program, department)
+            del steps["members_assignments"]  # the roles are saved first
+            if new_role:
+                steps["roles"] = {"new_roles": [{"temp_id": "tmp-role-n", "name": "New", **new_role}]}
+            steps["members_assignments"] = {"org_memberships": [{
+                "member_ref": self.t.outsider.id, "org_unit_ref": department.id,
+                "role_ref": "tmp-role-n" if new_role else role.id,
+            }]}
+            found = self.draft(steps)[1]
+            return [p["message"] for step in ("roles", "members_assignments") for p in found.get(step, [])]
+
+        no_head = "“Team Board” is led by its Team Lead: it has no head of department."
+        self.assertEqual(problems(board, self.head_role), [no_head])
+        self.assertIn(no_head, problems(board, new_role={"role_type": "head_of_department", "org_unit_ref": board.id}))
+        self.assertEqual(problems(board, new_role={"role_type": "member", "org_unit_ref": board.id}), [])
+        self.assertEqual(
+            problems(unit, elsewhere), ["The role “Aerodynamics Engineer” does not belong to “Electrical”."]
+        )
+        self.assertEqual(problems(unit, made_for_it), [])
+        self.assertEqual(problems(unit, self.member_role), [])  # held in it already
+
     def test_a_role_is_never_given_to_a_subsystem(self):
         program = self.program()
         unit = self.electrical(program)

@@ -70,9 +70,14 @@ export function StepDepartmentRoles({
         {participatingDepts.map((d) => {
           const existing = typeof d.ref === "number" ? rolesOfDepartment(d.ref, bootstrap) : [];
           const created = newRolesOf(d);
+          // The head and member roles the department still misses. A Team Board has no head: its Team Lead leads it.
           const starting =
-            canCreate && d.is_new && !d.is_team_board
-              ? startingRolesForDepartment({ ref: d.ref, name: d.name }, rolesStep.new_roles, bootstrap)
+            canCreate && !(d.is_new && d.is_team_board)
+              ? startingRolesForDepartment({ ref: d.ref, name: d.name }, rolesStep.new_roles, bootstrap).filter(
+                  (role) =>
+                    !existing.some((r) => r.role_type === role.role_type) &&
+                    !(d.is_team_board && role.role_type === "head_of_department"),
+                )
               : [];
           return (
             <section key={String(d.ref)} aria-label={d.name} className="rounded-lg border border-line bg-canvas/40 p-3">
@@ -122,7 +127,7 @@ export function StepDepartmentRoles({
                   ))}
                 </ul>
               )}
-              {d.is_team_board && !created.some(isTeamBoardManagerRoleSpec) ? (
+              {d.is_new && d.is_team_board && !created.some(isTeamBoardManagerRoleSpec) ? (
                 <Button type="button" variant="ghost" size="sm" className="mt-2" onClick={onAddTeamManager}>
                   <Plus className="size-4" aria-hidden="true" />
                   {tW("addNamedRole", {

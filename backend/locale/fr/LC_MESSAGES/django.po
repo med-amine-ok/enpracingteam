@@ -5754,3 +5754,13 @@ msgstr ""
 #: .\apps\projects\permissions.py
 msgid "You can only open your own drafts."
 msgstr "Vous ne pouvez ouvrir que vos propres brouillons."
+
+#: apps/projects/services/wizard_service.py
+#, python-format
+msgid "“%(unit)s” is led by its Team Lead: it has no head of department."
+msgstr "« %(unit)s » est dirigé par son Team Lead : il n'a pas de chef de département."
+
+#: apps/projects/services/wizard_service.py
+#, python-format
+msgid "The role “%(role)s” does not belong to “%(unit)s”."
+msgstr "Le rôle « %(role)s » n'appartient pas à « %(unit)s »."
