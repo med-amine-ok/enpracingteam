@@ -29,7 +29,7 @@ from django.db import IntegrityError, connection, connections, transaction
 from django.test import TransactionTestCase
 from django.test.utils import CaptureQueriesContext
 from rest_framework.exceptions import ValidationError
-from rest_framework.test import APITestCase
+from rest_framework.test import APIClient, APITestCase
 
 from apps.members.models import Membership, Role
 from apps.projects.models import Project, ProjectHierarchyRole, ProjectStatus, ProjectType
@@ -52,6 +52,7 @@ from ..models import (
     FirstCompleteSubmissionSnapshot,
     LinkStatus,
     LinkType,
+    QualityInput,
     ReleaseCondition,
     ScoreSnapshot,
     Submission,
@@ -89,6 +90,17 @@ class ConcurrencyTests(TransactionTestCase):
             with conn.cursor() as cur:
                 for sql in sql_list:
                     cur.execute(sql)
+
+    def test_a_quality_mark_is_saved_outside_any_test_transaction(self):
+        """As in real use: the other tests run inside a transaction, which hides a row lock taken without one."""
+        Deliverable.objects.filter(pk=self.del_a.pk).update(status="validated")
+        client = APIClient()
+        client.force_authenticate(self.t.scorer)
+        for mark in ("3", "4.5"):
+            response = client.put(f"/api/scoring/quality-inputs/{self.del_a.pk}/",
+                                  {"raw_quality": mark, "data_status": "complete", "note": "", "reason": ""}, format="json")
+            self.assertEqual(response.status_code, 200, response.content[:300])
+        self.assertEqual(QualityInput.objects.get(deliverable=self.del_a).raw_quality, Decimal("4.5"))
 
     def setUp(self):
         self.t = build()

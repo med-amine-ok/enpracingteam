@@ -143,6 +143,7 @@ def review(access, submission, data):
     return review
 
 
+@transaction.atomic
 def set_quality(actor, deliverable, raw_quality, status, note, reason=""):
     """The Head's raw quality mark, 0–5, kept with the confidential data and audited (guide §13)."""
     raw_quality = None if raw_quality is None else Decimal(str(raw_quality))
