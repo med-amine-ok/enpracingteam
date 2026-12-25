@@ -273,7 +273,7 @@ class Phase6UnifiedCommunicationTests(APITestCase):
         d_j1 = self._make_deliverable(title="Harness Routing", deadline=ref + timedelta(days=1), assignees=[self.engineer])
         self._make_deliverable(title="Far Future", deadline=ref + timedelta(days=7), assignees=[self.engineer])
         d_late = self._make_deliverable(title="Brake Caliper FEA", deadline=ref - timedelta(days=2), assignees=[self.engineer])
-        # Excluded deliverables: validated, cancelled, or unassigned
+        # Validated: nothing. Nobody assigned: its head only, who alone can act.
         self._make_deliverable(
             title="Already Validated",
             deadline=ref - timedelta(days=1),
@@ -304,13 +304,15 @@ class Phase6UnifiedCommunicationTests(APITestCase):
         self.assertEqual(Notification.objects.filter(kind=Kind.DELIVERABLE_REMINDER).count(), 2)
         # SEC-H15: assignee and department head receive separate notifications/emails (no CC header).
         self.assertEqual(Notification.objects.filter(kind=Kind.DELIVERABLE_LATE, member=self.engineer).count(), 1)
-        self.assertEqual(Notification.objects.filter(kind=Kind.DELIVERABLE_LATE, member=self.head).count(), 1)
-        self.assertEqual(len(mail.outbox), 4)
+        # The head: that one, and the one nobody is assigned to. The project manager: that one.
+        self.assertEqual(Notification.objects.filter(kind=Kind.DELIVERABLE_LATE, member=self.head).count(), 2)
+        self.assertEqual(Notification.objects.filter(kind=Kind.DELIVERABLE_LATE, member=self.pm).count(), 1)
+        self.assertEqual(len(mail.outbox), 6)
         self._assert_outbox_ranking_safe()
 
         # Check URLs and separate head email (no CC header) on overdue warning
         late_msgs = [m for m in mail.outbox if "Brake Caliper FEA" in m.subject]
-        self.assertEqual(len(late_msgs), 2)
+        self.assertEqual(len(late_msgs), 3)
         late_msg = next(m for m in late_msgs if m.to == [self.engineer.email])
         head_late_msg = next(m for m in late_msgs if m.to == [self.head.email])
         self.assertEqual(late_msg.cc, [])
@@ -328,7 +330,7 @@ class Phase6UnifiedCommunicationTests(APITestCase):
         with self.captureOnCommitCallbacks(execute=True):
             call_command("send_deliverable_alerts", "--date", ref.isoformat(), stdout=StringIO())
         self.assertEqual(len(mail.outbox), 0)
-        self.assertEqual(Notification.objects.count(), 4)
+        self.assertEqual(Notification.objects.count(), 6)
 
         # Next day (warning #2 of max 2)
         with self.captureOnCommitCallbacks(execute=True):
@@ -337,7 +339,7 @@ class Phase6UnifiedCommunicationTests(APITestCase):
             Notification.objects.filter(kind=Kind.DELIVERABLE_LATE, member=self.engineer, related_entity_id=d_late.id).count(),
             2,
         )
-        self.assertEqual(len(mail.outbox), 2)
+        self.assertEqual([m.to for m in mail.outbox], [[self.engineer.email]])  # the leaders were told already
 
         # Third day: d_late hits DELIVERABLE_LATE_MAX_WARNINGS=2 cap -> skipped!
         # Meanwhile d_j3 reaches J-1 (1 reminder) and d_j1 becomes 1 day overdue (1 warning).
@@ -396,8 +398,8 @@ class Phase6UnifiedCommunicationTests(APITestCase):
             ).count(),
             1,
         )
-        self.assertEqual(len(mail.outbox), 2)
-        self.assertEqual({m.to[0] for m in mail.outbox}, {self.engineer.email, self.head.email})
+        self.assertEqual(sorted(m.to[0] for m in mail.outbox),
+                         sorted([self.engineer.email, self.head.email, self.pm.email]))
         self.assertTrue(all(m.cc == [] for m in mail.outbox))
         self.assertEqual(
             NotificationLog.objects.filter(

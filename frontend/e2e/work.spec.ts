@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
-import { sessionFile } from "./support/env";
+import { DEMO, FRONTEND_URL, sessionFile } from "./support/env";
+import { waitForEmail } from "./support/mailbox";
 
 const WO_TITLE = "Étude faisceau HV (E2E Phase 7)";
 
@@ -46,5 +47,43 @@ test.describe("Work management operational workflow (/work)", () => {
 
     await rayan.goto("/fr/work/blockers");
     await expect(rayan.getByRole("heading", { level: 1 })).toBeVisible();
+  });
+
+  test("a small job reaches its person once, in the ERP and by e-mail; their comment reaches its author", async ({
+    browser,
+  }) => {
+    const omar = await (await browser.newContext({ storageState: sessionFile("omar") })).newPage();
+    const rayan = await (await browser.newContext({ storageState: sessionFile("rayan") })).newPage();
+    const title = "Support de capteur (E2E notifications)";
+
+    const since = Date.now();
+    await omar.goto("/fr/work/orders/small-job");
+    await omar.getByLabel("Titre").fill(title);
+    await omar.getByLabel("Projet").selectOption({ label: "[DEMO] EV 2027" });
+    await omar.getByLabel("Département").selectOption({ label: "Electronics" });
+    await omar.getByLabel("Personne").selectOption({ label: DEMO.rayan.name });
+    await omar.getByLabel("Date de début").fill("2030-01-07");
+    await omar.getByLabel("Échéance").fill("2030-01-20");
+    await omar.getByLabel("C’est terminé quand…").fill("Le capteur est fixé");
+    await omar.getByRole("button", { name: "Créer et démarrer" }).click();
+    await expect(omar.getByRole("heading", { level: 1, name: title })).toBeVisible();
+
+    const email = await waitForEmail(DEMO.rayan.email, since, title);
+    expect(email).toContain(`Omar Demo vous affecte au livrable « ${title} ».`);
+    await rayan.goto("/fr/notifications");
+    await expect(rayan.getByRole("link").filter({ hasText: title })).toHaveCount(1);
+    await rayan.getByRole("link").filter({ hasText: title }).click();
+    await expect(rayan.getByRole("heading", { level: 1 })).toContainText(title);
+    expect(email).toContain(`${FRONTEND_URL}/fr/work/deliverables/${rayan.url().split("/").pop()}`);
+
+    await rayan.getByLabel("Ajouter un commentaire").fill("Quelles vis ?");
+    await rayan.getByRole("button", { name: "Publier" }).click();
+    const comment = rayan.getByRole("listitem").filter({ hasText: "Quelles vis ?" });
+    await expect(comment).toBeVisible();
+    await omar.goto("/fr/notifications");
+    await expect(omar.getByText(`Rayan Demo a commenté « ${title} » : « Quelles vis ? »`)).toBeVisible();
+    await comment.getByRole("button", { name: "Supprimer" }).click();
+    await comment.getByRole("button", { name: "Confirmer la suppression" }).click();
+    await expect(comment).toHaveCount(0);
   });
 });

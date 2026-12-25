@@ -69,8 +69,8 @@ def submit(actor, deliverable, note="", evidence=(), declares_complete=True):
     }, reason=note, deliverable=deliverable)
     if first:
         dependencies.evaluate_from(deliverable, actor)
-    notify.deliverable_event("deliverable_submitted", deliverable, notify.heads_of(deliverable.work_order.department),
-                             actor, number=submission.submission_number)
+    notify.deliverable_event("deliverable_submitted", deliverable, notify.reviewers(deliverable, actor), actor,
+                             number=submission.submission_number)
     return submission, True
 
 
@@ -129,17 +129,19 @@ def review(access, submission, data):
         log(EntityType.REVIEW, review.pk, Action.REVISION_REQUESTED, actor,
             new={"severity": data["severity"], "attributable": attributable}, reason=data["issues_summary"],
             deliverable=deliverable)
-        notify.deliverable_event("deliverable_revision_requested", deliverable, notify.assignees(deliverable), actor)
+        notify.deliverable_event("deliverable_revision_requested", deliverable, notify.assignees(deliverable), actor,
+                                 reason=data["issues_summary"])
         return review
     finish_progress(actor, deliverable)
     set_status(actor, deliverable, DeliverableStatus.VALIDATED, action=Action.VALIDATED)
     log(EntityType.REVIEW, review.pk, Action.VALIDATED, actor, reason=review.review_note, deliverable=deliverable)
     if data.get("raw_quality") is not None:
         set_quality(actor, deliverable, data["raw_quality"], QualityDataStatus.COMPLETE, "")
-    blockers.close_open(actor, deliverable, validated=True)
+    told = notify.assignees(deliverable)
+    blockers.close_open(actor, deliverable, validated=True, told=told)
     dependencies.evaluate_from(deliverable, actor)
-    work_orders.follow_deliverables(deliverable.work_order, actor)
-    notify.deliverable_event("deliverable_validated", deliverable, notify.assignees(deliverable), actor)
+    work_orders.follow_deliverables(deliverable.work_order, actor, told=told)
+    notify.deliverable_event("deliverable_validated", deliverable, told, actor)
     return review
 
 

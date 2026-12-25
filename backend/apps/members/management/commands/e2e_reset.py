@@ -25,7 +25,9 @@ from psycopg import sql
 
 from apps.members.models import Member, Membership, OrgUnit, Role
 from apps.finance.access import BUREAU_UNIT, TREASURER_ROLE
+from apps.projects.models import Project
 from apps.purchasing.access import OPERATIONS_UNIT
+from apps.task_management.models import Season
 
 E2E_SUFFIX = "_e2e"
 SEEDS = [
@@ -81,6 +83,8 @@ class Command(BaseCommand):
             call_command(name, stdout=self.stdout, stderr=self.stderr)
         email, phone = DEMO_PHONE
         Member.objects.filter(email=email).update(phone=phone)
+        # In the current season, so that work orders can be created for it.
+        Project.objects.filter(code="demo-ev-2027").update(season=Season.objects.get(is_active=True))
         self._extra_people()
         call_command("sync_group", stdout=self.stdout, stderr=self.stderr)
         cache.clear()  # login limits (codes asked per hour, resend delay)

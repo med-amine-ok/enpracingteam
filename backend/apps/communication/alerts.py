@@ -1,5 +1,14 @@
 """
-Scheduled alert processor for due-soon deliverable reminders (J-3, J-1) and overdue warnings.
+The deadlines of the Deliverables, once a day (manage.py send_deliverable_alerts), in the app and by e-mail.
+
+Who hears what:
+- before the deadline, the people assigned: once per step of `settings.REMINDER_DAYS_BEFORE` (3 days, then 1). A step
+  whose day was missed (the job did not run) is caught up the next day, until the deadline itself;
+- once it is past, the people assigned: once a day, `settings.DELIVERABLE_LATE_MAX_WARNINGS` times at most;
+- once it is past, the department's leaders and the project manager: once per deadline, however many are assigned;
+- a draft, or a Deliverable with nobody assigned: its leaders only, who alone can act.
+Nothing once it is submitted, nor while a blocker confirmed by a Head stops all the work. A deadline that moves
+(relief) starts again from the beginning.
 
 Timezone-aware using `settings.NOTIFICATION_TIMEZONE` (default: Africa/Algiers).
 Deduplicates in-app notifications separately from e-mail delivery (`NotificationLog`), so
@@ -8,12 +17,12 @@ the in-app `Notification`.
 """
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, timedelta
 from zoneinfo import ZoneInfo
 
 from django.conf import settings
 from django.db import transaction
-from django.db.models import Prefetch, Q
+from django.db.models import Prefetch
 from django.utils import timezone
 
 from apps.communication.emails import wants_email
@@ -23,15 +32,18 @@ from apps.communication.models import (
     NotificationLog,
     NotificationLogStatus,
 )
-from apps.communication.notify import enqueue_email_for_notification, notify
-from apps.members.models import MemberRoleType, Membership
+from apps.communication.notify import enqueue_email_for_notification, notify, unit_leaders
 from apps.task_management.models import (
     Assignment,
-    Deliverable,
+    Blocker,
+    BlockerImpact,
+    BlockerStatus,
     DeliverableStatus,
-    ProposalStatus,
     WorkOrderStatus,
 )
+from apps.task_management.services.figures import DELIVERED, official_deliverables
+
+QUEUED, RETRIED, SKIPPED = "queued", "retried", "skipped"
 
 
 def _today_in_notification_tz() -> date:
@@ -39,72 +51,78 @@ def _today_in_notification_tz() -> date:
     return timezone.now().astimezone(ZoneInfo(tz_name)).date()
 
 
-def _active_dept_head_ids(department_id: int | None) -> list[int]:
-    if not department_id:
-        return []
-    return list(
-        Membership.objects.filter(
-            org_unit_id=department_id,
-            role__role_type=MemberRoleType.HEAD_OF_DEPARTMENT,
-            end_date__isnull=True,
-            member__is_active=True,
+def _due_deliverables(last_day: date):
+    """Those still to deliver whose deadline is past or at most on `last_day`."""
+    stopped = Blocker.objects.filter(
+        status=BlockerStatus.OPEN, impact=BlockerImpact.FULL, validation__impact_confirmed=True,
+        deliverable__isnull=False,
+    )
+    return (
+        official_deliverables()
+        .filter(deadline__lte=last_day)
+        .exclude(status__in=DELIVERED)
+        .exclude(work_order__status=WorkOrderStatus.COMPLETED)
+        .exclude(pk__in=stopped.values("deliverable_id"))
+        .select_related("work_order__department", "work_order__project__project_manager")
+        .prefetch_related(
+            Prefetch("assignments", queryset=Assignment.objects.filter(is_active=True).select_related("member"))
         )
-        .values_list("member_id", flat=True)
-        .distinct()
+        .order_by("id")
     )
 
 
-def _late_warning_count(deliverable_id: int, member) -> int:
-    """Highest count of already-delivered warnings (SENT e-mail logs vs distinct in-app warnings)."""
-    sent_emails = NotificationLog.objects.filter(
-        event_type=Kind.DELIVERABLE_LATE,
-        object_type="deliverable",
-        object_id=deliverable_id,
-        recipient=member,
-        status=NotificationLogStatus.SENT,
-    ).count()
-    in_app_count = Notification.objects.filter(
-        member=member,
-        kind=Kind.DELIVERABLE_LATE,
-        related_entity_type="deliverable",
-        related_entity_id=deliverable_id,
-    ).count()
-    return max(sent_emails, in_app_count)
+def _emailed(kind, deliverable, member, **key):
+    return NotificationLog.objects.filter(
+        event_type=kind, object_type="deliverable", object_id=deliverable.pk, recipient=member,
+        status=NotificationLogStatus.SENT, **key,
+    )
+
+
+def _told(kind, deliverable, member, **key):
+    return Notification.objects.filter(
+        member=member, kind=kind, related_entity_type="deliverable", related_entity_id=deliverable.pk, **key,
+    )
+
+
+def _tell(kind, deliverable, member, payload, dedupe_key, *, dry_run, limit=None) -> str:
+    """One message to one person, once per `dedupe_key`; only its e-mail again when that one failed. `limit`: a
+    prefix of the keys, and how many of them at most."""
+    if _emailed(kind, deliverable, member, dedupe_key=dedupe_key).exists():
+        return SKIPPED
+    existing = _told(kind, deliverable, member, data__dedupe_key=dedupe_key).order_by("-id").first()
+    if existing is not None:
+        # In the app already: only its e-mail again, if this member wants and can receive e-mails.
+        if not member.email or not wants_email(member, kind):
+            return SKIPPED
+        if not dry_run:
+            with transaction.atomic():
+                existing.data = {**payload, "dedupe_key": dedupe_key}  # the days left or late are those of today
+                existing.save(update_fields=["data"])
+                enqueue_email_for_notification(existing, dedupe_key=dedupe_key)
+        return RETRIED
+    if limit is not None:
+        prefix, maximum = limit
+        sent = max(
+            _emailed(kind, deliverable, member, dedupe_key__startswith=prefix).count(),
+            _told(kind, deliverable, member, data__dedupe_key__startswith=prefix).count(),
+        )
+        if maximum > 0 and sent >= maximum:
+            return "limited"
+    if not dry_run:
+        with transaction.atomic():
+            # SEC-H15: one e-mail each, never a CC that would show somebody's address.
+            notify(kind, [member], target=("deliverable", deliverable.pk), data=payload, dedupe_key=dedupe_key)
+    return QUEUED
 
 
 def run_deliverable_alerts(*, today: date | None = None, dry_run: bool = False) -> dict:
-    """
-    Scan active, non-validated, non-cancelled deliverables with active assignees and send:
-      - REMINDER (`DELIVERABLE_REMINDER`): when `(due_date - today).days` is in
-        `settings.REMINDER_DAYS_BEFORE` (default [3, 1]). Deduplicated once per
-        `(deliverable, recipient, threshold)`.
-      - LATE (`DELIVERABLE_LATE`): when `due_date < today`. Warning e-mail to
-        assignee(s) with active department head(s) in CC. Deduplicated once per day per
-        `(deliverable, recipient)` up to `settings.DELIVERABLE_LATE_MAX_WARNINGS`.
-
-    In-app `Notification` rows are deduplicated via `data["dedupe_key"]` independently from
-    `NotificationLog(status=SENT)`, so an e-mail retry after a failed transport never creates
-    a duplicate in-app notification.
-    """
+    """Sends the reminders and warnings of the day (see the module). `skipped_no_assignee`: nobody assigned, and no
+    leader to tell."""
     ref_date = today or _today_in_notification_tz()
     reminder_days = sorted(
         {int(d) for d in getattr(settings, "REMINDER_DAYS_BEFORE", [3, 1]) if int(d) > 0}
     )
     max_late_warnings = int(getattr(settings, "DELIVERABLE_LATE_MAX_WARNINGS", 5))
-
-    active_assignments_qs = Assignment.objects.filter(is_active=True).select_related("member")
-    deliverables = (
-        Deliverable.objects.filter(
-            Q(proposal_status__isnull=True) | Q(proposal_status=ProposalStatus.APPROVED),
-            Q(effective_deadline__isnull=False) | Q(original_deadline__isnull=False),
-        )
-        .exclude(status__in=[DeliverableStatus.VALIDATED, DeliverableStatus.CANCELLED])
-        .exclude(work_order__status__in=[WorkOrderStatus.COMPLETED, WorkOrderStatus.CANCELLED])
-        .select_related("work_order__department", "work_order__project")
-        .prefetch_related(Prefetch("assignments", queryset=active_assignments_qs))
-        .order_by("id")
-    )
-
     stats = {
         "reference_date": ref_date.isoformat(),
         "timezone": getattr(settings, "NOTIFICATION_TIMEZONE", "Africa/Algiers"),
@@ -113,185 +131,80 @@ def run_deliverable_alerts(*, today: date | None = None, dry_run: bool = False) 
         "dry_run": dry_run,
         "reminders_queued": 0,
         "late_warnings_queued": 0,
+        "leaders_told": 0,
         "email_retries_queued": 0,
         "skipped_no_assignee": 0,
         "skipped_dedupe": 0,
         "skipped_max_warnings": 0,
     }
+    leaders_of: dict[int, list] = {}
+    last_day = ref_date + timedelta(days=max(reminder_days, default=-1))
 
-    dept_heads_cache: dict[int, list[int]] = {}
-
-    for deliverable in deliverables:
-        due_date = deliverable.effective_deadline or deliverable.original_deadline
-        if due_date is None:
-            continue
-
-        delta_days = (due_date - ref_date).days
+    for deliverable in _due_deliverables(last_day):
+        work_order = deliverable.work_order
+        due = deliverable.deadline
+        delta_days = (due - ref_date).days
         is_late = delta_days < 0
-        is_reminder = delta_days in reminder_days
-        if not is_late and not is_reminder:
+        # The step it is in: with 3 and 1, the third and second days before are the first step.
+        step = None if is_late else next((days for days in reminder_days if delta_days <= days), None)
+        if not is_late and step is None:
             continue
 
-        assignees = [a.member for a in deliverable.assignments.all() if a.member and a.member.is_active]
-        if not assignees:
-            stats["skipped_no_assignee"] += 1
-            continue
-
-        wo = deliverable.work_order
-        project_name = (
-            wo.project.name
-            if wo.project_id and wo.project
-            else (wo.department.name if wo.department_id and wo.department else "")
-        )
-
-        if is_reminder:
-            kind = Kind.DELIVERABLE_REMINDER
-            dedupe_key = f"reminder:j-{delta_days}:{due_date.isoformat()}"
-            head_ids: list[int] = []
-            payload = {
-                "title": deliverable.title,
-                "code": deliverable.code or "",
-                "work_order": wo.title,
-                "work_order_id": wo.pk,
-                "deliverable_id": deliverable.pk,
-                "project": project_name,
-                "due_date": due_date.isoformat(),
-                "status": deliverable.status,
-                "days_left": delta_days,
-                "dedupe_key": dedupe_key,
-            }
-        else:
+        if work_order.department_id not in leaders_of:
+            leaders_of[work_order.department_id] = unit_leaders(work_order.department)
+        leaders = leaders_of[work_order.department_id]
+        assignees = [a.member for a in deliverable.assignments.all() if a.member.is_active]
+        payload = {
+            "title": deliverable.title,
+            "code": deliverable.code or "",
+            "work_order": work_order.title,
+            "work_order_id": work_order.pk,
+            "deliverable_id": deliverable.pk,
+            "project": work_order.project.name if work_order.project_id else work_order.department.name,
+            "due_date": due.isoformat(),
+            "status": deliverable.status,
+        }
+        if is_late:
             kind = Kind.DELIVERABLE_LATE
-            days_overdue = -delta_days
-            dedupe_key = f"late:{ref_date.isoformat()}"
-            dept_id = wo.department_id
-            if dept_id not in dept_heads_cache:
-                dept_heads_cache[dept_id] = _active_dept_head_ids(dept_id)
-            head_ids = dept_heads_cache[dept_id]
-            payload = {
-                "title": deliverable.title,
-                "code": deliverable.code or "",
-                "work_order": wo.title,
-                "work_order_id": wo.pk,
-                "deliverable_id": deliverable.pk,
-                "project": project_name,
-                "due_date": due_date.isoformat(),
-                "status": deliverable.status,
-                "days_overdue": days_overdue,
-                "dedupe_key": dedupe_key,
-            }
+            payload["days_overdue"] = -delta_days
+            prefix = f"late:{due.isoformat()}:"
+            key, leaders_key = f"{prefix}{ref_date.isoformat()}", f"leaders:{due.isoformat()}"
+            limit = (prefix, max_late_warnings)
+        else:
+            kind = Kind.DELIVERABLE_REMINDER
+            payload["days_left"] = delta_days
+            key = leaders_key = f"reminder:j-{step}:{due.isoformat()}"
+            limit = None
+
+        if not assignees:
+            payload["issue"] = "unassigned"
+        elif deliverable.status == DeliverableStatus.DRAFT:
+            payload["issue"] = "draft"
+        if "issue" in payload:
+            if not leaders:
+                stats["skipped_no_assignee"] += 1
+            assignees, others = [], leaders
+        elif is_late:
+            manager = work_order.project.project_manager if work_order.project_id else None
+            others = [*leaders, manager]
+        else:
+            others = []
 
         for member in assignees:
-            already_emailed = NotificationLog.objects.filter(
-                event_type=kind,
-                object_type="deliverable",
-                object_id=deliverable.id,
-                recipient=member,
-                dedupe_key=dedupe_key,
-                status=NotificationLogStatus.SENT,
-            ).exists()
-            if already_emailed:
+            outcome = _tell(kind, deliverable, member, payload, key, dry_run=dry_run, limit=limit)
+            if outcome == SKIPPED:
                 stats["skipped_dedupe"] += 1
-                continue
-
-            existing_in_app = (
-                Notification.objects.filter(
-                    member=member,
-                    kind=kind,
-                    related_entity_type="deliverable",
-                    related_entity_id=deliverable.id,
-                    data__dedupe_key=dedupe_key,
-                )
-                .order_by("-id")
-                .first()
-            )
-            if existing_in_app is not None:
-                # In-app notification already exists for this dedupe window:
-                # only retry e-mail if this member wants and can receive e-mails.
-                if not member.email or not wants_email(member, kind):
-                    stats["skipped_dedupe"] += 1
-                    continue
-                if not dry_run:
-                    with transaction.atomic():
-                        enqueue_email_for_notification(
-                            existing_in_app,
-                            cc=None,
-                            dedupe_key=dedupe_key,
-                        )
-                        if is_late and head_ids:
-                            head_dedupe = f"{dedupe_key}:head:m{member.pk}"
-                            for head_notif in Notification.objects.filter(
-                                member_id__in=[hid for hid in head_ids if hid != member.pk],
-                                kind=kind,
-                                related_entity_type="deliverable",
-                                related_entity_id=deliverable.id,
-                                data__dedupe_key=head_dedupe,
-                            ).select_related("member"):
-                                if not head_notif.member.email or not wants_email(head_notif.member, kind):
-                                    continue
-                                if not NotificationLog.objects.filter(
-                                    event_type=kind,
-                                    object_type="deliverable",
-                                    object_id=deliverable.id,
-                                    recipient=head_notif.member,
-                                    dedupe_key=head_dedupe,
-                                    status=NotificationLogStatus.SENT,
-                                ).exists():
-                                    enqueue_email_for_notification(
-                                        head_notif,
-                                        cc=None,
-                                        dedupe_key=head_dedupe,
-                                    )
-                stats["email_retries_queued"] += 1
-                if is_reminder:
-                    stats["reminders_queued"] += 1
-                else:
-                    stats["late_warnings_queued"] += 1
-                continue
-
-            if is_late and max_late_warnings > 0:
-                if _late_warning_count(deliverable.id, member) >= max_late_warnings:
-                    stats["skipped_max_warnings"] += 1
-                    continue
-
-            if not dry_run:
-                with transaction.atomic():
-                    # SEC-H15: Never expose department heads' e-mail addresses via CC: on member alerts;
-                    # send member notification directly and notify active department heads separately.
-                    notify(
-                        kind,
-                        [member],
-                        target=("deliverable", deliverable.id),
-                        data=payload,
-                        cc=None,
-                        dedupe_key=dedupe_key,
-                    )
-                    if is_late and head_ids:
-                        separate_heads = [hid for hid in head_ids if hid != member.pk]
-                        if separate_heads:
-                            head_dedupe = f"{dedupe_key}:head:m{member.pk}"
-                            existing_head_notifs = set(
-                                Notification.objects.filter(
-                                    member_id__in=separate_heads,
-                                    kind=kind,
-                                    related_entity_type="deliverable",
-                                    related_entity_id=deliverable.id,
-                                    data__dedupe_key=head_dedupe,
-                                ).values_list("member_id", flat=True)
-                            )
-                            to_notify_heads = [hid for hid in separate_heads if hid not in existing_head_notifs]
-                            if to_notify_heads:
-                                notify(
-                                    kind,
-                                    to_notify_heads,
-                                    target=("deliverable", deliverable.id),
-                                    data={**payload, "dedupe_key": head_dedupe},
-                                    cc=None,
-                                    dedupe_key=head_dedupe,
-                                )
-            if is_reminder:
-                stats["reminders_queued"] += 1
+            elif outcome == "limited":
+                stats["skipped_max_warnings"] += 1
             else:
-                stats["late_warnings_queued"] += 1
+                stats["late_warnings_queued" if is_late else "reminders_queued"] += 1
+                stats["email_retries_queued"] += outcome == RETRIED
+        already = {member.pk for member in assignees}
+        for member in others:
+            if member is None or not member.is_active or member.pk in already:
+                continue
+            already.add(member.pk)
+            outcome = _tell(kind, deliverable, member, payload, leaders_key, dry_run=dry_run)
+            stats["leaders_told"] += outcome in (QUEUED, RETRIED)
 
     return stats

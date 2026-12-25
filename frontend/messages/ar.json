@@ -209,7 +209,7 @@
     "emailsTitle": "البريد الإلكتروني",
     "emailsNote": "اختر الرسائل التي يرسلها إليك النظام. تبقى الإشعارات ظاهرة دائمًا في النظام.",
     "emailTopics": {
-      "tasks": "المهام: الإسناد، المواعيد، المصادقات، العوائق",
+      "tasks": "أوامر العمل: الإسناد، المواعيد، المراجعات، العوائق",
       "purchases": "المشتريات والمخزون والميزانيات",
       "sessions": "الاجتماعات وإجراءاتها",
       "workshop": "الورشة: الإعارات والحجوزات",
@@ -1777,10 +1777,11 @@
       "bom_approved": "اعتمد <who>{actor}</who> قائمة المواد «<what>{bom}</what>» ({revision}).",
       "bom_changes_requested": "طلب <who>{actor}</who> تعديلات على قائمة المواد «<what>{bom}</what>» ({revision}).",
       "bom_changes_requested_reason": "طلب <who>{actor}</who> تعديلات على قائمة المواد «<what>{bom}</what>» ({revision}): «<quote>{reason}</quote>»",
-      "deliverable_reminder": "تذكير: موعد تسليم المخرج «<what>{title}</what>» هو {date} (متبقي {daysLeft, plural, one {يوم واحد} other {# أيام}}).",
-      "deliverable_late": "متأخر: كان موعد تسليم المخرج «<what>{title}</what>» بتاريخ {date} (تأخر {daysOverdue, plural, one {يوم واحد} other {# أيام}})."
+      "deliverable_reminder": "تذكير: موعد تسليم المخرج «<what>{title}</what>» هو {daysLeft, plural, =0 {اليوم} one {{date} (متبقي يوم واحد)} two {{date} (متبقي يومان)} few {{date} (متبقي # أيام)} many {{date} (متبقي # يومًا)} other {{date} (متبقي # يوم)}}.{issue, select, unassigned { لم يُكلَّف به أحد.} draft { ما زال مسودة.} other {}}",
+      "deliverable_late": "متأخر: كان موعد تسليم المخرج «<what>{title}</what>» بتاريخ {date} (تأخر {daysOverdue, plural, one {يوم واحد} two {يومان} few {# أيام} many {# يومًا} other {# يوم}}).{issue, select, unassigned { لم يُكلَّف به أحد.} draft { ما زال مسودة.} other {}}"
     },
     "noPlace": "مكان غير محدد",
+    "written": "«<quote>{excerpt}</quote>»",
     "workEvents": {
       "wo_proposed": "<who>{actor}</who> يقترح أمر العمل «<what>{title}</what>»: بانتظار قرارك.",
       "wo_proposal_approved": "تمت الموافقة على مقترح أمر العمل «<what>{title}</what>».",
@@ -1807,7 +1808,12 @@
       "blocker_resolved": "تم حلّ العائق في «<what>{title}</what>».",
       "relief_claimed": "<who>{actor}</who> يطلب تمديد موعد «<what>{title}</what>»: بانتظار قرارك.",
       "relief_approved": "تمت الموافقة على تمديد موعد «<what>{title}</what>».",
-      "relief_rejected": "لم يُمنح تمديد الموعد المطلوب لـ«<what>{title}</what>»."
+      "relief_rejected": "لم يُمنح تمديد الموعد المطلوب لـ«<what>{title}</what>».",
+      "wo_assigned": "كلّفك <who>{actor}</who> بتنسيق أمر العمل «<what>{title}</what>».",
+      "deliverable_commented": "تعليق من <who>{actor}</who> على «<what>{title}</what>»:",
+      "blocker_cancelled": "أُلغي العائق في «<what>{title}</what>».",
+      "blocker_confirmed": "تم تأكيد أثر العائق في «<what>{title}</what>».",
+      "blocker_not_confirmed": "لم يتم تأكيد أثر العائق في «<what>{title}</what>»."
     }
   },
   "NotFound": {
@@ -3686,6 +3692,12 @@
     }
   },
   "Deliverables": {
+    "commentsTitle": "التعليقات",
+    "commentsNone": "لا توجد تعليقات بعد.",
+    "commentAdd": "إضافة تعليق",
+    "commentPost": "نشر",
+    "commentDelete": "حذف",
+    "commentConfirmDelete": "تأكيد الحذف",
     "detailTitle": "مُخرَج",
     "backToList": "كل المُخرَجات",
     "listIntro": "مُخرَجات كل أوامر العمل التي يمكنك رؤيتها: الحالة، التبعيات، التنفيذ والموعد النهائي.",

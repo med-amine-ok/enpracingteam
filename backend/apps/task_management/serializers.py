@@ -25,8 +25,8 @@ from apps.subsystems.models import LifecycleStep, Subsystem
 from .access import access_for
 from .models import (
     ActivityLog, Assignment, AssignmentHistory, AssignmentRole, Blocker, BlockerImpact, BlockerInvolvement,
-    BlockerOrigin, BlockerResolution, BlockerSeverity, BlockerStatus, Deliverable, DeliverableStatus,
-    DepProposalAction, DependencyLink, DependencyProposal, EvidenceType, ExecutionState, InvolvementRole, LinkStatus,
+    BlockerOrigin, BlockerResolution, BlockerSeverity, BlockerStatus, Deliverable, DeliverableComment,
+    DeliverableStatus, DepProposalAction, DependencyLink, DependencyProposal, EvidenceType, ExecutionState, InvolvementRole, LinkStatus,
     LinkType, ManualDependencyReleaseAudit, Milestone, MilestoneHistory, Priority, ProposalStatus, ReleaseCondition,
     ReliefInterval, ReviewDecision, RevisionSeverity, RUNNING_WO_STATUSES, Season, SmallJob, Submission, WorkOrder,
     WorkOrderStatus, WorkOrderStatusHistory,
@@ -1237,6 +1237,20 @@ class ProgressLogEntrySerializer(serializers.Serializer):
     note = serializers.CharField()
     recorded_at = serializers.DateTimeField()
     recorded_by = serializers.CharField(allow_null=True)
+
+
+class DeliverableCommentSerializer(serializers.ModelSerializer):
+    author = MemberSummarySerializer(read_only=True)
+    can_delete = serializers.SerializerMethodField()
+
+    class Meta:
+        model = DeliverableComment
+        fields = ["id", "author", "content", "created_at", "can_delete"]
+
+    @extend_schema_field(serializers.BooleanField(help_text="The viewer may delete this comment."))
+    def get_can_delete(self, comment):
+        access = viewer(self)
+        return access.is_admin or comment.author_id == access.user.pk
 
 
 class AssignSerializer(serializers.Serializer):

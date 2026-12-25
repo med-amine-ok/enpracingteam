@@ -146,10 +146,11 @@ def approve(actor, work_order, terms, *, budget_tier=None, note=""):
     work_orders.decide_guard(actor, work_order)
     # Before the approval, which makes the department take part in the project.
     check_project(actor, work_order.department, work_order.project)
-    work_order = work_orders.approve(actor, work_order, note)
     job = work_order.small_job
     final = {**terms_of(job), **terms}
     check(final)
+    # Who proposed it for themselves hears that it is theirs.
+    work_order = work_orders.approve(actor, work_order, note, told=[final["person"]])
     for name, value in final.items():
         setattr(job, name, value)
     job.save()
@@ -165,4 +166,4 @@ def start(actor, work_order, terms):
         "original_deadline": terms["deadline"],
     }, [terms["person"]])
     deliverables.set_weights(actor, work_order, {deliverable.pk: Decimal("100")})
-    return work_orders.activate(actor, work_order)
+    return work_orders.activate(actor, work_order, told=[terms["person"]])

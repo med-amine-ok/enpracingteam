@@ -4,9 +4,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fetchMe } from "@/features/auth/api";
 import { fetchMembers, fetchOrgUnits } from "@/features/members/api";
 import {
+  addComment,
   cancelMilestone,
   completeMilestone,
+  deleteComment,
   fetchAssignmentHistory,
+  fetchComments,
   fetchDeliverable,
   fetchDeliverableActivity,
   fetchWorkMe,
@@ -30,6 +33,9 @@ vi.mock("@/features/workflow/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/features/workflow/api")>()),
   fetchDeliverable: vi.fn(),
   fetchDeliverableActivity: vi.fn(),
+  fetchComments: vi.fn(),
+  addComment: vi.fn(),
+  deleteComment: vi.fn(),
   fetchAssignmentHistory: vi.fn(),
   fetchWorkMe: vi.fn(),
   updateDeliverableProgress: vi.fn(),
@@ -157,6 +163,9 @@ function show(value: DeliverableDetail) {
 beforeEach(() => {
   vi.mocked(fetchDeliverable).mockReset();
   vi.mocked(fetchDeliverableActivity).mockReset().mockResolvedValue([]);
+  vi.mocked(fetchComments).mockReset().mockResolvedValue([]);
+  vi.mocked(addComment).mockReset();
+  vi.mocked(deleteComment).mockReset();
   vi.mocked(fetchAssignmentHistory).mockReset().mockResolvedValue([]);
   vi.mocked(fetchWorkMe).mockResolvedValue({
     is_head: false,
@@ -216,6 +225,47 @@ describe("the progress slider", () => {
     expect(updateDeliverableProgress).not.toHaveBeenCalled();
     expect(screen.getByTestId("saved-progress")).toHaveTextContent("40 %");
     expect(screen.getByLabelText(/Nouvel avancement/)).toHaveValue("40");
+  });
+});
+
+describe("comments", () => {
+  const comment = (id: number, content: string, can_delete: boolean) => ({
+    id,
+    author: LINA,
+    content,
+    created_at: "2026-11-20T10:00:00Z",
+    can_delete,
+  });
+
+  it("are written by any member, and shown once saved", async () => {
+    show(detail());
+    expect(await screen.findByText("Aucun commentaire pour l’instant.")).toBeInTheDocument();
+    const post = screen.getByRole("button", { name: "Publier" });
+    expect(post).toBeDisabled();
+
+    vi.mocked(addComment).mockResolvedValue(comment(1, "Quelles vis ?", true));
+    vi.mocked(fetchComments).mockResolvedValue([comment(1, "Quelles vis ?", true)]);
+    await userEvent.type(screen.getByLabelText("Ajouter un commentaire"), "  Quelles vis ? ");
+    await userEvent.click(post);
+
+    expect(addComment).toHaveBeenCalledWith(5, "Quelles vis ?");
+    expect(await screen.findByText("Quelles vis ?")).toBeInTheDocument();
+    expect(screen.getByLabelText("Ajouter un commentaire")).toHaveValue("");
+  });
+
+  it("are deleted by their author only, after confirming", async () => {
+    vi.mocked(fetchComments).mockResolvedValue([comment(1, "Le mien", true), comment(2, "Un autre", false)]);
+    show(detail());
+    const mine = (await screen.findByText("Le mien")).closest("li") as HTMLElement;
+    const other = screen.getByText("Un autre").closest("li") as HTMLElement;
+    expect(within(other).queryByRole("button")).not.toBeInTheDocument();
+
+    await userEvent.click(within(mine).getByRole("button", { name: "Supprimer" }));
+    expect(deleteComment).not.toHaveBeenCalled();
+    vi.mocked(fetchComments).mockResolvedValue([comment(2, "Un autre", false)]);
+    await userEvent.click(within(mine).getByRole("button", { name: "Confirmer la suppression" }));
+    expect(deleteComment).toHaveBeenCalledWith(5, 1);
+    await waitFor(() => expect(screen.queryByText("Le mien")).not.toBeInTheDocument());
   });
 });
 

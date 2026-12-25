@@ -135,7 +135,7 @@ def propose(actor, data, *, submit=True):
     log(EntityType.WORK_ORDER, work_order.pk, Action.PROPOSED, actor, new=work_order.proposal_original,
         work_order=work_order)
     if submit:
-        notify.work_order_event("wo_proposed", work_order, notify.heads_of(work_order.department), actor)
+        notify.work_order_event("wo_proposed", work_order, notify.deciders(work_order.department, actor), actor)
     return work_order
 
 
@@ -157,7 +157,7 @@ def submit_proposal(actor, work_order):
     ])
     log(EntityType.WORK_ORDER, work_order.pk, Action.PROPOSED, actor, new=work_order.proposal_original,
         work_order=work_order)
-    notify.work_order_event("wo_proposed", work_order, notify.heads_of(work_order.department), actor)
+    notify.work_order_event("wo_proposed", work_order, notify.deciders(work_order.department, actor), actor)
     return work_order
 
 
@@ -229,8 +229,9 @@ def decide_guard(actor, work_order):
 
 
 @transaction.atomic
-def approve(actor, work_order, note=""):
-    """Approve: the proposal, as edited by the Head, becomes an official Work Order (draft) (§3.1)."""
+def approve(actor, work_order, note="", *, told=()):
+    """Approve: the proposal, as edited by the Head, becomes an official Work Order (draft) (§3.1).
+    `told`: those who hear of it another way."""
     work_order = WorkOrder.objects.select_for_update().get(pk=work_order.pk)
     decide_guard(actor, work_order)
     work_order.proposal_status = ProposalStatus.APPROVED
@@ -244,7 +245,7 @@ def approve(actor, work_order, note=""):
     log(EntityType.WORK_ORDER, work_order.pk, Action.APPROVED, actor, old=work_order.proposal_original,
         new=snapshot(work_order), reason=note, work_order=work_order)
     join_project(work_order)
-    notify.work_order_event("wo_proposal_approved", work_order, [work_order.proposed_by], actor)
+    notify.work_order_event("wo_proposal_approved", work_order, notify.without([work_order.proposed_by], told), actor)
     return work_order
 
 
@@ -259,7 +260,7 @@ def reject(actor, work_order, note):
     work_order.proposal_note = note
     work_order.save()
     log(EntityType.WORK_ORDER, work_order.pk, Action.REJECTED, actor, reason=note, work_order=work_order)
-    notify.work_order_event("wo_proposal_rejected", work_order, [work_order.proposed_by], actor, note=note)
+    notify.work_order_event("wo_proposal_rejected", work_order, [work_order.proposed_by], actor, reason=note)
     return work_order
 
 
@@ -311,9 +312,10 @@ def refresh_snapshot(work_order, actor):
 
 
 @transaction.atomic
-def activate(actor, work_order):
+def activate(actor, work_order, *, told=()):
     """Planning → active once the credit plan is valid; the budget and the weights freeze (§7.2). Its complete
-    Deliverables become ready, so that their members can start; one with something missing stays a draft."""
+    Deliverables become ready, so that their members can start; one with something missing stays a draft.
+    `told`: those who hear of it another way (assigned in the same step)."""
     from . import deliverables as deliverable_service
 
     work_order = WorkOrder.objects.select_for_update().get(pk=work_order.pk)
@@ -334,7 +336,7 @@ def activate(actor, work_order):
         work_order=work_order,
         reason=f"Work order {work_order.code or work_order.pk} activated",
     )
-    notify.work_order_event("wo_activated", work_order, notify.work_order_members(work_order), actor)
+    notify.work_order_event("wo_activated", work_order, notify.without(notify.work_order_members(work_order), told), actor)
     return work_order
 
 
@@ -357,9 +359,9 @@ def complete(actor, work_order, reason=""):
     return work_order
 
 
-def follow_deliverables(work_order, actor=None):
+def follow_deliverables(work_order, actor=None, *, told=()):
     """In progress once a Deliverable starts; completed once every active Deliverable is validated (§17.2,
-    plan decision: validated or cancelled, at least one validated)."""
+    plan decision: validated or cancelled, at least one validated). `told`: those who hear of the validation."""
     work_order.refresh_from_db()
     if work_order.status in (WorkOrderStatus.CANCELLED, WorkOrderStatus.DRAFT, WorkOrderStatus.PLANNING):
         return
@@ -367,7 +369,8 @@ def follow_deliverables(work_order, actor=None):
     if active and all(deliverable.status == DeliverableStatus.VALIDATED for deliverable in active):
         if work_order.status != WorkOrderStatus.COMPLETED:
             set_status(work_order, WorkOrderStatus.COMPLETED, actor, "every Deliverable validated")
-            notify.work_order_event("wo_completed", work_order, notify.heads_of(work_order.department), actor)
+            notify.work_order_event("wo_completed", work_order,
+                                    notify.without(notify.heads_of(work_order.department), told), actor)
         return
     started = any(deliverable.status != DeliverableStatus.READY and deliverable.status != DeliverableStatus.DRAFT
                   for deliverable in active)
@@ -392,7 +395,7 @@ def cancel(actor, work_order, reason):
     recipients = notify.work_order_members(work_order)
     for deliverable in work_order.deliverables.select_for_update():
         if deliverable.is_active and deliverable.status != DeliverableStatus.VALIDATED:
-            deliverable_service.close(actor, deliverable, reason, share_weight=False)
+            deliverable_service.close(actor, deliverable, reason, share_weight=False, told=recipients)
     set_status(work_order, WorkOrderStatus.CANCELLED, actor, reason)
     notify.work_order_event("wo_cancelled", work_order, recipients, actor)
     return work_order

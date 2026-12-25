@@ -5,6 +5,7 @@ import { useMe } from "@/features/auth/use-me";
 import {
   fetchAssignmentHistory,
   fetchBlockers,
+  fetchComments,
   fetchDeliverable,
   fetchDeliverableActivity,
   fetchDeliverables,
@@ -44,6 +45,7 @@ export const workflowKeys = {
   deliverables: (filters: Omit<DeliverableFilters, "page"> = {}) => ["workflow", "deliverables", filters] as const,
   deliverable: (id: number) => ["workflow", "deliverable", id] as const,
   deliverableActivity: (id: number) => ["workflow", "deliverable-activity", id] as const,
+  deliverableComments: (id: number) => ["workflow", "deliverable-comments", id] as const,
   assignmentHistory: (id: number) => ["workflow", "assignment-history", id] as const,
   dependencies: (filters: Record<string, unknown> = {}) => ["workflow", "dependencies", filters] as const,
   manualReleaseAudit: (id: number) => ["workflow", "manual-release-audit", id] as const,
@@ -129,6 +131,14 @@ export function useDeliverableActivity(id: number) {
   return useQuery({
     queryKey: workflowKeys.deliverableActivity(id),
     queryFn: () => fetchDeliverableActivity(id),
+    enabled: id > 0,
+  });
+}
+
+export function useDeliverableComments(id: number) {
+  return useQuery({
+    queryKey: workflowKeys.deliverableComments(id),
+    queryFn: () => fetchComments(id),
     enabled: id > 0,
   });
 }

@@ -366,6 +366,43 @@ describe("NotificationItem", () => {
     expect(textOf(submitted, "ar")).toHaveTextContent("أرسل Rayan Demo قائمة المواد «Chassis Main BOM» (r1) للمراجعة.");
   });
 
+  it.each<[Record<string, unknown>, string]>([
+    [{ event: "wo_assigned" }, "Rayan Demo vous confie la coordination de l’ordre de travail « Support »."],
+    [{ event: "deliverable_assigned" }, "Rayan Demo vous affecte au livrable « Support »."],
+    [
+      { event: "deliverable_revision_requested", excerpt: "Percer à 8 mm" },
+      "Révision demandée pour « Support » : voyez les remarques. « Percer à 8 mm »",
+    ],
+    // Saved before the reasons were shown.
+    [
+      { event: "wo_proposal_rejected", note: "Déjà fait" },
+      "Votre proposition d’ordre de travail « Support » n’est pas retenue. « Déjà fait »",
+    ],
+    [
+      { event: "deliverable_commented", excerpt: "Quelles vis ?" },
+      "Rayan Demo a commenté « Support » : « Quelles vis ? »",
+    ],
+    [{ event: "blocker_confirmed" }, "L’impact du blocage sur « Support » est confirmé."],
+    [{ event: "blocker_not_confirmed" }, "L’impact du blocage sur « Support » n’est pas confirmé."],
+    [{ event: "blocker_cancelled", excerpt: "Erreur" }, "Le blocage sur « Support » est annulé. « Erreur »"],
+  ])("says what happened to the work: %j", (data, sentence) => {
+    expect(textOf(notification(1, "work_event", { data: { title: "Support", ...data } }))).toHaveTextContent(sentence);
+  });
+
+  it("says that a deadline is today, and why a leader is told", () => {
+    const data = { title: "Support", due_date: "2026-12-13", days_left: 0 };
+    expect(textOf(notification(1, "deliverable_reminder", { data }))).toHaveTextContent(
+      "Rappel : le livrable « Support » est à rendre aujourd’hui.",
+    );
+    const nobody = { ...data, days_overdue: 1, issue: "unassigned" };
+    expect(textOf(notification(2, "deliverable_late", { data: nobody }))).toHaveTextContent(
+      "était dû le 13 décembre (1 jour de retard). Personne n’y est affecté.",
+    );
+    expect(
+      textOf(notification(3, "deliverable_reminder", { data: { ...data, days_left: 2, issue: "draft" } }), "ar"),
+    ).toHaveTextContent("(متبقي يومان). ما زال مسودة.");
+  });
+
   it("leads to its task or subsystem, and opening it marks it read", async () => {
     expect(notificationHref(notification(1, "task_done"))).toBe("/tasks/7");
     expect(

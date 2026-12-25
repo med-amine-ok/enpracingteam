@@ -4969,6 +4969,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/work/deliverables/{id}/comments/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The comments, the oldest first */
+        get: operations["work_deliverables_comments_list"];
+        put?: never;
+        /** Comment on a Deliverable (any member) */
+        post: operations["work_deliverables_comments_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/work/deliverables/{id}/comments/{comment_id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete a comment (its author or a club admin) */
+        delete: operations["work_deliverables_comments_destroy"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/work/deliverables/{id}/mark-ready/": {
         parameters: {
             query?: never;
@@ -7354,6 +7389,20 @@ export interface components {
             /** Format: decimal */
             readonly allocated_points: string | null;
         };
+        DeliverableComment: {
+            readonly id: number;
+            readonly author: components["schemas"]["MemberSummary"];
+            /** Comment */
+            content: string;
+            /** Format: date-time */
+            readonly created_at: string;
+            /** @description The viewer may delete this comment. */
+            readonly can_delete: boolean;
+        };
+        DeliverableCommentRequest: {
+            /** Comment */
+            content: string;
+        };
         /** @description Head / Scoring Admin Deliverable detail: includes weight, allocated_points, and review attribution. */
         DeliverableDetail: {
             readonly id: number;
@@ -7794,7 +7843,7 @@ export interface components {
             readonly uploaded_at: string;
         };
         /**
-         * @description * `tasks` - Tasks: assignments, deadlines, validations, blockers
+         * @description * `tasks` - Work orders: assignments, deadlines, reviews, blockers
          *     * `purchases` - Purchases, stock and budgets
          *     * `sessions` - Sessions and their actions
          *     * `workshop` - Workshop: loans and bookings
@@ -23057,6 +23106,78 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["DeliverableDetail"];
                 };
+            };
+        };
+    };
+    work_deliverables_comments_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this deliverable. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeliverableComment"][];
+                };
+            };
+        };
+    };
+    work_deliverables_comments_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this deliverable. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeliverableCommentRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["DeliverableCommentRequest"];
+                "multipart/form-data": components["schemas"]["DeliverableCommentRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeliverableComment"];
+                };
+            };
+        };
+    };
+    work_deliverables_comments_destroy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                comment_id: number;
+                /** @description A unique integer value identifying this deliverable. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

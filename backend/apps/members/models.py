@@ -122,7 +122,7 @@ class EmailTopic(models.TextChoices):
     except the warnings and exclusions, which the charter has notified in writing
     (apps/communication/emails.py TOPICS)."""
 
-    TASKS = "tasks", _("Tasks: assignments, deadlines, validations, blockers")
+    TASKS = "tasks", _("Work orders: assignments, deadlines, reviews, blockers")
     PURCHASES = "purchases", _("Purchases, stock and budgets")
     SESSIONS = "sessions", _("Sessions and their actions")
     WORKSHOP = "workshop", _("Workshop: loans and bookings")

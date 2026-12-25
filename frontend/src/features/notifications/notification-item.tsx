@@ -310,6 +310,7 @@ export function NotificationText({ notification }: { notification: Notification 
     title: data.title ?? "",
     daysLeft: data.days_left ?? 0,
     daysOverdue: data.days_overdue ?? 0,
+    issue: data.issue ?? "none",
     day: data.date
       ? format.dateTime(new Date(`${data.date}T12:00:00Z`), { day: "numeric", month: "long", numberingSystem: "latn" })
       : "",
@@ -378,9 +379,16 @@ export function NotificationText({ notification }: { notification: Notification 
     case "work_event": {
       const sentence = { ...values, title: data.title ?? "", ...tags };
       const event = `workEvents.${data.event}`;
-      return t.has(event as "workEvents.wo_activated")
-        ? t.rich(event as "workEvents.wo_activated", sentence)
-        : t.rich("kinds.work_event", sentence);
+      // What somebody wrote: a comment, a reason, what to fix (`note`: the rejections saved before).
+      const written = data.excerpt || data.note;
+      return (
+        <>
+          {t.has(event as "workEvents.wo_activated")
+            ? t.rich(event as "workEvents.wo_activated", sentence)
+            : t.rich("kinds.work_event", sentence)}
+          {written ? <> {t.rich("written", { ...sentence, excerpt: written })}</> : null}
+        </>
+      );
     }
     case "message":
       return <bdi>{notification.message}</bdi>;
@@ -388,6 +396,9 @@ export function NotificationText({ notification }: { notification: Notification 
       return t.rich(`kinds.${notification.kind}`, { ...values, ...tags });
   }
 }
+
+/** The work events shown in red, like the warnings: the work is stopped or comes back. */
+const ALERT_EVENTS = ["deliverable_revision_requested", "blocker_reported"];
 
 type NotificationItemProps = {
   notification: Notification;
@@ -403,17 +414,20 @@ export function NotificationItem({ notification, onOpen }: NotificationItemProps
   const markRead = useMarkRead();
   const data = notification.data as NotificationData;
   const Icon = ICONS[notification.kind];
-  const late = [
-    "task_overdue",
-    "deliverable_late",
-    "bom_changes_requested",
-    "stock_low",
-    "budget_exceeded",
-    "task_revision",
-    "blocker_declared",
-    "excuse_requested",
-    "volunteering_reminder",
-  ].includes(notification.kind);
+  const alert = notification.kind === "work_event" && ALERT_EVENTS.includes(data.event ?? "");
+  const late =
+    alert ||
+    [
+      "task_overdue",
+      "deliverable_late",
+      "bom_changes_requested",
+      "stock_low",
+      "budget_exceeded",
+      "task_revision",
+      "blocker_declared",
+      "excuse_requested",
+      "volunteering_reminder",
+    ].includes(notification.kind);
   const href = notificationHref(notification);
 
   function open() {

@@ -17,6 +17,7 @@ import { DeliverableActions, EditDetails, ProposalBanner } from "./actions";
 import { ActivityTimeline } from "./activity";
 import { Assignments } from "./assignments";
 import { Blockers } from "./blockers";
+import { Comments } from "./comments";
 import { Dependencies, endName } from "./dependencies";
 import { Milestones } from "./milestones";
 import { ProgressSlider } from "./progress-slider";
@@ -75,6 +76,7 @@ export function DeliverablePage({ deliverable }: { deliverable: DeliverableDetai
           {rights.review ? <ReviewPanel deliverable={deliverable} /> : null}
           {rights.submit ? <SubmitForm deliverable={deliverable} /> : null}
           <Submissions deliverable={deliverable} />
+          <Comments deliverable={deliverable} />
         </div>
         <div className="space-y-6">
           <Context deliverable={deliverable} />

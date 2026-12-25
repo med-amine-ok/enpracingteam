@@ -7,8 +7,8 @@ from .choices import (
     ReviewDecision, RevisionSeverity, UNLOCKED_WO_STATUSES, WorkOrderStatus,
 )
 from .deliverables import (
-    Assignment, AssignmentHistory, Deliverable, DeliverableProgressLog, DeliverableProposal, DeliverableWeightSnapshot,
-    Milestone, MilestoneHistory,
+    Assignment, AssignmentHistory, Deliverable, DeliverableComment, DeliverableProgressLog, DeliverableProposal,
+    DeliverableWeightSnapshot, Milestone, MilestoneHistory,
 )
 from .dependencies import (
     DependencyLink, DependencyMilestoneRelease, DependencyProposal, ManualDependencyReleaseAudit, ReliefInterval,

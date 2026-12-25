@@ -3082,8 +3082,8 @@ msgid "On leave"
 msgstr "En congé"
 
 #: .\apps\members\models.py
-msgid "Tasks: assignments, deadlines, validations, blockers"
-msgstr "Tâches : affectations, échéances, validations, blocages"
+msgid "Work orders: assignments, deadlines, reviews, blockers"
+msgstr "Ordres de travail : affectations, échéances, validations, blocages"
 
 #: .\apps\members\models.py
 msgid "Purchases, stock and budgets"
@@ -5873,3 +5873,11 @@ msgstr "Priorité"
 #: .\apps\reporting\exports.py
 msgid "Work"
 msgstr "Travail"
+
+#: .\apps\task_management\models\deliverables.py
+msgid "deliverable comment"
+msgstr "commentaire de livrable"
+
+#: .\apps\task_management\models\deliverables.py
+msgid "deliverable comments"
+msgstr "commentaires de livrable"

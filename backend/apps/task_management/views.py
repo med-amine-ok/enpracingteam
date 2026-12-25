@@ -802,6 +802,32 @@ class DeliverableViewSet(Base, mixins.ListModelMixin, mixins.RetrieveModelMixin)
         dependencies.claim(request.user, deliverable, dict(serializer.validated_data))
         return self.done(deliverable, code=status.HTTP_201_CREATED)
 
+    @extend_schema(methods=["GET"], responses=s.DeliverableCommentSerializer(many=True),
+                   summary="The comments, the oldest first")
+    @extend_schema(methods=["POST"], request=s.DeliverableCommentSerializer,
+                   responses={201: s.DeliverableCommentSerializer}, summary="Comment on a Deliverable (any member)")
+    @action(detail=True, methods=["get", "post"], pagination_class=None)
+    def comments(self, request, pk=None):
+        deliverable = self.get_object()
+        context = self.get_serializer_context()
+        if request.method == "GET":
+            rows = deliverable.comments.select_related("author")
+            return Response(s.DeliverableCommentSerializer(rows, many=True, context=context).data)
+        serializer = s.DeliverableCommentSerializer(data=request.data, context=context)
+        serializer.is_valid(raise_exception=True)
+        row = deliverables.comment(request.user, deliverable, serializer.validated_data["content"])
+        return Response(s.DeliverableCommentSerializer(row, context=context).data, status=status.HTTP_201_CREATED)
+
+    @extend_schema(parameters=[OpenApiParameter("comment_id", int, OpenApiParameter.PATH)], request=None,
+                   responses={204: None}, summary="Delete a comment (its author or a club admin)")
+    @action(detail=True, methods=["delete"], url_path=r"comments/(?P<comment_id>\d+)")
+    def delete_comment(self, request, pk=None, comment_id=None):
+        comment = get_object_or_404(self.get_object().comments, pk=comment_id)
+        if not (self.access.is_admin or comment.author_id == request.user.pk):
+            raise PermissionDenied("Only its author deletes a comment.")
+        comment.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
     @extend_schema(responses=s.ActivitySerializer(many=True), summary="The Deliverable's activity")
     @action(detail=True)
     def activity(self, request, pk=None):

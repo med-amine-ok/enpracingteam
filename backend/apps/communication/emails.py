@@ -17,6 +17,7 @@ from django.tasks import task
 from django.template.loader import render_to_string
 from django.utils import formats, timezone, translation
 from django.utils.dateparse import parse_date, parse_datetime
+from django.utils.html import escape
 from django.utils.translation import gettext as _, ngettext
 
 from apps.members.authorization import AccessContext
@@ -24,6 +25,7 @@ from apps.members.models import ALWAYS_EMAILED, EmailTopic, Member
 from apps.subsystems.models import step_display_name
 from apps.tasks.models import BlockerSeverity
 
+from . import work_emails
 from .guards import RANKING_GUARDED_KINDS, assert_no_ranking_terms
 from .models import (
     Notification,
@@ -263,7 +265,17 @@ def compose(notification):
             ar="طلب %(actor)s تعديلات على قائمة المواد «%(bom)s» (%(revision)s) لمشروع %(project)s.",
         ) % values
         return subject, [line]
+    if notification.kind == Kind.WORK_EVENT:
+        actor_name = _display_name(notification.actor) or _tr(lang, en="Someone", fr="Quelqu'un", ar="أحد الأعضاء")
+        return work_emails.compose_event(data, actor_name, _lang_key(lang))
     if notification.kind in (Kind.DELIVERABLE_REMINDER, Kind.DELIVERABLE_LATE):
+        # Told to the leaders, when nobody assigned could act on it.
+        issue = {
+            "unassigned": _tr(lang, en="Nobody is assigned to it.", fr="Personne n'y est affecté.", ar="لم يُكلَّف به أحد."),
+            "draft": _tr(lang, en="It is still a draft: nobody can start it.",
+                         fr="C'est encore un brouillon : personne ne peut le commencer.",
+                         ar="ما زال مسودة: لا يمكن لأحد البدء به."),
+        }.get(data.get("issue"))
         raw_due = data.get("due_date") or ""
         due = parse_date(raw_due) if raw_due else None
         due_display = formats.date_format(due, "DATE_FORMAT") if due else "—"
@@ -274,6 +286,17 @@ def compose(notification):
             "days_left": data.get("days_left", 0),
             "days_overdue": data.get("days_overdue", 0),
         }
+        if notification.kind == Kind.DELIVERABLE_REMINDER and not values["days_left"]:
+            subject = _tr(
+                lang, en="Due today: %(title)s", fr="À rendre aujourd'hui : %(title)s", ar="موعد التسليم اليوم: %(title)s",
+            ) % values
+            line = _tr(
+                lang,
+                en="The deliverable “%(title)s” (project %(project)s) is due today.",
+                fr="Le livrable « %(title)s » (projet %(project)s) est à rendre aujourd'hui.",
+                ar="موعد تسليم المخرج «%(title)s» (مشروع %(project)s) هو اليوم.",
+            ) % values
+            return subject, [line, *([issue] if issue else [])]
         if notification.kind == Kind.DELIVERABLE_REMINDER:
             subject = _tr(
                 lang,
@@ -287,7 +310,7 @@ def compose(notification):
                 fr="L'échéance du livrable « %(title)s » (projet %(project)s) est prévue le %(date)s (%(days_left)s jour(s) restant(s)).",
                 ar="موعد تسليم المخرج «%(title)s» (مشروع %(project)s) هو %(date)s (متبقي %(days_left)s يوم/أيام).",
             ) % values
-            return subject, [line]
+            return subject, [line, *([issue] if issue else [])]
         subject = _tr(
             lang,
             en="Overdue warning — Deliverable: %(title)s",
@@ -300,7 +323,7 @@ def compose(notification):
             fr="Avertissement : le livrable « %(title)s » (projet %(project)s) a dépassé son échéance du %(date)s (%(days_overdue)s jour(s) de retard) et n'est pas encore terminé.",
             ar="تنبيه: تجاوز المخرج «%(title)s» (مشروع %(project)s) موعده النهائي بتاريخ %(date)s (متأخر بـ %(days_overdue)s يوم/أيام) ولم يكتمل بعد.",
         ) % values
-        return subject, [line]
+        return subject, [line, *([issue] if issue else [])]
     if notification.kind == Kind.PURCHASE_APPROVAL_REQUESTED:
         if data["level"] == "operations":
             return _("Purchase to approve (Operations): %(part)s") % data, [
@@ -452,6 +475,16 @@ def _build_meta_rows(notification: Notification, language: str) -> list[tuple[st
             rows.append(
                 (_tr(language, en="Triggered by", fr="Déclenché par", ar="بواسطة"), _display_name(notification.actor))
             )
+    elif notification.kind == Kind.WORK_EVENT:
+        if data.get("work_order") and data["work_order"] != data.get("title"):  # a small job has the same title
+            rows.append((_tr(language, en="Work order", fr="Ordre de travail", ar="أمر العمل"), data["work_order"]))
+        if data.get("project"):
+            rows.append((_tr(language, en="Project", fr="Projet", ar="المشروع"), data["project"]))
+        elif data.get("department"):
+            rows.append((_tr(language, en="Department", fr="Département", ar="القسم"), data["department"]))
+        if data.get("due_date"):
+            due = formats.date_format(parse_date(data["due_date"]), "DATE_FORMAT")
+            rows.append((_tr(language, en="Deadline", fr="Échéance", ar="الموعد النهائي"), due))
     elif notification.kind in (Kind.DELIVERABLE_REMINDER, Kind.DELIVERABLE_LATE):
         if data.get("title"):
             rows.append((_tr(language, en="Deliverable", fr="Livrable", ar="المخرج"), data["title"]))
@@ -479,7 +512,7 @@ def _guarded_allow_phrases(notification: Notification) -> list[str]:
     """Legitimate user-provided entity titles/names that may naturally contain words like 'Formula Student'."""
     data = notification.data or {}
     phrases = ["Formula Student"]
-    for key in ("project", "title", "work_order", "bom", "reason", "excerpt", "extra_note"):
+    for key in ("project", "department", "title", "work_order", "bom", "reason", "excerpt", "extra_note"):
         val = data.get(key)
         if isinstance(val, str) and val.strip():
             phrases.append(val)
@@ -487,7 +520,8 @@ def _guarded_allow_phrases(notification: Notification) -> list[str]:
         phrases.append(_display_name(notification.actor))
     if notification.member:
         phrases.append(_display_name(notification.member))
-    return phrases
+    # As the HTML writes them ("points d&#x27;ancrage"): else a title with an apostrophe would stop its e-mail.
+    return [*phrases, *(escape(phrase) for phrase in phrases)]
 
 
 def _record_log(
@@ -539,17 +573,22 @@ def send_notification_email(notification_id, cc_emails=None, dedupe_key="", even
         subject, lines = composed
         meta_rows = _build_meta_rows(notification, language)
         reason = (data.get("reason") or "").strip() if notification.kind == Kind.BOM_CHANGES_REQUESTED else ""
+        reason_label = _tr(language, en="Reason:", fr="Motif :", ar="السبب:")
+        event = data.get("event") if notification.kind == Kind.WORK_EVENT else None
+        if event:
+            reason = data.get("excerpt") or ""
+            reason_label = work_emails.reason_label(event, _lang_key(language))
         extra_note = (data.get("extra_note") or "").strip()
         tpl_ctx = {
             "language": _lang_key(language),
             "is_rtl": is_rtl,
             "subject": subject,
             "heading": subject,
-            "is_warning": notification.kind in WARNING_KINDS,
+            "is_warning": notification.kind in WARNING_KINDS or event in work_emails.WARNING_EVENTS,
             "greeting": _("Hello %(name)s,") % {"name": _display_name(notification.member)},
             "lines": lines,
             "reason": reason,
-            "reason_label": _tr(language, en="Reason:", fr="Motif :", ar="السبب:"),
+            "reason_label": reason_label,
             "extra_note": extra_note,
             "meta_rows": meta_rows,
             "action_url": action_url,
@@ -567,7 +606,7 @@ def send_notification_email(notification_id, cc_emails=None, dedupe_key="", even
         for email in dict.fromkeys(e.strip() for e in (cc_emails or []) if e and e.strip())
         if email.lower() != to_email.lower()
     ]
-    log_event = event_type or notification.kind
+    log_event = event_type or work_emails.LOG_TYPES.get(event, notification.kind)
     effective_dedupe = dedupe_key or str(data.get("dedupe_key") or "")
 
     if notification.kind in RANKING_GUARDED_KINDS:

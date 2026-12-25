@@ -3027,8 +3027,8 @@ msgid "On leave"
 msgstr "في عطلة"
 
 #: .\apps\members\models.py
-msgid "Tasks: assignments, deadlines, validations, blockers"
-msgstr "المهام: الإسناد، المواعيد، المصادقات، العوائق"
+msgid "Work orders: assignments, deadlines, reviews, blockers"
+msgstr "أوامر العمل: الإسناد، المواعيد، المراجعات، العوائق"
 
 #: .\apps\members\models.py
 msgid "Purchases, stock and budgets"
@@ -5742,3 +5742,11 @@ msgstr "الأولوية"
 #: .\apps\reporting\exports.py
 msgid "Work"
 msgstr "العمل"
+
+#: .\apps\task_management\models\deliverables.py
+msgid "deliverable comment"
+msgstr "تعليق على مُخرَج"
+
+#: .\apps\task_management\models\deliverables.py
+msgid "deliverable comments"
+msgstr "تعليقات على المُخرَجات"

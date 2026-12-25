@@ -1,6 +1,6 @@
 """
 Idempotent scheduled command to dispatch deliverable deadline reminders (J-3, J-1)
-and overdue warnings (member To, department head CC) using Africa/Algiers dates.
+and overdue warnings (assigned members, then once the leaders and the project manager) using Africa/Algiers dates.
 
 Usage:
     python manage.py send_deliverable_alerts
@@ -48,6 +48,7 @@ class Command(BaseCommand):
             self.style.SUCCESS(
                 f"send_deliverable_alerts [{mode}] date={stats['reference_date']} ({stats['timezone']}): "
                 f"reminders={stats['reminders_queued']}, late_warnings={stats['late_warnings_queued']}, "
+                f"leaders={stats['leaders_told']}, "
                 f"email_retries={stats['email_retries_queued']}, skipped_dedupe={stats['skipped_dedupe']}, "
                 f"skipped_max={stats['skipped_max_warnings']}, skipped_unassigned={stats['skipped_no_assignee']}"
             )

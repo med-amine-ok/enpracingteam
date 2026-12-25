@@ -6,9 +6,9 @@ from django.db import transaction
 from rest_framework.exceptions import PermissionDenied
 
 from ..models import (
-    Action, Assignment, AssignmentHistory, AssignmentRole, Deliverable, DeliverableProgressLog, DeliverableProposal,
-    DeliverableStatus, EntityType, FirstCompleteSubmissionSnapshot, Milestone, MilestoneHistory, ProposalStatus,
-    RUNNING_WO_STATUSES, WorkOrder, WorkOrderStatus,
+    Action, Assignment, AssignmentHistory, AssignmentRole, Deliverable, DeliverableComment, DeliverableProgressLog,
+    DeliverableProposal, DeliverableStatus, EntityType, FirstCompleteSubmissionSnapshot, Milestone, MilestoneHistory,
+    ProposalStatus, RUNNING_WO_STATUSES, WorkOrder, WorkOrderStatus,
 )
 from . import _subsystem_helpers, blockers, dependencies, formulas, notify, work_orders
 from .activity import log
@@ -131,7 +131,7 @@ def propose(actor, work_order, data, *, justification="", submit=True):
     )
     log(EntityType.DELIVERABLE, deliverable.pk, Action.PROPOSED, actor, new=values(deliverable), deliverable=deliverable)
     if submit:
-        notify.deliverable_event("deliverable_proposed", deliverable, notify.heads_of(work_order.department), actor)
+        notify.deliverable_event("deliverable_proposed", deliverable, notify.deciders(work_order.department, actor), actor)
     return deliverable
 
 
@@ -161,7 +161,7 @@ def submit_proposal(actor, deliverable):
         proposed_criteria=deliverable.acceptance_criteria, proposed_deadline=deliverable.original_deadline,
     )
     notify.deliverable_event(
-        "deliverable_proposed", deliverable, notify.heads_of(deliverable.work_order.department), actor
+        "deliverable_proposed", deliverable, notify.deciders(deliverable.work_order.department, actor), actor
     )
     return deliverable
 
@@ -212,7 +212,9 @@ def approve(actor, deliverable, data, member_ids=(), note=""):
         deliverable=deliverable)
     for member in member_ids:
         assign(actor, deliverable, member)
-    notify.deliverable_event("deliverable_proposal_approved", deliverable, [deliverable.proposed_by], actor)
+    # Assigned to it as well: that message says enough.
+    notify.deliverable_event("deliverable_proposal_approved", deliverable,
+                             notify.without([deliverable.proposed_by], member_ids), actor)
     return deliverable
 
 
@@ -230,7 +232,7 @@ def reject(actor, deliverable, note):
         status=ProposalStatus.REJECTED, decided_by=actor, decided_at=now(), decision_note=note
     )
     log(EntityType.DELIVERABLE, deliverable.pk, Action.REJECTED, actor, reason=note, deliverable=deliverable)
-    notify.deliverable_event("deliverable_proposal_rejected", deliverable, [deliverable.proposed_by], actor, note=note)
+    notify.deliverable_event("deliverable_proposal_rejected", deliverable, [deliverable.proposed_by], actor, reason=note)
     return deliverable
 
 
@@ -425,10 +427,11 @@ def resume(actor, deliverable):
     return deliverable
 
 
-def close(actor, deliverable, reason, *, share_weight=True):
-    """Cancels: excluded from progress, its weight shared out, its dependency links cancelled (guide §9.4)."""
+def close(actor, deliverable, reason, *, share_weight=True, told=()):
+    """Cancels: excluded from progress, its weight shared out, its dependency links cancelled (guide §9.4).
+    `told`: those the cancellation of the whole Work Order is announced to."""
     old_status = deliverable.status
-    recipients = notify.assignees(deliverable)
+    recipients = notify.without(notify.assignees(deliverable), told)
     deliverable.status = DeliverableStatus.CANCELLED
     deliverable.save(update_fields=["status", "updated_at"])
     log(EntityType.DELIVERABLE, deliverable.pk, Action.CANCELLED, actor, old={"status": old_status},
@@ -436,7 +439,7 @@ def close(actor, deliverable, reason, *, share_weight=True):
     if share_weight:
         redistribute(actor, deliverable, reason)
     dependencies.cancel_links_of(actor, deliverable, reason, incoming=True)
-    blockers.close_open(actor, deliverable, validated=False, reason=reason)
+    blockers.close_open(actor, deliverable, validated=False, reason=reason, told=[*recipients, *told])
     notify.deliverable_event("deliverable_cancelled", deliverable, recipients, actor)
 
 
@@ -484,10 +487,6 @@ def update_progress(actor, deliverable, progress, note=""):
     DeliverableProgressLog.objects.create(deliverable=deliverable, progress_pct=progress, note=note or "", recorded_by=actor)
     log(EntityType.DELIVERABLE, deliverable.pk, Action.PROGRESS_UPDATED, actor, old={"progress": old},
         new={"progress": progress}, reason=note, deliverable=deliverable)
-    if progress == 100 and old < 100:
-        notify.deliverable_event(
-            "deliverable_finished", deliverable, notify.heads_of(deliverable.work_order.department), actor
-        )
     return deliverable
 
 
@@ -502,6 +501,19 @@ def finish_progress(actor, deliverable):
     DeliverableProgressLog.objects.create(deliverable=deliverable, progress_pct=100, recorded_by=actor)
     log(EntityType.DELIVERABLE, deliverable.pk, Action.PROGRESS_UPDATED, actor, old={"progress": old},
         new={"progress": 100}, deliverable=deliverable)
+
+
+# --- Comments ---
+
+
+@transaction.atomic
+def comment(actor, deliverable, content):
+    """Any member who sees the Deliverable comments on it. Told, in the ERP only: the members assigned, the Work
+    Order's coordinator and who created the Deliverable."""
+    row = DeliverableComment.objects.create(deliverable=deliverable, author=actor, content=content)
+    people = [*notify.assignees(deliverable), deliverable.work_order.coordinator, deliverable.created_by]
+    notify.deliverable_event("deliverable_commented", deliverable, people, actor, reason=content)
+    return row
 
 
 # --- Assignments (§4.5, D-4 hard FCSS freeze) ---

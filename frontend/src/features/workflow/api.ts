@@ -27,6 +27,7 @@ export type WorkOrderStatusHistory = Schemas["WorkOrderStatusHistory"];
 export type ProposalStatus = Schemas["WorkProposalStatusEnum"];
 export type Deliverable = Schemas["Deliverable"];
 export type DeliverableDetail = Schemas["DeliverableDetail"];
+export type DeliverableComment = Schemas["DeliverableComment"];
 export type DeliverableWrite = Schemas["DeliverableWriteRequest"];
 export type DeliverableChange = Schemas["PatchedDeliverableWriteRequest"];
 export type DeliverableStatus = Schemas["DeliverableStatusEnum"];
@@ -360,6 +361,26 @@ export async function reviewSubmission(submission: number, body: ReviewBody) {
 
 export async function fetchDeliverableActivity(deliverable: number) {
   return dataOf(await call(() => api.GET("/api/work/deliverables/{id}/activity/", id(deliverable)))).results;
+}
+
+export async function fetchComments(deliverable: number): Promise<DeliverableComment[]> {
+  return dataOf(await call(() => api.GET("/api/work/deliverables/{id}/comments/", id(deliverable))));
+}
+
+export async function addComment(deliverable: number, content: string): Promise<DeliverableComment> {
+  return dataOf(
+    await call(() => api.POST("/api/work/deliverables/{id}/comments/", { ...id(deliverable), body: { content } })),
+  );
+}
+
+export async function deleteComment(deliverable: number, comment: number) {
+  ensureOk(
+    await call(() =>
+      api.DELETE("/api/work/deliverables/{id}/comments/{comment_id}/", {
+        params: { path: { id: deliverable, comment_id: comment } },
+      }),
+    ),
+  );
 }
 
 // --- Milestones ---

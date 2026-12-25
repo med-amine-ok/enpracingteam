@@ -131,6 +131,27 @@ class DeliverableProgressLog(models.Model):
         constraints = [models.CheckConstraint(condition=Q(progress_pct__lte=100), name="ck_dpl_progress")]
 
 
+class DeliverableComment(models.Model):
+    """What the members say about a Deliverable. Deleted by its author or a club admin, never edited."""
+
+    deliverable = models.ForeignKey(
+        Deliverable, on_delete=models.CASCADE, related_name="comments", verbose_name=_("deliverable")
+    )
+    author = models.ForeignKey(
+        MEMBER, on_delete=models.PROTECT, related_name="deliverable_comments", verbose_name=_("author")
+    )
+    content = models.TextField(_("comment"), max_length=5000)
+    created_at = models.DateTimeField(_("created at"), auto_now_add=True)
+
+    class Meta:
+        verbose_name = _("deliverable comment")
+        verbose_name_plural = _("deliverable comments")
+        ordering = ["created_at", "id"]
+
+    def __str__(self):
+        return f"{self.author} / {self.deliverable}"
+
+
 class DeliverableWeightSnapshot(models.Model):
     """The credit plan as it was when its Work Order became active (§7.2)."""
 

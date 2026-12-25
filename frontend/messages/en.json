@@ -209,7 +209,7 @@
     "emailsTitle": "E-mails",
     "emailsNote": "Choose the e-mails the ERP sends you. The notifications always stay visible in the ERP.",
     "emailTopics": {
-      "tasks": "Tasks: assignments, deadlines, validations, blockers",
+      "tasks": "Work orders: assignments, deadlines, reviews, blockers",
       "purchases": "Purchases, stock and budgets",
       "sessions": "Sessions and their actions",
       "workshop": "Workshop: loans and bookings",
@@ -1777,10 +1777,11 @@
       "bom_approved": "<who>{actor}</who> approved BOM “<what>{bom}</what>” ({revision}).",
       "bom_changes_requested": "<who>{actor}</who> requested changes on BOM “<what>{bom}</what>” ({revision}).",
       "bom_changes_requested_reason": "<who>{actor}</who> requested changes on BOM “<what>{bom}</what>” ({revision}): “<quote>{reason}</quote>”",
-      "deliverable_reminder": "Reminder: deliverable “<what>{title}</what>” is due on {date} ({daysLeft, plural, one {# day left} other {# days left}}).",
-      "deliverable_late": "Overdue: deliverable “<what>{title}</what>” was due on {date} ({daysOverdue, plural, one {# day late} other {# days late}})."
+      "deliverable_reminder": "Reminder: deliverable “<what>{title}</what>” is due {daysLeft, plural, =0 {today} one {on {date} (# day left)} other {on {date} (# days left)}}.{issue, select, unassigned { Nobody is assigned to it.} draft { It is still a draft.} other {}}",
+      "deliverable_late": "Overdue: deliverable “<what>{title}</what>” was due on {date} ({daysOverdue, plural, one {# day late} other {# days late}}).{issue, select, unassigned { Nobody is assigned to it.} draft { It is still a draft.} other {}}"
     },
     "noPlace": "place not given",
+    "written": "“<quote>{excerpt}</quote>”",
     "workEvents": {
       "wo_proposed": "<who>{actor}</who> proposes the Work Order “<what>{title}</what>”: awaiting your decision.",
       "wo_proposal_approved": "Your Work Order proposal “<what>{title}</what>” is approved.",
@@ -1807,7 +1808,12 @@
       "blocker_resolved": "The blocker on “<what>{title}</what>” is resolved.",
       "relief_claimed": "<who>{actor}</who> claims deadline relief for “<what>{title}</what>”: awaiting your decision.",
       "relief_approved": "Deadline relief is approved for “<what>{title}</what>”.",
-      "relief_rejected": "The deadline relief claimed for “<what>{title}</what>” is not granted."
+      "relief_rejected": "The deadline relief claimed for “<what>{title}</what>” is not granted.",
+      "wo_assigned": "<who>{actor}</who> made you the coordinator of the Work Order “<what>{title}</what>”.",
+      "deliverable_commented": "<who>{actor}</who> commented on “<what>{title}</what>”:",
+      "blocker_cancelled": "The blocker on “<what>{title}</what>” is cancelled.",
+      "blocker_confirmed": "The impact of the blocker on “<what>{title}</what>” is confirmed.",
+      "blocker_not_confirmed": "The impact of the blocker on “<what>{title}</what>” is not confirmed."
     }
   },
   "NotFound": {
@@ -3429,6 +3435,12 @@
     }
   },
   "Deliverables": {
+    "commentsTitle": "Comments",
+    "commentsNone": "No comments yet.",
+    "commentAdd": "Add a comment",
+    "commentPost": "Post",
+    "commentDelete": "Delete",
+    "commentConfirmDelete": "Confirm deletion",
     "detailTitle": "Deliverable",
     "backToList": "All deliverables",
     "listIntro": "Deliverables of every Work Order you can see: status, dependencies, execution and deadline.",

@@ -91,6 +91,8 @@ export type NotificationData = {
   blocker_id?: number;
   days_left?: number;
   days_overdue?: number;
+  /** Told to the leaders: why nobody assigned could act. */
+  issue?: "unassigned" | "draft";
   dedupe_key?: string;
   // Engineering BOM workflow (apps/communication/notify.py bom_*).
   bom?: string;

@@ -209,7 +209,7 @@
     "emailsTitle": "E-mails",
     "emailsNote": "Choisissez les e-mails que l'ERP vous envoie. Les notifications restent toujours visibles dans l'ERP.",
     "emailTopics": {
-      "tasks": "Tâches : affectations, échéances, validations, blocages",
+      "tasks": "Ordres de travail : affectations, échéances, validations, blocages",
       "purchases": "Achats, stock et budgets",
       "sessions": "Réunions et leurs actions",
       "workshop": "Atelier : prêts et réservations",
@@ -1777,10 +1777,11 @@
       "bom_approved": "<who>{actor}</who> a approuvé la BOM « <what>{bom}</what> » ({revision}).",
       "bom_changes_requested": "<who>{actor}</who> a demandé des modifications sur la BOM « <what>{bom}</what> » ({revision}).",
       "bom_changes_requested_reason": "<who>{actor}</who> a demandé des modifications sur la BOM « <what>{bom}</what> » ({revision}) : « <quote>{reason}</quote> »",
-      "deliverable_reminder": "Rappel : le livrable « <what>{title}</what> » est à rendre le {date} ({daysLeft, plural, one {# jour restant} other {# jours restants}}).",
-      "deliverable_late": "En retard : le livrable « <what>{title}</what> » était dû le {date} ({daysOverdue, plural, one {# jour de retard} other {# jours de retard}})."
+      "deliverable_reminder": "Rappel : le livrable « <what>{title}</what> » est à rendre {daysLeft, plural, =0 {aujourd’hui} one {le {date} (# jour restant)} other {le {date} (# jours restants)}}.{issue, select, unassigned { Personne n’y est affecté.} draft { C’est encore un brouillon.} other {}}",
+      "deliverable_late": "En retard : le livrable « <what>{title}</what> » était dû le {date} ({daysOverdue, plural, one {# jour de retard} other {# jours de retard}}).{issue, select, unassigned { Personne n’y est affecté.} draft { C’est encore un brouillon.} other {}}"
     },
     "noPlace": "emplacement non précisé",
+    "written": "« <quote>{excerpt}</quote> »",
     "workEvents": {
       "wo_proposed": "<who>{actor}</who> propose l’ordre de travail « <what>{title}</what> » : à décider.",
       "wo_proposal_approved": "Votre proposition d’ordre de travail « <what>{title}</what> » est approuvée.",
@@ -1807,7 +1808,12 @@
       "blocker_resolved": "Le blocage sur « <what>{title}</what> » est résolu.",
       "relief_claimed": "<who>{actor}</who> demande un report d’échéance pour « <what>{title}</what> » : à décider.",
       "relief_approved": "Un report d’échéance est approuvé pour « <what>{title}</what> ».",
-      "relief_rejected": "Le report d’échéance demandé pour « <what>{title}</what> » n’est pas accordé."
+      "relief_rejected": "Le report d’échéance demandé pour « <what>{title}</what> » n’est pas accordé.",
+      "wo_assigned": "<who>{actor}</who> vous confie la coordination de l’ordre de travail « <what>{title}</what> ».",
+      "deliverable_commented": "<who>{actor}</who> a commenté « <what>{title}</what> » :",
+      "blocker_cancelled": "Le blocage sur « <what>{title}</what> » est annulé.",
+      "blocker_confirmed": "L’impact du blocage sur « <what>{title}</what> » est confirmé.",
+      "blocker_not_confirmed": "L’impact du blocage sur « <what>{title}</what> » n’est pas confirmé."
     }
   },
   "NotFound": {
@@ -3429,6 +3435,12 @@
     "fromMeeting": "Issu de la séance"
   },
   "Deliverables": {
+    "commentsTitle": "Commentaires",
+    "commentsNone": "Aucun commentaire pour l’instant.",
+    "commentAdd": "Ajouter un commentaire",
+    "commentPost": "Publier",
+    "commentDelete": "Supprimer",
+    "commentConfirmDelete": "Confirmer la suppression",
     "detailTitle": "Livrable",
     "backToList": "Tous les livrables",
     "listIntro": "Les livrables de tous les ordres de travail que vous pouvez voir : statut, dépendances, exécution et échéance.",

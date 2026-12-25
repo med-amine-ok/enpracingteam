@@ -83,7 +83,10 @@ def report(actor, data):
     log(EntityType.BLOCKER, blocker.pk, Action.CREATED, actor, new={
         "severity": blocker.severity, "impact": blocker.impact, "origin": blocker.origin,
     }, reason=blocker.description, deliverable=blocker.deliverable, work_order=blocker.work_order)
-    notify.blocker_event("blocker_reported", blocker, notify.heads_of(department_of(blocker)) + [blocker.resolver], actor)
+    resolver = [blocker.resolver] if blocker.resolver else []
+    notify.blocker_event("blocker_reported", blocker, notify.without(notify.heads_of(department_of(blocker)), resolver),
+                         actor, reason=blocker.description)
+    notify.blocker_event("blocker_assigned", blocker, resolver, actor, reason=blocker.description)
     return blocker
 
 
@@ -103,7 +106,8 @@ def update(actor, blocker, data):
     blocker.save()
     if "resolver" in data and blocker.resolver:
         involve(blocker, blocker.resolver, InvolvementRole.RESOLVER)
-        notify.blocker_event("blocker_assigned", blocker, [blocker.resolver], actor)
+        if blocker.resolver_id != old["resolver"]:
+            notify.blocker_event("blocker_assigned", blocker, [blocker.resolver], actor, reason=blocker.description)
     refresh_execution(blocker.deliverable)
     new = {name: value.pk if hasattr(value, "pk") else value for name, value in data.items()}
     log(EntityType.BLOCKER, blocker.pk, Action.UPDATED, actor, old=old, new=new,
@@ -112,8 +116,9 @@ def update(actor, blocker, data):
 
 
 @transaction.atomic
-def resolve(actor, blocker, note, *, related_blocker=None):
-    """Resolved is terminal; a resolution note is required (§11.3). Creates dedicated BlockerResolution."""
+def resolve(actor, blocker, note, *, related_blocker=None, told=None):
+    """Resolved is terminal; a resolution note is required (§11.3). Creates dedicated BlockerResolution.
+    `told`: closed with its Deliverable; those who hear of that instead, and the automatic note is not repeated."""
     blocker = locked(blocker)
     if blocker.status != BlockerStatus.OPEN:
         refuse("This blocker is not open.")
@@ -133,13 +138,20 @@ def resolve(actor, blocker, note, *, related_blocker=None):
     refresh_execution(blocker.deliverable)
     log(EntityType.BLOCKER, blocker.pk, Action.RESOLVED, actor, reason=blocker.resolution_note,
         deliverable=blocker.deliverable, work_order=blocker.work_order)
-    people = [row.member for row in blocker.involvements.select_related("member")]
-    notify.blocker_event("blocker_resolved", blocker, people + [blocker.reported_by], actor)
+    notify.blocker_event("blocker_resolved", blocker, notify.without(followers(blocker), told or []), actor,
+                         reason=blocker.resolution_note if told is None else "")
     return blocker
 
 
+def followers(blocker):
+    """Whose work it stops, who reported it and who has a part in it."""
+    involved = [row.member for row in blocker.involvements.select_related("member")]
+    return [*notify.people_blocked(blocker), blocker.reported_by, *involved]
+
+
 @transaction.atomic
-def cancel(actor, blocker, reason):
+def cancel(actor, blocker, reason, *, told=None):
+    """`told`: as for `resolve`."""
     blocker = locked(blocker)
     if blocker.status != BlockerStatus.OPEN:
         refuse("This blocker is not open.")
@@ -150,17 +162,20 @@ def cancel(actor, blocker, reason):
     refresh_execution(blocker.deliverable)
     log(EntityType.BLOCKER, blocker.pk, Action.CANCELLED, actor, reason=reason,
         deliverable=blocker.deliverable, work_order=blocker.work_order)
+    notify.blocker_event("blocker_cancelled", blocker, notify.without(followers(blocker), told or []), actor,
+                         reason=reason if told is None else "")
     return blocker
 
 
-def close_open(actor, deliverable, *, validated, reason=""):
+def close_open(actor, deliverable, *, validated, reason="", told=()):
     """A finished Deliverable is no longer blocked: its open blockers are resolved once it is validated, which
-    leaves their impact to confirm, and cancelled with it if it is cancelled."""
+    leaves their impact to confirm, and cancelled with it if it is cancelled. `told`: those who hear that the
+    Deliverable itself is validated or cancelled."""
     for blocker in Blocker.objects.filter(deliverable=deliverable, status=BlockerStatus.OPEN).order_by("pk"):
         if validated:
-            resolve(actor, blocker, "Closed automatically: the Deliverable was validated.")
+            resolve(actor, blocker, "Closed automatically: the Deliverable was validated.", told=told)
         else:
-            cancel(actor, blocker, f"Closed automatically: the Deliverable was cancelled. {reason}".strip())
+            cancel(actor, blocker, f"Closed automatically: the Deliverable was cancelled. {reason}".strip(), told=told)
     refresh_execution(deliverable)
 
 
@@ -200,6 +215,11 @@ def validate_impact(actor, blocker, confirmed, note="", *, relief_approved=False
         reason=note, deliverable=blocker.deliverable, work_order=blocker.work_order)
     if eff_relief_approved:
         grant_relief(actor, blocker, eff_relief_days, note)
+    # With extra days, the people assigned hear of their new deadline instead.
+    told = notify.people_blocked(blocker) if eff_relief_approved else []
+    people = [*notify.people_blocked(blocker), blocker.reported_by]
+    notify.blocker_event("blocker_confirmed" if confirmed else "blocker_not_confirmed", blocker,
+                         notify.without(people, told), actor, reason=note)
     return validation
 
 
@@ -242,7 +262,7 @@ def add_involvement(actor, blocker, member, role=InvolvementRole.INFORMED, note=
     if role == InvolvementRole.RESOLVER and blocker.resolver_id != member.pk:
         blocker.resolver = member
         blocker.save(update_fields=["resolver", "updated_at"])
-        notify.blocker_event("blocker_assigned", blocker, [member], actor)
+        notify.blocker_event("blocker_assigned", blocker, [member], actor, reason=blocker.description)
     log(
         EntityType.BLOCKER, blocker.pk, Action.UPDATED, actor,
         new={"involvement_member": member.pk, "involvement_role": role},
