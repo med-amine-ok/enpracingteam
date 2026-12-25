@@ -27,7 +27,7 @@
   },
   "deliverableStatus": {
     "draft": "Draft",
-    "ready": "Ready",
+    "ready": "Ready to start",
     "in_progress": "In progress",
     "submitted": "Submitted",
     "revision_requested": "Revision requested",

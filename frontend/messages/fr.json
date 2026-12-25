@@ -2803,7 +2803,7 @@
     },
     "deliverableStatus": {
       "draft": "Brouillon",
-      "ready": "Prêt",
+      "ready": "Prêt à démarrer",
       "in_progress": "En cours",
       "submitted": "Soumis",
       "revision_requested": "Révision demandée",
@@ -3320,7 +3320,7 @@
     "proposalExplain": {
       "draft": "Ce brouillon n’est pas encore envoyé : soumettez-le pour que le chef de département décide.",
       "pending_review": "Cette proposition attend la décision du chef de département. Ce n’est pas encore du travail officiel.",
-      "rejected": "Cette proposition a été rejetée ; elle ne change plus.",
+      "rejected": "Cette proposition a été rejetée. Son auteur peut la corriger et la soumettre à nouveau.",
       "cancelled": "Cette proposition a été annulée."
     },
     "editBeforeDeciding": "Vous pouvez modifier les détails avant de décider (bouton « Modifier ») ; ce n’est pas une troisième décision.",
@@ -3331,7 +3331,7 @@
     "approve": "Approuver",
     "reject": "Rejeter",
     "rejectConfirmTitle": "Rejeter la proposition ?",
-    "rejectConfirmText": "Son auteur verra cette note. Une proposition rejetée ne peut plus changer.",
+    "rejectConfirmText": "Son auteur verra cette note ; il pourra corriger la proposition et la soumettre à nouveau.",
     "rejectConfirm": "Rejeter",
     "toPlanning": "Passer en planification",
     "activate": "Activer",
@@ -3678,7 +3678,7 @@
     "proposalText": {
       "draft": "Ce livrable est une proposition en brouillon : il n’est pas encore du travail officiel.",
       "pending_review": "Cette proposition attend la décision d’un responsable : ce n’est pas encore du travail officiel.",
-      "rejected": "Cette proposition a été rejetée.",
+      "rejected": "Cette proposition a été rejetée. Son auteur peut la corriger et la soumettre à nouveau.",
       "cancelled": "Cette proposition a été annulée."
     },
     "submitProposal": "Envoyer la proposition",

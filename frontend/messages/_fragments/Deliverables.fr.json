@@ -260,7 +260,7 @@
   "proposalText": {
     "draft": "Ce livrable est une proposition en brouillon : il n’est pas encore du travail officiel.",
     "pending_review": "Cette proposition attend la décision d’un responsable : ce n’est pas encore du travail officiel.",
-    "rejected": "Cette proposition a été rejetée."
+    "rejected": "Cette proposition a été rejetée. Son auteur peut la corriger et la soumettre à nouveau."
   },
   "submitProposal": "Envoyer la proposition",
   "approveProposal": "Approuver",

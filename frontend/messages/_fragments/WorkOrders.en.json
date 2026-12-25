@@ -64,7 +64,7 @@
   "proposalExplain": {
     "draft": "This draft has not been sent yet: submit it for the Head of department to decide.",
     "pending_review": "This proposal awaits the decision of the Head of department. It is not official work yet.",
-    "rejected": "This proposal was rejected; it no longer changes."
+    "rejected": "This proposal was rejected. Its author can correct it and send it again."
   },
   "editBeforeDeciding": "You may edit the details before deciding (the “Edit” button); this is not a third decision.",
   "decisionNote": "Decision note",
@@ -74,7 +74,7 @@
   "approve": "Approve",
   "reject": "Reject",
   "rejectConfirmTitle": "Reject the proposal?",
-  "rejectConfirmText": "Its author will see this note. A rejected proposal can no longer change.",
+  "rejectConfirmText": "Its author will see this note, and can correct the proposal and send it again.",
   "rejectConfirm": "Reject",
   "toPlanning": "Move to planning",
   "activate": "Activate",

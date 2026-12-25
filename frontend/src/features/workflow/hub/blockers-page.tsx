@@ -251,7 +251,13 @@ function BlockerCard({ blocker }: { blocker: Blocker }) {
   const impact = useMutation({
     mutationFn: () =>
       reliefApproved
-        ? validateBlockerImpact(blocker.id, confirmed === "yes", text.trim(), true, Math.max(0, Number(reliefDays) || 0))
+        ? validateBlockerImpact(
+            blocker.id,
+            confirmed === "yes",
+            text.trim(),
+            true,
+            Math.max(0, Number(reliefDays) || 0),
+          )
         : validateBlockerImpact(blocker.id, confirmed === "yes", text.trim()),
     onSuccess: done,
   });
@@ -403,7 +409,7 @@ function BlockerCard({ blocker }: { blocker: Blocker }) {
           title={t("blockers.impactTitle")}
           confirm={t("blockers.impactConfirm")}
           pending={impact.isPending}
-          disabled={!confirmed}
+          disabled={!confirmed || (confirmed === "yes" && reliefApproved && !(Number(reliefDays) >= 1))}
           error={impact.error}
           onSubmit={() => impact.mutate()}
           onClose={() => setMode(null)}
@@ -442,7 +448,7 @@ function BlockerCard({ blocker }: { blocker: Blocker }) {
                   <span>{t("blockers.reliefDays")}</span>
                   <input
                     type="number"
-                    min={0}
+                    min={1}
                     max={365}
                     value={reliefDays}
                     onChange={(event) => setReliefDays(event.target.value)}

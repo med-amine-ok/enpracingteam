@@ -387,7 +387,7 @@ class WorkOrderViewSet(Base, mixins.ListModelMixin, mixins.RetrieveModelMixin):
     def head_only(self, work_order):
         self.access.require_head(work_order.department_id)
 
-    @extend_schema(request=None, responses=s.WorkOrderDetailSerializer, summary="Submit a draft proposal")
+    @extend_schema(request=None, responses=s.WorkOrderDetailSerializer, summary="Submit a draft proposal, or a rejected one once corrected")
     @action(detail=True, methods=["post"], url_path="submit-proposal")
     def submit_proposal(self, request, pk=None):
         return self.done(work_orders.submit_proposal(request.user, self.get_object()))

@@ -27,7 +27,7 @@
   },
   "deliverableStatus": {
     "draft": "Brouillon",
-    "ready": "Prêt",
+    "ready": "Prêt à démarrer",
     "in_progress": "En cours",
     "submitted": "Soumis",
     "revision_requested": "Révision demandée",

@@ -260,7 +260,7 @@
   "proposalText": {
     "draft": "This deliverable is a draft proposal: it is not official work yet.",
     "pending_review": "This proposal is waiting for a Head's decision: it is not official work yet.",
-    "rejected": "This proposal was rejected."
+    "rejected": "This proposal was rejected. Its author can correct it and send it again."
   },
   "submitProposal": "Send the proposal",
   "approveProposal": "Approve",

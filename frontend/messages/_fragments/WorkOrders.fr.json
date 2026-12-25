@@ -64,7 +64,7 @@
   "proposalExplain": {
     "draft": "Ce brouillon n’est pas encore envoyé : soumettez-le pour que le chef de département décide.",
     "pending_review": "Cette proposition attend la décision du chef de département. Ce n’est pas encore du travail officiel.",
-    "rejected": "Cette proposition a été rejetée ; elle ne change plus."
+    "rejected": "Cette proposition a été rejetée. Son auteur peut la corriger et la soumettre à nouveau."
   },
   "editBeforeDeciding": "Vous pouvez modifier les détails avant de décider (bouton « Modifier ») ; ce n’est pas une troisième décision.",
   "decisionNote": "Note de décision",
@@ -74,7 +74,7 @@
   "approve": "Approuver",
   "reject": "Rejeter",
   "rejectConfirmTitle": "Rejeter la proposition ?",
-  "rejectConfirmText": "Son auteur verra cette note. Une proposition rejetée ne peut plus changer.",
+  "rejectConfirmText": "Son auteur verra cette note ; il pourra corriger la proposition et la soumettre à nouveau.",
   "rejectConfirm": "Rejeter",
   "toPlanning": "Passer en planification",
   "activate": "Activer",

@@ -86,7 +86,8 @@ function DetailFields({
   const subsystems = useSubsystemsList(
     {
       ...(departmentId ? { org_unit: departmentId } : {}),
-      ...(details.project ? { project: Number(details.project) } : {}),
+      // A program lists the subsystems of its parts too: only its own are accepted here.
+      ...(details.project ? { project: Number(details.project), direct_only: true } : {}),
     },
     Boolean(isTechnicalDepartment && departmentId),
   );
