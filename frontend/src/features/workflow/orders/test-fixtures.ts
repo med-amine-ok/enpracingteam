@@ -6,6 +6,7 @@ export function workMe(overrides: Partial<WorkMe> = {}): WorkMe {
     is_head: false,
     headed_department_ids: [],
     is_club_admin: false,
+    sets_budgets: false,
     current_season: { id: 3, year: 2027, label: "Saison 2027", is_active: true },
     ...overrides,
   };
@@ -30,6 +31,7 @@ export function workOrder(id: number, title: string, overrides: Partial<WorkOrde
     deliverable_count: 2,
     next_deadline: "2027-01-15",
     execution_state: "normal",
+    is_small_job_proposal: false,
     created_at: "2026-10-01T10:00:00Z",
     ...overrides,
   };
@@ -66,6 +68,8 @@ export function workOrderDetail(
     proposal_decided_at: null,
     proposal_decided_by: null,
     proposal_note: "",
+    small_job: null,
+    meeting: null,
     created_by: { id: 1, first_name: "Lina", last_name: "Demo" },
     updated_at: "2026-10-01T10:00:00Z",
     ...rest,

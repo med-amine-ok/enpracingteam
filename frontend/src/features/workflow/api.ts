@@ -19,6 +19,9 @@ export type WorkOrder = Schemas["WorkOrder"];
 export type WorkOrderDetail = Schemas["WorkOrderDetail"];
 export type WorkOrderWrite = Schemas["WorkOrderWriteRequest"];
 export type WorkOrderChange = Schemas["PatchedWorkOrderUpdateRequest"];
+export type SmallJob = Schemas["SmallJob"];
+export type SmallJobWrite = Schemas["SmallJobWriteRequest"];
+export type SmallJobApproval = Schemas["PatchedWorkOrderApproveRequest"];
 export type WorkOrderStatus = Schemas["WorkOrderStatusEnum"];
 export type WorkOrderStatusHistory = Schemas["WorkOrderStatusHistory"];
 export type ProposalStatus = Schemas["WorkProposalStatusEnum"];
@@ -145,9 +148,7 @@ export async function fetchSeasonOverview(season: number): Promise<SeasonOvervie
 }
 
 export async function fetchWorkProjects(season?: number): Promise<ProjectProgress[]> {
-  return dataOf(
-    await call(() => api.GET("/api/work/projects/", { params: { query: season ? { season } : {} } })),
-  );
+  return dataOf(await call(() => api.GET("/api/work/projects/", { params: { query: season ? { season } : {} } })));
 }
 
 export async function fetchProjectOverview(project: number): Promise<ProjectOverview> {
@@ -179,18 +180,22 @@ export async function createWorkOrder(body: WorkOrderWrite, asProposal = false) 
   );
 }
 
+/** A Work Order with its only Deliverable, in one step: a Head's starts at once, anybody else's is a proposal. */
+export async function createSmallJob(body: SmallJobWrite) {
+  return dataOf(await call(() => api.POST("/api/work/work-orders/small-job/", { body })));
+}
+
+/** Approves a proposed small job with what the Head decides; it starts at once. */
+export async function approveSmallJob(workOrder: number, body: SmallJobApproval) {
+  return dataOf(await call(() => api.POST("/api/work/work-orders/{id}/approve/", { ...id(workOrder), body })));
+}
+
 export async function updateWorkOrder(workOrder: number, body: WorkOrderChange) {
   return dataOf(await call(() => api.PATCH("/api/work/work-orders/{id}/", { ...id(workOrder), body })));
 }
 
 export type WorkOrderAction =
-  | "submit-proposal"
-  | "approve"
-  | "reject"
-  | "to-planning"
-  | "activate"
-  | "complete"
-  | "cancel";
+  "submit-proposal" | "approve" | "reject" | "to-planning" | "activate" | "complete" | "cancel";
 
 /** approve/reject take a `note`; complete/cancel take a `reason`. */
 export async function workOrderAction(workOrder: number, action: WorkOrderAction, text = "") {

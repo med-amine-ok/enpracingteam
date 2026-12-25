@@ -22,7 +22,8 @@ from rest_framework.views import APIView
 
 from apps.communication import notify
 from apps.members.models import Member
-from apps.projects.access import work_access_for
+from apps.task_management.access import access_for
+from apps.task_management.serializers import SmallJobWriteSerializer
 
 from . import workflow
 from .access import meeting_access_for
@@ -31,7 +32,7 @@ from .models import (
 )
 from .scores import counted_attendances, presence_score
 from .serializers import (
-    ActionSerializer, ActionToTaskSerializer, ActionWriteSerializer, AttendanceConfirmSerializer, CancelSerializer,
+    ActionSerializer, ActionWriteSerializer, AttendanceConfirmSerializer, CancelSerializer,
     DecisionSerializer, ExcuseDecisionSerializer, ExcuseRowSerializer, ExcuseSerializer, InviteeSerializer,
     MeetingDetailSerializer, MeetingRightsSerializer, MeetingSerializer, MeetingWriteSerializer, MinutesSerializer,
     PresenceSerializer,
@@ -98,7 +99,7 @@ class MeetingViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.Cr
                 Prefetch("attendances", queryset=Attendance.objects.select_related(
                     "member", "marked_by", "excuse_decided_by")),
                 Prefetch("decisions", queryset=MeetingDecision.objects.select_related("created_by")),
-                Prefetch("actions", queryset=MeetingAction.objects.select_related("responsible", "task")),
+                Prefetch("actions", queryset=MeetingAction.objects.select_related("responsible", "task", "work_order")),
             )
         if self.action in ("list", "retrieve"):
             meetings = meeting_access_for(self.request).visible(meetings)
@@ -372,10 +373,14 @@ class MeetingViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.Cr
             item = MeetingAction.objects.create(meeting=meeting, created_by=request.user, **data)
             if item.responsible is not None:
                 notify.action_assigned(item, request.user)
-        return Response(ActionSerializer(item).data, status=201)
+        return self.action_response(item, status=201)
 
     def action_of(self, meeting, action_id):
-        return get_object_or_404(MeetingAction.objects.select_related("meeting", "task"), pk=action_id, meeting=meeting)
+        actions = MeetingAction.objects.select_related("meeting", "task", "work_order")
+        return get_object_or_404(actions, pk=action_id, meeting=meeting)
+
+    def action_response(self, item, status=200):
+        return Response(ActionSerializer(item, context=self.get_serializer_context()).data, status=status)
 
     @extend_schema(summary="Change an action (who runs it), or tick it done (its responsible too)",
                    parameters=[MEETING, OpenApiParameter("action_id", int, OpenApiParameter.PATH)],
@@ -398,25 +403,22 @@ class MeetingViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.Cr
             item.save()
             if item.responsible is not None and item.responsible_id != before:
                 notify.action_assigned(item, request.user)
-        return Response(ActionSerializer(item).data)
+        return self.action_response(item)
 
-    @extend_schema(summary="Make an action a task of a project, assigned to its responsible",
+    @extend_schema(summary="Make an action a small job: a Head's starts at once, anybody else's is a proposal",
                    parameters=[MEETING, OpenApiParameter("action_id", int, OpenApiParameter.PATH)],
-                   request=ActionToTaskSerializer, responses={201: ActionSerializer})
-    @action(detail=True, methods=["post"], url_path=r"actions/(?P<action_id>\d+)/task")
-    def action_task(self, request, pk=None, action_id=None):
+                   request=SmallJobWriteSerializer, responses={201: ActionSerializer})
+    @action(detail=True, methods=["post"], url_path=r"actions/(?P<action_id>\d+)/small-job")
+    def action_small_job(self, request, pk=None, action_id=None):
         meeting = get_object_or_404(Meeting, pk=pk)
         self.require_run(meeting)
-        project = self.valid(ActionToTaskSerializer)["project"]
-        work = work_access_for(request)
-        require(work.can_create_task(project), _("You cannot create tasks in this project."))
         with transaction.atomic():
-            item = get_object_or_404(MeetingAction.objects.select_for_update(of=("self",)), pk=action_id, meeting=meeting)
-            if item.task_id is not None:
-                raise ValidationError({"detail": _("This action is already a task.")})
-            may_set_due_date = work.validates(project) and (work.is_admin or item.responsible_id != request.user.pk)
-            workflow.action_to_task(item, request.user, project, may_set_due_date=may_set_due_date)
-        return Response(ActionSerializer(self.action_of(meeting, item.pk)).data, status=201)
+            item = get_object_or_404(
+                MeetingAction.objects.select_for_update(of=("self",)).select_related("meeting"),
+                pk=action_id, meeting=meeting,
+            )
+            workflow.action_to_small_job(item, access_for(request), dict(self.valid(SmallJobWriteSerializer)))
+        return self.action_response(self.action_of(meeting, item.pk), status=201)
 
 
 def _pending_excuses_qs(request, access):

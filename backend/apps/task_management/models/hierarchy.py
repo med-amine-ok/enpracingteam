@@ -149,6 +149,30 @@ class WorkOrder(models.Model):
         return self.status not in UNLOCKED_WO_STATUSES
 
 
+class SmallJob(models.Model):
+    """What a member proposes for the only Deliverable of a small job. A proposal has no Deliverable yet: these are
+    kept with it, and the Deliverable is made from them when the Head approves (services/small_jobs.py)."""
+
+    work_order = models.OneToOneField(
+        WorkOrder, on_delete=models.CASCADE, related_name="small_job", verbose_name=_("work order")
+    )
+    person = models.ForeignKey(
+        MEMBER, null=True, blank=True, on_delete=models.SET_NULL, related_name="+", verbose_name=_("responsible")
+    )
+    start_date = models.DateField(_("start date"))
+    deadline = models.DateField(_("deadline"))
+    acceptance_criteria = models.TextField(_("acceptance criteria"))
+    created_at = models.DateTimeField(_("created at"), auto_now_add=True)
+    updated_at = models.DateTimeField(_("updated at"), auto_now=True)
+
+    class Meta:
+        verbose_name = _("small job proposal")
+        verbose_name_plural = _("small job proposals")
+
+    def __str__(self):
+        return self.work_order.title
+
+
 class WorkOrderStatusHistory(models.Model):
     work_order = models.ForeignKey(WorkOrder, on_delete=models.CASCADE, related_name="status_history")
     from_status = models.CharField(max_length=20, choices=WorkOrderStatus.choices, blank=True)

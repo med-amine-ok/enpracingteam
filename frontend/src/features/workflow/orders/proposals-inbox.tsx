@@ -27,6 +27,7 @@ import { refreshWorkflow, useDeliverable, useProposals } from "../queries";
 import { WorkflowHeader } from "../workflow-header";
 import { ProposalDecision } from "./proposal-decision";
 import { MemberPicker, Modal, TextArea, memberName, proposalOutline, useDay } from "./shared";
+import { ApproveSmallJobDialog } from "./small-job-form";
 import { thousandths } from "./work-order-deliverables";
 
 /** The proposals inbox (guide §11): those awaiting the viewer's decision, then the viewer's own. */
@@ -131,7 +132,9 @@ function Byline({ name, date }: { name: string; date: string }) {
 }
 
 function WorkOrderProposal({ item, decides }: { item: WorkOrder; decides?: boolean }) {
+  const t = useTranslations("WorkOrders");
   const day = useDay();
+  const [approving, setApproving] = useState(false);
   const status = item.proposal_status || null;
   return (
     <ProposalCard official={status === "approved"}>
@@ -140,6 +143,7 @@ function WorkOrderProposal({ item, decides }: { item: WorkOrder; decides?: boole
           <bdi dir="auto">{item.title}</bdi>
         </Link>
         <ProposalBadge status={status} />
+        {item.is_small_job_proposal ? <Badge tone="info">{t("smallJob")}</Badge> : null}
         <span className="text-xs text-muted">
           {item.department?.name}
           {item.project ? ` · ${item.project.name}` : ""}
@@ -147,7 +151,13 @@ function WorkOrderProposal({ item, decides }: { item: WorkOrder; decides?: boole
       </div>
       <Byline name={memberName(item.proposed_by)} date={day(item.created_at)} />
       {decides ? (
-        <ProposalDecision decide={(approve, note) => workOrderAction(item.id, approve ? "approve" : "reject", note)} />
+        <ProposalDecision
+          onApprove={item.is_small_job_proposal ? () => setApproving(true) : undefined}
+          decide={(approve, note) => workOrderAction(item.id, approve ? "approve" : "reject", note)}
+        />
+      ) : null}
+      {approving ? (
+        <ApproveSmallJobDialog orderId={item.id} title={item.title} onClose={() => setApproving(false)} />
       ) : null}
     </ProposalCard>
   );

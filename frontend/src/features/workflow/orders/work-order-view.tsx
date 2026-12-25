@@ -13,11 +13,13 @@ import { LoadError } from "@/components/ui/load-error";
 import { tabBarClassName, tabClassName } from "@/components/ui/page-tabs";
 import { errorText } from "@/lib/error-text";
 import { cn } from "@/lib/utils";
+import { Link } from "@/i18n/navigation";
 import { workOrderAction, type WorkOrderDetail } from "../api";
 import { ExecutionStateBadge, ProgressMeter, ProposalBadge, WorkOrderStatusBadge } from "../badges";
 import { refreshWorkflow, useWorkOrder } from "../queries";
 import { WorkflowHeader } from "../workflow-header";
 import { ProposalDecision } from "./proposal-decision";
+import { ApproveSmallJobDialog } from "./small-job-form";
 import { Fact, Modal, TextArea, isProposal, memberName, proposalOutline, useDay } from "./shared";
 import { WorkOrderActivity, WorkOrderDependencies } from "./work-order-activity";
 import { WorkOrderDeliverables } from "./work-order-deliverables";
@@ -136,6 +138,13 @@ function WorkOrderSummary({ order }: { order: WorkOrderDetail }) {
             date: day(order.created_at),
           })}
         </Fact>
+        {order.meeting ? (
+          <Fact label={t("fromMeeting")}>
+            <Link href={`/meetings/${order.meeting.id}`} className="font-medium text-navy hover:underline">
+              <bdi dir="auto">{order.meeting.title}</bdi>
+            </Link>
+          </Fact>
+        ) : null}
       </dl>
     </Card>
   );
@@ -147,6 +156,7 @@ export function ProposalBanner({ order }: { order: WorkOrderDetail }) {
   const tErrors = useTranslations("Errors");
   const queryClient = useQueryClient();
   const day = useDay();
+  const [approving, setApproving] = useState(false);
   const submit = useMutation({
     mutationFn: () => workOrderAction(order.id, "submit-proposal"),
     onSuccess: () => refreshWorkflow(queryClient),
@@ -172,6 +182,20 @@ export function ProposalBanner({ order }: { order: WorkOrderDetail }) {
         ) : null}
       </div>
       <p className="text-sm text-ink">{t(`proposalExplain.${status}`)}</p>
+      {order.small_job ? (
+        <dl aria-label={t("smallJob")} className="grid gap-4 sm:grid-cols-3">
+          <Fact label={t("person")}>
+            <bdi>{memberName(order.small_job.person) || "—"}</bdi>
+          </Fact>
+          <Fact label={t("startDate")}>{day(order.small_job.start_date)}</Fact>
+          <Fact label={t("suggestedDeadline")}>{day(order.small_job.deadline)}</Fact>
+          <Fact label={t("doneMeans")} className="sm:col-span-3">
+            <p dir="auto" className="whitespace-pre-line">
+              {order.small_job.acceptance_criteria}
+            </p>
+          </Fact>
+        </dl>
+      ) : null}
       {order.proposal_note ? (
         <p className="text-sm text-ink">
           <span className="font-semibold">{t("decisionNoteLabel")} </span>
@@ -184,8 +208,12 @@ export function ProposalBanner({ order }: { order: WorkOrderDetail }) {
         <>
           {order.rights.edit ? <p className="text-xs text-muted">{t("editBeforeDeciding")}</p> : null}
           <ProposalDecision
+            onApprove={order.small_job ? () => setApproving(true) : undefined}
             decide={(approve, note) => workOrderAction(order.id, approve ? "approve" : "reject", note)}
           />
+          {approving ? (
+            <ApproveSmallJobDialog orderId={order.id} title={order.title} onClose={() => setApproving(false)} />
+          ) : null}
         </>
       ) : null}
       {order.rights.submit_proposal ? (

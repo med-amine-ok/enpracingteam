@@ -162,6 +162,7 @@ beforeEach(() => {
     is_head: false,
     headed_department_ids: null,
     is_club_admin: false,
+    sets_budgets: false,
     current_season: null,
   });
   vi.mocked(fetchMe).mockResolvedValue(me({ id: 1, first_name: "Lina", last_name: "Demo" }));

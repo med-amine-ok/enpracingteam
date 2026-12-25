@@ -2872,11 +2872,11 @@ msgstr "Seul qui anime la séance écrit son compte rendu."
 msgid "Only its responsible and who runs the session tick an action."
 msgstr "Seuls son responsable et qui anime la séance cochent une action."
 
-#: .\apps\meetings\views.py .\apps\tasks\views.py
+#: .\apps\tasks\views.py
 msgid "You cannot create tasks in this project."
 msgstr "Vous ne pouvez pas créer de tâches dans ce projet."
 
-#: .\apps\meetings\views.py
+#: .\apps\meetings\workflow.py
 msgid "This action is already a task."
 msgstr "Cette action est déjà une tâche."
 
@@ -2897,9 +2897,76 @@ msgid "A date and time is expected."
 msgstr "Une date et une heure sont attendues."
 
 #: .\apps\meetings\workflow.py
-#, python-format
-msgid "From the session “%(meeting)s” of %(date)s."
-msgstr "Issue de la séance « %(meeting)s » du %(date)s."
+msgid "An action of a council stays in its session: it becomes neither a work order nor a task."
+msgstr "Une action d'un conseil reste dans sa séance : elle ne devient ni un ordre de travail ni une tâche."
+
+#: .\apps\meetings\workflow.py
+msgid "This action is already a small job."
+msgstr "Cette action est déjà un petit travail."
+
+#: .\apps\meetings\models.py
+msgid "work order"
+msgstr "ordre de travail"
+
+#: .\apps\task_management\models\hierarchy.py
+msgid "small job proposal"
+msgstr "proposition de petit travail"
+
+#: .\apps\task_management\models\hierarchy.py
+msgid "small job proposals"
+msgstr "propositions de petits travaux"
+
+#: .\apps\task_management\models\hierarchy.py
+msgid "acceptance criteria"
+msgstr "critères d'acceptation"
+
+#: .\apps\task_management\models\hierarchy.py
+msgid "deadline"
+msgstr "échéance"
+
+#: .\apps\task_management\serializers.py
+msgid "Give a title."
+msgstr "Donnez un titre."
+
+#: .\apps\task_management\serializers.py
+msgid "Choose the department."
+msgstr "Choisissez le département."
+
+#: .\apps\task_management\serializers.py .\apps\task_management\services\small_jobs.py
+msgid "Choose the project."
+msgstr "Choisissez le projet."
+
+#: .\apps\task_management\serializers.py .\apps\task_management\services\small_jobs.py
+msgid "Choose the person."
+msgstr "Choisissez la personne."
+
+#: .\apps\task_management\serializers.py .\apps\task_management\services\small_jobs.py
+msgid "Give the start date."
+msgstr "Donnez la date de début."
+
+#: .\apps\task_management\serializers.py .\apps\task_management\services\small_jobs.py
+msgid "Give the deadline."
+msgstr "Donnez l'échéance."
+
+#: .\apps\task_management\serializers.py .\apps\task_management\services\small_jobs.py
+msgid "Say when it is done."
+msgstr "Dites quand le travail est terminé."
+
+#: .\apps\task_management\serializers.py .\apps\task_management\services\small_jobs.py
+msgid "The deadline cannot be before the start date."
+msgstr "L'échéance ne peut pas précéder la date de début."
+
+#: .\apps\task_management\services\small_jobs.py
+msgid "This person's account is not active."
+msgstr "Le compte de cette personne n'est pas actif."
+
+#: .\apps\task_management\services\small_jobs.py
+msgid "There is no current season: a club admin sets it first."
+msgstr "Il n'y a pas de saison en cours : un admin du club la définit d'abord."
+
+#: .\apps\task_management\services\small_jobs.py
+msgid "This small job is already approved: change its Deliverable."
+msgstr "Ce petit travail est déjà approuvé : modifiez son livrable."
 
 #: .\apps\members\admin.py
 msgid "Role type"

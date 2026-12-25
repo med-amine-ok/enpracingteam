@@ -150,12 +150,13 @@ export async function changeAction(id: number, action: number, body: ActionChang
   );
 }
 
-export async function actionToTask(id: number, action: number, project: number) {
+/** The action becomes a small job: the Head's starts at once, anybody else's is a proposal. */
+export async function actionToSmallJob(id: number, action: number, body: Schemas["SmallJobWriteRequest"]) {
   return dataOf(
     await call(() =>
-      api.POST("/api/meetings/{id}/actions/{action_id}/task/", {
+      api.POST("/api/meetings/{id}/actions/{action_id}/small-job/", {
         params: { path: { id, action_id: action } },
-        body: { project_id: project },
+        body,
       }),
     ),
   );

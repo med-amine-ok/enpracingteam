@@ -178,7 +178,8 @@ class MeetingDecision(models.Model):
 
 
 class MeetingAction(models.Model):
-    """Something to do after a session, by someone, by a date; it may become a task of a project."""
+    """Something to do after a session, by someone, by a date; it may become a small job (a work order), except
+    in a council. `task`: the task an earlier version made of it."""
 
     meeting = models.ForeignKey(Meeting, on_delete=models.CASCADE, related_name="actions", verbose_name=_("session"))
     description = models.TextField(_("description"))
@@ -192,6 +193,10 @@ class MeetingAction(models.Model):
     task = models.ForeignKey(
         "tasks.Task", on_delete=models.SET_NULL, null=True, blank=True, related_name="meeting_actions",
         verbose_name=_("task"),
+    )
+    work_order = models.ForeignKey(
+        "task_management.WorkOrder", on_delete=models.SET_NULL, null=True, blank=True, related_name="meeting_actions",
+        verbose_name=_("work order"),
     )
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+",

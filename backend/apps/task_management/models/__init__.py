@@ -13,7 +13,7 @@ from .deliverables import (
 from .dependencies import (
     DependencyLink, DependencyMilestoneRelease, DependencyProposal, ManualDependencyReleaseAudit, ReliefInterval,
 )
-from .hierarchy import ProjectDepartment, Season, WorkOrder, WorkOrderStatusHistory
+from .hierarchy import ProjectDepartment, Season, SmallJob, WorkOrder, WorkOrderStatusHistory
 from .ranking import (
     CalculationRun, FormulaVersion, QualityDataStatus, QualityInput, RankingAuditLog, RunStatus, ScoreSnapshot,
     TimeInput, WoBudgetRubric,

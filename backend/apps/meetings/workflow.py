@@ -7,13 +7,13 @@ from datetime import timedelta
 
 from django.utils import timezone
 from django.utils.translation import gettext as _
+from rest_framework.exceptions import PermissionDenied, ValidationError
 
 from apps.communication import notify
 from apps.members.models import Member, MemberStatus, Membership
-from apps.tasks import workflow as task_workflow
-from apps.tasks.models import Task, TaskAssignee
+from apps.task_management.services import small_jobs
 
-from .models import Attendance, AttendanceStatus, ExcuseStatus
+from .models import Attendance, AttendanceStatus, ExcuseStatus, MeetingKind
 
 CHECK_IN_OPENS = timedelta(minutes=15)  # before the start
 ON_TIME = timedelta(minutes=10)  # after the start (Ranking System §4)
@@ -132,22 +132,17 @@ def decide_excuse(attendance, actor, accept, note, now):
 # --- Actions ---
 
 
-def action_to_task(action, actor, project, *, may_set_due_date):
-    """The action becomes a task of `project`, assigned to its responsible. Its due date is kept only when
-    `actor` may set the dates of the project's tasks (decision D-012); else a leader sets them."""
-    meeting = action.meeting
-    first_line = action.description.strip().splitlines()[0] if action.description.strip() else meeting.title
-    origin = _("From the session “%(meeting)s” of %(date)s.") % {
-        "meeting": meeting.title, "date": timezone.localtime(meeting.starts_at).date().isoformat(),
-    }
-    task = Task.objects.create(
-        project=project, title=first_line[:255], description=f"{action.description}\n\n{origin}",
-        due_date=action.due_date if may_set_due_date else None, created_by=actor,
-    )
-    if action.responsible is not None:
-        TaskAssignee.objects.create(task=task, member=action.responsible, is_primary=True)
-    task_workflow.created(task, actor)
-    action.task = task
-    action.save(update_fields=["task"])
-    notify.task_assigned(task, [action.responsible] if action.responsible else [], actor)
-    return task
+def action_to_small_job(action, access, data):
+    """The action becomes a small job: official at once when `access` heads its department, else a proposal. Its text
+    is the description unless another is given. What a council decides about a member never leaves its session."""
+    if action.meeting.kind == MeetingKind.COUNCIL:
+        raise PermissionDenied(
+            _("An action of a council stays in its session: it becomes neither a work order nor a task.")
+        )
+    if action.work_order_id is not None:
+        raise ValidationError({"detail": _("This action is already a small job.")})
+    if action.task_id is not None:
+        raise ValidationError({"detail": _("This action is already a task.")})
+    action.work_order = small_jobs.submit(access, {"description": action.description, **data})
+    action.save(update_fields=["work_order"])
+    return action.work_order

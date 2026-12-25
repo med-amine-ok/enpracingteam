@@ -25,6 +25,7 @@ import {
 import { refreshWorkflow, useSeasons, useWorkMe, useWorkProjects } from "../queries";
 import { WorkflowHeader } from "../workflow-header";
 import { TextArea, isLocked, memberName, useDepartments } from "./shared";
+import { SmallJobTermsFields, termsBody, termsOf, useTermsProblem } from "./small-job-form";
 
 type Details = {
   project: string;
@@ -305,10 +306,18 @@ export function EditWorkOrder({ order, onDone }: { order: WorkOrderDetail; onDon
   const queryClient = useQueryClient();
   const [details, setDetails] = useState<Details>(detailsOf(order));
   const [reason, setReason] = useState("");
+  // A proposed small job: its person, dates and criteria are corrected here too.
+  const [terms, setTerms] = useState(order.small_job ? termsOf(order.small_job) : null);
+  const [problem, setProblem] = useState("");
+  const problemOf = useTermsProblem();
   const locked = isLocked(order.status);
   const save = useMutation({
     mutationFn: () => {
-      const body: WorkOrderChange = { ...bodyOf(details), ...(reason.trim() ? { reason: reason.trim() } : {}) };
+      const body: WorkOrderChange = {
+        ...bodyOf(details),
+        ...(terms ? { small_job: termsBody(terms) } : {}),
+        ...(reason.trim() ? { reason: reason.trim() } : {}),
+      };
       return updateWorkOrder(order.id, body);
     },
     onSuccess: async () => {
@@ -322,10 +331,18 @@ export function EditWorkOrder({ order, onDone }: { order: WorkOrderDetail; onDon
         className="space-y-5"
         onSubmit={(event) => {
           event.preventDefault();
-          save.mutate();
+          const found = terms ? problemOf(terms, details.project ? [] : [t("project")]) : "";
+          setProblem(found);
+          if (!found) {
+            save.mutate();
+          }
         }}
       >
-        {save.isError ? <Alert tone="error">{errorText(save.error, tErrors)}</Alert> : null}
+        {problem ? (
+          <Alert tone="error">{problem}</Alert>
+        ) : save.isError ? (
+          <Alert tone="error">{errorText(save.error, tErrors)}</Alert>
+        ) : null}
         <DetailFields
           details={details}
           onChange={setDetails}
@@ -333,6 +350,7 @@ export function EditWorkOrder({ order, onDone }: { order: WorkOrderDetail; onDon
           departmentId={order.department.id}
           isTechnicalDepartment={order.department.type === "technical_department"}
         />
+        {terms ? <SmallJobTermsFields terms={terms} onChange={setTerms} suggested /> : null}
         {locked ? <TextArea label={t("reason")} rows={2} value={reason} onChange={setReason} /> : null}
         <div className="flex justify-end gap-2">
           <Button variant="ghost" onClick={onDone} disabled={save.isPending}>

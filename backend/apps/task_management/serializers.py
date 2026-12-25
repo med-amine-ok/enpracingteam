@@ -28,10 +28,10 @@ from .models import (
     BlockerOrigin, BlockerResolution, BlockerSeverity, BlockerStatus, Deliverable, DeliverableStatus,
     DepProposalAction, DependencyLink, DependencyProposal, EvidenceType, ExecutionState, InvolvementRole, LinkStatus,
     LinkType, ManualDependencyReleaseAudit, Milestone, MilestoneHistory, Priority, ProposalStatus, ReleaseCondition,
-    ReliefInterval, ReviewDecision, RevisionSeverity, RUNNING_WO_STATUSES, Season, Submission, WorkOrder,
+    ReliefInterval, ReviewDecision, RevisionSeverity, RUNNING_WO_STATUSES, Season, SmallJob, Submission, WorkOrder,
     WorkOrderStatus, WorkOrderStatusHistory,
 )
-from .services import formulas, progress
+from .services import formulas, progress, small_jobs
 from .services.work_orders import credit_plan_problems
 
 RANKING_SCRUB_KEYS: frozenset[str] = frozenset(
@@ -99,6 +99,7 @@ class WorkMeSerializer(serializers.Serializer):
     is_head = serializers.BooleanField()
     headed_department_ids = serializers.ListField(child=serializers.IntegerField(), allow_null=True)
     is_club_admin = serializers.BooleanField()
+    sets_budgets = serializers.BooleanField(help_text="Chooses the budget of the departments they head.")
     scoring = ScoringCapabilitiesOutSerializer(required=False)
     current_season = SeasonSerializer(allow_null=True)
 
@@ -299,13 +300,14 @@ class WorkOrderMemberSerializer(serializers.ModelSerializer):
     deliverable_count = serializers.SerializerMethodField()
     next_deadline = serializers.SerializerMethodField()
     execution_state = serializers.SerializerMethodField()
+    is_small_job_proposal = serializers.SerializerMethodField()
 
     class Meta:
         model = WorkOrder
         fields = [
             "id", "code", "title", "season", "department", "project", "subsystem", "status", "priority",
             "coordinator", "proposed_by", "proposal_status", "progress", "deliverable_count", "next_deadline",
-            "execution_state", "created_at",
+            "execution_state", "is_small_job_proposal", "created_at",
         ]
 
     def active(self, work_order):
@@ -338,6 +340,11 @@ class WorkOrderMemberSerializer(serializers.ModelSerializer):
             return "partially_blocked"
         return "normal"
 
+    @extend_schema_field(OpenApiTypes.BOOL)
+    def get_is_small_job_proposal(self, work_order):
+        """Approving it needs its person, dates and criteria, and starts it at once."""
+        return small_jobs.pending(work_order) is not None
+
 
 class WorkOrderSerializer(WorkOrderMemberSerializer):
     """Head / Scoring Admin Work Order list serializer including optional `budget_tier`."""
@@ -360,6 +367,22 @@ class CreditLineSerializer(serializers.Serializer):
     allocated_points = serializers.DecimalField(max_digits=8, decimal_places=4, allow_null=True)
 
 
+class SmallJobSerializer(serializers.ModelSerializer):
+    """What is proposed for the only Deliverable of a small job, until a Head approves it."""
+
+    person = MemberSummarySerializer(read_only=True, allow_null=True)
+
+    class Meta:
+        model = SmallJob
+        fields = ["person", "start_date", "deadline", "acceptance_criteria"]
+        read_only_fields = fields
+
+
+class SourceMeetingSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    title = serializers.CharField()
+
+
 class WorkOrderMemberDetailSerializer(WorkOrderMemberSerializer):
     """Member-facing Work Order detail serializer: structurally omits budget, credit plan, and rubric."""
 
@@ -367,12 +390,14 @@ class WorkOrderMemberDetailSerializer(WorkOrderMemberSerializer):
     rights = serializers.SerializerMethodField()
     proposal_decided_by = MemberSummarySerializer(read_only=True, allow_null=True)
     created_by = MemberSummarySerializer(read_only=True, allow_null=True)
+    small_job = serializers.SerializerMethodField()
+    meeting = serializers.SerializerMethodField()
 
     class Meta(WorkOrderMemberSerializer.Meta):
         fields = WorkOrderMemberSerializer.Meta.fields + [
             "description", "objectives", "justification", "estimated_effort_units", "members", "rights",
             "proposal_submitted_at", "proposal_decided_at", "proposal_decided_by", "proposal_note",
-            "proposal_original", "created_by", "updated_at",
+            "proposal_original", "created_by", "small_job", "meeting", "updated_at",
         ]
 
     @extend_schema_field(MemberSummarySerializer(many=True))
@@ -388,6 +413,21 @@ class WorkOrderMemberDetailSerializer(WorkOrderMemberSerializer):
     @extend_schema_field(WorkOrderRightsSerializer)
     def get_rights(self, work_order):
         return work_order_rights(viewer(self), work_order)
+
+    @extend_schema_field(SmallJobSerializer(allow_null=True))
+    def get_small_job(self, work_order):
+        job = small_jobs.pending(work_order)
+        return SmallJobSerializer(job).data if job is not None else None
+
+    @extend_schema_field(SourceMeetingSerializer(allow_null=True))
+    def get_meeting(self, work_order):
+        """The session whose action became this Work Order, only for whoever may see that session."""
+        from apps.meetings.access import meeting_access_for
+        from apps.meetings.models import Meeting
+
+        meetings = Meeting.objects.filter(actions__work_order=work_order)
+        meeting = meeting_access_for(self.context["request"]).visible(meetings).first()
+        return {"id": meeting.pk, "title": meeting.title} if meeting is not None else None
 
     def to_representation(self, instance):
         data = super().to_representation(instance)
@@ -475,11 +515,57 @@ class WorkOrderWriteSerializer(serializers.ModelSerializer):
         ]
 
 
+def needed(message):
+    """Says what is missing by its name: "This field is required" does not."""
+    return {"required": message, "null": message, "blank": message, "invalid": message}
+
+
+class SmallJobTermsSerializer(serializers.Serializer):
+    """The only Deliverable of a small job: who does it, when, and what "done" means."""
+
+    person = serializers.PrimaryKeyRelatedField(
+        queryset=Member.objects.filter(is_active=True), error_messages=needed(_("Choose the person."))
+    )
+    start_date = serializers.DateField(error_messages=needed(_("Give the start date.")))
+    deadline = serializers.DateField(error_messages=needed(_("Give the deadline.")))
+    acceptance_criteria = serializers.CharField(error_messages=needed(_("Say when it is done.")))
+
+    def validate(self, attrs):
+        start, end = attrs.get("start_date"), attrs.get("deadline")
+        if start and end and end < start:
+            raise serializers.ValidationError({"deadline": _("The deadline cannot be before the start date.")})
+        return attrs
+
+
+class SmallJobWriteSerializer(SmallJobTermsSerializer):
+    """A whole small job, in one step. The budget is read only from a Head who may see budgets (1 by default)."""
+
+    title = serializers.CharField(max_length=255, error_messages=needed(_("Give a title.")))
+    description = serializers.CharField(required=False, allow_blank=True)
+    project = serializers.PrimaryKeyRelatedField(
+        queryset=Project.objects.all(), error_messages=needed(_("Choose the project."))
+    )
+    department = serializers.PrimaryKeyRelatedField(
+        queryset=OrgUnit.objects.filter(is_active=True), error_messages=needed(_("Choose the department."))
+    )
+    subsystem = serializers.PrimaryKeyRelatedField(queryset=Subsystem.objects.all(), allow_null=True, required=False)
+    budget_tier = serializers.IntegerField(min_value=1, max_value=5, allow_null=True, required=False)
+
+
+class WorkOrderApproveSerializer(SmallJobTermsSerializer):
+    """A note; for a small job, also what the Head decides (what is left out stays as proposed)."""
+
+    note = serializers.CharField(required=False, allow_blank=True)
+    budget_tier = serializers.IntegerField(min_value=1, max_value=5, allow_null=True, required=False)
+
+
 class WorkOrderUpdateSerializer(WorkOrderWriteSerializer):
+    small_job = SmallJobTermsSerializer(required=False, write_only=True)
+
     class Meta(WorkOrderWriteSerializer.Meta):
         fields = [
             "project", "subsystem", "title", "description", "objectives", "justification", "estimated_effort_units",
-            "priority", "coordinator", "budget_tier", "reason",
+            "priority", "coordinator", "budget_tier", "small_job", "reason",
         ]
 
 

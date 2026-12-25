@@ -1,6 +1,6 @@
 "use client";
 
-import { Plus, Search } from "lucide-react";
+import { Plus, Search, Zap } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useDeferredValue, useState } from "react";
 import { buttonClassName } from "@/components/ui/button";
@@ -46,6 +46,10 @@ export function WorkOrdersList() {
   return (
     <div className="space-y-6">
       <WorkflowHeader current="workOrders" description={t("listIntro")}>
+        <Link href="/work/orders/small-job" className={buttonClassName("secondary")}>
+          <Zap className="size-4" aria-hidden="true" />
+          {t("smallJob")}
+        </Link>
         <Link href="/work/orders/new" className={buttonClassName()}>
           <Plus className="size-4" aria-hidden="true" />
           {t("newWorkOrder")}

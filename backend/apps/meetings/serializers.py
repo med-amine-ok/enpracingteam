@@ -4,7 +4,8 @@ from rest_framework import serializers
 
 from apps.members.models import Member, OrgUnit
 from apps.members.serializers import MemberSummarySerializer, OrgUnitSummarySerializer
-from apps.projects.models import Project
+from apps.task_management.access import access_for as work_order_access_for
+from apps.task_management.models import ProposalStatus
 
 from . import workflow
 from .access import meeting_access_for
@@ -133,18 +134,39 @@ class ActionTaskSerializer(serializers.Serializer):
     title = serializers.CharField()
 
 
+class ActionWorkOrderSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    title = serializers.CharField(help_text="Empty when the viewer may not open it.")
+    proposal_status = serializers.ChoiceField(choices=ProposalStatus.choices, allow_null=True)
+    can_open = serializers.BooleanField(help_text="A proposal opens only for its author and the Heads.")
+
+
 class ActionSerializer(serializers.ModelSerializer):
     responsible = MemberSummarySerializer(read_only=True, allow_null=True)
     task = serializers.SerializerMethodField()
+    work_order = serializers.SerializerMethodField()
 
     class Meta:
         model = MeetingAction
-        fields = ["id", "description", "responsible", "due_date", "is_done", "done_at", "task", "created_at"]
+        fields = [
+            "id", "description", "responsible", "due_date", "is_done", "done_at", "task", "work_order", "created_at",
+        ]
         read_only_fields = fields
 
     @extend_schema_field(ActionTaskSerializer(allow_null=True))
     def get_task(self, action):
         return {"id": action.task.pk, "title": action.task.title} if action.task_id else None
+
+    @extend_schema_field(ActionWorkOrderSerializer(allow_null=True))
+    def get_work_order(self, action):
+        work_order = action.work_order
+        if work_order is None:
+            return None
+        can_open = work_order_access_for(self.context["request"]).sees_work_order(work_order)
+        return {
+            "id": work_order.pk, "title": work_order.title if can_open else "",
+            "proposal_status": work_order.proposal_status or None, "can_open": can_open,
+        }
 
 
 class MeetingDetailSerializer(MeetingSerializer):
@@ -282,10 +304,6 @@ class ActionWriteSerializer(serializers.ModelSerializer):
     class Meta:
         model = MeetingAction
         fields = ["description", "responsible_id", "due_date", "is_done"]
-
-
-class ActionToTaskSerializer(serializers.Serializer):
-    project_id = serializers.PrimaryKeyRelatedField(source="project", queryset=Project.objects.all())
 
 
 class PresenceMeetingSerializer(serializers.ModelSerializer):

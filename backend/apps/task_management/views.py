@@ -25,7 +25,7 @@ from .models import (
     DepProposalAction, DependencyLink, DependencyProposal, DependencyState, LinkStatus, Milestone, NOT_OFFICIAL,
     ProjectDepartment, ProposalStatus, ReliefInterval, Season, Submission, WorkOrder, WorkOrderStatus,
 )
-from .services import blockers, deliverables, dependencies, progress, submissions, work_orders
+from .services import blockers, deliverables, dependencies, progress, small_jobs, submissions, work_orders
 
 
 def number(params, name):
@@ -246,7 +246,7 @@ class ProjectProgressViewSet(Base):
         )
         work_orders_ = self.access.visible_work_orders(
             WorkOrder.objects.filter(wo_filter).select_related(
-                "department", "project", "subsystem", "coordinator", "proposed_by"
+                "department", "project", "subsystem", "coordinator", "proposed_by", "small_job"
             ).prefetch_related("deliverables")
         )
         wo_cls = _wo_list_serializer(self.access)
@@ -305,12 +305,12 @@ class WorkOrderViewSet(Base, mixins.ListModelMixin, mixins.RetrieveModelMixin):
             return WorkOrder.objects.none()
         if self.action == "list":
             queryset = WorkOrder.objects.select_related(
-                "department", "project", "subsystem", "coordinator", "proposed_by", "season",
+                "department", "project", "subsystem", "coordinator", "proposed_by", "season", "small_job",
             ).prefetch_related("deliverables")
         else:
             queryset = WorkOrder.objects.select_related(
                 "department", "project", "subsystem", "coordinator", "proposed_by", "proposal_decided_by",
-                "created_by", "season", "budget_rubric",
+                "created_by", "season", "budget_rubric", "small_job__person",
             ).prefetch_related(Prefetch("deliverables", queryset=Deliverable.objects.prefetch_related(ASSIGNMENTS)))
         return self.access.visible_work_orders(queryset)
 
@@ -368,6 +368,18 @@ class WorkOrderViewSet(Base, mixins.ListModelMixin, mixins.RetrieveModelMixin):
             work_order = work_orders.create(request.user, data)
         return self.done(work_order, code=status.HTTP_201_CREATED)
 
+    @extend_schema(
+        request=s.SmallJobWriteSerializer,
+        responses={201: s.WorkOrderDetailSerializer},
+        summary="A small job (a Work Order with one Deliverable): a Head's starts at once, anybody else's is a proposal",
+    )
+    @action(detail=False, methods=["post"], url_path="small-job")
+    def small_job(self, request):
+        serializer = s.SmallJobWriteSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        work_order = small_jobs.submit(self.access, dict(serializer.validated_data))
+        return self.done(work_order, code=status.HTTP_201_CREATED)
+
     @extend_schema(request=s.WorkOrderUpdateSerializer, responses=s.WorkOrderDetailSerializer,
                    summary="Edit (Heads; the author while the proposal is pending)")
     def partial_update(self, request, pk=None):
@@ -379,9 +391,13 @@ class WorkOrderViewSet(Base, mixins.ListModelMixin, mixins.RetrieveModelMixin):
         serializer.is_valid(raise_exception=True)
         data = dict(serializer.validated_data)
         reason = data.pop("reason", "")
+        terms = data.pop("small_job", None)
         if "budget_tier" in data and not self.access.heads(work_order.department_id):
             raise PermissionDenied("Only the Head sets the budget.")
-        work_order = work_orders.update(request.user, work_order, data, reason=reason)
+        if terms is not None or small_jobs.pending(work_order) is not None:
+            work_order = small_jobs.update(request.user, work_order, data, terms or {}, reason=reason)
+        else:
+            work_order = work_orders.update(request.user, work_order, data, reason=reason)
         return self.done(work_order)
 
     def head_only(self, work_order):
@@ -390,14 +406,26 @@ class WorkOrderViewSet(Base, mixins.ListModelMixin, mixins.RetrieveModelMixin):
     @extend_schema(request=None, responses=s.WorkOrderDetailSerializer, summary="Submit a draft proposal, or a rejected one once corrected")
     @action(detail=True, methods=["post"], url_path="submit-proposal")
     def submit_proposal(self, request, pk=None):
-        return self.done(work_orders.submit_proposal(request.user, self.get_object()))
+        work_order = self.get_object()
+        service = work_orders if small_jobs.pending(work_order) is None else small_jobs
+        return self.done(service.submit_proposal(request.user, work_order))
 
-    @extend_schema(request=s.WorkNoteSerializer, responses=s.WorkOrderDetailSerializer, summary="Approve the proposal")
+    @extend_schema(request=s.WorkOrderApproveSerializer(partial=True), responses=s.WorkOrderDetailSerializer,
+                   summary="Approve the proposal; a small job starts at once, with what the Head decides")
     @action(detail=True, methods=["post"])
     def approve(self, request, pk=None):
         work_order = self.get_object()
         self.head_only(work_order)
-        return self.done(work_orders.approve(request.user, work_order, request.data.get("note", "")))
+        if small_jobs.pending(work_order) is None:
+            return self.done(work_orders.approve(request.user, work_order, request.data.get("note", "")))
+        serializer = s.WorkOrderApproveSerializer(data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        terms = dict(serializer.validated_data)
+        note = terms.pop("note", "")
+        budget_tier = terms.pop("budget_tier", None)
+        if not self.access.sees_budget(work_order.department_id):
+            budget_tier = None
+        return self.done(small_jobs.approve(request.user, work_order, terms, budget_tier=budget_tier, note=note))
 
     @extend_schema(request=s.WorkNoteSerializer, responses=s.WorkOrderDetailSerializer, summary="Reject the proposal")
     @action(detail=True, methods=["post"])
@@ -1222,7 +1250,7 @@ class ProposalsView(APIView):
         wo_cls = _wo_list_serializer(access)
         del_cls = _del_list_serializer(access)
         work_order_qs = WorkOrder.objects.select_related(
-            "department", "project", "subsystem", "coordinator", "proposed_by", "season"
+            "department", "project", "subsystem", "coordinator", "proposed_by", "season", "small_job"
         ).prefetch_related("deliverables")
         deliverable_qs = Deliverable.objects.select_related(*DELIVERABLE_LIST).prefetch_related(ASSIGNMENTS)
         to_decide_wo = work_order_qs.filter(proposal_status=pending).exclude(proposed_by=request.user)

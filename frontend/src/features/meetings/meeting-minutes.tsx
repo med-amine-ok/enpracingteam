@@ -1,9 +1,9 @@
 "use client";
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { ListPlus, Plus, Trash2 } from "lucide-react";
+import { Plus, Trash2, Zap } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
-import { useId, useMemo, useState, type FormEvent } from "react";
+import { useCallback, useId, useMemo, useState, type FormEvent } from "react";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -11,11 +11,13 @@ import { SelectField } from "@/components/ui/select-field";
 import { TextField } from "@/components/ui/text-field";
 import { useMe } from "@/features/auth/use-me";
 import { useMembers } from "@/features/members/use-members";
-import { useProjects } from "@/features/work/queries";
+import { ProposalBadge } from "@/features/workflow/badges";
+import { Modal } from "@/features/workflow/orders/shared";
+import { SmallJobForm } from "@/features/workflow/orders/small-job-form";
 import { Link } from "@/i18n/navigation";
 import { errorText } from "@/lib/error-text";
 import {
-  actionToTask,
+  actionToSmallJob,
   addAction,
   addDecision,
   changeAction,
@@ -293,11 +295,10 @@ function ActionRow({ meeting, item }: { meeting: MeetingDetail; item: MeetingAct
   const format = useFormatter();
   const queryClient = useQueryClient();
   const me = useMe();
-  const [choosing, setChoosing] = useState(false);
-  const [project, setProject] = useState("");
+  const [converting, setConverting] = useState(false);
+  const stopConverting = useCallback(() => setConverting(false), []);
   // Ticked at once; put back if the API refuses.
   const [done, setDone] = useState(item.is_done);
-  const projects = useProjects();
   const run = meeting.permissions.run;
   const mayTick = run || (!!item.responsible && item.responsible.id === me.data?.id);
   const refresh = () => refreshMeetings(queryClient);
@@ -306,14 +307,9 @@ function ActionRow({ meeting, item }: { meeting: MeetingDetail; item: MeetingAct
     onError: (_error, value) => setDone(!value),
     onSuccess: refresh,
   });
-  const toTask = useMutation({
-    mutationFn: () => actionToTask(meeting.id, item.id, Number(project)),
-    onSuccess: async () => {
-      setChoosing(false);
-      await refresh();
-    },
-  });
-  const error = tick.error ?? toTask.error;
+  const error = tick.error;
+  // What a council decides about a member stays in its session (the API refuses it to everyone).
+  const mayConvert = run && meeting.kind !== "council" && !item.task && !item.work_order;
   const name = item.responsible ? `${item.responsible.first_name} ${item.responsible.last_name}` : t("nobody");
 
   return (
@@ -347,45 +343,52 @@ function ActionRow({ meeting, item }: { meeting: MeetingDetail; item: MeetingAct
               {t("taskLink", { title: item.task.title })}
             </Link>
           ) : null}
+          {item.work_order ? <SmallJobState job={item.work_order} /> : null}
         </div>
-        {run && !item.task && !choosing ? (
-          <Button variant="ghost" size="sm" onClick={() => setChoosing(true)}>
-            <ListPlus className="size-4" aria-hidden="true" />
-            {t("makeTask")}
+        {mayConvert ? (
+          <Button variant="ghost" size="sm" onClick={() => setConverting(true)}>
+            <Zap className="size-4" aria-hidden="true" />
+            {t("makeSmallJob")}
           </Button>
         ) : null}
       </div>
       {error ? <Alert tone="error">{errorText(error, tErrors)}</Alert> : null}
-      {choosing ? (
-        <form
-          className="flex flex-wrap items-end gap-3 rounded-lg border border-line bg-canvas p-3"
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (project) {
-              toTask.mutate();
-            }
-          }}
-        >
-          <div className="min-w-56 flex-1">
-            <SelectField label={t("projectLabel")} value={project} onChange={(event) => setProject(event.target.value)}>
-              <option value="">{t("chooseProject")}</option>
-              {(projects.data ?? [])
-                .filter((item) => item.permissions.create_task)
-                .map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.name}
-                  </option>
-                ))}
-            </SelectField>
-          </div>
-          <Button type="submit" size="sm" disabled={!project} loading={toTask.isPending}>
-            {t("makeTaskConfirm")}
-          </Button>
-          <Button variant="ghost" size="sm" onClick={() => setChoosing(false)}>
-            {t("back")}
-          </Button>
-        </form>
+      {converting ? (
+        <Modal title={t("makeSmallJob")} onClose={stopConverting}>
+          <SmallJobForm
+            initial={{
+              title: item.description.trim().split("\n")[0].trim().slice(0, 255),
+              person: item.responsible ? String(item.responsible.id) : "",
+              deadline: item.due_date ?? "",
+              department: meeting.org_unit ? String(meeting.org_unit.id) : "",
+            }}
+            save={(body) => actionToSmallJob(meeting.id, item.id, body)}
+            onSaved={async () => {
+              stopConverting();
+              await refresh();
+            }}
+            onCancel={stopConverting}
+          />
+        </Modal>
       ) : null}
     </li>
+  );
+}
+
+/** The work order the action became: a link for whoever may open it, and its state while it is a proposal. */
+function SmallJobState({ job }: { job: NonNullable<MeetingAction["work_order"]> }) {
+  const t = useTranslations("Meetings");
+  const proposal = job.proposal_status && job.proposal_status !== "approved" ? job.proposal_status : null;
+  return (
+    <p className="flex flex-wrap items-center gap-2 text-xs">
+      {job.can_open ? (
+        <Link href={`/work/orders/${job.id}`} className="font-medium text-navy hover:underline">
+          {t("smallJobLink", { title: job.title })}
+        </Link>
+      ) : (
+        <span className="text-muted">{t("smallJobProposed")}</span>
+      )}
+      <ProposalBadge status={proposal} />
+    </p>
   );
 }

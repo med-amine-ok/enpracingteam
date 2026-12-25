@@ -10,6 +10,7 @@ export function workMe(overrides: Partial<WorkMe> = {}): WorkMe {
     is_head: false,
     headed_department_ids: [],
     is_club_admin: false,
+    sets_budgets: false,
     current_season: { id: 3, year: 2026, label: "2026-2027", code: "S26" },
     ...overrides,
   };

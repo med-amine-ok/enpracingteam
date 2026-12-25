@@ -1994,7 +1994,7 @@ export interface paths {
         patch: operations["meetings_actions_partial_update"];
         trace?: never;
     };
-    "/api/meetings/{id}/actions/{action_id}/task/": {
+    "/api/meetings/{id}/actions/{action_id}/small-job/": {
         parameters: {
             query?: never;
             header?: never;
@@ -2003,8 +2003,8 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Make an action a task of a project, assigned to its responsible */
-        post: operations["meetings_actions_task_create"];
+        /** Make an action a small job: a Head's starts at once, anybody else's is a proposal */
+        post: operations["meetings_actions_small_job_create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5645,7 +5645,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Approve the proposal */
+        /** Approve the proposal; a small job starts at once, with what the Head decides */
         post: operations["work_work_orders_approve_create"];
         delete?: never;
         options?: never;
@@ -5806,6 +5806,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/work/work-orders/small-job/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A small job (a Work Order with one Deliverable): a Head's starts at once, anybody else's is a proposal */
+        post: operations["work_work_orders_small_job_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -5821,6 +5838,7 @@ export interface components {
             /** Format: date-time */
             readonly done_at: string | null;
             readonly task: components["schemas"]["ActionTask"] | null;
+            readonly work_order: components["schemas"]["ActionWorkOrder"] | null;
             /** Format: date-time */
             readonly created_at: string;
         };
@@ -5828,8 +5846,13 @@ export interface components {
             id: number;
             title: string;
         };
-        ActionToTaskRequest: {
-            project_id: number;
+        ActionWorkOrder: {
+            id: number;
+            /** @description Empty when the viewer may not open it. */
+            title: string;
+            proposal_status: (components["schemas"]["WorkProposalStatusEnum"] | components["schemas"]["NullEnum"]) | null;
+            /** @description A proposal opens only for its author and the Heads. */
+            can_open: boolean;
         };
         ActionWriteRequest: {
             description: string;
@@ -10896,6 +10919,17 @@ export interface components {
             responsible_unit?: number | null;
             resolver?: number | null;
         };
+        /** @description A note; for a small job, also what the Head decides (what is left out stays as proposed). */
+        PatchedWorkOrderApproveRequest: {
+            person?: number;
+            /** Format: date */
+            start_date?: string;
+            /** Format: date */
+            deadline?: string;
+            acceptance_criteria?: string;
+            note?: string;
+            budget_tier?: number | null;
+        };
         PatchedWorkOrderUpdateRequest: {
             project?: number | null;
             subsystem?: number | null;
@@ -10909,6 +10943,7 @@ export interface components {
             priority?: components["schemas"]["PriorityEnum"] | components["schemas"]["BlankEnum"];
             coordinator?: number | null;
             budget_tier?: number | null;
+            small_job?: components["schemas"]["SmallJobTermsRequest"];
             reason?: string;
         };
         PermissionGroup: {
@@ -12276,6 +12311,39 @@ export interface components {
             readonly country: string;
             readonly address: string;
         };
+        /** @description What is proposed for the only Deliverable of a small job, until a Head approves it. */
+        SmallJob: {
+            readonly person: components["schemas"]["MemberSummary"] | null;
+            /** Format: date */
+            readonly start_date: string;
+            /** Format: date */
+            readonly deadline: string;
+            readonly acceptance_criteria: string;
+        };
+        /** @description The only Deliverable of a small job: who does it, when, and what "done" means. */
+        SmallJobTermsRequest: {
+            person: number;
+            /** Format: date */
+            start_date: string;
+            /** Format: date */
+            deadline: string;
+            acceptance_criteria: string;
+        };
+        /** @description A whole small job, in one step. The budget is read only from a Head who may see budgets (1 by default). */
+        SmallJobWriteRequest: {
+            person: number;
+            /** Format: date */
+            start_date: string;
+            /** Format: date */
+            deadline: string;
+            acceptance_criteria: string;
+            title: string;
+            description?: string;
+            project: number;
+            department: number;
+            subsystem?: number | null;
+            budget_tier?: number | null;
+        };
         Source: {
             readonly id: number;
             readonly title: string;
@@ -12315,6 +12383,10 @@ export interface components {
          * @enum {string}
          */
         SourceEnum: "manual" | "work_order" | "lifecycle_step" | "seed" | "migration";
+        SourceMeeting: {
+            id: number;
+            title: string;
+        };
         /**
          * @description * `reading` - Being read
          *     * `ready` - Ready
@@ -13845,6 +13917,8 @@ export interface components {
             is_head: boolean;
             headed_department_ids: number[] | null;
             is_club_admin: boolean;
+            /** @description Chooses the budget of the departments they head. */
+            sets_budgets: boolean;
             scoring?: components["schemas"]["ScoringCapabilitiesOut"];
             current_season: components["schemas"]["Season"] | null;
         };
@@ -13871,6 +13945,8 @@ export interface components {
             /** Format: date */
             readonly next_deadline: string | null;
             readonly execution_state: components["schemas"]["ExecutionStateEnum"];
+            /** @description Approving it needs its person, dates and criteria, and starts it at once. */
+            readonly is_small_job_proposal: boolean;
             /** Format: date-time */
             readonly created_at: string;
             /** Point budget */
@@ -13905,6 +13981,8 @@ export interface components {
             /** Format: date */
             readonly next_deadline: string | null;
             readonly execution_state: components["schemas"]["ExecutionStateEnum"];
+            /** @description Approving it needs its person, dates and criteria, and starts it at once. */
+            readonly is_small_job_proposal: boolean;
             /** Format: date-time */
             readonly created_at: string;
             description?: string;
@@ -13925,6 +14003,8 @@ export interface components {
             /** Proposal as submitted */
             proposal_original?: unknown;
             readonly created_by: components["schemas"]["MemberSummary"] | null;
+            readonly small_job: components["schemas"]["SmallJob"] | null;
+            readonly meeting: components["schemas"]["SourceMeeting"] | null;
             /** Format: date-time */
             readonly updated_at: string;
             /** Point budget */
@@ -17838,7 +17918,7 @@ export interface operations {
             };
         };
     };
-    meetings_actions_task_create: {
+    meetings_actions_small_job_create: {
         parameters: {
             query?: never;
             header?: never;
@@ -17850,9 +17930,9 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["ActionToTaskRequest"];
-                "application/x-www-form-urlencoded": components["schemas"]["ActionToTaskRequest"];
-                "multipart/form-data": components["schemas"]["ActionToTaskRequest"];
+                "application/json": components["schemas"]["SmallJobWriteRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["SmallJobWriteRequest"];
+                "multipart/form-data": components["schemas"]["SmallJobWriteRequest"];
             };
         };
         responses: {
@@ -24219,9 +24299,9 @@ export interface operations {
         };
         requestBody?: {
             content: {
-                "application/json": components["schemas"]["WorkNoteRequest"];
-                "application/x-www-form-urlencoded": components["schemas"]["WorkNoteRequest"];
-                "multipart/form-data": components["schemas"]["WorkNoteRequest"];
+                "application/json": components["schemas"]["PatchedWorkOrderApproveRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedWorkOrderApproveRequest"];
+                "multipart/form-data": components["schemas"]["PatchedWorkOrderApproveRequest"];
             };
         };
         responses: {
@@ -24454,6 +24534,31 @@ export interface operations {
         };
         responses: {
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkOrderDetail"];
+                };
+            };
+        };
+    };
+    work_work_orders_small_job_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SmallJobWriteRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["SmallJobWriteRequest"];
+                "multipart/form-data": components["schemas"]["SmallJobWriteRequest"];
+            };
+        };
+        responses: {
+            201: {
                 headers: {
                     [name: string]: unknown;
                 };

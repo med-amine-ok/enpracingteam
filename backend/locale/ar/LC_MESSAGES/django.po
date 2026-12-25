@@ -2817,11 +2817,11 @@ msgstr "لا يكتب المحضر إلا من يدير الجلسة."
 msgid "Only its responsible and who runs the session tick an action."
 msgstr "لا يعلّم الإجراء إلا مسؤوله ومن يدير الجلسة."
 
-#: .\apps\meetings\views.py .\apps\tasks\views.py
+#: .\apps\tasks\views.py
 msgid "You cannot create tasks in this project."
 msgstr "لا يمكنك إنشاء مهام في هذا المشروع."
 
-#: .\apps\meetings\views.py
+#: .\apps\meetings\workflow.py
 msgid "This action is already a task."
 msgstr "هذا الإجراء مهمة بالفعل."
 
@@ -2842,9 +2842,76 @@ msgid "A date and time is expected."
 msgstr "يُنتظر تاريخ ووقت."
 
 #: .\apps\meetings\workflow.py
-#, python-format
-msgid "From the session “%(meeting)s” of %(date)s."
-msgstr "من جلسة «%(meeting)s» بتاريخ %(date)s."
+msgid "An action of a council stays in its session: it becomes neither a work order nor a task."
+msgstr "يبقى إجراء المجلس داخل جلسته: لا يصبح أمر عمل ولا مهمة."
+
+#: .\apps\meetings\workflow.py
+msgid "This action is already a small job."
+msgstr "هذا الإجراء هو بالفعل عمل صغير."
+
+#: .\apps\meetings\models.py
+msgid "work order"
+msgstr "أمر عمل"
+
+#: .\apps\task_management\models\hierarchy.py
+msgid "small job proposal"
+msgstr "مقترح عمل صغير"
+
+#: .\apps\task_management\models\hierarchy.py
+msgid "small job proposals"
+msgstr "مقترحات أعمال صغيرة"
+
+#: .\apps\task_management\models\hierarchy.py
+msgid "acceptance criteria"
+msgstr "معايير القبول"
+
+#: .\apps\task_management\models\hierarchy.py
+msgid "deadline"
+msgstr "الموعد النهائي"
+
+#: .\apps\task_management\serializers.py
+msgid "Give a title."
+msgstr "أدخل عنوانًا."
+
+#: .\apps\task_management\serializers.py
+msgid "Choose the department."
+msgstr "اختر القسم."
+
+#: .\apps\task_management\serializers.py .\apps\task_management\services\small_jobs.py
+msgid "Choose the project."
+msgstr "اختر المشروع."
+
+#: .\apps\task_management\serializers.py .\apps\task_management\services\small_jobs.py
+msgid "Choose the person."
+msgstr "اختر الشخص."
+
+#: .\apps\task_management\serializers.py .\apps\task_management\services\small_jobs.py
+msgid "Give the start date."
+msgstr "أدخل تاريخ البدء."
+
+#: .\apps\task_management\serializers.py .\apps\task_management\services\small_jobs.py
+msgid "Give the deadline."
+msgstr "أدخل الموعد النهائي."
+
+#: .\apps\task_management\serializers.py .\apps\task_management\services\small_jobs.py
+msgid "Say when it is done."
+msgstr "حدّد متى يُعتبر العمل منجزًا."
+
+#: .\apps\task_management\serializers.py .\apps\task_management\services\small_jobs.py
+msgid "The deadline cannot be before the start date."
+msgstr "لا يمكن أن يسبق الموعد النهائي تاريخ البدء."
+
+#: .\apps\task_management\services\small_jobs.py
+msgid "This person's account is not active."
+msgstr "حساب هذا الشخص غير نشط."
+
+#: .\apps\task_management\services\small_jobs.py
+msgid "There is no current season: a club admin sets it first."
+msgstr "لا يوجد موسم حالي: يحدّده أولًا أحد مسؤولي النادي."
+
+#: .\apps\task_management\services\small_jobs.py
+msgid "This small job is already approved: change its Deliverable."
+msgstr "تمت الموافقة على هذا العمل الصغير: عدّل مُخرَجه."
 
 #: .\apps\members\admin.py
 msgid "Role type"

@@ -158,9 +158,14 @@ class Access:
         - Operational Dept Heads (for their own dept) & Club Admins & Ranking Admins & Team Leads/Managers.
         - Option B Stealth: hidden from unauthorized Team Board members (Group 4C) so they never see
           scoring budget rubrics/weights."""
-        if self.ctx.is_team_board_member and not self.ctx.can_access_ranking and not self.is_admin:
+        if self.budgets_hidden:
             return False
         return self.heads(department_id) or self.is_scoring_admin
+
+    @property
+    def budgets_hidden(self):
+        """Leads departments, but may not see budgets anywhere (Group 4C)."""
+        return self.ctx.is_team_board_member and not self.ctx.can_access_ranking and not self.is_admin
 
     def capabilities(self):
         """What the screens may offer, from the backend (Option B: zero ranking/scoring keys when unauthorized)."""
@@ -168,6 +173,7 @@ class Access:
             "is_head": self.is_head,
             "headed_department_ids": sorted(self.led_unit_ids) if not self.is_admin else None,
             "is_club_admin": self.is_admin,
+            "sets_budgets": self.is_head and not self.budgets_hidden,
         }
         # Absent, not false, for whoever has no scoring access (Option B stealth!).
         if self.has_any_scoring_role or self.has_team_ranking_access:

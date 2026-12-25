@@ -43,6 +43,7 @@ describe("AppShell", () => {
       is_head: false,
       headed_department_ids: [],
       is_club_admin: false,
+      sets_budgets: false,
       current_season: null,
     });
     address.page = "/";
@@ -166,6 +167,7 @@ describe("AppShell", () => {
       is_head: false,
       headed_department_ids: [],
       is_club_admin: false,
+      sets_budgets: false,
       scoring: { admin: false, config: true, publish: false },
       current_season: null,
     });

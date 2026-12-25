@@ -4,10 +4,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fetchMe } from "@/features/auth/api";
 import { fetchMembers, fetchOrgUnits } from "@/features/members/api";
 import { fetchProjects } from "@/features/work/api";
+import { fetchWorkMe, fetchWorkProjects, type ProjectProgress } from "@/features/workflow/api";
+import { workMe } from "@/features/workflow/orders/test-fixtures";
 import { attendance, me, meeting, meetingDetail, member, project, unit } from "@/test/fixtures";
 import { renderWithProviders } from "@/test/render";
 import {
-  actionToTask,
+  actionToSmallJob,
   addAction,
   addDecision,
   askExcuse,
@@ -20,6 +22,7 @@ import {
   fetchMeetingRights,
   fetchMeetings,
   saveMinutes,
+  type MeetingAction,
   type MeetingDetail,
 } from "./api";
 import { ExcusesPage } from "./excuses-page";
@@ -43,7 +46,7 @@ vi.mock("./api", async (importOriginal) => ({
   saveMinutes: vi.fn(),
   addDecision: vi.fn(),
   addAction: vi.fn(),
-  actionToTask: vi.fn(),
+  actionToSmallJob: vi.fn(),
   fetchExcuses: vi.fn(),
   decideExcuse: vi.fn(),
 }));
@@ -52,6 +55,12 @@ vi.mock("@/features/members/api", () => ({ fetchMembers: vi.fn(), fetchOrgUnits:
 vi.mock("@/features/work/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/features/work/api")>()),
   fetchProjects: vi.fn(),
+}));
+
+vi.mock("@/features/workflow/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/features/workflow/api")>()),
+  fetchWorkMe: vi.fn(),
+  fetchWorkProjects: vi.fn(),
 }));
 
 const RAYAN = { id: 2, first_name: "Rayan", last_name: "Demo" };
@@ -158,7 +167,7 @@ describe("MeetingView", () => {
     );
   });
 
-  it("lets who runs it write and publish the minutes, decisions and actions, and make an action a task", async () => {
+  it("lets who runs it write and publish the minutes, decisions and actions", async () => {
     const detail = meetingDetail(5, "Point électronique", {
       ...PAST,
       actions: [
@@ -170,6 +179,7 @@ describe("MeetingView", () => {
           is_done: false,
           done_at: null,
           task: null,
+          work_order: null,
           created_at: "2026-10-01T18:00:00Z",
         },
       ],
@@ -178,7 +188,6 @@ describe("MeetingView", () => {
     vi.mocked(saveMinutes).mockResolvedValue(detail);
     vi.mocked(addDecision).mockResolvedValue({ id: 1, text: "x", created_by: null, created_at: "" });
     vi.mocked(addAction).mockResolvedValue(detail.actions[0]);
-    vi.mocked(actionToTask).mockResolvedValue(detail.actions[0]);
     const user = userEvent.setup();
     show(detail);
 
@@ -200,11 +209,89 @@ describe("MeetingView", () => {
         due_date: null,
       }),
     );
+  });
 
-    await user.click(screen.getByRole("button", { name: "En faire une tâche" }));
-    await user.selectOptions(await screen.findByLabelText("Projet"), "1");
-    await user.click(screen.getByRole("button", { name: "Créer la tâche" }));
-    await waitFor(() => expect(actionToTask).toHaveBeenCalledWith(5, 70, 1));
+  const action: MeetingAction = {
+    id: 70,
+    description: "Demander deux devis\nAvant la fin du mois",
+    responsible: RAYAN,
+    due_date: "2026-11-30",
+    is_done: false,
+    done_at: null,
+    task: null,
+    work_order: null,
+    created_at: "2026-10-01T18:00:00Z",
+  };
+  const RUNS = { edit: true, run: true, check_in: false, ask_excuse: false };
+
+  it("makes an action a small job, with its text, person and date", async () => {
+    vi.mocked(fetchWorkMe).mockResolvedValue(workMe());
+    vi.mocked(fetchWorkProjects).mockResolvedValue([{ id: 1, name: "[DEMO] EV 2027" } as ProjectProgress]);
+    vi.mocked(fetchOrgUnits).mockResolvedValue([unit(3, "Electronics", { type: "technical_department" })]);
+    vi.mocked(actionToSmallJob).mockResolvedValue(action);
+    const user = userEvent.setup();
+    show(
+      meetingDetail(5, "Point électronique", {
+        ...PAST,
+        org_unit: { id: 3, code: "ELE", name: "Electronics", type: "technical_department" },
+        actions: [action],
+        permissions: RUNS,
+      }),
+    );
+    await user.click(await screen.findByRole("button", { name: "En faire un petit travail" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(await within(dialog).findByLabelText("Titre")).toHaveValue("Demander deux devis");
+    expect(await within(dialog).findByLabelText("Échéance suggérée")).toHaveValue("2026-11-30");
+    await user.selectOptions(within(dialog).getByLabelText("Projet"), "1");
+    const start = within(dialog).getByLabelText("Date de début");
+    await user.clear(start);
+    await user.type(start, "2026-11-02");
+    await user.type(within(dialog).getByLabelText("C’est terminé quand…"), "Deux devis reçus");
+    await user.click(within(dialog).getByRole("button", { name: "Soumettre la proposition" }));
+    await waitFor(() =>
+      expect(actionToSmallJob).toHaveBeenCalledWith(5, 70, {
+        title: "Demander deux devis",
+        project: 1,
+        department: 3,
+        person: 2,
+        start_date: "2026-11-02",
+        deadline: "2026-11-30",
+        acceptance_criteria: "Deux devis reçus",
+      }),
+    );
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+
+  it("links to what an action became, and never offers it twice", async () => {
+    const became = { id: 42, title: "Deux devis", proposal_status: null, can_open: true };
+    show(
+      meetingDetail(5, "Point électronique", {
+        ...PAST,
+        actions: [
+          { ...action, work_order: became },
+          {
+            ...action,
+            id: 71,
+            work_order: { ...became, title: "", proposal_status: "pending_review", can_open: false },
+          },
+          { ...action, id: 72, task: { id: 9, title: "Ancienne tâche" } },
+        ],
+        permissions: RUNS,
+      }),
+    );
+    expect(await screen.findByRole("link", { name: "Petit travail : Deux devis" })).toHaveAttribute(
+      "href",
+      "/fr/work/orders/42",
+    );
+    expect(screen.getByText("Petit travail proposé")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Tâche : Ancienne tâche" })).toHaveAttribute("href", "/fr/tasks/9");
+    expect(screen.queryByRole("button", { name: "En faire un petit travail" })).not.toBeInTheDocument();
+  });
+
+  it("keeps the actions of a council in its session", async () => {
+    show(meetingDetail(5, "Conseil", { ...PAST, kind: "council", actions: [action], permissions: RUNS }));
+    expect(await screen.findByRole("checkbox", { name: /Demander deux devis/ })).toBeEnabled();
+    expect(screen.queryByRole("button", { name: "En faire un petit travail" })).not.toBeInTheDocument();
   });
 
   it("says a cancelled session is cancelled, and why", async () => {
