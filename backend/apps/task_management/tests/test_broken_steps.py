@@ -5,11 +5,14 @@ from datetime import timedelta
 from importlib import import_module
 
 from django.apps import apps as django_apps
+from django.core.cache import cache
 from rest_framework.test import APITestCase
 
 from apps.projects.models import Project
 
-from ..models import ActivityLog, Deliverable, DeliverableProposal, Submission, WorkOrder
+from ..models import (
+    ActivityLog, Blocker, Deliverable, DeliverableProposal, DependencyLink, Submission, WorkOrder,
+)
 from .fixtures import build
 from .test_workflows import DEADLINE, EVIDENCE, Api
 
@@ -18,6 +21,9 @@ class BrokenStepsTests(Api, APITestCase):
     @classmethod
     def setUpTestData(cls):
         cls.t = build()
+
+    def setUp(self):
+        cache.clear()  # the limit of requests per minute, shared by these tests
 
     def draft_plan(self, **deliverable):
         """An approved plan, not active yet, with one Deliverable assigned to `engineer`."""
@@ -136,3 +142,97 @@ class BrokenStepsTests(Api, APITestCase):
         self.assertEqual(list(self.t.ev.departments.all()), [self.t.electronics])
         self.assertFalse(self.t.ic.departments.exists())
         self.assertTrue(WorkOrder.objects.filter(pk=work_order["id"]).exists())
+
+    def finish(self, item):
+        self.call(self.t.engineer, "post", f"deliverables/{item['id']}/start/", None, 200)
+        self.call(self.t.engineer, "post", f"deliverables/{item['id']}/submit/", {"evidence": EVIDENCE}, 201)
+        self.call(self.t.lead, "post", f"submissions/{Submission.objects.latest('pk').pk}/review/",
+                  {"decision": "validated"}, 201)
+
+    def test_validated_work_is_no_longer_blocked(self):
+        _, (item,) = self.active_plan()
+        blocker = self.blocker(item)
+        self.finish(item)
+        self.assertEqual(Deliverable.objects.get(pk=item["id"]).execution_state, "normal")
+        saved = Blocker.objects.get(pk=blocker["id"])
+        self.assertEqual((saved.status, saved.resolved_by), ("resolved", self.t.lead))
+        self.assertIn("validated", saved.resolution.resolution_note)
+        self.confirm(blocker, relief_approved=True, relief_days=2)  # its impact was real: still confirmed
+        self.call(self.t.engineer, "post", "blockers/", {
+            "deliverable": item["id"], "severity": "high", "impact": "full", "description": "Late",
+        }, 400)
+
+    def test_cancelled_work_is_no_longer_blocked(self):
+        work_order, (one, two) = self.active_plan(weights=(50, 50))
+        first, second = self.blocker(one), self.blocker(two)
+        self.call(self.t.lead, "post", f"deliverables/{one['id']}/cancel/", {"reason": "dropped"}, 200)
+        self.assertEqual(Blocker.objects.get(pk=first["id"]).status, "cancelled")
+        self.assertEqual(Blocker.objects.get(pk=second["id"]).status, "open")
+        self.call(self.t.lead, "post", f"work-orders/{work_order['id']}/cancel/", {"reason": "stopped"}, 200)
+        self.assertEqual(Blocker.objects.get(pk=second["id"]).status, "cancelled")
+        self.assertEqual(set(Deliverable.objects.values_list("execution_state", flat=True)), {"normal"})
+
+    def test_a_cancelled_blocker_gives_no_relief(self):
+        _, (item,) = self.active_plan()
+        claim = {"needed_at": "2026-06-10", "waiting_started_at": "2026-06-10", "impact_description": "late",
+                 "team_ready": True, "directly_prevented": True}
+        confirmed, unconfirmed = self.blocker(item), self.blocker(item)
+        self.confirm(confirmed)
+        url = f"deliverables/{item['id']}/relief/"
+        self.call(self.t.engineer, "post", url, {**claim, "blocker": confirmed["id"]}, 201)
+        for blocker in (confirmed, unconfirmed):
+            self.call(self.t.lead, "post", f"blockers/{blocker['id']}/cancel/", {"reason": "a mistake"}, 200)
+        self.confirm(unconfirmed, 400, relief_approved=True, relief_days=5)
+        self.assertFalse(self.call(self.t.lead, "get", f"blockers/{unconfirmed['id']}/", expect=200)
+                         .json()["rights"]["validate_impact"])
+        self.call(self.t.engineer, "post", url, {**claim, "blocker": confirmed["id"]}, 400)
+        saved = Deliverable.objects.get(pk=item["id"])
+        self.call(self.t.lead, "post", f"relief/{saved.relief_intervals.get().pk}/decide/",
+                  {"approve": True, "approved_start": "2026-06-10", "approved_end": "2026-06-16"}, 400)
+        self.assertEqual(saved.relief_days, 0)
+
+    def change(self, link, condition):
+        proposal = self.call(self.t.engineer, "post", "dependency-proposals/", {
+            "action": "change", "dependency_link": link["id"], "link_type": "blocks", "release_condition": condition,
+            "reason": "needs the final version",
+        }, 201).json()
+        self.call(self.t.lead, "post", f"dependency-proposals/{proposal['id']}/approve/", {}, 200)
+
+    def test_a_stricter_condition_is_awaited_again(self):
+        _, (first, second) = self.active_plan(weights=(50, 50))
+        link = self.call(self.t.lead, "post", "dependencies/", {
+            "prerequisite": first["id"], "dependent": second["id"], "release_condition": "submitted"}, 201).json()
+
+        def state():
+            return Deliverable.objects.get(pk=second["id"]).dep_state
+
+        self.call(self.t.engineer, "post", f"deliverables/{first['id']}/start/", None, 200)
+        self.call(self.t.engineer, "post", f"deliverables/{first['id']}/submit/", {"evidence": EVIDENCE}, 201)
+        self.assertEqual(state(), "released")
+        released_at = DependencyLink.objects.get().released_at
+        self.change(link, "submitted")  # the same condition: nothing moves
+        self.assertEqual(DependencyLink.objects.get().released_at, released_at)
+        self.change(link, "validated")
+        self.assertEqual(state(), "waiting")
+        self.call(self.t.lead, "post", f"submissions/{Submission.objects.get().pk}/review/",
+                  {"decision": "validated"}, 201)
+        self.assertEqual(state(), "released")
+
+    def test_a_manual_release_survives_a_stricter_condition(self):
+        _, (first, second) = self.active_plan(weights=(50, 50))
+        link = self.call(self.t.lead, "post", "dependencies/", {
+            "prerequisite": first["id"], "dependent": second["id"], "release_condition": "submitted"}, 201).json()
+        self.call(self.t.lead, "post", f"dependencies/{link['id']}/manual-release/", {"reason": "sent by mail"}, 200)
+        self.change(link, "validated")
+        self.assertEqual(Deliverable.objects.get(pk=second["id"]).dep_state, "released")
+
+    def test_the_migration_closes_the_blockers_left_open(self):
+        _, items = self.active_plan(weights=(40, 30, 30))
+        blockers = [self.blocker(item) for item in items]
+        for item, status in zip(items, ("validated", "cancelled", "in_progress"), strict=True):
+            Deliverable.objects.filter(pk=item["id"]).update(status=status)
+        import_module("apps.task_management.migrations.0005_close_blockers_of_finished_deliverables").close(
+            django_apps, None)
+        self.assertEqual([Blocker.objects.get(pk=b["id"]).status for b in blockers], ["resolved", "cancelled", "open"])
+        self.assertEqual([Deliverable.objects.get(pk=i["id"]).execution_state for i in items],
+                         ["normal", "normal", "fully_blocked"])

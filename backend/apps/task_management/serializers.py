@@ -579,7 +579,7 @@ def deliverable_rights(access, deliverable):
         "propose_dependency": official and status != DeliverableStatus.CANCELLED,
         "claim_relief": (head or assigned) and official,
         "decide_relief": head,
-        "report_blocker": (head or assigned) and official and status != DeliverableStatus.CANCELLED,
+        "report_blocker": (head or assigned) and official and open_,
         **(
             {"enter_quality": True}
             if access.can_enter_quality(work_order.department_id)
@@ -964,7 +964,9 @@ class WorkBlockerSerializer(serializers.ModelSerializer):
             "edit": open_ and (head or blocker.reported_by_id == access.user.pk),
             "resolve": open_ and (head or blocker.resolver_id == access.user.pk),
             "cancel": open_ and (head or blocker.reported_by_id == access.user.pk),
-            "validate_impact": head and getattr(blocker, "validation", None) is None,
+            "validate_impact": (
+                head and getattr(blocker, "validation", None) is None and blocker.status != BlockerStatus.CANCELLED
+            ),
             "manage_involvement": open_ and head,
         }
 

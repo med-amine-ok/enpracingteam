@@ -6,7 +6,7 @@ from django.db import transaction
 
 from ..models import (
     Action, Blocker, BlockerImpact, BlockerInvolvement, BlockerResolution, BlockerStatus, BlockerValidation,
-    Deliverable, EntityType, ExecutionState, InvolvementRole, ReliefInterval,
+    Deliverable, DeliverableStatus, EntityType, ExecutionState, InvolvementRole, ReliefInterval,
     ReliefStatus,
 )
 from . import dependencies, notify
@@ -47,6 +47,11 @@ def report(actor, data):
     """Any member reports an obstacle; no approval needed (§11.3)."""
     deliverable = data.get("deliverable")
     if deliverable is not None:
+        deliverable = data["deliverable"] = Deliverable.objects.select_for_update(of=("self",)).select_related(
+            "work_order"
+        ).get(pk=deliverable.pk)
+        if deliverable.status in (DeliverableStatus.VALIDATED, DeliverableStatus.CANCELLED):
+            refuse("This Deliverable is validated or cancelled: nothing blocks it any more.", "deliverable")
         data["work_order"] = deliverable.work_order
     if data.get("milestone") and data["milestone"].deliverable_id != getattr(deliverable, "pk", None):
         refuse("The Milestone must belong to the affected Deliverable.", "milestone")
@@ -133,6 +138,17 @@ def cancel(actor, blocker, reason):
     return blocker
 
 
+def close_open(actor, deliverable, *, validated, reason=""):
+    """A finished Deliverable is no longer blocked: its open blockers are resolved once it is validated, which
+    leaves their impact to confirm, and cancelled with it if it is cancelled."""
+    for blocker in Blocker.objects.filter(deliverable=deliverable, status=BlockerStatus.OPEN).order_by("pk"):
+        if validated:
+            resolve(actor, blocker, "Closed automatically: the Deliverable was validated.")
+        else:
+            cancel(actor, blocker, f"Closed automatically: the Deliverable was cancelled. {reason}".strip())
+    refresh_execution(deliverable)
+
+
 @transaction.atomic
 def validate_impact(actor, blocker, confirmed, note="", *, relief_approved=False, relief_days=0):
     """The Head's verdict on the blocker's real impact on delivery, required before any relief (§11.3).
@@ -140,6 +156,8 @@ def validate_impact(actor, blocker, confirmed, note="", *, relief_approved=False
     blocker = locked(blocker)
     if hasattr(blocker, "validation"):
         refuse("This blocker's impact is already validated.")
+    if blocker.status == BlockerStatus.CANCELLED:
+        refuse("This blocker is cancelled: it has no impact to confirm and gives no relief.")
     if confirmed and blocker.deliverable_id is None:
         refuse("Relief concerns a Deliverable: this blocker is on a Work Order.")
     eff_relief_approved = bool(confirmed and relief_approved)

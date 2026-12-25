@@ -10,7 +10,7 @@ from ..models import (
     DeliverableStatus, EntityType, FirstCompleteSubmissionSnapshot, Milestone, MilestoneHistory, ProposalStatus,
     RUNNING_WO_STATUSES, WorkOrder, WorkOrderStatus,
 )
-from . import _subsystem_helpers, dependencies, formulas, notify, work_orders
+from . import _subsystem_helpers, blockers, dependencies, formulas, notify, work_orders
 from .activity import log
 from .common import now, refuse, require_reason
 
@@ -436,6 +436,7 @@ def close(actor, deliverable, reason, *, share_weight=True):
     if share_weight:
         redistribute(actor, deliverable, reason)
     dependencies.cancel_links_of(actor, deliverable, reason, incoming=True)
+    blockers.close_open(actor, deliverable, validated=False, reason=reason)
     notify.deliverable_event("deliverable_cancelled", deliverable, recipients, actor)
 
 
