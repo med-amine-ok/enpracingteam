@@ -2,9 +2,10 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fetchMe, logout } from "@/features/auth/api";
+import { fetchOrgUnits } from "@/features/members/api";
 import { fetchReportingRights } from "@/features/team/api";
 import { fetchWorkMe } from "@/features/workflow/api";
-import { me } from "@/test/fixtures";
+import { me, membership, role, unit } from "@/test/fixtures";
 import { renderWithProviders } from "@/test/render";
 import { AppShell } from "./app-shell";
 
@@ -18,6 +19,10 @@ vi.mock("@/features/notifications/api", () => ({
   markRead: vi.fn(),
   markAllRead: vi.fn(),
 }));
+vi.mock("@/features/members/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/features/members/api")>()),
+  fetchOrgUnits: vi.fn(),
+}));
 vi.mock("@/features/team/api", () => ({ fetchReportingRights: vi.fn() }));
 vi.mock("@/features/workflow/api", () => ({ fetchWorkMe: vi.fn() }));
 vi.mock("@/i18n/navigation", async (importOriginal) => ({
@@ -25,6 +30,12 @@ vi.mock("@/i18n/navigation", async (importOriginal) => ({
   useRouter: () => router,
   usePathname: () => address.page,
 }));
+
+const UNITS = [
+  unit(2, "Executive Bureau", { code: "executive-bureau" }),
+  unit(3, "Operations & Partnerships Department", { code: "dept-operations" }),
+  unit(12, "Câblage", { code: "ops-cabling", parent: 3 }),
+];
 
 function renderShell() {
   return renderWithProviders(
@@ -46,7 +57,35 @@ describe("AppShell", () => {
       sets_budgets: false,
       current_season: null,
     });
+    vi.mocked(fetchOrgUnits).mockReset().mockResolvedValue(UNITS);
     address.page = "/";
+  });
+
+  it("shows the member's own car in the top bar of the home page, the section's elsewhere", async () => {
+    const cable = unit(12, "Câblage", { code: "ops-cabling", parent: 3 });
+    vi.mocked(fetchMe).mockResolvedValue(me({ memberships: [membership(cable, role(1, "Member"))] }));
+    const home = renderShell();
+    const bar = () => screen.getByRole("banner");
+    // A team wears the livery of the department above it.
+    await waitFor(() => expect(within(bar()).getByText("Alpine")).toBeInTheDocument());
+    expect(bar().querySelector("img[src*='alpine-car']")).not.toBeNull();
+    home.unmount();
+
+    address.page = "/meetings";
+    renderShell();
+    expect(await within(bar()).findByText("McLaren")).toBeInTheDocument();
+    expect(within(bar()).queryByText("Alpine")).not.toBeInTheDocument();
+  });
+
+  it("shows no car on the home page before the member's is known, then the Ferrari to the Bureau", async () => {
+    let answer: (units: typeof UNITS) => void = () => undefined;
+    vi.mocked(fetchOrgUnits).mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    vi.mocked(fetchMe).mockResolvedValue(me({ memberships: [membership(UNITS[0], role(1, "President"))] }));
+    renderShell();
+    await screen.findByRole("button", { name: /^Notifications/ });
+    expect(screen.getByRole("banner").querySelector("img[src*='-car']")).toBeNull();
+    answer(UNITS);
+    expect(await within(screen.getByRole("banner")).findByText("Ferrari")).toBeInTheDocument();
   });
 
   it("shows the dashboard in the menu only to who may see it", async () => {

@@ -2,15 +2,20 @@ import { screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fetchMe } from "@/features/auth/api";
 import { fetchMeetings } from "@/features/meetings/api";
+import { fetchOrgUnits } from "@/features/members/api";
 import { fetchProjects } from "@/features/work/api";
 import { fetchWorkDashboard } from "@/features/workflow/api";
 import { dashboard, deliverable } from "@/features/workflow/hub/hub-fixtures";
 import { ApiError } from "@/lib/api/errors";
-import { me, meeting, project } from "@/test/fixtures";
+import { me, meeting, membership, project, role, unit } from "@/test/fixtures";
 import { renderWithProviders } from "@/test/render";
 import { HomeDashboard } from "./home-dashboard";
 
 vi.mock("@/features/auth/api", () => ({ fetchMe: vi.fn() }));
+vi.mock("@/features/members/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/features/members/api")>()),
+  fetchOrgUnits: vi.fn(),
+}));
 vi.mock("@/features/work/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/features/work/api")>()),
   fetchProjects: vi.fn(),
@@ -39,6 +44,7 @@ function myWork() {
 describe("HomeDashboard", () => {
   beforeEach(() => {
     vi.mocked(fetchMe).mockResolvedValue(me());
+    vi.mocked(fetchOrgUnits).mockReset().mockResolvedValue([]);
     vi.mocked(fetchWorkDashboard).mockReset().mockResolvedValue(myWork());
     vi.mocked(fetchProjects).mockReset().mockResolvedValue([]);
     vi.mocked(fetchMeetings)
@@ -73,6 +79,24 @@ describe("HomeDashboard", () => {
     expect(mine.getByText("Monoplace 2027", { selector: "a[href$='/3'] bdi" })).toBeInTheDocument();
     expect(screen.getByText("Livrables ouverts").closest("a")).toHaveTextContent("3");
     expect(screen.getByText("Bloqués").closest("a")).toHaveTextContent("1");
+  });
+
+  it("says in words which deliverables are late, and gives their whole deadline", async () => {
+    renderWithProviders(<HomeDashboard />);
+    const late = await screen.findByRole("link", { name: /Boîtier et fixations/ });
+    expect(late).toHaveTextContent("En retard");
+    expect(late).toHaveTextContent("10 janvier 2026");
+    expect(screen.getByRole("link", { name: /Banc d'essai/ })).not.toHaveTextContent("En retard");
+  });
+
+  it("puts the member in front of the car of their department, whose unit it names", async () => {
+    const operations = unit(3, "Operations & Partnerships Department", { code: "dept-operations" });
+    vi.mocked(fetchOrgUnits).mockResolvedValue([operations]);
+    vi.mocked(fetchMe).mockResolvedValue(me({ memberships: [membership(operations, role(1, "Member"))] }));
+    const { container } = renderWithProviders(<HomeDashboard />);
+    expect(await screen.findByText("Operations & Partnerships Department")).toBeInTheDocument();
+    expect(container.querySelector("img[src*='alpine-car']")).not.toBeNull();
+    expect(container.querySelector("img[src*='ferrari-car']")).toBeNull();
   });
 
   it("averages the progress of the active projects that have work planned", async () => {

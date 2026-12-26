@@ -41,7 +41,7 @@ export function StatStrip({ label, stats, className }: { label: string; stats: S
             <span className="flex min-h-5 items-start justify-between gap-2">
               <span className="eyebrow">{name}</span>
               {icon ? (
-                <span className="shrink-0 text-subtle [&>svg]:size-5" aria-hidden="true">
+                <span className="hidden shrink-0 text-subtle xl:block [&>svg]:size-5" aria-hidden="true">
                   {icon}
                 </span>
               ) : null}

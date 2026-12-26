@@ -21,16 +21,29 @@ export function CarStage({ livery, size = "card", className, children }: CarStag
   const hero = size === "hero";
   return (
     <div
-      className={cn("relative isolate overflow-hidden bg-navy text-white", hero && "rounded-lg", className)}
+      className={cn(
+        "relative isolate overflow-hidden bg-navy text-white",
+        hero && "rounded-lg shadow-card-hover",
+        className,
+      )}
       style={{ "--stage-color": livery.color, "--stage-shade": livery.shade } as CSSProperties}
     >
       <span className="car-stage-light absolute inset-0 -z-10" aria-hidden="true" />
       <span className="carbon absolute inset-0 -z-10" aria-hidden="true" />
       {hero ? (
-        <span
-          className="absolute inset-x-0 bottom-0 -z-10 h-16 border-t border-white/10 bg-linear-to-b from-white/10 to-black/30"
-          aria-hidden="true"
-        />
+        <span className="pointer-events-none absolute inset-0 -z-10" aria-hidden="true">
+          <span className="beam absolute inset-0" />
+          <span className="absolute end-24 -top-4 h-8 w-1/2 rounded-[50%] bg-white/50 blur-2xl" />
+          <Image
+            src="/racing/circuit-grey.svg"
+            alt=""
+            width={630}
+            height={201}
+            className="absolute end-4 top-3 hidden w-1/2 opacity-60 md:block"
+          />
+          <span className="absolute inset-x-0 bottom-0 h-16 border-t border-white/10 bg-linear-to-b from-white/10 to-black/30" />
+          <span className="checker absolute end-0 top-0 h-3 w-24 opacity-50" />
+        </span>
       ) : (
         <span className="absolute inset-x-0 bottom-0 h-[3px]" style={{ background: livery.color }} aria-hidden="true" />
       )}

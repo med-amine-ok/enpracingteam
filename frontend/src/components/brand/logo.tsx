@@ -29,7 +29,7 @@ export function Logo({ tone = "dark", className }: LogoProps) {
       <span className="leading-none" dir="ltr">
         <span
           className={cn(
-            "block font-display text-lg font-extrabold tracking-wider uppercase",
+            "heading block text-lg leading-none font-extrabold tracking-wider whitespace-nowrap",
             tone === "light" ? "text-white" : "text-navy",
           )}
         >
@@ -37,8 +37,8 @@ export function Logo({ tone = "dark", className }: LogoProps) {
         </span>
         <span
           className={cn(
-            "mt-0.5 block text-2xs font-semibold tracking-[0.3em] uppercase",
-            tone === "light" ? "text-white/50" : "text-muted",
+            "mt-0.5 block text-2xs font-semibold tracking-[0.28em] uppercase",
+            tone === "light" ? "text-steel-dim" : "text-muted",
           )}
         >
           ERP
@@ -56,7 +56,7 @@ export function LogoFull({ tone = "dark", className }: LogoProps) {
       alt="ENP Racing Team"
       width={600}
       height={tone === "light" ? 475 : 459}
-      priority
+      loading="eager"
       className={cn("h-auto w-36", className)}
     />
   );

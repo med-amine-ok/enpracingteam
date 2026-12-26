@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { liveryKeyOfUnit, liveryOfMemberships, type UnitInTree } from "./livery";
+import { liveryKeyOfUnit, liveryOfMemberships, mainMembership, type UnitInTree } from "./livery";
 
 const UNITS: UnitInTree[] = [
   { id: 1, code: "enp-racing-team", parent: null },
@@ -26,6 +26,17 @@ describe("liveryKeyOfUnit", () => {
     expect(liveryKeyOfUnit("media-photo", UNITS)).toBe("medias");
     expect(liveryKeyOfUnit("media-photo-drones", UNITS)).toBe("medias");
     expect(liveryKeyOfUnit("executive-bureau", UNITS)).toBe("team");
+  });
+});
+
+describe("mainMembership", () => {
+  it("is the main one among those of today, else the first of them", () => {
+    const over = { is_primary: true, end_date: "2026-01-01", org_unit: { code: "dept-projet" } };
+    const media = { org_unit: { code: "dept-media" } };
+    const main = { is_primary: true, start_date: "2026-01-01", org_unit: { code: "dept-operations" } };
+    expect(mainMembership([over, media, main], "2026-10-23")).toBe(main);
+    expect(mainMembership([over, media], "2026-10-23")).toBe(media);
+    expect(mainMembership([over], "2026-10-23")).toBeUndefined();
   });
 });
 

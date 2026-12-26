@@ -6,20 +6,36 @@ type CardProps = {
   description?: string;
   /** Shown at the end of the title line (a button, a count…). */
   action?: ReactNode;
+  /** Beside the title (how many are late…). */
+  badge?: ReactNode;
+  /** A list that runs from edge to edge: a line under the title, and no padding around the content. */
+  flush?: boolean;
   className?: string;
   children: ReactNode;
 };
 
-export function Card({ title, description, action, className, children }: CardProps) {
+export function Card({ title, description, action, badge, flush, className, children }: CardProps) {
   return (
-    <section className={cn("rounded-lg border border-line bg-surface p-5 shadow-card sm:p-6", className)}>
+    <section
+      className={cn(
+        "rounded-lg border border-line bg-surface shadow-card",
+        flush ? "overflow-hidden" : "p-5 sm:p-6",
+        className,
+      )}
+    >
       {title ? (
-        <header className="mb-4 flex items-start justify-between gap-3">
-          <div className="space-y-1">
+        <header
+          className={cn(
+            "flex justify-between gap-3",
+            flush ? "min-h-12 flex-wrap items-center border-b border-line px-4 py-2.5 sm:px-5" : "mb-4 items-start",
+          )}
+        >
+          <div className={cn(badge ? "flex flex-wrap items-center gap-x-3 gap-y-1" : "space-y-1")}>
             <h2 className="heading flex items-center gap-2.5 text-lg leading-tight font-bold tracking-wide text-navy">
               <span className="heading-mark" aria-hidden="true" />
               {title}
             </h2>
+            {badge}
             {description ? <p className="text-sm text-muted">{description}</p> : null}
           </div>
           {action}

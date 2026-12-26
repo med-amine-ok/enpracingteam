@@ -11,6 +11,8 @@
   --color-navy-800: #1b3040;
   --color-navy-700: #26405a;
   --color-navy-950: #0a151e; /* the darkest: where the car areas and the menu start */
+  --color-steel: #c3ccd4; /* text on night blue: 9.8:1 */
+  --color-steel-dim: #93a0ab; /* labels and icons on night blue: 5.4:1 at least */
   --color-racing: #be1e2d;
   --color-racing-hover: #a31926;
   --color-racing-strong: #8f1622;
@@ -123,6 +125,33 @@ html[lang="ar"] {
 
   .checker {
     background: conic-gradient(#fff 25%, transparent 0 50%, #fff 0 75%, transparent 0) 0 0 / 12px 12px;
+  }
+
+  /* A slanted tile behind an icon. */
+  .slant {
+    clip-path: polygon(16% 0, 100% 0, 84% 100%, 0 100%);
+  }
+
+  /* Two bands of light across a dark area. */
+  .beam {
+    background: linear-gradient(
+      105deg,
+      transparent 57%,
+      rgb(255 255 255 / 0.055) 57% 60%,
+      transparent 60% 62%,
+      rgb(255 255 255 / 0.04) 62% 70%,
+      transparent 70%
+    );
+  }
+
+  /* The entry of the page shown, in the side menu. */
+  .menu-current {
+    background: linear-gradient(100deg, var(--color-racing), rgb(190 30 45 / 0.4) 70%, transparent);
+    clip-path: polygon(0 0, 100% 0, calc(100% - 9px) 100%, 0 100%);
+  }
+
+  html[dir="rtl"] .menu-current {
+    transform: scaleX(-1);
   }
 
   /* The garage behind a car (components/ui/car-stage): night blue, lit in the department's colour. */
