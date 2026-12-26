@@ -94,7 +94,7 @@ export function StepDepartments({
         <div className="space-y-2 rounded-lg border border-navy/30 bg-navy/5 p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <Shield className="size-4 text-racing" aria-hidden="true" />
+              <Shield className="size-4 text-subtle" aria-hidden="true" />
               <span className="text-sm font-semibold text-navy">{teamBoardDepts[0].name}</span>
               {teamBoardDepts[0].short_name ? (
                 <span className="text-xs text-muted">({teamBoardDepts[0].short_name})</span>
@@ -124,7 +124,7 @@ export function StepDepartments({
       ) : existingChildDepts.length > 0 ? (
         <div className="space-y-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-xs font-semibold tracking-wider text-muted uppercase">
+            <p className="text-sm font-semibold text-ink">
               {tW("existingChildDeptsForTeam", { team: owningExisting?.name ?? "" })}
             </p>
             <div className="flex flex-wrap gap-2">
@@ -172,7 +172,7 @@ export function StepDepartments({
                 >
                   <input
                     type="checkbox"
-                    className="mt-1"
+                    className="mt-0.5 size-4 shrink-0 accent-navy"
                     checked={checked}
                     onChange={() =>
                       onChange({
@@ -213,7 +213,7 @@ export function StepDepartments({
 
       {/* Add New Child Technical Departments (both existing-team and new-team modes) */}
       <div className="space-y-3 border-t border-line pt-4">
-        <p className="text-xs font-semibold tracking-wider text-muted uppercase">{tW("addNewDepartmentsTitle")}</p>
+        <p className="text-sm font-semibold text-ink">{tW("addNewDepartmentsTitle")}</p>
         {basics.hierarchy_role === "part" ? <p className="text-xs text-muted">{tW("newDeptInProgramHint")}</p> : null}
         <div className="grid gap-2.5 sm:grid-cols-3">
           <div className="sm:col-span-2">
@@ -235,7 +235,11 @@ export function StepDepartments({
             onChange={(e) => setNewDeptShort(e.target.value)}
           />
         </div>
-        {nameTaken ? <p className="text-xs text-racing">{tW("deptNameTaken", { name: newDeptName.trim() })}</p> : null}
+        {nameTaken ? (
+          <p className="text-xs font-semibold text-racing-strong">
+            {tW("deptNameTaken", { name: newDeptName.trim() })}
+          </p>
+        ) : null}
         <Button type="button" variant="secondary" size="sm" disabled={!wanted || nameTaken} onClick={addNewDepartment}>
           <Plus className="size-4" aria-hidden="true" />
           {tW("addChildDept")}
@@ -255,7 +259,7 @@ export function StepDepartments({
                 </div>
                 <button
                   type="button"
-                  className="inline-flex items-center gap-1 text-xs font-medium text-racing hover:underline"
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-muted hover:text-racing-strong hover:underline"
                   onClick={() =>
                     onChange({
                       ...childDeptsStep,

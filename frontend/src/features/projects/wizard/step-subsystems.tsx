@@ -219,9 +219,7 @@ export function StepSubsystems({
       {orgStep.mode === "existing" && existingByDept.size > 0 ? (
         <div className="space-y-3">
           <div>
-            <h3 className="text-xs font-semibold tracking-wider text-muted uppercase">
-              {tW("existingSubsystemsPickerTitle")}
-            </h3>
+            <h3 className="text-sm font-semibold text-ink">{tW("existingSubsystemsPickerTitle")}</h3>
             <p className="mt-0.5 text-xs text-muted">{tW("existingSubsystemsPickerHint")}</p>
           </div>
           <div className="space-y-3">
@@ -379,7 +377,7 @@ export function StepSubsystems({
 
       {/* 2. Add New Subsystem Form */}
       <div className="space-y-3 border-t border-line pt-4">
-        <h3 className="text-xs font-semibold tracking-wider text-muted uppercase">{tW("addSubsystem")}</h3>
+        <h3 className="text-sm font-semibold text-ink">{tW("addSubsystem")}</h3>
         {participatingDepts.length === 0 ? (
           <Alert tone="info">{tW("selectDeptBeforeSubsystems")}</Alert>
         ) : (
@@ -426,7 +424,9 @@ export function StepSubsystems({
               </SelectField>
             </div>
             {newNameTaken ? (
-              <p className="text-xs text-racing">{tW("subsystemNameTaken", { name: newSubName.trim() })}</p>
+              <p className="text-xs font-semibold text-racing-strong">
+                {tW("subsystemNameTaken", { name: newSubName.trim() })}
+              </p>
             ) : null}
             <Button
               type="button"
@@ -445,8 +445,8 @@ export function StepSubsystems({
       {/* 3. Unified Project Subsystems List (with Department + Lifecycle Display/Config) */}
       <div className="space-y-3 border-t border-line pt-4">
         <div className="flex items-center justify-between">
-          <h3 className="flex items-center gap-2 text-xs font-semibold tracking-wider text-muted uppercase">
-            <Layers className="size-3.5 text-racing" aria-hidden="true" />
+          <h3 className="flex items-center gap-2 text-sm font-semibold text-ink">
+            <Layers className="size-3.5 text-subtle" aria-hidden="true" />
             {tW("allProjectSubsystemsTitle", { count: String(totalCount) })}
           </h3>
         </div>
@@ -470,7 +470,7 @@ export function StepSubsystems({
                     </div>
                     <button
                       type="button"
-                      className="inline-flex items-center gap-1 text-xs font-medium text-racing hover:underline"
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-muted hover:text-racing-strong hover:underline"
                       onClick={() => src && toggleExistingSubsystem(src, sel.org_unit_ref)}
                     >
                       <Trash2 className="size-3.5" aria-hidden="true" />
@@ -491,7 +491,7 @@ export function StepSubsystems({
                             {st.step_order}. {st.name}
                           </span>
                           {st.is_validation_step ? (
-                            <ShieldCheck className="size-3 text-racing" aria-label={tW("validationGateBadge")} />
+                            <ShieldCheck className="size-3 text-subtle" aria-label={tW("validationGateBadge")} />
                           ) : null}
                         </span>
                       ))}
@@ -534,7 +534,7 @@ export function StepSubsystems({
                       </Button>
                       <button
                         type="button"
-                        className="inline-flex items-center gap-1 text-xs font-medium text-racing hover:underline"
+                        className="inline-flex items-center gap-1 text-xs font-semibold text-muted hover:text-racing-strong hover:underline"
                         onClick={() => removeNewSubsystem(ns.temp_id)}
                       >
                         <Trash2 className="size-3.5" aria-hidden="true" />
@@ -669,11 +669,21 @@ function NewSubsystemLifecycleEditor({
     <div className="space-y-3 rounded-lg border border-line bg-canvas/50 p-3">
       <div className="flex flex-wrap gap-3">
         <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-ink">
-          <input type="radio" checked={spec.mode === "default"} onChange={() => setMode("default")} />
+          <input
+            type="radio"
+            className="size-4 shrink-0 accent-navy"
+            checked={spec.mode === "default"}
+            onChange={() => setMode("default")}
+          />
           <span>{tW("lifecycleModeDefault")}</span>
         </label>
         <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-ink">
-          <input type="radio" checked={spec.mode === "custom"} onChange={() => setMode("custom")} />
+          <input
+            type="radio"
+            className="size-4 shrink-0 accent-navy"
+            checked={spec.mode === "custom"}
+            onChange={() => setMode("custom")}
+          />
           <span>{tW("lifecycleModeCustom")}</span>
         </label>
       </div>
@@ -688,7 +698,7 @@ function NewSubsystemLifecycleEditor({
               <span>
                 {idx + 1}. {s.name}
               </span>
-              {s.is_validation_step ? <ShieldCheck className="size-3 text-racing" aria-hidden="true" /> : null}
+              {s.is_validation_step ? <ShieldCheck className="size-3 text-subtle" aria-hidden="true" /> : null}
             </span>
           ))}
         </div>
@@ -696,7 +706,7 @@ function NewSubsystemLifecycleEditor({
         <div className="space-y-3">
           {/* Toggle standard template steps */}
           <div className="space-y-1.5">
-            <p className="text-2xs font-semibold text-muted uppercase">{tW("lifecycleStandardTemplates")}</p>
+            <p className="text-xs font-semibold text-muted">{tW("lifecycleStandardTemplates")}</p>
             <div className="flex flex-wrap gap-1.5">
               {bootstrap.lifecycle_steps.map((tmpl) => {
                 const active = spec.selected_steps.some((s) => s.lifecycle_step_id === tmpl.id);
@@ -720,9 +730,9 @@ function NewSubsystemLifecycleEditor({
 
           {/* Ordered selected steps with reorder + validation gate toggle */}
           <div className="space-y-1.5">
-            <p className="text-2xs font-semibold text-muted uppercase">{tW("lifecycleOrderedSteps")}</p>
+            <p className="text-xs font-semibold text-muted">{tW("lifecycleOrderedSteps")}</p>
             {spec.selected_steps.length === 0 ? (
-              <p className="text-xs text-racing">{tW("lifecycleAtLeastOneStep")}</p>
+              <p className="text-xs font-semibold text-racing-strong">{tW("lifecycleAtLeastOneStep")}</p>
             ) : (
               <ol className="space-y-1.5">
                 {spec.selected_steps.map((entry, idx) => {
@@ -747,7 +757,7 @@ function NewSubsystemLifecycleEditor({
                           onClick={() => toggleValidationOverride(idx)}
                           className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-2xs ${
                             effVal
-                              ? "border-racing bg-racing/10 font-semibold text-racing"
+                              ? "border-navy bg-navy/5 font-semibold text-navy"
                               : "border-line text-muted hover:text-ink"
                           }`}
                         >
@@ -776,7 +786,7 @@ function NewSubsystemLifecycleEditor({
                           type="button"
                           onClick={() => removeStepAt(idx)}
                           aria-label={tW("removeItem")}
-                          className="rounded border border-line p-1 text-racing hover:bg-racing/10"
+                          className="rounded border border-line p-1 text-muted hover:border-racing/40 hover:text-racing-strong"
                         >
                           <Trash2 className="size-3" aria-hidden="true" />
                         </button>
@@ -806,6 +816,7 @@ function NewSubsystemLifecycleEditor({
             <label className="flex items-center gap-1.5 pb-2 text-xs text-ink">
               <input
                 type="checkbox"
+                className="size-4 shrink-0 accent-navy"
                 checked={customValidation}
                 onChange={(e) => setCustomValidation(e.target.checked)}
               />

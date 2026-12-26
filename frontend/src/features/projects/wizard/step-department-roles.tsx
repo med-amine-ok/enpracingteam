@@ -110,7 +110,7 @@ export function StepDepartmentRoles({
                           <button
                             type="button"
                             aria-label={tW("removeNamed", { name: r.name })}
-                            className="ms-auto inline-flex items-center gap-1 text-xs font-medium text-racing hover:underline"
+                            className="ms-auto inline-flex items-center gap-1 text-xs font-semibold text-muted hover:text-racing-strong hover:underline"
                             onClick={() =>
                               onChange({
                                 ...rolesStep,
@@ -236,7 +236,7 @@ function NewRoleForm({
 
   return (
     <div className="space-y-4 border-t border-line pt-4">
-      <h3 className="text-xs font-semibold tracking-wider text-muted uppercase">{tW("createScopedRoleTitle")}</h3>
+      <h3 className="text-sm font-semibold text-ink">{tW("createScopedRoleTitle")}</h3>
       <div className="grid gap-3 sm:grid-cols-2">
         <TextField
           label={tW("roleTitle")}
@@ -258,7 +258,9 @@ function NewRoleForm({
           ))}
         </SelectField>
       </div>
-      {nameTaken ? <p className="text-xs text-racing">{tW("roleNameTaken", { name: wanted })}</p> : null}
+      {nameTaken ? (
+        <p className="text-xs font-semibold text-racing-strong">{tW("roleNameTaken", { name: wanted })}</p>
+      ) : null}
       <fieldset className="space-y-2">
         <legend className="text-sm font-medium text-ink">{tW("roleTypeQuestion")}</legend>
         <div className="grid gap-2 sm:grid-cols-3">
@@ -276,8 +278,8 @@ function NewRoleForm({
               >
                 <input
                   type="radio"
+                  className="mt-0.5 size-4 shrink-0 accent-navy"
                   name={radioName}
-                  className="mt-1"
                   checked={on}
                   disabled={Boolean(reason)}
                   onChange={() => setType(roleType)}

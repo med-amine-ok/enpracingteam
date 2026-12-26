@@ -1,13 +1,14 @@
 "use client";
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Crown, ExternalLink, Plus, Trash2 } from "lucide-react";
+import { Crown, ExternalLink, Plus, Trash2, Users } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useState, type FormEvent } from "react";
 import { Alert } from "@/components/ui/alert";
 import { Avatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
 import { SelectField } from "@/components/ui/select-field";
 import { TextField } from "@/components/ui/text-field";
 import { useMembers, useOrgUnits, useRoles } from "@/features/members/use-members";
@@ -99,18 +100,23 @@ export function ProjectTeamPanel({ project }: { project: ProjectDetail }) {
       {project.can_manage_team ? (
         <div className="space-y-3">
           {!showAdd ? (
-            <Button type="button" size="sm" onClick={() => setShowAdd(true)}>
-              <Plus className="size-4" aria-hidden="true" />
-              {t("teamAddTitle")}
-            </Button>
+            <div className="flex justify-end">
+              <Button type="button" size="sm" onClick={() => setShowAdd(true)}>
+                <Plus className="size-4" aria-hidden="true" />
+                {t("teamAddTitle")}
+              </Button>
+            </div>
           ) : (
             <form
               onSubmit={onSubmit}
-              className="space-y-4 rounded-xl border border-line bg-surface p-4 shadow-xs"
+              className="space-y-4 rounded-lg border border-line bg-surface p-4 shadow-card sm:p-5"
               aria-label={t("teamAddTitle")}
             >
-              <h3 className="text-sm font-semibold text-ink">{t("teamAddTitle")}</h3>
-              <div className="grid gap-3 sm:grid-cols-2">
+              <h2 className="heading flex items-center gap-2.5 text-lg leading-tight font-bold tracking-wide text-navy">
+                <span className="heading-mark" aria-hidden="true" />
+                {t("teamAddTitle")}
+              </h2>
+              <div className="grid gap-4 sm:grid-cols-2">
                 <SelectField
                   label={t("teamMemberLabel")}
                   required
@@ -173,12 +179,22 @@ export function ProjectTeamPanel({ project }: { project: ProjectDetail }) {
               {canDesignatePm ? (
                 <div className="space-y-2 text-sm text-ink">
                   <label className="flex items-center gap-2">
-                    <input type="checkbox" checked={isPm} onChange={(e) => setIsPm(e.target.checked)} />
+                    <input
+                      type="checkbox"
+                      className="size-4 accent-navy"
+                      checked={isPm}
+                      onChange={(e) => setIsPm(e.target.checked)}
+                    />
                     <span>{t("teamIsPmLabel")}</span>
                   </label>
                   {isPm && project.project_manager ? (
-                    <label className="flex items-center gap-2 ps-5 text-xs text-muted">
-                      <input type="checkbox" checked={replacePm} onChange={(e) => setReplacePm(e.target.checked)} />
+                    <label className="flex items-center gap-2 ps-6 text-sm text-muted">
+                      <input
+                        type="checkbox"
+                        className="size-4 accent-navy"
+                        checked={replacePm}
+                        onChange={(e) => setReplacePm(e.target.checked)}
+                      />
                       <span>{t("teamReplacePmLabel")}</span>
                     </label>
                   ) : null}
@@ -202,27 +218,27 @@ export function ProjectTeamPanel({ project }: { project: ProjectDetail }) {
       {removeMutation.isError ? <Alert tone="error">{errorText(removeMutation.error, tErrors)}</Alert> : null}
 
       {project.team.length === 0 ? (
-        <p className="text-sm text-muted">{t("noTeam")}</p>
+        <EmptyState icon={<Users />} title={t("noTeam")} />
       ) : (
         <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {project.team.map((row) => (
             <li
               key={row.id}
-              className="flex flex-col justify-between gap-3 rounded-xl border border-line bg-surface p-3 shadow-xs"
+              className="flex flex-col justify-between gap-3 rounded-lg border border-line bg-surface p-4 shadow-card"
             >
               <div className="flex items-start gap-3">
                 <Avatar firstName={row.member.first_name} lastName={row.member.last_name} seed={row.member.id} />
                 <div className="min-w-0 flex-1 space-y-1 text-sm leading-tight">
-                  <span className="block truncate font-medium text-ink">
+                  <span className="block font-semibold break-words text-navy">
                     {row.member.first_name} {row.member.last_name}
                   </span>
                   {row.role_ref?.name || row.role ? (
-                    <span className="block truncate text-xs text-muted">{row.role_ref?.name || row.role}</span>
+                    <bdi className="block text-xs text-muted">{row.role_ref?.name || row.role}</bdi>
                   ) : null}
                   <div className="flex flex-wrap gap-1 pt-0.5">
                     {row.is_from_part && row.source_project ? (
                       <Link href={`/projects/${row.source_project.id}`}>
-                        <Badge tone="warning">{t("fromPartBadge", { part: row.source_project.name })}</Badge>
+                        <Badge tone="neutral">{t("fromPartBadge", { part: row.source_project.name })}</Badge>
                       </Link>
                     ) : null}
                     {row.is_project_manager ? (
@@ -243,13 +259,13 @@ export function ProjectTeamPanel({ project }: { project: ProjectDetail }) {
                 <div className="flex justify-end border-t border-line/60 pt-2">
                   <Link
                     href={`/projects/${row.source_project.id}?tab=team`}
-                    className="inline-flex items-center gap-1 text-xs font-medium text-navy hover:underline"
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-navy hover:text-racing"
                   >
                     <span>{t("manageOnPart", { part: row.source_project.name })}</span>
                     <ExternalLink className="size-3" aria-hidden="true" />
                   </Link>
                 </div>
-              ) : project.can_manage_team ? (
+              ) : project.can_manage_team && (!row.is_project_manager || project.status === "planned") ? (
                 <div className="flex flex-wrap justify-end gap-2 border-t border-line/60 pt-2">
                   {canDesignatePm && !row.is_project_manager ? (
                     <Button

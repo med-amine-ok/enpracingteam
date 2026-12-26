@@ -461,7 +461,7 @@ export function StepMembersAssignments({
         ) : null}
 
         <div className="space-y-2 rounded-lg border border-line bg-canvas/50 p-4">
-          <p className="text-xs font-semibold tracking-wider text-muted uppercase">{tW("liveCoverageTitle")}</p>
+          <p className="text-sm font-semibold text-ink">{tW("liveCoverageTitle")}</p>
           <div className="flex flex-wrap gap-1.5">
             {deptCoverage.map(({ dept, hasHead, hasMember }) => {
               const ok = hasHead && hasMember;
@@ -491,7 +491,7 @@ export function StepMembersAssignments({
       </div>
 
       {/* 2. Find & Add Existing ENP Racing Team Members OR Invite New Members */}
-      <div className="space-y-4 rounded-xl border border-line bg-canvas/30 p-4">
+      <div className="space-y-4 rounded-lg border border-line bg-canvas/30 p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2">
             {suggestedMemberIds.size > 0 ? (
@@ -528,7 +528,7 @@ export function StepMembersAssignments({
         {/* Quick 1-click load existing department head + members & parent Program team */}
         {chosenExistingDeptIds.size > 0 ? (
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-2xs font-semibold text-muted uppercase">{tW("quickLoadDeptTeam")}:</span>
+            <span className="text-xs font-semibold text-muted">{tW("quickLoadDeptTeam")}:</span>
             {participatingDepts
               .filter((d) => !d.is_new && typeof d.ref === "number")
               .map((dept) => {
@@ -598,7 +598,7 @@ export function StepMembersAssignments({
               ) : null}
             </div>
             {emailCheck && emailCheck.existing.length > 0 ? (
-              <div className="space-y-1.5 rounded-md border border-racing/30 bg-racing/5 p-2.5 text-xs">
+              <div className="space-y-1.5 rounded-md border border-warning/25 bg-warning-soft p-2.5 text-xs">
                 {emailCheck.existing.map((hit) => {
                   const matchedMember = memberById.get(hit.member_id);
                   return (
@@ -749,8 +749,8 @@ export function StepMembersAssignments({
 
       {/* 3. Added Project Roster & Multi-Role / Multi-Subsystem / Multi-Department Assignments */}
       <div className="space-y-3 border-t border-line pt-4">
-        <h3 className="flex items-center gap-2 text-xs font-semibold tracking-wider text-muted uppercase">
-          <Users className="size-3.5 text-racing" aria-hidden="true" />
+        <h3 className="flex items-center gap-2 text-sm font-semibold text-ink">
+          <Users className="size-3.5 text-subtle" aria-hidden="true" />
           {tW("projectRosterTitle", { count: String(rosterCards.length) })}
         </h3>
 
@@ -810,7 +810,7 @@ export function StepMembersAssignments({
                       </Button>
                       <button
                         type="button"
-                        className="inline-flex items-center gap-1 text-xs font-medium text-racing hover:underline"
+                        className="inline-flex items-center gap-1 text-xs font-semibold text-muted hover:text-racing-strong hover:underline"
                         onClick={() => removeMemberFromProject(card.ref)}
                       >
                         <Trash2 className="size-3.5" aria-hidden="true" />
@@ -835,7 +835,7 @@ export function StepMembersAssignments({
                           <button
                             type="button"
                             aria-label={tW("removeItem")}
-                            className="text-racing hover:opacity-75"
+                            className="text-muted hover:text-racing-strong"
                             onClick={() => {
                               onChange({
                                 ...ma,

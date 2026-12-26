@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { CalendarRange, Copy, GitBranch, Layers, Link2, Plus, Trash2, UserRound, Users, Zap } from "lucide-react";
+import { ClipboardList, Copy, Layers, Link2, Plus, Trash2, UserRound, Users, Zap } from "lucide-react";
 import { useFormatter, useLocale, useTranslations } from "next-intl";
 import { useParams, useSearchParams } from "next/navigation";
 import { useState, type KeyboardEvent } from "react";
@@ -9,9 +9,14 @@ import { Alert } from "@/components/ui/alert";
 import { Avatar } from "@/components/ui/avatar";
 import { BackLink } from "@/components/ui/back-link";
 import { Badge } from "@/components/ui/badge";
+import { Button, buttonClassName } from "@/components/ui/button";
+import { CarStage } from "@/components/ui/car-stage";
 import { Card, LinesPlaceholder } from "@/components/ui/card";
+import { EmptyState } from "@/components/ui/empty-state";
+import { LiveryLogo } from "@/components/ui/livery-logo";
+import { PageShell } from "@/components/ui/page-shell";
 import { tabBarClassName, tabClassName } from "@/components/ui/page-tabs";
-import { SelectField } from "@/components/ui/select-field";
+import { useOrgUnits, useUnitLivery } from "@/features/members/use-members";
 import {
   PROJECT_STATUSES,
   SUBSYSTEM_STATUSES,
@@ -32,19 +37,19 @@ import {
   ProjectTypeBadge,
   SubsystemStatusBadge,
 } from "@/features/work/badges";
-import { LifecycleSteps, ProgressBar } from "@/features/work/lifecycle-steps";
-import { progressOf } from "./project-roadmap";
+import { LifecycleSteps } from "@/features/work/lifecycle-steps";
 import { refreshWork, useProject, useSubsystems } from "@/features/work/queries";
 import { WorkOrdersTable } from "@/features/workflow/orders/work-orders-list";
 import { useProjectOverview } from "@/features/workflow/queries";
+import { DepartmentName } from "@/features/workflow/rows";
+import { Fact, SummaryCard } from "@/features/workflow/summary-card";
 import { Link, useRouter } from "@/i18n/navigation";
 import { getDirection } from "@/i18n/routing";
 import { ApiError } from "@/lib/api/errors";
 import { errorText } from "@/lib/error-text";
-import { Button, buttonClassName } from "@/components/ui/button";
-import { useOrgUnits } from "@/features/members/use-members";
 import { CloneBlueprintModal } from "@/features/subsystems/clone-blueprint-modal";
 import { DepartmentsField, departmentChoices, programDepartmentChoices } from "./departments-field";
+import { progressOf } from "./project-roadmap";
 import { ProjectTeamPanel } from "./project-team-panel";
 
 type Tab = "work" | "subsystems" | "team";
@@ -66,10 +71,10 @@ export function ProjectView() {
 
   if (project.isError) {
     return (
-      <div className="mx-auto max-w-6xl space-y-4">
+      <PageShell>
         <BackToProjects />
         <Alert tone="error">{errorText(project.error, tErrors)}</Alert>
-      </div>
+      </PageShell>
     );
   }
   if (!project.data) {
@@ -109,8 +114,7 @@ export function ProjectView() {
   }
 
   return (
-    <div className="mx-auto max-w-7xl space-y-6">
-      <BackToProjects />
+    <PageShell>
       <ProjectHeader project={data} />
       <div role="tablist" aria-label={t("sections")} className={tabBarClassName}>
         {tabs.map(({ key, label }) => (
@@ -135,7 +139,7 @@ export function ProjectView() {
         {tab === "subsystems" ? <ProjectSubsystems project={data} /> : null}
         {tab === "team" ? <ProjectTeamPanel project={data} /> : null}
       </div>
-    </div>
+    </PageShell>
   );
 }
 
@@ -146,20 +150,23 @@ function BackToProjects() {
 
 function ProjectPlaceholder() {
   return (
-    <div className="mx-auto max-w-7xl space-y-6" aria-hidden="true">
-      <div className="h-5 w-32 animate-pulse rounded bg-line" />
+    <PageShell>
+      <div className="h-5 w-32 animate-pulse rounded bg-line" aria-hidden="true" />
+      <div className="h-52 animate-pulse rounded-lg bg-line" aria-hidden="true" />
       <Card>
         <LinesPlaceholder lines={3} />
       </Card>
-    </div>
+    </PageShell>
   );
 }
 
 function ProjectHeader({ project }: { project: ProjectDetail }) {
   const t = useTranslations("Projects");
   const tWork = useTranslations("Work");
+  const tWizard = useTranslations("Projects.wizard");
   const tErrors = useTranslations("Errors");
   const format = useFormatter();
+  const unitLivery = useUnitLivery();
   const router = useRouter();
   const queryClient = useQueryClient();
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -183,102 +190,22 @@ function ProjectHeader({ project }: { project: ProjectDetail }) {
   });
   const date = (value: string) => format.dateTime(new Date(value), { dateStyle: "medium", numberingSystem: "latn" });
 
+  const colours = unitLivery(project.org_unit.code, project.org_unit.type);
+  const departments = project.effective_departments?.length ? project.effective_departments : project.departments;
+  const clubProjects = project.related_club_projects ?? [];
+
   return (
-    <section className="space-y-4 rounded-xl border border-line bg-surface p-5 shadow-card sm:p-6">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="min-w-0 space-y-2">
-          <div className="flex flex-wrap gap-2">
-            <ProjectTypeBadge type={project.project_type} />
-            <HierarchyRoleBadge role={project.hierarchy_role} />
-            <ProjectStatusBadge status={project.status} />
-            {project.status === "active" ? <ProjectHealthBadge health={project.health} /> : null}
-          </div>
-          {project.parent_project ? (
-            <p className="text-xs text-muted">
-              <Link
-                href={`/projects/${project.parent_project.id}`}
-                className="inline-flex items-center gap-1 font-medium text-navy hover:underline"
-              >
-                <GitBranch className="size-3.5" aria-hidden="true" />
-                {t("parentProgram", { name: project.parent_project.name })}
-              </Link>
-            </p>
-          ) : null}
-          {project.related_technical_project ? (
-            <p className="text-xs text-muted">
-              <Link
-                href={`/projects/${project.related_technical_project.id}`}
-                className="inline-flex items-center gap-1 font-medium text-navy hover:underline"
-              >
-                <Link2 className="size-3.5" aria-hidden="true" />
-                {t("relatedTechnicalProject", { name: project.related_technical_project.name })}
-              </Link>
-            </p>
-          ) : null}
-          <h1 dir="auto" className="text-2xl font-semibold tracking-tight text-ink sm:text-3xl rtl:text-right">
-            {project.name}
-          </h1>
-          <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted">
-            <span className="inline-flex items-center gap-1.5">
-              <Layers className="size-4" aria-hidden="true" />
-              <bdi>{project.org_unit.name}</bdi>
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <UserRound className="size-4" aria-hidden="true" />
-              {project.project_manager
-                ? t("managedBy", {
-                    name: `${project.project_manager.first_name} ${project.project_manager.last_name}`,
-                  })
-                : t("noManager")}
-            </span>
-            {(project.effective_departments?.length ? project.effective_departments : project.departments).length >
-            0 ? (
-              <span className="inline-flex items-center gap-1.5">
-                <Users className="size-4" aria-hidden="true" />
-                <span className="sr-only">{t("departmentsLabel")}: </span>
-                <bdi>
-                  {(project.effective_departments?.length ? project.effective_departments : project.departments)
-                    .map((unit) => unit.name)
-                    .join(" · ")}
-                </bdi>
-              </span>
-            ) : null}
-            {project.start_date || project.end_date ? (
-              <span className="inline-flex items-center gap-1.5">
-                <CalendarRange className="size-4" aria-hidden="true" />
-                {t("dates", {
-                  start: project.start_date ? date(project.start_date) : "…",
-                  end: project.end_date ? date(project.end_date) : "…",
-                })}
-              </span>
-            ) : null}
-          </p>
-        </div>
-        {project.permissions.edit ? (
-          <div className="w-full space-y-4 sm:w-60">
-            <SelectField
-              label={t("statusLabel")}
-              value={project.status}
-              disabled={changeStatus.isPending}
-              onChange={(event) => changeStatus.mutate(event.target.value as ProjectStatus)}
-            >
-              {PROJECT_STATUSES.map((status) => (
-                <option key={status} value={status}>
-                  {tWork(`projectStatus.${status}`)}
-                </option>
-              ))}
-            </SelectField>
-          </div>
-        ) : null}
-      </div>
-      {changeStatus.isError ? <Alert tone="error">{errorText(changeStatus.error, tErrors)}</Alert> : null}
-      <div className="flex flex-wrap items-center gap-2">
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <BackToProjects />
+        {/* What opens (the departments, the confirmation) comes under this line, on its whole width. */}
         {project.permissions.edit ? <ProjectDepartments project={project} /> : null}
         {project.can_delete && !confirmDelete ? (
           <Button
             type="button"
             variant="ghost"
             size="sm"
+            className={project.permissions.edit ? "sm:-ms-1" : undefined}
             onClick={() => {
               setBlockingRelations(null);
               setConfirmDelete(true);
@@ -288,99 +215,208 @@ function ProjectHeader({ project }: { project: ProjectDetail }) {
             {t("deleteButton")}
           </Button>
         ) : null}
-      </div>
-      {confirmDelete ? (
-        <div className="space-y-3 rounded-lg border border-racing/40 bg-canvas p-4">
-          <p className="text-sm font-semibold text-ink">{t("deleteConfirmTitle", { name: project.name })}</p>
-          <p className="text-xs text-muted">{t("deleteConfirmHint")}</p>
-          {blockingRelations ? (
-            <Alert tone="error">
-              <div className="space-y-1">
-                <p>{t("deleteBlockedTitle")}</p>
-                <ul className="list-disc ps-5 text-xs">
-                  {Object.entries(blockingRelations).map(([rel, count]) => (
-                    <li key={rel}>
-                      {rel}: {count}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            </Alert>
-          ) : removeProject.isError ? (
-            <Alert tone="error">{errorText(removeProject.error, tErrors)}</Alert>
-          ) : null}
-          <div className="flex gap-2">
-            <Button type="button" size="sm" loading={removeProject.isPending} onClick={() => removeProject.mutate()}>
-              {t("deleteConfirmAction")}
-            </Button>
-            <Button type="button" variant="secondary" size="sm" onClick={() => setConfirmDelete(false)}>
-              {t("deleteCancel")}
-            </Button>
+        {confirmDelete ? (
+          <div className="order-last w-full space-y-3 rounded-lg border border-racing/40 bg-surface p-4 shadow-card sm:p-5">
+            <p className="font-semibold text-ink">{t("deleteConfirmTitle", { name: project.name })}</p>
+            <p className="text-sm text-muted">{t("deleteConfirmHint")}</p>
+            {blockingRelations ? (
+              <Alert tone="error">
+                <div className="space-y-1">
+                  <p>{t("deleteBlockedTitle")}</p>
+                  <ul className="list-disc ps-5 text-xs">
+                    {Object.entries(blockingRelations).map(([rel, count]) => (
+                      <li key={rel}>
+                        {rel}: {count}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              </Alert>
+            ) : removeProject.isError ? (
+              <Alert tone="error">{errorText(removeProject.error, tErrors)}</Alert>
+            ) : null}
+            <div className="flex flex-wrap gap-2">
+              <Button type="button" size="sm" loading={removeProject.isPending} onClick={() => removeProject.mutate()}>
+                {t("deleteConfirmAction")}
+              </Button>
+              <Button type="button" variant="secondary" size="sm" onClick={() => setConfirmDelete(false)}>
+                {t("deleteCancel")}
+              </Button>
+            </div>
           </div>
-        </div>
-      ) : null}
-      {project.sub_projects.length > 0 ? (
-        <div className="space-y-2 border-t border-line/70 pt-3">
-          <h2 className="text-xs font-semibold tracking-widest text-muted uppercase">{t("subProjectsTitle")}</h2>
-          <ul className="flex flex-wrap gap-2">
-            {project.sub_projects.map((child) => (
-              <li key={child.id}>
-                <Link
-                  href={`/projects/${child.id}`}
-                  className="inline-flex items-center gap-2 rounded-lg border border-line bg-canvas px-3 py-1.5 text-sm font-medium text-ink transition-colors hover:border-navy hover:text-navy"
-                >
-                  <span>{child.name}</span>
-                  <ProjectStatusBadge status={child.status} />
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
-      {project.related_club_projects && project.related_club_projects.length > 0 ? (
-        <div className="space-y-2 border-t border-line/70 pt-3">
-          <h2 className="text-xs font-semibold tracking-widest text-muted uppercase">
-            {t("relatedClubProjectsTitle")}
-          </h2>
-          <ul className="flex flex-wrap gap-2">
-            {project.related_club_projects.map((clubProj) => (
-              <li key={clubProj.id}>
-                <Link
-                  href={`/projects/${clubProj.id}`}
-                  className="inline-flex items-center gap-2 rounded-lg border border-line bg-canvas px-3 py-1.5 text-sm font-medium text-ink transition-colors hover:border-navy hover:text-navy"
-                >
-                  <Link2 className="size-3.5 text-muted" aria-hidden="true" />
-                  <span>{clubProj.name}</span>
-                  <ProjectStatusBadge status={clubProj.status} />
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
-      {project.description ? (
-        <p dir="auto" className="max-w-3xl text-sm whitespace-pre-line text-ink">
-          {project.description}
-        </p>
-      ) : null}
-      <div className="max-w-md space-y-1.5">
-        <div className="flex flex-wrap items-baseline justify-between gap-x-3 text-sm">
-          <span className="font-display text-lg font-bold text-navy">{progressOf(project)} %</span>
-          <span className="font-medium text-ink">
-            {t("deliverablesDone", {
-              done: String(project.deliverables_done),
-              total: String(project.deliverables_total),
-            })}
-          </span>
-          {project.deliverables_blocked > 0 ? (
-            <span className="text-xs font-medium text-racing-strong">
-              {t("blocked", { count: project.deliverables_blocked, shown: String(project.deliverables_blocked) })}
-            </span>
-          ) : null}
-        </div>
-        <ProgressBar done={progressOf(project)} total={100} label={t("progressLabel")} />
+        ) : null}
       </div>
-    </section>
+
+      <CarStage livery={colours} size="hero" className="flex min-h-52 flex-col justify-between gap-6 p-5 sm:px-7">
+        <p className="flex items-center gap-3 text-sm font-semibold text-white/90 md:max-w-[48%]">
+          <LiveryLogo livery={colours} />
+          <bdi>{project.org_unit.name}</bdi>
+        </p>
+        <div className="space-y-3 md:max-w-[50%]">
+          <h1
+            dir="auto"
+            className="heading text-4xl leading-none font-extrabold break-words sm:text-5xl sm:leading-none rtl:text-right rtl:leading-tight"
+          >
+            {project.name}
+          </h1>
+          <p className="flex items-center gap-1.5 text-sm text-steel">
+            <UserRound className="size-4 shrink-0" aria-hidden="true" />
+            <span>
+              {project.project_manager
+                ? t("managedBy", {
+                    name: `${project.project_manager.first_name} ${project.project_manager.last_name}`,
+                  })
+                : t("noManager")}
+            </span>
+          </p>
+        </div>
+      </CarStage>
+
+      {changeStatus.isError ? <Alert tone="error">{errorText(changeStatus.error, tErrors)}</Alert> : null}
+
+      <SummaryCard
+        states={
+          <>
+            <Fact label={t("statusLabel")}>
+              {project.permissions.edit ? (
+                <select
+                  aria-label={t("statusLabel")}
+                  value={project.status}
+                  disabled={changeStatus.isPending}
+                  onChange={(event) => changeStatus.mutate(event.target.value as ProjectStatus)}
+                  className={smallSelectClassName}
+                >
+                  {PROJECT_STATUSES.map((status) => (
+                    <option key={status} value={status}>
+                      {tWork(`projectStatus.${status}`)}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <ProjectStatusBadge status={project.status} />
+              )}
+            </Fact>
+            {project.status === "active" ? (
+              <Fact label={t("healthFact")}>
+                <ProjectHealthBadge health={project.health} />
+              </Fact>
+            ) : null}
+            <Fact label={t("newType")}>
+              <ProjectTypeBadge type={project.project_type} />
+            </Fact>
+            {project.hierarchy_role ? (
+              <Fact label={t("newHierarchy")}>
+                <HierarchyRoleBadge role={project.hierarchy_role} />
+              </Fact>
+            ) : null}
+          </>
+        }
+        progress={progressOf(project)}
+        progressLabel={t("progressLabel")}
+        note={
+          <p className="flex flex-wrap items-baseline gap-x-3 text-sm text-muted">
+            <span>
+              {t("deliverablesDone", {
+                done: String(project.deliverables_done),
+                total: String(project.deliverables_total),
+              })}
+            </span>
+            {project.deliverables_blocked > 0 ? (
+              <span className="font-semibold text-racing-strong">
+                {t("blocked", { count: project.deliverables_blocked, shown: String(project.deliverables_blocked) })}
+              </span>
+            ) : null}
+          </p>
+        }
+      >
+        <Fact label={t("datesLabel")}>
+          {project.start_date || project.end_date
+            ? t("dates", {
+                start: project.start_date ? date(project.start_date) : "…",
+                end: project.end_date ? date(project.end_date) : "…",
+              })
+            : "—"}
+        </Fact>
+        {project.parent_project ? (
+          <Fact label={tWizard("parentProgramLabel")}>
+            <ProjectLink project={project.parent_project} />
+          </Fact>
+        ) : null}
+        {project.related_technical_project ? (
+          <Fact label={tWizard("relatedToLabel")}>
+            <ProjectLink project={project.related_technical_project} />
+          </Fact>
+        ) : null}
+        {departments.length > 0 ? (
+          <Fact label={t("departmentsLabel")} className="sm:col-span-2">
+            <ul className="flex flex-wrap gap-x-5 gap-y-1.5">
+              {departments.map((unit) => (
+                <li key={unit.id}>
+                  <DepartmentName id={unit.id} name={unit.name} />
+                </li>
+              ))}
+            </ul>
+          </Fact>
+        ) : null}
+        {project.sub_projects.length > 0 ? (
+          <Fact label={t("subProjectsTitle")} className="sm:col-span-2">
+            <ProjectChips projects={project.sub_projects} />
+          </Fact>
+        ) : null}
+        {clubProjects.length > 0 ? (
+          <Fact label={t("relatedClubProjectsTitle")} className="sm:col-span-2">
+            <ProjectChips projects={clubProjects} linked />
+          </Fact>
+        ) : null}
+        {project.description ? (
+          <Fact label={t("descriptionLabel")} className="col-span-full">
+            <p
+              dir="auto"
+              className="max-w-prose leading-relaxed font-normal whitespace-pre-line text-ink rtl:text-right"
+            >
+              {project.description}
+            </p>
+          </Fact>
+        ) : null}
+      </SummaryCard>
+    </div>
+  );
+}
+
+const smallSelectClassName =
+  "h-9 max-w-full rounded-md border border-line bg-surface px-2 text-sm font-medium text-ink shadow-xs focus:border-navy focus:ring-3 focus:ring-navy/10 focus:outline-none disabled:opacity-60";
+
+function ProjectLink({ project }: { project: { id: number; name: string } }) {
+  return (
+    <Link href={`/projects/${project.id}`} className="font-semibold text-navy hover:text-racing hover:underline">
+      <bdi>{project.name}</bdi>
+    </Link>
+  );
+}
+
+/** Other projects, with their status: the Parts of a program, or the club projects linked to this one. */
+function ProjectChips({
+  projects,
+  linked = false,
+}: {
+  projects: { id: number; name: string; status: ProjectStatus }[];
+  linked?: boolean;
+}) {
+  return (
+    <ul className="flex flex-wrap gap-2">
+      {projects.map((project) => (
+        <li key={project.id} className="max-w-full">
+          <Link
+            href={`/projects/${project.id}`}
+            className="inline-flex max-w-full items-center gap-2 rounded-md border border-line bg-canvas px-3 py-1.5 font-semibold text-navy transition-colors hover:border-navy"
+          >
+            {linked ? <Link2 className="size-3.5 shrink-0 text-muted" aria-hidden="true" /> : null}
+            <bdi className="min-w-0">{project.name}</bdi>
+            <ProjectStatusBadge status={project.status} />
+          </Link>
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -399,14 +435,14 @@ function ProjectDepartments({ project }: { project: ProjectDetail }) {
   });
   if (!open) {
     return (
-      <Button type="button" variant="secondary" size="sm" onClick={() => setOpen(true)}>
+      <Button type="button" variant="secondary" size="sm" className="sm:ms-auto" onClick={() => setOpen(true)}>
         <Users className="size-4" aria-hidden="true" />
         {t("departmentsEdit")}
       </Button>
     );
   }
   return (
-    <div className="space-y-3 rounded-lg border border-line p-4">
+    <div className="order-last w-full space-y-4 rounded-lg border border-line bg-surface p-4 shadow-card sm:p-5">
       {units.data ? (
         <DepartmentsField
           units={
@@ -448,7 +484,7 @@ function ProjectWork({ project }: { project: ProjectDetail }) {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm text-muted">{t("workIntro")}</p>
+        <p className="max-w-3xl flex-1 basis-80 text-sm text-muted">{t("workIntro")}</p>
         <div className="flex flex-wrap items-center gap-2">
           <Link href={{ pathname: "/work/orders/small-job", query }} className={buttonClassName("secondary", "sm")}>
             <Zap className="size-4" aria-hidden="true" />
@@ -465,9 +501,7 @@ function ProjectWork({ project }: { project: ProjectDetail }) {
       ) : !overview.data ? (
         <LinesPlaceholder lines={4} />
       ) : overview.data.work_orders.length === 0 ? (
-        <Card>
-          <p className="text-sm text-muted">{t("noWorkOrders")}</p>
-        </Card>
+        <EmptyState icon={<ClipboardList />} title={t("noWorkOrders")} />
       ) : (
         <WorkOrdersTable orders={overview.data.work_orders} withBudget={false} />
       )}
@@ -493,7 +527,9 @@ function ProjectSubsystems({ project }: { project: ProjectDetail }) {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm text-muted">{subsystems.data.length === 0 ? t("noSubsystems") : t("lifecycleIntro")}</p>
+        <p className="max-w-3xl flex-1 basis-80 text-sm text-muted">
+          {subsystems.data.length === 0 ? t("noSubsystems") : t("lifecycleIntro")}
+        </p>
         <div className="flex flex-wrap items-center gap-2">
           {canCloneInto ? (
             <Button type="button" variant="secondary" size="sm" onClick={() => setCloneOpen(true)}>
@@ -547,7 +583,7 @@ function SubsystemCard({
   return (
     <article
       aria-labelledby={`subsystem-${subsystem.id}`}
-      className="space-y-4 rounded-xl border border-line bg-surface p-4 shadow-card sm:p-5"
+      className="space-y-4 rounded-lg border border-line bg-surface p-4 shadow-card sm:p-5"
     >
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 space-y-1">
@@ -557,19 +593,23 @@ function SubsystemCard({
             </p>
           ) : null}
           <div className="flex flex-wrap items-center gap-2">
-            <h2 id={`subsystem-${subsystem.id}`} dir="auto" className="text-base font-semibold text-ink rtl:text-right">
-              <Link href={`/subsystems/${subsystem.id}`} className="hover:text-navy hover:underline">
+            <h2
+              id={`subsystem-${subsystem.id}`}
+              dir="auto"
+              className="font-display text-xl leading-tight font-bold tracking-wide text-navy rtl:text-right"
+            >
+              <Link href={`/subsystems/${subsystem.id}`} className="hover:text-racing">
                 {subsystem.name}
               </Link>
             </h2>
             {subsystem.project && subsystem.project.id !== currentProjectId ? (
               <Link href={`/projects/${subsystem.project.id}`}>
-                <Badge tone="warning">{t("fromPartBadge", { part: subsystem.project.name })}</Badge>
+                <Badge tone="neutral">{t("fromPartBadge", { part: subsystem.project.name })}</Badge>
               </Link>
             ) : null}
           </div>
-          <p dir="auto" className="text-sm text-muted">
-            {subsystem.org_unit.name}
+          <p className="text-sm text-muted">
+            <DepartmentName id={subsystem.org_unit.id} name={subsystem.org_unit.name} />
           </p>
         </div>
         {subsystem.permissions.edit ? (
@@ -583,7 +623,7 @@ function SubsystemCard({
               value={subsystem.status}
               disabled={changeStatus.isPending}
               onChange={(event) => changeStatus.mutate(event.target.value as SubsystemStatus)}
-              className="h-8 rounded-md border border-line bg-surface px-2 text-sm text-ink focus:border-navy focus:outline-none"
+              className={smallSelectClassName}
             >
               {SUBSYSTEM_STATUSES.map((status) => (
                 <option key={status} value={status}>

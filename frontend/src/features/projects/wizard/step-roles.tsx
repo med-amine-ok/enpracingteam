@@ -197,9 +197,7 @@ export function StepRoles({ orgStep, rolesStep, bootstrap, participatingDepts, o
       {linkedRolesByDept.length > 0 ? (
         <div className="space-y-3">
           <div>
-            <h3 className="text-xs font-semibold tracking-wider text-muted uppercase">
-              {tW("linkedExistingRolesTitle")}
-            </h3>
+            <h3 className="text-sm font-semibold text-ink">{tW("linkedExistingRolesTitle")}</h3>
             <p className="mt-0.5 text-xs text-muted">{tW("linkedExistingRolesHint")}</p>
           </div>
           <div className="space-y-3">
@@ -241,7 +239,7 @@ export function StepRoles({ orgStep, rolesStep, bootstrap, participatingDepts, o
       {(orgStep.mode === "new" || newDepts.length > 0) && participatingDepts.length > 0 ? (
         <div className="space-y-2 rounded-lg border border-line bg-canvas/50 p-3">
           <p className="flex items-center gap-1.5 text-xs font-semibold text-navy">
-            <Sparkles className="size-3.5 text-racing" aria-hidden="true" />
+            <Sparkles className="size-3.5 text-subtle" aria-hidden="true" />
             {tW("quickRolesForNewDeptsTitle")}
           </p>
           <p className="text-xs text-muted">{tW("quickRolesForNewDeptsHint")}</p>
@@ -265,7 +263,7 @@ export function StepRoles({ orgStep, rolesStep, bootstrap, participatingDepts, o
       {/* 1c. Roles of the club catalogue */}
       {compatibleCatalogRoles.length > 0 ? (
         <div className="space-y-2 border-t border-line pt-4">
-          <h3 className="text-xs font-semibold tracking-wider text-muted uppercase">{tW("catalogRolesTitle")}</h3>
+          <h3 className="text-sm font-semibold text-ink">{tW("catalogRolesTitle")}</h3>
           <div className="flex flex-wrap gap-2">
             {compatibleCatalogRoles.map((r) => {
               const picked = isSelectedRole(r.id, null, null);
@@ -294,7 +292,7 @@ export function StepRoles({ orgStep, rolesStep, bootstrap, participatingDepts, o
       {/* 2. Create a New Role for a Department */}
       {bootstrap.rights.can_create_roles ? (
         <div className="space-y-3 border-t border-line pt-4">
-          <h3 className="text-xs font-semibold tracking-wider text-muted uppercase">{tW("createScopedRoleTitle")}</h3>
+          <h3 className="text-sm font-semibold text-ink">{tW("createScopedRoleTitle")}</h3>
           <div className="grid gap-3 sm:grid-cols-2">
             <TextField
               label={tW("roleName")}
@@ -337,7 +335,12 @@ export function StepRoles({ orgStep, rolesStep, bootstrap, participatingDepts, o
             ) : null}
           </div>
           <label className="flex items-center gap-2 text-sm text-ink">
-            <input type="checkbox" checked={newRoleCanPm} onChange={(e) => setNewRoleCanPm(e.target.checked)} />
+            <input
+              type="checkbox"
+              className="size-4 shrink-0 accent-navy"
+              checked={newRoleCanPm}
+              onChange={(e) => setNewRoleCanPm(e.target.checked)}
+            />
             <span>{tW("roleCanPm")}</span>
           </label>
           <Button
@@ -355,8 +358,8 @@ export function StepRoles({ orgStep, rolesStep, bootstrap, participatingDepts, o
 
       {/* 3. Active Project Roles Summary List */}
       <div className="space-y-2 border-t border-line pt-4">
-        <h3 className="flex items-center gap-1.5 text-xs font-semibold tracking-wider text-muted uppercase">
-          <Shield className="size-3.5 text-racing" aria-hidden="true" />
+        <h3 className="flex items-center gap-1.5 text-sm font-semibold text-ink">
+          <Shield className="size-3.5 text-subtle" aria-hidden="true" />
           {tW("activeProjectRolesTitle", {
             count: String(rolesStep.selected_roles.length + rolesStep.new_roles.length),
           })}
@@ -381,7 +384,7 @@ export function StepRoles({ orgStep, rolesStep, bootstrap, participatingDepts, o
                   </div>
                   <button
                     type="button"
-                    className="inline-flex items-center gap-1 text-xs font-medium text-racing hover:underline"
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-muted hover:text-racing-strong hover:underline"
                     onClick={() =>
                       onChange({
                         ...rolesStep,
@@ -411,7 +414,7 @@ export function StepRoles({ orgStep, rolesStep, bootstrap, participatingDepts, o
                   </div>
                   <button
                     type="button"
-                    className="inline-flex items-center gap-1 text-xs font-medium text-racing hover:underline"
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-muted hover:text-racing-strong hover:underline"
                     onClick={() =>
                       onChange({
                         ...rolesStep,

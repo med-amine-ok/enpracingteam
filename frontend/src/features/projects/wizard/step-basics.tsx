@@ -2,9 +2,9 @@
 
 import { GitBranch, Link2, Lock } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useId } from "react";
 import { Badge } from "@/components/ui/badge";
 import { SelectField } from "@/components/ui/select-field";
+import { TextArea } from "@/components/ui/text-area";
 import { TextField } from "@/components/ui/text-field";
 import type { WizardBootstrap } from "../wizard-api";
 import type { BasicsState } from "./wizard-types";
@@ -20,8 +20,6 @@ export function StepBasics({ isTech, basics, bootstrap, onChange }: StepBasicsPr
   const t = useTranslations("Projects");
   const tWork = useTranslations("Work");
   const tW = useTranslations("Projects.wizard");
-
-  const descriptionId = useId();
 
   const technicalPrograms = bootstrap.technical_programs;
   const technicalProjects = bootstrap.technical_projects ?? [];
@@ -197,16 +195,12 @@ export function StepBasics({ isTech, basics, bootstrap, onChange }: StepBasicsPr
           value={basics.end_date}
           onChange={(e) => onChange({ ...basics, end_date: e.target.value })}
         />
-        <div className="space-y-1.5 sm:col-span-2">
-          <label htmlFor={descriptionId} className="block text-xs font-semibold tracking-widest text-muted uppercase">
-            {t("newDescription")}
-          </label>
-          <textarea
-            id={descriptionId}
+        <div className="sm:col-span-2">
+          <TextArea
+            label={t("newDescription")}
             rows={3}
             value={basics.description}
             onChange={(e) => onChange({ ...basics, description: e.target.value })}
-            className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink focus:border-navy focus:outline-none"
           />
         </div>
       </div>

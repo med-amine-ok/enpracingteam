@@ -6,24 +6,24 @@ import type { ProjectHealth, ProjectHierarchyRole, ProjectStatus, ProjectType, S
 
 const PROJECT_STATUS_TONES: Record<ProjectStatus, BadgeTone> = {
   planned: "neutral",
-  active: "success",
-  on_hold: "warning",
-  completed: "strong",
+  active: "info",
+  on_hold: "neutral",
+  completed: "success",
 };
 
 const SUBSYSTEM_STATUS_TONES: Record<SubsystemStatus, BadgeTone> = {
   planned: "neutral",
-  active: "success",
+  active: "info",
   blocked: "danger",
-  complete: "strong",
+  complete: "success",
 };
 
 const PROJECT_HEALTH_TONES: Record<ProjectHealth, BadgeTone> = {
   planning: "neutral",
   on_track: "success",
-  at_risk: "danger",
-  on_hold: "warning",
-  completed: "info",
+  at_risk: "warning",
+  on_hold: "neutral",
+  completed: "success",
 };
 
 /** The Figma's state of a project: on track or at risk while active (apps/projects/health.py). */
@@ -44,7 +44,7 @@ export function SubsystemStatusBadge({ status }: { status: SubsystemStatus }) {
 
 const PROJECT_TYPE_TONES: Record<ProjectType, BadgeTone> = {
   club: "neutral",
-  technical: "info",
+  technical: "neutral",
 };
 
 export function ProjectTypeBadge({ type }: { type: ProjectType | undefined }) {
@@ -56,8 +56,8 @@ export function ProjectTypeBadge({ type }: { type: ProjectType | undefined }) {
 }
 
 const HIERARCHY_ROLE_TONES: Record<ProjectHierarchyRole, BadgeTone> = {
-  program: "strong",
-  part: "warning",
+  program: "neutral",
+  part: "neutral",
 };
 
 export function HierarchyRoleBadge({ role }: { role: ProjectHierarchyRole | null | undefined }) {

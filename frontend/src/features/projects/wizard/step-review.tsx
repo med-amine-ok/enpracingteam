@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertTriangle, CheckCircle2, RefreshCw, Rocket } from "lucide-react";
+import { RefreshCw, Rocket } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -67,12 +67,7 @@ export function StepReview({
       {validation ? (
         <div className="space-y-4">
           {validation.is_valid ? (
-            <Alert tone="success">
-              <div className="flex items-center gap-2">
-                <CheckCircle2 className="size-4" aria-hidden="true" />
-                <span>{tW("validationPassed")}</span>
-              </div>
-            </Alert>
+            <Alert tone="success">{tW("validationPassed")}</Alert>
           ) : (
             <Alert tone="error">
               <div className="space-y-2">
@@ -102,12 +97,9 @@ export function StepReview({
           )}
 
           {validation.warnings.length > 0 ? (
-            <Alert tone="info">
+            <Alert tone="warning">
               <div className="space-y-1">
-                <p className="flex items-center gap-1 font-semibold">
-                  <AlertTriangle className="size-4" aria-hidden="true" />
-                  {tW("warningsTitle")}
-                </p>
+                <p className="font-semibold">{tW("warningsTitle")}</p>
                 <ul className="list-disc ps-5 text-xs">
                   {validation.warnings.map((w, i) => (
                     <li key={i}>{w.message}</li>
@@ -131,7 +123,12 @@ export function StepReview({
           <option value="planned">{tWork("projectStatus.planned")}</option>
         </SelectField>
         <label className="flex items-center gap-2 self-end pb-2 text-sm text-ink">
-          <input type="checkbox" checked={sendInvites} onChange={(e) => onChangeSendInvites(e.target.checked)} />
+          <input
+            type="checkbox"
+            className="size-4 shrink-0 accent-navy"
+            checked={sendInvites}
+            onChange={(e) => onChangeSendInvites(e.target.checked)}
+          />
           <span>{tW("sendInvites")}</span>
         </label>
       </div>

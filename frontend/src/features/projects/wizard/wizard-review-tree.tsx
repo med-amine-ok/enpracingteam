@@ -34,10 +34,10 @@ export function WizardReviewTree({ tree }: { tree: WizardPreviewTree }) {
   }
 
   return (
-    <div className="space-y-4 rounded-xl border border-line bg-canvas/40 p-4" aria-label={tW("treePreviewTitle")}>
+    <div className="space-y-4 rounded-lg border border-line bg-canvas/40 p-4" aria-label={tW("treePreviewTitle")}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="flex items-center gap-2 text-sm font-semibold text-ink">
-          <FolderKanban className="size-4 text-racing" aria-hidden="true" />
+          <FolderKanban className="size-4 text-subtle" aria-hidden="true" />
           {tW("treePreviewTitle")}
         </h3>
       </div>
@@ -68,7 +68,7 @@ export function WizardReviewTree({ tree }: { tree: WizardPreviewTree }) {
             </span>
           ) : null}
           <span className="inline-flex items-center gap-1">
-            <Crown className="size-3.5 text-racing" aria-hidden="true" />
+            <Crown className="size-3.5 text-subtle" aria-hidden="true" />
             {tree.project.project_manager
               ? `${tree.project.project_manager.name}${tree.project.project_manager.is_new ? ` (${tW("newInviteBadge")})` : ""}`
               : tW("treeMissingPm")}
@@ -172,7 +172,7 @@ function DepartmentTreeBranch({
           {/* Department Heads & Members */}
           <div className="grid gap-2 sm:grid-cols-2">
             <div>
-              <p className="text-2xs font-semibold text-muted uppercase">{tW("treeHeadsHeading")}</p>
+              <p className="text-xs font-semibold text-muted">{tW("treeHeadsHeading")}</p>
               {dept.heads.length === 0 ? (
                 <p className="text-muted">{tW("treeNoneAssigned")}</p>
               ) : (
@@ -187,7 +187,7 @@ function DepartmentTreeBranch({
               )}
             </div>
             <div>
-              <p className="text-2xs font-semibold text-muted uppercase">{tW("treeMembersHeading")}</p>
+              <p className="text-xs font-semibold text-muted">{tW("treeMembersHeading")}</p>
               {dept.members.length === 0 ? (
                 <p className="text-muted">{tW("treeNoneAssigned")}</p>
               ) : (
@@ -207,8 +207,8 @@ function DepartmentTreeBranch({
           {/* Nested Subsystems */}
           {dept.subsystems.length > 0 ? (
             <div className="ms-2 space-y-2 border-s-2 border-line ps-3">
-              <p className="flex items-center gap-1 text-2xs font-semibold text-muted uppercase">
-                <Layers className="size-3 text-racing" aria-hidden="true" />
+              <p className="flex items-center gap-1 text-xs font-semibold text-muted">
+                <Layers className="size-3 text-subtle" aria-hidden="true" />
                 {tW("steps.subsystems")} ({dept.subsystems.length})
               </p>
               {dept.subsystems.map((sub) => (
@@ -259,7 +259,7 @@ function SubsystemTreeBranch({ sub }: { sub: PreviewSubsystemNode }) {
               <span>
                 {st.step_order}. {st.name}
               </span>
-              {st.is_validation_step ? <ShieldCheck className="size-2.5 text-racing" aria-hidden="true" /> : null}
+              {st.is_validation_step ? <ShieldCheck className="size-2.5 text-subtle" aria-hidden="true" /> : null}
             </span>
           ))}
         </div>

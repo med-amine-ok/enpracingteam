@@ -436,7 +436,7 @@ function DepartmentTeam({
       {!board || teamRoles.length > 0 ? (
         <div className="space-y-3 border-t border-line pt-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h4 className="text-xs font-semibold tracking-wider text-muted uppercase">
+            <h4 className="text-sm font-semibold text-ink">
               {tW("teamMembersTitle", {
                 count: String(new Set([...team, ...[...members.keys()].filter(isTicked)]).size),
               })}
@@ -464,6 +464,7 @@ function DepartmentTeam({
                     <label className="inline-flex cursor-pointer items-center gap-2">
                       <input
                         type="checkbox"
+                        className="size-4 shrink-0 accent-navy"
                         checked={on}
                         onChange={() =>
                           onChange(on ? removeFromDepartment(ma, id, dept.ref, subsystems) : tick(ma, entries))
@@ -500,7 +501,7 @@ function DepartmentTeam({
                             <button
                               type="button"
                               aria-label={tW("removeRoleOf", { role: roleName, name })}
-                              className="text-muted hover:text-racing"
+                              className="text-muted hover:text-racing-strong"
                               onClick={() => onChange(removeDepartmentRole(ma, row, memberRoleRefs, subsystems))}
                             >
                               <X className="size-3" aria-hidden="true" />
@@ -534,7 +535,7 @@ function DepartmentTeam({
                     <button
                       type="button"
                       aria-label={tW("removeNamed", { name })}
-                      className="ms-auto inline-flex items-center gap-1 text-xs font-medium text-racing hover:underline"
+                      className="ms-auto inline-flex items-center gap-1 text-xs font-semibold text-muted hover:text-racing-strong hover:underline"
                       onClick={() =>
                         onChange(
                           held.reduce((next, row) => removeDepartmentRole(next, row, memberRoleRefs, subsystems), ma),
@@ -653,7 +654,12 @@ function PeoplePicker({
           return (
             <li key={String(p.ref)}>
               <label className="flex cursor-pointer items-start gap-2 px-3 py-2 text-sm hover:bg-canvas">
-                <input type="checkbox" className="mt-1" checked={on} onChange={() => onToggle(p.ref, role, !on)} />
+                <input
+                  type="checkbox"
+                  className="mt-0.5 size-4 shrink-0 accent-navy"
+                  checked={on}
+                  onChange={() => onToggle(p.ref, role, !on)}
+                />
                 <span className="min-w-0">
                   <span className="block font-medium text-ink">{p.name}</span>
                   {p.about ? <span className="block truncate text-xs text-muted">{p.about}</span> : null}
@@ -768,7 +774,7 @@ function Invitations({
 
   return (
     <section aria-label={tW("inviteMember")} className="space-y-3 border-t border-line pt-4">
-      <h3 className="text-xs font-semibold tracking-wider text-muted uppercase">{tW("inviteMember")}</h3>
+      <h3 className="text-sm font-semibold text-ink">{tW("inviteMember")}</h3>
       <p className="text-xs text-muted">{tW("inviteHint")}</p>
       <div className="grid gap-3 sm:grid-cols-3">
         <TextField label={tW("firstName")} value={first} onChange={(e) => setFirst(e.target.value)} />
@@ -821,7 +827,7 @@ function Invitations({
                   <button
                     type="button"
                     aria-label={tW("removeNamed", { name: `${m.first_name} ${m.last_name}` })}
-                    className="ms-auto inline-flex items-center gap-1 text-xs font-medium text-racing hover:underline"
+                    className="ms-auto inline-flex items-center gap-1 text-xs font-semibold text-muted hover:text-racing-strong hover:underline"
                     onClick={() => withdraw(m.temp_id)}
                   >
                     <Trash2 className="size-3.5" aria-hidden="true" />

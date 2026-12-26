@@ -51,7 +51,9 @@ export function CarStage({ livery, size = "card", className, children }: CarStag
         <span
           className={cn(
             "pointer-events-none absolute -z-10",
-            hero ? "car-arrives end-6 bottom-8 hidden w-[46%] max-w-[640px] md:block" : "end-2.5 bottom-3.5 w-[62%]",
+            hero
+              ? "car-arrives end-6 bottom-8 hidden w-[46%] max-w-[640px] md:block"
+              : "end-2.5 bottom-3.5 w-[62%] transition-transform duration-500 group-hover:translate-x-1",
           )}
           aria-hidden="true"
         >

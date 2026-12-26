@@ -24,7 +24,6 @@ import {
   Wrench,
 } from "lucide-react";
 import { useTranslations } from "next-intl";
-import Image from "next/image";
 import type { ReactNode } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Card, LinesPlaceholder } from "@/components/ui/card";
@@ -32,6 +31,7 @@ import { CarStage } from "@/components/ui/car-stage";
 import { DateTile } from "@/components/ui/date-tile";
 import { PageShell } from "@/components/ui/page-shell";
 import { ProgressBar } from "@/components/ui/progress-bar";
+import { LiveryLogo } from "@/components/ui/livery-logo";
 import { LoadError } from "@/components/ui/load-error";
 import { MoreLink } from "@/components/ui/more-link";
 import { StatStrip } from "@/components/ui/stat-strip";
@@ -215,12 +215,7 @@ function Hero({ progress }: { progress: number | null }) {
         <p className="flex min-h-9 items-center gap-3 text-sm font-semibold text-white/90">
           {mine ? (
             <>
-              <span
-                className="grid size-9 shrink-0 place-items-center rounded-full border-2 bg-black/45"
-                style={{ borderColor: colours.color }}
-              >
-                <Image src={colours.logo} alt="" width={48} height={48} className="size-6 object-contain" />
-              </span>
+              <LiveryLogo livery={colours} />
               <bdi>{mine.unit ?? t("heroEyebrow")}</bdi>
             </>
           ) : null}

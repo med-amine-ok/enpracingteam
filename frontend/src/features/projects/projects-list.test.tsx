@@ -77,6 +77,20 @@ describe("ProjectsList", () => {
     ).toBeInTheDocument();
   });
 
+  it("shows on each card the unit in charge, and the program of a Part", async () => {
+    vi.mocked(fetchProjects).mockResolvedValue([
+      { ...ev, parent_project: { ...program.org_unit, ...program, id: 4 } as never },
+      club,
+    ]);
+    renderWithProviders(<ProjectsList />);
+    const card = await screen.findByRole("link", { name: /\[DEMO\] EV 2027/ });
+    expect(within(card).getByText("Formula Student Team")).toBeInTheDocument();
+    expect(within(card).getByText("Volet de Formula Student 2026-2027")).toBeInTheDocument();
+    expect(
+      within(screen.getByRole("link", { name: /ENP Open Day/ })).getByText("Media Department"),
+    ).toBeInTheDocument();
+  });
+
   it("shows my projects, or the projects in one state", async () => {
     vi.mocked(fetchProjects).mockResolvedValue([
       { ...ev, health: "at_risk" },

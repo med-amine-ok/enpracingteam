@@ -1,6 +1,6 @@
 "use client";
 
-import { Building2, Lock } from "lucide-react";
+import { Building2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -43,19 +43,16 @@ export function StepOrgStructure({ isTech, basics, orgStep, bootstrap, flatUnits
     return (
       <div className="space-y-4">
         <Alert tone="info">
-          <div className="flex items-start gap-2.5">
-            <Lock className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-            <div className="space-y-1 text-sm">
-              <p className="font-semibold">{tW("orgLockedForPartTitle")}</p>
-              <p className="text-xs opacity-90">
-                {parentProgram
-                  ? tW("orgLockedForPartDesc", {
-                      program: parentProgram.name,
-                      team: inheritedUnit?.name ?? parentProgram.org_unit__name,
-                    })
-                  : tW("orgLockedForPartMissingParent")}
-              </p>
-            </div>
+          <div className="space-y-1 text-sm">
+            <p className="font-semibold">{tW("orgLockedForPartTitle")}</p>
+            <p className="text-xs opacity-90">
+              {parentProgram
+                ? tW("orgLockedForPartDesc", {
+                    program: parentProgram.name,
+                    team: inheritedUnit?.name ?? parentProgram.org_unit__name,
+                  })
+                : tW("orgLockedForPartMissingParent")}
+            </p>
           </div>
         </Alert>
         {parentProgram ? (
@@ -81,6 +78,7 @@ export function StepOrgStructure({ isTech, basics, orgStep, bootstrap, flatUnits
           <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-line bg-canvas/60 px-3.5 py-2 text-sm hover:border-navy">
             <input
               type="radio"
+              className="size-4 shrink-0 accent-navy"
               name="org_mode"
               checked={effectiveMode === "existing"}
               onChange={() =>
@@ -95,6 +93,7 @@ export function StepOrgStructure({ isTech, basics, orgStep, bootstrap, flatUnits
           <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-line bg-canvas/60 px-3.5 py-2 text-sm hover:border-navy">
             <input
               type="radio"
+              className="size-4 shrink-0 accent-navy"
               name="org_mode"
               checked={effectiveMode === "new"}
               onChange={() =>
@@ -214,7 +213,7 @@ export function StepOrgStructure({ isTech, basics, orgStep, bootstrap, flatUnits
       {/* Optional additional participating club departments for cross-department Club projects */}
       {!isTech && clubUnits.length > 0 ? (
         <div className="space-y-2 border-t border-line pt-4">
-          <p className="text-xs font-semibold tracking-wider text-muted uppercase">{tW("additionalClubDepts")}</p>
+          <p className="text-sm font-semibold text-ink">{tW("additionalClubDepts")}</p>
           <div className="flex flex-wrap gap-2">
             {clubUnits
               .filter((u) => u.id !== orgStep.existing_org_unit_id)
@@ -227,6 +226,7 @@ export function StepOrgStructure({ isTech, basics, orgStep, bootstrap, flatUnits
                   >
                     <input
                       type="checkbox"
+                      className="size-4 shrink-0 accent-navy"
                       checked={checked}
                       onChange={() =>
                         onChange({

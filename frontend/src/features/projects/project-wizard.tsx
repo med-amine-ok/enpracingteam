@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CheckCircle2, ChevronLeft, ChevronRight, FolderPlus, RefreshCw, Sparkles, Trash2 } from "lucide-react";
+import { ChevronLeft, ChevronRight, FileClock, FolderPlus, RefreshCw, Sparkles, Trash2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -10,8 +10,10 @@ import { BackLink } from "@/components/ui/back-link";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonClassName } from "@/components/ui/button";
 import { Card, LinesPlaceholder } from "@/components/ui/card";
+import { EmptyState } from "@/components/ui/empty-state";
 import { LoadError } from "@/components/ui/load-error";
 import { PageHeader } from "@/components/ui/page-header";
+import { PageShell } from "@/components/ui/page-shell";
 import type { Member, OrgUnit } from "@/features/members/api";
 import { useMembers, useOrgUnits } from "@/features/members/use-members";
 import { refreshWork, useProjectCreating } from "@/features/work/queries";
@@ -108,7 +110,7 @@ export function ProjectWizardHub() {
   });
 
   return (
-    <div className="mx-auto max-w-5xl space-y-6">
+    <PageShell className="max-w-5xl">
       <BackLink href="/projects">{t("backToProjects")}</BackLink>
       <PageHeader eyebrow={tW("eyebrow")} title={tW("hubTitle")} description={tW("hubIntro")} />
 
@@ -124,10 +126,10 @@ export function ProjectWizardHub() {
         <>
           <div className="grid gap-4 sm:grid-cols-2">
             {rights.can_create_club_projects ? (
-              <Card>
-                <div className="space-y-3">
+              <Card className="border-t-[3px] border-t-navy">
+                <div className="flex h-full flex-col items-start gap-3">
                   <Badge tone="neutral">{tW("workflowClub")}</Badge>
-                  <p className="text-sm text-muted">{tW("hubClubCardDesc")}</p>
+                  <p className="flex-1 text-sm text-muted">{tW("hubClubCardDesc")}</p>
                   <Button
                     type="button"
                     loading={startDraft.isPending && startDraft.variables === "club"}
@@ -140,10 +142,10 @@ export function ProjectWizardHub() {
               </Card>
             ) : null}
             {rights.can_create_programs || rights.can_create_parts ? (
-              <Card>
-                <div className="space-y-3">
+              <Card className="border-t-[3px] border-t-racing">
+                <div className="flex h-full flex-col items-start gap-3">
                   <Badge tone="strong">{tW("workflowTechnical")}</Badge>
-                  <p className="text-sm text-muted">
+                  <p className="flex-1 text-sm text-muted">
                     {rights.can_create_programs ? tW("hubTechCardDesc") : tW("hubPartCardDesc")}
                   </p>
                   <Button
@@ -162,13 +164,17 @@ export function ProjectWizardHub() {
           {startDraft.isError ? <Alert tone="error">{errorText(startDraft.error, tErrors)}</Alert> : null}
           {removeDraft.isError ? <Alert tone="error">{errorText(removeDraft.error, tErrors)}</Alert> : null}
 
-          <Card title={tW("draftsTitle")}>
+          <Card title={tW("draftsTitle")} flush>
             {drafts.isError ? (
-              <LoadError error={drafts.error} />
+              <div className="p-4 sm:p-5">
+                <LoadError error={drafts.error} />
+              </div>
             ) : !drafts.data ? (
-              <LinesPlaceholder lines={3} />
+              <div className="p-4 sm:p-5">
+                <LinesPlaceholder lines={3} />
+              </div>
             ) : drafts.data.length === 0 ? (
-              <p className="text-sm text-muted">{tW("draftsEmpty")}</p>
+              <EmptyState icon={<FileClock />} title={tW("draftsEmpty")} className="border-0 py-10" />
             ) : (
               <ul className="divide-y divide-line">
                 {drafts.data.map((draft) => {
@@ -176,10 +182,10 @@ export function ProjectWizardHub() {
                   const basics = rawPayload.basics ?? {};
                   const title = String(basics.name || draft.committed_project_name || draft.id.slice(0, 8));
                   return (
-                    <li key={draft.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                    <li key={draft.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-5">
                       <div className="space-y-1">
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-medium text-ink">{title}</span>
+                          <bdi className="font-semibold text-navy">{title}</bdi>
                           <Badge tone={draft.workflow_type === "technical" ? "strong" : "neutral"}>
                             {draft.workflow_type === "technical" ? tW("workflowTechnical") : tW("workflowClub")}
                           </Badge>
@@ -248,7 +254,7 @@ export function ProjectWizardHub() {
           </Card>
         </>
       )}
-    </div>
+    </PageShell>
   );
 }
 
@@ -278,37 +284,37 @@ export function ProjectWizardEditor() {
 
   if (creating.isLoading) {
     return (
-      <div className="mx-auto max-w-5xl">
+      <PageShell className="max-w-5xl">
         <Card>
           <LinesPlaceholder lines={6} />
         </Card>
-      </div>
+      </PageShell>
     );
   }
   if (creating.data && !mayCreate) {
     return (
-      <div className="mx-auto max-w-5xl space-y-4">
+      <PageShell className="max-w-5xl">
         <BackLink href="/projects">{t("backToProjects")}</BackLink>
         <Alert tone="info">{tW("notAllowed")}</Alert>
-      </div>
+      </PageShell>
     );
   }
   if (creating.isError || bootstrap.isError || draft.isError || members.isError || orgUnits.isError) {
     return (
-      <div className="mx-auto max-w-5xl space-y-4">
+      <PageShell className="max-w-5xl">
         <BackLink href="/projects/wizard">{tW("hubTitle")}</BackLink>
         <LoadError error={creating.error ?? bootstrap.error ?? draft.error ?? members.error ?? orgUnits.error} />
-      </div>
+      </PageShell>
     );
   }
   if (!bootstrap.data || !draft.data || !members.data) {
     return (
-      <div className="mx-auto max-w-5xl space-y-4">
+      <PageShell className="max-w-5xl">
         <BackLink href="/projects/wizard">{tW("hubTitle")}</BackLink>
         <Card>
           <LinesPlaceholder lines={6} />
         </Card>
-      </div>
+      </PageShell>
     );
   }
 
@@ -582,7 +588,7 @@ function WizardStepRunner({
   }, [stepIndex, stepErrors, unsentInput]);
 
   return (
-    <div ref={top} className="mx-auto max-w-5xl scroll-mt-24 space-y-6">
+    <div ref={top} className="mx-auto w-full max-w-5xl scroll-mt-24 space-y-5">
       <BackLink href="/projects/wizard">{tW("hubTitle")}</BackLink>
       <PageHeader
         eyebrow={tW("eyebrow")}
@@ -594,24 +600,35 @@ function WizardStepRunner({
         </Badge>
       </PageHeader>
 
-      <ol className="flex flex-wrap gap-2" aria-label={tW("hubTitle")}>
+      {/* One slanted light per step: red for the one shown, night blue for those before it. */}
+      <ol className="flex gap-1 sm:flex-wrap sm:gap-x-1.5 sm:gap-y-2" aria-label={tW("hubTitle")}>
         {steps.map((sKey, idx) => (
-          <li key={sKey}>
+          <li key={sKey} className="min-w-0 flex-1 sm:basis-28">
             <button
               type="button"
               disabled={saving}
               aria-current={idx === stepIndex ? "step" : undefined}
               onClick={() => (idx === stepIndex ? undefined : leaveStep(sKey))}
               className={cn(
-                "rounded-md border px-3 py-1.5 text-xs font-semibold transition-colors",
-                idx === stepIndex
-                  ? "border-navy bg-navy text-white"
-                  : idx < stepIndex
-                    ? "border-line bg-surface text-ink hover:border-navy"
-                    : "border-line bg-canvas text-muted hover:text-ink",
+                "group flex h-full w-full flex-col gap-2 rounded px-1 py-1.5 text-start text-xs leading-snug font-semibold transition-colors max-sm:min-h-11 max-sm:justify-center",
+                idx === stepIndex ? "text-navy" : idx < stepIndex ? "text-ink" : "text-muted hover:text-ink",
               )}
             >
-              {idx + 1}. {tW(`steps.${sKey}`)}
+              <span
+                className={cn(
+                  "h-2 w-full -skew-x-[18deg] transition-colors rtl:skew-x-[18deg]",
+                  idx === stepIndex
+                    ? "bg-racing"
+                    : idx < stepIndex
+                      ? "bg-navy group-hover:bg-navy-700"
+                      : "bg-line group-hover:bg-subtle",
+                )}
+                aria-hidden="true"
+              />
+              {/* On a phone, the lights only: the title of the card says which step this is. */}
+              <span className="max-sm:sr-only">
+                {idx + 1}. {tW(`steps.${sKey}`)}
+              </span>
             </button>
           </li>
         ))}
@@ -664,12 +681,7 @@ function WizardStepRunner({
       {commitReceipt ? (
         <Card>
           <div className="space-y-4">
-            <Alert tone="success">
-              <div className="flex items-center gap-2">
-                <CheckCircle2 className="size-4" aria-hidden="true" />
-                <span>{tW("commitSuccess", { name: commitReceipt.name })}</span>
-              </div>
-            </Alert>
+            <Alert tone="success">{tW("commitSuccess", { name: commitReceipt.name })}</Alert>
             <Link href={`/projects/${commitReceipt.projectId}`} className={buttonClassName("primary", "md")}>
               {tW("openProject")}
             </Link>
@@ -823,7 +835,7 @@ function WizardStepRunner({
                   disabled={stepIndex === 0}
                   onClick={() => leaveStep(steps[Math.max(0, stepIndex - 1)])}
                 >
-                  <ChevronLeft className="size-4" aria-hidden="true" />
+                  <ChevronLeft className="size-4 rtl:rotate-180" aria-hidden="true" />
                   {tW("previous")}
                 </Button>
                 {currentStepKey !== "review" ? (
@@ -833,7 +845,7 @@ function WizardStepRunner({
                     onClick={() => leaveStep(steps[stepIndex + 1], { onlyIfValid: true })}
                   >
                     {tW("saveAndNext")}
-                    <ChevronRight className="size-4" aria-hidden="true" />
+                    <ChevronRight className="size-4 rtl:rotate-180" aria-hidden="true" />
                   </Button>
                 ) : null}
               </div>

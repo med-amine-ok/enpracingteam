@@ -1,6 +1,9 @@
 "use client";
 
+import { CalendarRange } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
+import { EmptyState } from "@/components/ui/empty-state";
+import { UnitMark } from "@/components/ui/unit-mark";
 import { useUnitLivery } from "@/features/members/use-members";
 import type { Project } from "@/features/work/api";
 import { ProjectHealthBadge } from "@/features/work/badges";
@@ -46,11 +49,7 @@ export function ProjectRoadmap({ projects }: { projects: Project[] }) {
   const dated = projects.filter((project) => project.start_date && project.end_date);
   const undated = projects.filter((project) => !project.start_date || !project.end_date);
   if (dated.length === 0) {
-    return (
-      <p className="rounded-xl border border-dashed border-line px-6 py-14 text-center text-sm text-muted">
-        {t("roadmapEmpty")}
-      </p>
-    );
+    return <EmptyState icon={<CalendarRange />} title={t("roadmapEmpty")} />;
   }
   const first = Math.min(...dated.map((project) => time(project.start_date!)));
   const last = Math.max(...dated.map((project) => time(project.end_date!)));
@@ -67,15 +66,13 @@ export function ProjectRoadmap({ projects }: { projects: Project[] }) {
     <div className="space-y-4">
       <div className="overflow-x-auto rounded-lg border border-line bg-surface shadow-card">
         <div className="min-w-[760px]">
-          <div className="grid grid-cols-[14rem_1fr] border-b border-line bg-canvas">
-            <span className="px-4 py-2 text-2xs font-semibold tracking-widest text-muted uppercase">
-              {t("roadmapProject")}
-            </span>
+          <div className="grid grid-cols-[10rem_1fr] border-b border-line bg-canvas sm:grid-cols-[17rem_1fr]">
+            <span className="px-4 py-2.5 text-xs font-semibold text-muted sm:px-5">{t("roadmapProject")}</span>
             <ol className="relative flex">
               {months.map((month) => (
                 <li
                   key={month.key}
-                  className="min-w-0 truncate border-s border-line px-2 py-2 text-2xs font-semibold tracking-wider text-muted uppercase"
+                  className="min-w-0 truncate border-s border-line px-2 py-2.5 text-xs font-semibold text-muted"
                   style={{ flex: `${month.days} 1 0` }}
                 >
                   {format.dateTime(new Date(`${month.key}-15T12:00:00Z`), {
@@ -89,26 +86,44 @@ export function ProjectRoadmap({ projects }: { projects: Project[] }) {
           </div>
           <ul>
             {dated.map((project) => {
-              const colours = unitLivery(project.org_unit.code);
+              const colours = unitLivery(project.org_unit.code, project.org_unit.type);
               const from = time(project.start_date!);
               const to = time(project.end_date!) + DAY;
               const progress = progressOf(project);
               return (
-                <li key={project.id} className="grid grid-cols-[14rem_1fr] border-b border-line last:border-0">
-                  <div className="min-w-0 space-y-1 px-4 py-3">
+                <li
+                  key={project.id}
+                  className="relative grid grid-cols-[10rem_1fr] border-b border-line transition-colors last:border-0 hover:bg-canvas sm:grid-cols-[17rem_1fr]"
+                >
+                  <div className="min-w-0 space-y-1.5 px-4 py-3 sm:px-5">
                     <Link
                       href={`/projects/${project.id}`}
                       dir="auto"
-                      className="block truncate font-display text-sm font-bold tracking-wide text-navy uppercase hover:underline"
+                      className="block text-sm leading-snug font-semibold break-words text-navy after:absolute after:inset-0 hover:text-racing rtl:text-right"
                     >
                       {project.name}
                     </Link>
-                    <ProjectHealthBadge health={project.health} />
+                    <UnitMark color={colours.color} className="max-w-full text-xs text-muted">
+                      {project.org_unit.name}
+                    </UnitMark>
+                    <div>
+                      <ProjectHealthBadge health={project.health} />
+                    </div>
                   </div>
                   <div className="relative min-h-16">
+                    {/* The months, as in the first line. */}
+                    <span className="absolute inset-0 flex" aria-hidden="true">
+                      {months.map((month) => (
+                        <span
+                          key={month.key}
+                          className="border-s border-line/70"
+                          style={{ flex: `${month.days} 1 0` }}
+                        />
+                      ))}
+                    </span>
                     {today >= start && today <= end ? (
                       <span
-                        className="absolute inset-y-0 w-px bg-racing"
+                        className="absolute inset-y-0 z-[1] w-0.5 bg-racing"
                         style={{ insetInlineStart: share(today) }}
                         aria-hidden="true"
                       />
@@ -121,7 +136,7 @@ export function ProjectRoadmap({ projects }: { projects: Project[] }) {
                         end: day(project.end_date!),
                         progress: String(progress),
                       })}
-                      className="absolute top-1/2 h-5 -translate-y-1/2 overflow-hidden rounded-sm bg-surface"
+                      className="absolute top-1/2 h-6 -translate-y-1/2 overflow-hidden rounded bg-surface shadow-xs"
                       style={{
                         insetInlineStart: share(from),
                         width: `${((to - from) / span) * 100}%`,
@@ -142,7 +157,7 @@ export function ProjectRoadmap({ projects }: { projects: Project[] }) {
         </div>
       </div>
       <p className="flex items-center gap-2 text-xs text-muted">
-        <span className="inline-block h-3 w-px bg-racing" aria-hidden="true" />
+        <span className="inline-block h-3.5 w-0.5 bg-racing" aria-hidden="true" />
         {t("roadmapToday", { date: day(clubToday(new Date())) })}
       </p>
       {undated.length > 0 ? (

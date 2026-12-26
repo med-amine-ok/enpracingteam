@@ -7,16 +7,20 @@ type SegmentedProps<T extends string> = {
   value: T;
   options: { value: T; label: string }[];
   onChange: (value: T) => void;
+  className?: string;
 };
 
 /** A few mutually exclusive choices shown side by side ("All" / "Mine"). Never wider than its place: on a phone,
  * the choices that do not fit are reached by sliding them sideways. */
-export function Segmented<T extends string>({ label, value, options, onChange }: SegmentedProps<T>) {
+export function Segmented<T extends string>({ label, value, options, onChange, className }: SegmentedProps<T>) {
   return (
     <div
       role="group"
       aria-label={label}
-      className="inline-flex max-w-full [scrollbar-width:none] overflow-x-auto rounded-md border border-line bg-surface p-0.5 shadow-xs"
+      className={cn(
+        "inline-flex max-w-full [scrollbar-width:none] overflow-x-auto rounded-md border border-line bg-surface p-0.5 shadow-xs",
+        className,
+      )}
     >
       {options.map((option) => (
         <button

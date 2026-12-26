@@ -120,6 +120,26 @@ describe("ProjectView", () => {
     );
   });
 
+  it("shows its facts: dates not chosen yet, its departments and its Parts", async () => {
+    const unit = { id: 2, code: null, name: "Electronics", type: "technical_department" as const };
+    vi.mocked(fetchProject).mockResolvedValue({
+      ...ev,
+      start_date: null,
+      end_date: null,
+      departments: [unit],
+      effective_departments: [unit],
+      sub_projects: [{ ...ev.team[0].source_project!, id: 7, name: "Banc moteur", status: "planned" }],
+    });
+    renderWithProviders(<ProjectView />);
+    const fact = async (label: string) => (await screen.findByText(label, { selector: "dt" })).parentElement!;
+    expect(within(await fact("Dates")).getByText("—")).toBeInTheDocument();
+    expect(within(await fact("Départements impliqués")).getByText("Electronics")).toBeInTheDocument();
+    const part = within(await fact("Volets du programme")).getByRole("link", { name: /Banc moteur/ });
+    expect(part).toHaveAttribute("href", "/fr/projects/7");
+    expect(within(part).getByText("Planifié")).toBeInTheDocument();
+    expect(within(await fact("Description")).getByText("Demo data: fictitious project.")).toBeInTheDocument();
+  });
+
   it("says when the project has no work order yet", async () => {
     vi.mocked(fetchProjectOverview).mockResolvedValue({ ...overview, work_orders: [] });
     renderWithProviders(<ProjectView />);
