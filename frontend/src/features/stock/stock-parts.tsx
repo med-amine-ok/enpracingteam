@@ -35,14 +35,63 @@ export function StockLevelBadge({ quantity, low }: { quantity: number; low: bool
   return low ? <Badge tone="warning">{t("level.low")}</Badge> : null;
 }
 
-const ICONS: Record<StockMovementType, LucideIcon> = {
-  in: ArrowDownToLine,
-  out: ArrowUpFromLine,
-  adjustment: ClipboardCheck,
+/**
+ * How much is left against the threshold: the mark stands at the threshold, a full gauge is three times as much.
+ * Amber at the threshold or below, green above. Only a drawing: the numbers are always written beside it. A line
+ * without a threshold has none.
+ */
+export function StockGauge({
+  quantity,
+  threshold,
+  low,
+  className,
+}: {
+  quantity: number;
+  threshold: number;
+  low: boolean;
+  className?: string;
+}) {
+  if (threshold <= 0) {
+    return null;
+  }
+  const percent = Math.min(100, (quantity / (threshold * 3)) * 100);
+  return (
+    <span className={cn("relative block py-1", className)} aria-hidden="true" data-testid="stock-gauge">
+      <span className="segments block h-2 overflow-hidden rounded-xs bg-line">
+        <span className={cn("block h-full", low ? "bg-amber" : "bg-green")} style={{ width: `${percent}%` }} />
+      </span>
+      <span className="absolute inset-y-0 start-1/3 w-0.5 bg-navy" />
+    </span>
+  );
+}
+
+/** What came in, what went out, what a count changed: neither good nor bad, so never in red. */
+const KINDS: Record<StockMovementType, { icon: LucideIcon; tone: string }> = {
+  in: { icon: ArrowDownToLine, tone: "bg-success-soft text-success" },
+  out: { icon: ArrowUpFromLine, tone: "bg-info-soft text-navy" },
+  adjustment: { icon: ClipboardCheck, tone: "bg-[#eef1f4] text-[#46535f]" },
 };
 
+/** Movements one under the other, the latest first. */
+export function MovementList({
+  movements,
+  ...shown
+}: {
+  movements: StockMovement[];
+  showPart?: boolean;
+  showDeliverable?: boolean;
+}) {
+  return (
+    <ol className="@container divide-y divide-line">
+      {movements.map((movement) => (
+        <MovementItem key={movement.id} movement={movement} {...shown} />
+      ))}
+    </ol>
+  );
+}
+
 /** One movement: what came in or went out, who did it, for which deliverable or purchase, when. */
-export function MovementItem({
+function MovementItem({
   movement,
   showPart = false,
   showDeliverable = true,
@@ -54,28 +103,25 @@ export function MovementItem({
   const deliverable = showDeliverable ? movement.deliverable : null;
   const t = useTranslations("Stock");
   const format = useFormatter();
-  const Icon = ICONS[movement.movement_type];
+  const { icon: Icon, tone } = KINDS[movement.movement_type];
   const who = `${movement.moved_by.first_name} ${movement.moved_by.last_name}`;
   const name = (chunks: ReactNode) => <bdi className="font-medium text-ink">{chunks}</bdi>;
   const kind = movement.movement_type === "adjustment" ? "count" : movement.movement_type === "out" ? "take" : "add";
   return (
-    <li className="flex gap-3 py-3">
-      <span
-        className={cn(
-          "mt-0.5 grid size-8 shrink-0 place-items-center rounded-full",
-          movement.change < 0 ? "bg-racing-soft text-racing-strong" : "bg-success-soft text-success",
-        )}
-        aria-hidden="true"
-      >
+    <li className="grid grid-cols-[2rem_3.25rem_minmax(0,1fr)] items-start gap-x-3 gap-y-1 px-4 py-3.5 sm:px-5 @3xl:grid-cols-[2rem_3.75rem_minmax(0,1fr)_auto]">
+      <span className={cn("grid size-8 place-items-center rounded-full", tone)} aria-hidden="true">
         <Icon className="size-4" />
       </span>
-      <div className="min-w-0 flex-1 space-y-0.5 text-sm">
+      <span className="pt-1.5 text-end font-display text-xl leading-none font-bold text-navy tabular-nums" dir="ltr">
+        {movement.change > 0 ? `+${movement.change}` : String(movement.change)}
+      </span>{" "}
+      <div className="min-w-0 space-y-0.5 pt-1.5 text-sm break-words">
         <p className="text-ink">
-          <span className="font-semibold tabular-nums" dir="ltr">
-            {movement.change > 0 ? `+${movement.change}` : String(movement.change)}
-          </span>{" "}
           {showPart ? (
-            <Link href={`/stock/${movement.stock_item.id}`} className="font-medium hover:underline">
+            <Link
+              href={`/stock/${movement.stock_item.id}`}
+              className="font-semibold text-navy hover:text-racing hover:underline"
+            >
               <bdi>{movement.stock_item.part}</bdi>
             </Link>
           ) : null}{" "}
@@ -94,7 +140,10 @@ export function MovementItem({
         {deliverable || movement.purchase_request_id ? (
           <p className="flex flex-wrap gap-x-2 text-muted">
             {deliverable ? (
-              <Link href={`/work/deliverables/${deliverable.id}`} className="text-navy hover:underline">
+              <Link
+                href={`/work/deliverables/${deliverable.id}`}
+                className="font-medium text-navy underline-offset-2 hover:underline"
+              >
                 {t("history.forDeliverable", {
                   code: deliverable.code ?? "",
                   title: deliverable.title,
@@ -102,7 +151,10 @@ export function MovementItem({
               </Link>
             ) : null}
             {movement.purchase_request_id ? (
-              <Link href={`/purchasing/requests/${movement.purchase_request_id}`} className="text-navy hover:underline">
+              <Link
+                href={`/purchasing/requests/${movement.purchase_request_id}`}
+                className="font-medium text-navy underline-offset-2 hover:underline"
+              >
                 {t("history.fromPurchase")}
               </Link>
             ) : null}
@@ -113,20 +165,23 @@ export function MovementItem({
             «&nbsp;<bdi>{movement.notes}</bdi>&nbsp;»
           </p>
         ) : null}
-        <time dateTime={movement.moved_at} className="block text-xs text-muted">
-          {showPart && movement.stock_item.location ? (
-            <>
-              <bdi>{movement.stock_item.location}</bdi>
-              {" · "}
-            </>
-          ) : null}
-          {format.dateTime(new Date(movement.moved_at), {
-            dateStyle: "medium",
-            timeStyle: "short",
-            numberingSystem: "latn",
-          })}
-        </time>
+        {showPart && movement.stock_item.location ? (
+          <p className="text-xs text-muted">
+            <bdi>{movement.stock_item.location}</bdi>
+          </p>
+        ) : null}
       </div>
+      {/* Under the text in a narrow place, at the end of the line in a larger one. */}
+      <time
+        dateTime={movement.moved_at}
+        className="col-start-3 text-xs text-muted @3xl:col-start-auto @3xl:pt-2 @3xl:text-end"
+      >
+        {format.dateTime(new Date(movement.moved_at), {
+          dateStyle: "medium",
+          timeStyle: "short",
+          numberingSystem: "latn",
+        })}
+      </time>
     </li>
   );
 }

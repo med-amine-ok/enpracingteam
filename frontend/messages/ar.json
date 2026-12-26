@@ -1128,9 +1128,7 @@
     "newLine": "سطر جديد",
     "scopeLabel": "الأسطر المعروضة",
     "all": "الكل",
-    "allCount": "الكل ({count})",
     "low": "تحت الحد",
-    "lowCount": "تحت الحد ({count})",
     "searchLabel": "بحث",
     "searchPlaceholder": "قطعة، مرجع، مكان…",
     "category": "الفئة",
@@ -1141,6 +1139,7 @@
     "empty": "المخزون فارغ حاليًا.",
     "noPlace": "المكان غير محدد",
     "threshold": "الحد {threshold}",
+    "levelColumn": "المستوى مقارنة بالحد",
     "level": {
       "empty": "نفد",
       "low": "منخفض"
@@ -1197,6 +1196,7 @@
       "title": "سطر مخزون جديد",
       "intro": "قطعة مخزنة في مكان واحد، مع حد التنبيه والكمية الموجودة (تُسجّل كإدخال).",
       "numbersInvalid": "الحد والكمية أعداد صحيحة، 0 أو أكثر.",
+      "whereHowMany": "أين، وكم عددها؟",
       "location": "المكان",
       "locationExample": "خزانة B2، الورشة…",
       "threshold": "حد التنبيه",

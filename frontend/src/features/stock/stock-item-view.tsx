@@ -4,25 +4,25 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ArrowDownToLine, ArrowUpFromLine, ClipboardCheck, MapPin, Pencil, Search, ShoppingCart } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useParams } from "next/navigation";
-import { useDeferredValue, useId, useState, type FormEvent, type ReactNode } from "react";
+import { useDeferredValue, useState, type FormEvent, type ReactNode } from "react";
 import { Alert } from "@/components/ui/alert";
 import { BackLink } from "@/components/ui/back-link";
-import { Badge } from "@/components/ui/badge";
 import { Button, buttonClassName } from "@/components/ui/button";
 import { Card, LinesPlaceholder } from "@/components/ui/card";
+import { PageHeader } from "@/components/ui/page-header";
+import { PageShell } from "@/components/ui/page-shell";
 import { SelectField } from "@/components/ui/select-field";
+import { TextArea } from "@/components/ui/text-area";
 import { TextField } from "@/components/ui/text-field";
 import { useMembers } from "@/features/members/use-members";
 import { DELIVERABLE_STATUSES, type Deliverable } from "@/features/workflow/api";
 import { useDeliverables } from "@/features/workflow/queries";
+import { Fact } from "@/features/workflow/summary-card";
 import { Link } from "@/i18n/navigation";
 import { errorText } from "@/lib/error-text";
 import { addToStock, changeStockLine, countStock, takeFromStock, type StockItemDetail } from "./api";
 import { refreshStock, stockKeys, useStockItem, useStockSummary } from "./queries";
-import { MovementItem, StockLevelBadge } from "./stock-parts";
-
-const textareaClass =
-  "w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink shadow-xs focus:border-navy focus:ring-3 focus:ring-navy/10 focus:outline-none";
+import { MovementList, StockGauge, StockLevelBadge } from "./stock-parts";
 
 type Panel = "take" | "add" | "count" | "edit";
 
@@ -35,108 +35,120 @@ export function StockItemView() {
 
   if (item.isError) {
     return (
-      <div className="mx-auto max-w-4xl space-y-4">
+      <PageShell>
         <BackLink href="/stock">{t("title")}</BackLink>
         <Alert tone="error">{errorText(item.error, tErrors)}</Alert>
-      </div>
+      </PageShell>
     );
   }
   if (!item.data) {
     return (
-      <div className="mx-auto max-w-4xl" aria-hidden="true">
+      <PageShell>
+        <BackLink href="/stock">{t("title")}</BackLink>
         <Card>
           <LinesPlaceholder lines={4} />
         </Card>
-      </div>
+      </PageShell>
     );
   }
   const data = item.data;
   return (
-    <div className="mx-auto max-w-4xl space-y-6">
+    <PageShell>
       <BackLink href="/stock">{t("title")}</BackLink>
       <Summary item={data} />
-      <Card title={t("history.title")}>
+      <Card flush title={t("history.title")}>
         {data.movements.length === 0 ? (
-          <p className="text-sm text-muted">{t("history.empty")}</p>
+          <p className="px-4 py-4 text-sm text-muted sm:px-5">{t("history.empty")}</p>
         ) : (
-          <ol className="divide-y divide-line">
-            {data.movements.map((movement) => (
-              <MovementItem key={movement.id} movement={movement} />
-            ))}
-          </ol>
+          <MovementList movements={data.movements} />
         )}
       </Card>
-    </div>
+    </PageShell>
   );
 }
 
 function Summary({ item }: { item: StockItemDetail }) {
   const t = useTranslations("Stock");
+  const tShell = useTranslations("Shell");
   const tPurchasing = useTranslations("Purchasing");
   const summary = useStockSummary();
   const [panel, setPanel] = useState<Panel | null>(null);
   const manage = summary.data?.can_manage ?? false;
 
   return (
-    <section className="space-y-5 rounded-xl border border-line bg-surface p-5 shadow-card sm:p-6">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="min-w-0 space-y-2">
-          <div className="flex flex-wrap items-center gap-2">
-            <Badge tone="info">{tPurchasing(`category.${item.part.category}`)}</Badge>
-            <StockLevelBadge quantity={item.quantity_available} low={item.is_low} />
+    <section className="space-y-5">
+      <PageHeader
+        eyebrow={tShell("groups.logistics")}
+        title={<bdi className="block break-words rtl:text-right">{item.part.name}</bdi>}
+      />
+      <div className="overflow-hidden rounded-lg border border-line bg-surface shadow-card">
+        <div className="grid gap-x-10 gap-y-5 border-b border-line px-4 py-4 sm:px-5 lg:grid-cols-[22rem_minmax(0,1fr)] lg:items-center">
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <p dir="ltr" className="font-display text-5xl leading-none font-extrabold text-navy tabular-nums">
+                {String(item.quantity_available)}
+                {item.unit ? (
+                  <span className="ms-2 font-sans text-base font-normal text-muted">{item.unit}</span>
+                ) : null}
+              </p>
+              <StockLevelBadge quantity={item.quantity_available} low={item.is_low} />
+            </div>
+            <StockGauge quantity={item.quantity_available} threshold={item.min_threshold} low={item.is_low} />
+            <p className="text-sm text-muted">{t("threshold", { threshold: String(item.min_threshold) })}</p>
           </div>
-          <h1 className="text-2xl font-semibold tracking-tight text-ink rtl:text-right">
-            <bdi>{item.part.name}</bdi>
-          </h1>
-          <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted">
-            <span className="inline-flex items-center gap-1.5">
-              <MapPin className="size-4" aria-hidden="true" />
-              <bdi>{item.location || t("noPlace")}</bdi>
-            </span>
-            {item.part.reference ? <bdi dir="ltr">{item.part.reference}</bdi> : null}
-          </p>
+          <dl className="grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-3">
+            <Fact label={t("panels.location")} className="max-sm:col-span-2">
+              <span className="flex items-start gap-1.5">
+                <MapPin className="mt-0.5 size-4 shrink-0 text-muted" aria-hidden="true" />
+                <bdi className="min-w-0 break-words rtl:text-right">{item.location || t("noPlace")}</bdi>
+              </span>
+            </Fact>
+            <Fact label={t("category")}>{tPurchasing(`category.${item.part.category}`)}</Fact>
+            {item.part.reference ? (
+              <Fact label={tPurchasing("details.reference")}>
+                <bdi dir="ltr">{item.part.reference}</bdi>
+              </Fact>
+            ) : null}
+          </dl>
         </div>
-        {/* Under the name on a phone (aligned with it), on its right on a wider screen. */}
-        <div className="sm:text-end">
-          <p className="text-4xl font-semibold text-ink tabular-nums">
-            {String(item.quantity_available)}
-            {item.unit ? <span className="ms-1.5 text-base font-normal text-muted">{item.unit}</span> : null}
-          </p>
-          <p className="text-sm text-muted">{t("threshold", { threshold: String(item.min_threshold) })}</p>
+
+        <div className="space-y-3 px-4 py-4 sm:px-5">
+          {panel === null ? (
+            <div className="flex flex-wrap gap-2">
+              {manage ? (
+                <>
+                  <Button size="sm" onClick={() => setPanel("take")} disabled={item.quantity_available === 0}>
+                    <ArrowUpFromLine className="size-4" aria-hidden="true" />
+                    {t("actions.take")}
+                  </Button>
+                  <Button variant="secondary" size="sm" onClick={() => setPanel("add")}>
+                    <ArrowDownToLine className="size-4" aria-hidden="true" />
+                    {t("actions.add")}
+                  </Button>
+                  <Button variant="secondary" size="sm" onClick={() => setPanel("count")}>
+                    <ClipboardCheck className="size-4" aria-hidden="true" />
+                    {t("actions.count")}
+                  </Button>
+                  <Button variant="secondary" size="sm" onClick={() => setPanel("edit")}>
+                    <Pencil className="size-4" aria-hidden="true" />
+                    {t("actions.edit")}
+                  </Button>
+                </>
+              ) : null}
+              <Link
+                href={`/purchasing/requests/new?part=${item.part.id}`}
+                className={buttonClassName("secondary", "sm")}
+              >
+                <ShoppingCart className="size-4" aria-hidden="true" />
+                {t("actions.buy")}
+              </Link>
+            </div>
+          ) : (
+            <ActionPanel item={item} panel={panel} onClose={() => setPanel(null)} />
+          )}
+          {summary.data && !manage ? <p className="text-sm text-muted">{t("askManager")}</p> : null}
         </div>
       </div>
-
-      {panel === null ? (
-        <div className="flex flex-wrap gap-2">
-          {manage ? (
-            <>
-              <Button size="sm" onClick={() => setPanel("take")} disabled={item.quantity_available === 0}>
-                <ArrowUpFromLine className="size-4" aria-hidden="true" />
-                {t("actions.take")}
-              </Button>
-              <Button variant="secondary" size="sm" onClick={() => setPanel("add")}>
-                <ArrowDownToLine className="size-4" aria-hidden="true" />
-                {t("actions.add")}
-              </Button>
-              <Button variant="secondary" size="sm" onClick={() => setPanel("count")}>
-                <ClipboardCheck className="size-4" aria-hidden="true" />
-                {t("actions.count")}
-              </Button>
-              <Button variant="ghost" size="sm" onClick={() => setPanel("edit")}>
-                <Pencil className="size-4" aria-hidden="true" />
-                {t("actions.edit")}
-              </Button>
-            </>
-          ) : null}
-          <Link href={`/purchasing/requests/new?part=${item.part.id}`} className={buttonClassName("secondary", "sm")}>
-            <ShoppingCart className="size-4" aria-hidden="true" />
-            {t("actions.buy")}
-          </Link>
-        </div>
-      ) : (
-        <ActionPanel item={item} panel={panel} onClose={() => setPanel(null)} />
-      )}
-      {summary.data && !manage ? <p className="text-xs text-muted">{t("askManager")}</p> : null}
     </section>
   );
 }
@@ -213,8 +225,8 @@ function PanelFrame({
   onSubmit: (event: FormEvent) => void;
 }) {
   return (
-    <form onSubmit={onSubmit} className="space-y-4 rounded-lg border border-line bg-canvas p-4" noValidate>
-      <h2 className="text-sm font-semibold text-ink">{title}</h2>
+    <form onSubmit={onSubmit} className="space-y-4 rounded-md border border-line bg-canvas p-4" noValidate>
+      <h2 className="text-base font-bold text-navy">{title}</h2>
       {children}
     </form>
   );
@@ -258,7 +270,6 @@ function TakeForm({
   const [deliverable, setDeliverable] = useState<Deliverable | null>(null);
   const [handedTo, setHandedTo] = useState("");
   const [notes, setNotes] = useState("");
-  const notesId = useId();
   const count = Number(quantity);
   const valid = Number.isInteger(count) && count >= 1 && count <= item.quantity_available;
 
@@ -304,19 +315,13 @@ function TakeForm({
         </SelectField>
       </div>
       <DeliverablePicker deliverable={deliverable} onChange={setDeliverable} />
-      <div className="space-y-1.5">
-        <label htmlFor={notesId} className="block text-xs font-semibold tracking-widest text-muted uppercase">
-          {t("panels.notes")}
-        </label>
-        <textarea
-          id={notesId}
-          rows={2}
-          dir="auto"
-          value={notes}
-          onChange={(event) => setNotes(event.target.value)}
-          className={textareaClass}
-        />
-      </div>
+      <TextArea
+        label={t("panels.notes")}
+        rows={2}
+        dir="auto"
+        value={notes}
+        onChange={(event) => setNotes(event.target.value)}
+      />
       {!valid && quantity !== "" ? (
         <p className="text-sm text-racing-strong">
           {t("panels.tooMany", { available: String(item.quantity_available) })}
@@ -348,7 +353,7 @@ function DeliverablePicker({
   const found = useDeliverables({ search: words, status: TAKEN_FOR }, words.length >= 2);
   if (deliverable) {
     return (
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line bg-surface px-4 py-3 text-sm">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-line bg-surface px-4 py-3 text-sm">
         <p className="min-w-0">
           {t("panels.forDeliverable")} <bdi className="font-medium text-ink">{deliverableName(deliverable)}</bdi>
           <span className="text-muted">
@@ -377,7 +382,7 @@ function DeliverablePicker({
       ) : !found.data ? null : found.data.length === 0 ? (
         <p className="text-sm text-muted">{t("panels.noDeliverable")}</p>
       ) : (
-        <ul className="divide-y divide-line rounded-lg border border-line bg-surface">
+        <ul className="divide-y divide-line overflow-hidden rounded-md border border-line bg-surface">
           {found.data.slice(0, 6).map((item) => (
             <li key={item.id}>
               <button
@@ -425,7 +430,6 @@ function QuantityForm({
   const t = useTranslations("Stock");
   const [quantity, setQuantity] = useState("");
   const [notes, setNotes] = useState("");
-  const notesId = useId();
   const count = Number(quantity);
   const valid = quantity !== "" && Number.isInteger(count) && count >= (allowZero ? 0 : 1) && notes.trim().length > 0;
   const gap = count - item.quantity_available;
@@ -458,20 +462,14 @@ function QuantityForm({
           </p>
         ) : null}
       </div>
-      <div className="space-y-1.5">
-        <label htmlFor={notesId} className="block text-xs font-semibold tracking-widest text-muted uppercase">
-          {notesLabel}
-        </label>
-        <textarea
-          id={notesId}
-          rows={2}
-          dir="auto"
-          required
-          value={notes}
-          onChange={(event) => setNotes(event.target.value)}
-          className={textareaClass}
-        />
-      </div>
+      <TextArea
+        label={notesLabel}
+        rows={2}
+        dir="auto"
+        required
+        value={notes}
+        onChange={(event) => setNotes(event.target.value)}
+      />
       {error}
       <PanelButtons confirm={confirm} pending={pending} disabled={!valid} onClose={onClose} />
     </PanelFrame>

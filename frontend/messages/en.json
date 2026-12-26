@@ -1128,9 +1128,7 @@
     "newLine": "New line",
     "scopeLabel": "Lines shown",
     "all": "All",
-    "allCount": "All ({count})",
     "low": "Below threshold",
-    "lowCount": "Below threshold ({count})",
     "searchLabel": "Search",
     "searchPlaceholder": "Part, reference, place…",
     "category": "Category",
@@ -1141,6 +1139,7 @@
     "empty": "The stock is empty for now.",
     "noPlace": "Place not given",
     "threshold": "threshold {threshold}",
+    "levelColumn": "Level against the threshold",
     "level": {
       "empty": "Out of stock",
       "low": "Low"
@@ -1197,6 +1196,7 @@
       "title": "New stock line",
       "intro": "A part stored in one place, with its alert threshold and the quantity already there (recorded as an entry).",
       "numbersInvalid": "The threshold and the quantity are whole numbers, 0 or more.",
+      "whereHowMany": "Where, and how many?",
       "location": "Place",
       "locationExample": "Cabinet B2, workshop…",
       "threshold": "Alert threshold",

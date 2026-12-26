@@ -2,17 +2,19 @@
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
-import { useId, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { Alert } from "@/components/ui/alert";
 import { BackLink } from "@/components/ui/back-link";
 import { Button } from "@/components/ui/button";
 import { Card, LinesPlaceholder } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
+import { PageShell } from "@/components/ui/page-shell";
 import { Segmented } from "@/components/ui/segmented";
 import { SelectField } from "@/components/ui/select-field";
+import { TextArea } from "@/components/ui/text-area";
 import { TextField } from "@/components/ui/text-field";
 import { PART_CATEGORIES, type Part, type PartCategory } from "@/features/purchasing/api";
-import { KnownPart } from "@/features/purchasing/purchase-form";
+import { Fieldset, KnownPart } from "@/features/purchasing/purchase-form";
 import { useRouter } from "@/i18n/navigation";
 import { ApiError } from "@/lib/api/errors";
 import { errorText } from "@/lib/error-text";
@@ -38,7 +40,6 @@ export function NewStockLine() {
   const [quantity, setQuantity] = useState("0");
   const [notes, setNotes] = useState("");
   const [problem, setProblem] = useState("");
-  const notesId = useId();
 
   const save = useMutation({
     mutationFn: (body: StockLineCreate) => createStockLine(body),
@@ -74,108 +75,102 @@ export function NewStockLine() {
   const message = problem || (save.isError ? errorText(save.error, tErrors) : "");
   if (summary.isPending) {
     return (
-      <div className="mx-auto max-w-3xl space-y-6">
+      <PageShell className="max-w-4xl">
         <BackLink href="/stock">{t("title")}</BackLink>
         <Card>
           <LinesPlaceholder lines={4} />
         </Card>
-      </div>
+      </PageShell>
     );
   }
   if (summary.data && !summary.data.can_manage) {
     return (
-      <div className="mx-auto max-w-3xl space-y-6">
+      <PageShell className="max-w-4xl">
         <BackLink href="/stock">{t("title")}</BackLink>
         <Alert tone="info">{errorText(new ApiError(403, ""), tErrors)}</Alert>
-      </div>
+      </PageShell>
     );
   }
   return (
-    <div className="mx-auto max-w-3xl space-y-6">
+    <PageShell className="max-w-4xl">
       <BackLink href="/stock">{t("title")}</BackLink>
       <PageHeader eyebrow={tShell("groups.logistics")} title={t("form.title")} description={t("form.intro")} />
-      <form
-        onSubmit={submit}
-        className="space-y-6 rounded-xl border border-line bg-surface p-5 shadow-card sm:p-6"
-        noValidate
-      >
-        <Segmented
-          label={tPurchasing("form.partMode")}
-          value={mode}
-          onChange={setMode}
-          options={[
-            { value: "known", label: tPurchasing("form.knownPart") },
-            { value: "new", label: tPurchasing("form.newPart") },
-          ]}
-        />
-        {mode === "known" ? (
-          <KnownPart part={part} onChange={setPart} />
-        ) : (
+      <form onSubmit={submit} className="space-y-5" noValidate>
+        <Fieldset legend={tPurchasing("form.whichPart")}>
+          <Segmented
+            label={tPurchasing("form.partMode")}
+            value={mode}
+            onChange={setMode}
+            options={[
+              { value: "known", label: tPurchasing("form.knownPart") },
+              { value: "new", label: tPurchasing("form.newPart") },
+            ]}
+          />
+          {mode === "known" ? (
+            <KnownPart part={part} onChange={setPart} />
+          ) : (
+            <div className="grid gap-4 sm:grid-cols-3">
+              <TextField
+                label={tPurchasing("form.partName")}
+                required
+                value={name}
+                onChange={(event) => setName(event.target.value)}
+              />
+              <SelectField
+                label={tPurchasing("form.category")}
+                value={category}
+                onChange={(event) => setCategory(event.target.value as PartCategory)}
+              >
+                {PART_CATEGORIES.map((value) => (
+                  <option key={value} value={value}>
+                    {tPurchasing(`category.${value}`)}
+                  </option>
+                ))}
+              </SelectField>
+              <TextField
+                label={tPurchasing("form.reference")}
+                valueDir="ltr"
+                value={reference}
+                onChange={(event) => setReference(event.target.value)}
+              />
+            </div>
+          )}
+        </Fieldset>
+        <Fieldset legend={t("form.whereHowMany")}>
           <div className="grid gap-4 sm:grid-cols-3">
             <TextField
-              label={tPurchasing("form.partName")}
-              required
-              value={name}
-              onChange={(event) => setName(event.target.value)}
+              label={t("form.location")}
+              value={location}
+              onChange={(event) => setLocation(event.target.value)}
+              placeholder={t("form.locationExample")}
             />
-            <SelectField
-              label={tPurchasing("form.category")}
-              value={category}
-              onChange={(event) => setCategory(event.target.value as PartCategory)}
-            >
-              {PART_CATEGORIES.map((value) => (
-                <option key={value} value={value}>
-                  {tPurchasing(`category.${value}`)}
-                </option>
-              ))}
-            </SelectField>
             <TextField
-              label={tPurchasing("form.reference")}
-              valueDir="ltr"
-              value={reference}
-              onChange={(event) => setReference(event.target.value)}
+              label={t("form.threshold")}
+              type="number"
+              min={0}
+              step={1}
+              inputMode="numeric"
+              value={threshold}
+              onChange={(event) => setThreshold(event.target.value)}
+            />
+            <TextField
+              label={t("form.quantity")}
+              type="number"
+              min={0}
+              step={1}
+              inputMode="numeric"
+              value={quantity}
+              onChange={(event) => setQuantity(event.target.value)}
             />
           </div>
-        )}
-        <div className="grid gap-4 sm:grid-cols-3">
-          <TextField
-            label={t("form.location")}
-            value={location}
-            onChange={(event) => setLocation(event.target.value)}
-            placeholder={t("form.locationExample")}
-          />
-          <TextField
-            label={t("form.threshold")}
-            type="number"
-            min={0}
-            step={1}
-            inputMode="numeric"
-            value={threshold}
-            onChange={(event) => setThreshold(event.target.value)}
-          />
-          <TextField
-            label={t("form.quantity")}
-            type="number"
-            min={0}
-            step={1}
-            inputMode="numeric"
-            value={quantity}
-            onChange={(event) => setQuantity(event.target.value)}
-          />
-        </div>
-        <div className="space-y-1.5">
-          <label htmlFor={notesId} className="block text-xs font-semibold tracking-widest text-muted uppercase">
-            {t("form.notes")}
-          </label>
-          <textarea
-            id={notesId}
+          <TextArea
+            label={t("form.notes")}
             rows={2}
             dir="auto"
             value={notes}
             onChange={(event) => setNotes(event.target.value)}
-            className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink shadow-xs focus:border-navy focus:ring-3 focus:ring-navy/10 focus:outline-none"
           />
-        </div>
+        </Fieldset>
         {message ? <Alert tone="error">{message}</Alert> : null}
         <div className="flex flex-wrap gap-3">
           <Button type="submit" loading={save.isPending}>
@@ -186,6 +181,6 @@ export function NewStockLine() {
           </Button>
         </div>
       </form>
-    </div>
+    </PageShell>
   );
 }

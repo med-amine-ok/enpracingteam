@@ -281,7 +281,8 @@ export function PurchaseForm({ purchase, initialPart, onSaved, onCancel }: Purch
   );
 }
 
-function Fieldset({ legend, children }: { legend: string; children: ReactNode }) {
+/** A titled part of a form, as a card. */
+export function Fieldset({ legend, children }: { legend: string; children: ReactNode }) {
   return (
     <fieldset className="min-w-0 rounded-lg border border-line bg-surface p-4 shadow-card sm:p-5">
       {/* Floated: a legend otherwise sits on the border, outside the card. */}

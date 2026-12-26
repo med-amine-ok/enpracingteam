@@ -24,6 +24,7 @@ import { DeliverableStock, JournalPage } from "./journal-page";
 import { NewStockLine } from "./new-stock-line";
 import { StockItemView } from "./stock-item-view";
 import { StockPage } from "./stock-page";
+import { StockGauge } from "./stock-parts";
 
 const router = { push: vi.fn() };
 
@@ -101,9 +102,9 @@ describe("StockPage", () => {
   it("shows the low lines only, searches without accents and filters by category", async () => {
     const user = userEvent.setup();
     renderWithProviders(<StockPage />);
-    await user.click(await screen.findByRole("button", { name: "Sous le seuil (2)" }));
+    await user.click(await screen.findByRole("button", { name: /^Sous le seuil\s*2$/ }));
     expect(fetchStock).toHaveBeenLastCalledWith({ low: true });
-    await user.click(screen.getByRole("button", { name: "Toutes (3)" }));
+    await user.click(screen.getByRole("button", { name: /^Toutes\s*3$/ }));
     expect(fetchStock).toHaveBeenLastCalledWith({});
     await user.type(screen.getByRole("searchbox", { name: "Rechercher" }), "gaine thermo");
     await waitFor(() => expect(screen.queryByRole("link", { name: "Vis M8 × 30" })).not.toBeInTheDocument());
@@ -120,6 +121,22 @@ describe("StockPage", () => {
     renderWithProviders(<StockPage />);
     expect(await screen.findByRole("link", { name: "Nouvelle ligne" })).toHaveAttribute("href", "/fr/stock/new");
     expect(screen.getByRole("link", { name: "Journal" })).toHaveAttribute("href", "/fr/stock/movements");
+  });
+});
+
+describe("StockGauge", () => {
+  it("is amber at the threshold or below, green above, and full at three times the threshold", () => {
+    const { container, unmount } = renderWithProviders(<StockGauge quantity={3} threshold={4} low />);
+    expect(container.querySelector(".bg-amber")).toHaveStyle({ width: "25%" });
+    expect(container.querySelector(".bg-racing")).toBeNull();
+    unmount();
+    const enough = renderWithProviders(<StockGauge quantity={40} threshold={5} low={false} />);
+    expect(enough.container.querySelector(".bg-green")).toHaveStyle({ width: "100%" });
+  });
+
+  it("is not drawn for a line without a threshold", () => {
+    renderWithProviders(<StockGauge quantity={12} threshold={0} low={false} />);
+    expect(screen.queryByTestId("stock-gauge")).not.toBeInTheDocument();
   });
 });
 

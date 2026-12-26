@@ -1128,9 +1128,7 @@
     "newLine": "Nouvelle ligne",
     "scopeLabel": "Lignes affichées",
     "all": "Toutes",
-    "allCount": "Toutes ({count})",
     "low": "Sous le seuil",
-    "lowCount": "Sous le seuil ({count})",
     "searchLabel": "Rechercher",
     "searchPlaceholder": "Pièce, référence, emplacement…",
     "category": "Catégorie",
@@ -1141,6 +1139,7 @@
     "empty": "Le stock est vide pour le moment.",
     "noPlace": "Emplacement non précisé",
     "threshold": "seuil {threshold}",
+    "levelColumn": "Niveau par rapport au seuil",
     "level": {
       "empty": "Épuisé",
       "low": "Bas"
@@ -1197,6 +1196,7 @@
       "title": "Nouvelle ligne de stock",
       "intro": "Une pièce rangée à un endroit, avec son seuil d'alerte et la quantité déjà là (enregistrée comme une entrée).",
       "numbersInvalid": "Le seuil et la quantité sont des nombres entiers, 0 ou plus.",
+      "whereHowMany": "Où, et combien ?",
       "location": "Emplacement",
       "locationExample": "Armoire B2, atelier…",
       "threshold": "Seuil d'alerte",
