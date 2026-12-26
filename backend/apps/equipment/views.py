@@ -5,6 +5,7 @@ reservations, loans and maintenance. Who may do what: access.py; the rules of ea
 
 from datetime import date, datetime, time, timedelta
 
+from django.conf import settings
 from django.db import transaction
 from django.db.models import Prefetch, Q
 from django.shortcuts import get_object_or_404
@@ -18,18 +19,21 @@ from rest_framework.response import Response
 
 from . import workflow
 from .access import equipment_access_for
+from .labels import site_is_public
 from .models import (
     Equipment, EquipmentCategory, EquipmentCertification, EquipmentLoan, EquipmentMaintenance, EquipmentReservation,
     EquipmentStatus, LoanStatus,
 )
 from .serializers import (
     AskReturnSerializer,
-    CertificationCreateSerializer, CertificationSerializer, EquipmentDetailSerializer,
-    EquipmentSerializer, EquipmentWriteSerializer, LoanCreateSerializer, LoanSerializer, MaintenanceCreateSerializer,
-    RefuseSerializer, ReservationCancelSerializer, ReservationCreateSerializer, ReservationSerializer, ReturnSerializer, RightsSerializer,
+    CertificationCreateSerializer, CertificationSerializer, EquipmentDetailSerializer, EquipmentEventSerializer,
+    EquipmentSerializer, EquipmentWriteSerializer, LabelsSerializer, LoanCreateSerializer, LoanSerializer,
+    MaintenanceCreateSerializer, RefuseSerializer, ReservationCancelSerializer, ReservationCreateSerializer,
+    ReservationSerializer, RetireSerializer, ReturnSerializer, RightsSerializer, ScanSerializer,
 )
 
 ITEM = OpenApiParameter("id", int, OpenApiParameter.PATH)
+LABELS_AT_ONCE = 120  # five sheets of 24
 CERTIFICATION = OpenApiParameter("certification_id", int, OpenApiParameter.PATH)
 
 
@@ -47,9 +51,11 @@ def require_manager(request):
     list=extend_schema(
         summary="The workshop's equipment (every member sees it)",
         parameters=[
-            OpenApiParameter("q", str, description="Words of its name, its place or its description."),
+            OpenApiParameter("q", str, description="Words of its name, its place, its description, its reference or its "
+                                              "serial number; or its code (EQ-0042)."),
             OpenApiParameter("category", enum=EquipmentCategory.values),
-            OpenApiParameter("status", enum=EquipmentStatus.values),
+            OpenApiParameter("status", enum=EquipmentStatus.values, description="The retired items are only listed "
+                                                                               "with status=retired."),
         ],
     ),
     retrieve=extend_schema(summary="An item, with its slots, certified members, maintenance and loans",
@@ -86,12 +92,17 @@ class EquipmentViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.
             )
         params = self.request.query_params
         for word in params.get("q", "").split():
-            items = items.filter(
-                Q(name__icontains=word) | Q(location__icontains=word) | Q(description__icontains=word)
-            )
+            found = (Q(name__icontains=word) | Q(location__icontains=word) | Q(description__icontains=word)
+                     | Q(reference__icontains=word) | Q(serial_number__icontains=word))
+            number = word.upper().removeprefix("EQ-")
+            if number != word.upper() and number.isdecimal() and len(number) < 10:
+                found |= Q(pk=int(number))
+            items = items.filter(found)
         for name in ("category", "status"):
             if params.get(name):
                 items = items.filter(**{name: params[name]})
+        if params.get("status") != EquipmentStatus.RETIRED:
+            items = items.exclude(status=EquipmentStatus.RETIRED)
         return items
 
     def detail_response(self, equipment, status=200):
@@ -105,7 +116,8 @@ class EquipmentViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.
         require_manager(request)
         serializer = EquipmentWriteSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        equipment = Equipment.objects.create(**serializer.validated_data)
+        with transaction.atomic():
+            equipment = workflow.create(serializer.validated_data, request.user)
         return self.detail_response(equipment, status=201)
 
     def partial_update(self, request, *args, **kwargs):
@@ -116,11 +128,66 @@ class EquipmentViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.
             serializer.is_valid(raise_exception=True)
             changes = dict(serializer.validated_data)
             status = changes.pop("status", None)
-            for name, value in changes.items():
-                setattr(equipment, name, value)
-            equipment.save()
+            workflow.edit(equipment, changes, request.user)
             if status:
                 workflow.set_status(equipment, status, request.user)
+        return self.detail_response(equipment)
+
+    @extend_schema(summary="Its history, the latest first (every member; the notes for the managers)",
+                   parameters=[ITEM], responses=EquipmentEventSerializer(many=True))
+    @action(detail=True, methods=["get"])
+    def history(self, request, pk=None):
+        equipment = get_object_or_404(Equipment, pk=pk)
+        page = self.paginate_queryset(equipment.events.select_related("actor", "member"))
+        rows = EquipmentEventSerializer(page, many=True, context=self.get_serializer_context()).data
+        return self.get_paginated_response(rows)
+
+    @extend_schema(summary="The item a QR label belongs to", responses=ScanSerializer,
+                   parameters=[OpenApiParameter("scan_id", str, OpenApiParameter.PATH)])
+    @action(detail=False, methods=["get"], url_path=r"scan/(?P<scan_id>[a-z0-9]{12})")
+    def scan(self, request, scan_id=None):
+        return Response(ScanSerializer(get_object_or_404(Equipment, scan_id=scan_id)).data)
+
+    @extend_schema(
+        summary="The QR labels of some items, to print (equipment managers)", responses=LabelsSerializer,
+        parameters=[OpenApiParameter("ids", str, required=True,
+                                     description=f"Their numbers: 3,8,12 ({LABELS_AT_ONCE} at most).")],
+    )
+    @action(detail=False, methods=["get"], pagination_class=None)
+    def labels(self, request):
+        require_manager(request)
+        words = [word for word in request.query_params.get("ids", "").split(",") if word]
+        if not words or not all(word.isdecimal() and len(word) < 10 for word in words):
+            raise ValidationError({"ids": [_("Choose the equipment whose labels you want.")]})
+        ids = list(dict.fromkeys(int(word) for word in words))
+        if len(ids) > LABELS_AT_ONCE:
+            raise ValidationError({"ids": [_("%(most)s labels at a time at most.") % {"most": LABELS_AT_ONCE}]})
+        found = Equipment.objects.in_bulk(ids)
+        labels = [found[number] for number in ids if number in found]
+        return Response(LabelsSerializer(
+            {"site": settings.FRONTEND_URL, "printable": site_is_public(), "labels": labels}
+        ).data)
+
+    @extend_schema(summary="Retire it, saying why: kept with its history, out of the lists (equipment managers)",
+                   parameters=[ITEM], request=RetireSerializer, responses=EquipmentDetailSerializer)
+    @action(detail=True, methods=["post"])
+    def retire(self, request, pk=None):
+        require_manager(request)
+        serializer = RetireSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        with transaction.atomic():
+            equipment = self.locked(pk)
+            workflow.retire(equipment, request.user, serializer.validated_data["reason"])
+        return self.detail_response(equipment)
+
+    @extend_schema(summary="Bring a retired item back (club admins)", parameters=[ITEM], request=None,
+                   responses=EquipmentDetailSerializer)
+    @action(detail=True, methods=["post"])
+    def restore(self, request, pk=None):
+        require(equipment_access_for(request).can_restore(), _("Only the club admins bring a retired item back."))
+        with transaction.atomic():
+            equipment = self.locked(pk)
+            workflow.restore(equipment, request.user)
         return self.detail_response(equipment)
 
     @extend_schema(summary="What the viewer may do in the workshop", responses=RightsSerializer)

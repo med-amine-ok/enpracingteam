@@ -4,8 +4,9 @@ Who may do what in the workshop (decision D-016 + Global RBAC Hardening):
 - Every member sees equipment, reservations, certifications, and maintenance (cost restricted to managers);
   reserves free slots and requests loans on loanable items (subject to certification).
 - Equipment managers (`RoleCapability.EQUIPMENT_MANAGE` / `stock_managers()` + System Admins): add/edit
-  equipment, maintenance, decide loans (with SoD: never self-approve unless System Admin), ask the borrowers to bring
+  equipment, retire it, print its labels, maintenance, decide loans (with SoD: never self-approve unless System Admin), ask the borrowers to bring
   the equipment back, cancel reservations.
+- Club System Admins only: bring a retired item back. Nobody changes nor erases an item's history.
 - Workshop certifiers (`RoleCapability.EQUIPMENT_CERTIFY` / Manufacturing & Workshop Lead + System Admins):
   grant/revoke machine certifications (with SoD: never self-certify unless System Admin).
 """
@@ -71,6 +72,9 @@ class EquipmentAccess:
 
     def can_manage(self):
         return self.is_admin or self._memberships()[0]
+
+    def can_restore(self):
+        return self.is_admin
 
     def can_certify(self):
         return self.is_admin or self._memberships()[1]

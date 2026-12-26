@@ -10,6 +10,20 @@ export type Equipment = Schemas["Equipment"];
 export type EquipmentDetail = Schemas["EquipmentDetail"];
 export type EquipmentCategory = Schemas["EquipmentCategoryEnum"];
 export type EquipmentStatus = Schemas["EquipmentStatusEnum"];
+export type EquipmentCondition = Schemas["EquipmentConditionEnum"];
+export type EquipmentEvent = Schemas["EquipmentEvent"];
+export type EquipmentEventKind = Schemas["EquipmentEventKindEnum"];
+export type EquipmentLabel = Schemas["Label"];
+/** What a line of the history says besides who and when: which of these depends on its kind. */
+export type EquipmentEventData = {
+  changes?: Record<string, [unknown, unknown]>;
+  location?: [string, string];
+  status?: [string, string];
+  due_date?: string;
+  condition?: string;
+  work?: string;
+  date?: string;
+};
 export type SettableStatus = Schemas["SettableEquipmentStatusEnum"];
 export type EquipmentWrite = Schemas["EquipmentWriteRequest"];
 export type Reservation = Schemas["Reservation"];
@@ -32,9 +46,12 @@ export const CATEGORIES: EquipmentCategory[] = [
   "safety",
   "other",
 ];
-export const STATUSES: EquipmentStatus[] = ["available", "borrowed", "maintenance", "out_of_service"];
-/** The statuses a manager sets by hand: "borrowed" comes and goes with the loans. */
+export const STATUSES: EquipmentStatus[] = ["available", "borrowed", "maintenance", "out_of_service", "retired"];
+export const CONDITIONS: EquipmentCondition[] = ["new", "good", "worn", "damaged"];
+/** The statuses a manager sets by hand: "borrowed" comes with the loans, "retired" has its own action. */
 export const SETTABLE_STATUSES: SettableStatus[] = ["available", "maintenance", "out_of_service"];
+/** How many labels the API gives at once (backend/apps/equipment/views.py). */
+export const LABELS_AT_ONCE = 120;
 
 /** An API call with the session renewed if needed, a network failure becoming ApiError(0). */
 function call<T extends { response: Response }>(request: () => Promise<T>) {
@@ -47,6 +64,11 @@ export function fetchEquipmentList(query: EquipmentFilters = {}) {
   return fetchAllPages(async (page) =>
     dataOf(await call(() => api.GET("/api/equipment/", { params: { query: { ...query, page } } }))),
   );
+}
+
+/** A part of the list: the workshop's page shows it little by little. */
+export async function fetchEquipmentPage(query: EquipmentFilters, page: number) {
+  return dataOf(await call(() => api.GET("/api/equipment/", { params: { query: { ...query, page } } })));
 }
 
 export async function fetchEquipment(id: number) {
@@ -67,6 +89,34 @@ export async function updateEquipment(id: number, body: Partial<EquipmentWrite>)
 
 export async function recordMaintenance(id: number, body: MaintenanceWrite) {
   return dataOf(await call(() => api.POST("/api/equipment/{id}/maintenance/", { params: { path: { id } }, body })));
+}
+
+/** It leaves the lists for good, with its history. */
+export async function retireEquipment(id: number, reason: string) {
+  return dataOf(
+    await call(() => api.POST("/api/equipment/{id}/retire/", { params: { path: { id } }, body: { reason } })),
+  );
+}
+
+export async function restoreEquipment(id: number) {
+  return dataOf(await call(() => api.POST("/api/equipment/{id}/restore/", { params: { path: { id } } })));
+}
+
+export async function fetchEquipmentHistory(id: number, page: number) {
+  return dataOf(
+    await call(() => api.GET("/api/equipment/{id}/history/", { params: { path: { id }, query: { page } } })),
+  );
+}
+
+// --- QR labels ---
+
+/** The item a scanned label belongs to. */
+export async function fetchScan(scanId: string) {
+  return dataOf(await call(() => api.GET("/api/equipment/scan/{scan_id}/", { params: { path: { scan_id: scanId } } })));
+}
+
+export async function fetchLabels(ids: number[]) {
+  return dataOf(await call(() => api.GET("/api/equipment/labels/", { params: { query: { ids: ids.join(",") } } })));
 }
 
 // --- Certifications ---

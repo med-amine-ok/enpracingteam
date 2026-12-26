@@ -1,6 +1,6 @@
 "use client";
 
-import { MapPin, Plus, Search, Wrench } from "lucide-react";
+import { MapPin, Plus, QrCode, Search, Wrench } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useDeferredValue, useState } from "react";
 import { Alert } from "@/components/ui/alert";
@@ -14,7 +14,7 @@ import { Link } from "@/i18n/navigation";
 import { errorText } from "@/lib/error-text";
 import { cn } from "@/lib/utils";
 import { CATEGORIES, STATUSES, type Equipment, type EquipmentCategory, type EquipmentStatus } from "./api";
-import { useEquipmentList, useWorkshopRights } from "./queries";
+import { useEquipmentPages, useWorkshopRights } from "./queries";
 import { CategoryIcon, EquipmentRules, EquipmentStatusBadge, WorkshopTabs } from "./workshop-parts";
 
 /** The workshop's machines and tools: search, category, status. */
@@ -27,20 +27,27 @@ export function WorkshopPage() {
   const [category, setCategory] = useState<EquipmentCategory | "">("");
   const [status, setStatus] = useState<EquipmentStatus | "">("");
   const words = useDeferredValue(query.trim());
-  const items = useEquipmentList({
+  const items = useEquipmentPages({
     ...(words ? { q: words } : {}),
     ...(category ? { category } : {}),
     ...(status ? { status } : {}),
   });
+  const list = items.data?.pages.flatMap((page) => page.results);
 
   return (
     <PageShell>
       <PageHeader eyebrow={tShell("groups.logistics")} title={t("title")} description={t("intro")}>
         {rights.data?.manage ? (
-          <Link href="/workshop/new" className={buttonClassName("primary", "md")}>
-            <Plus className="size-4" aria-hidden="true" />
-            {t("newEquipment")}
-          </Link>
+          <div className="flex flex-wrap gap-2">
+            <Link href="/workshop/labels" className={buttonClassName("secondary", "md")}>
+              <QrCode className="size-4" aria-hidden="true" />
+              {t("labels.title")}
+            </Link>
+            <Link href="/workshop/new" className={buttonClassName("primary", "md")}>
+              <Plus className="size-4" aria-hidden="true" />
+              {t("newEquipment")}
+            </Link>
+          </div>
         ) : null}
       </PageHeader>
       <WorkshopTabs current="equipment" />
@@ -90,20 +97,29 @@ export function WorkshopPage() {
             {t("retry")}
           </Button>
         </div>
-      ) : !items.data ? (
+      ) : !list ? (
         <div className={GRID} aria-hidden="true">
           {Array.from({ length: 6 }, (_, index) => (
             <div key={index} className="h-40 animate-pulse rounded-lg border border-line bg-surface" />
           ))}
         </div>
-      ) : items.data.length === 0 ? (
+      ) : list.length === 0 ? (
         <EmptyState icon={<Wrench />} title={t("empty")} />
       ) : (
-        <ul className={GRID}>
-          {items.data.map((item) => (
-            <EquipmentCard key={item.id} item={item} />
-          ))}
-        </ul>
+        <>
+          <ul className={GRID}>
+            {list.map((item) => (
+              <EquipmentCard key={item.id} item={item} />
+            ))}
+          </ul>
+          {items.hasNextPage ? (
+            <div className="text-center">
+              <Button variant="secondary" loading={items.isFetchingNextPage} onClick={() => items.fetchNextPage()}>
+                {t("showMore")}
+              </Button>
+            </div>
+          ) : null}
+        </>
       )}
     </PageShell>
   );
@@ -117,6 +133,7 @@ const STATUS_LINES: Record<EquipmentStatus, string> = {
   borrowed: "border-t-progress",
   maintenance: "border-t-amber",
   out_of_service: "border-t-racing",
+  retired: "border-t-muted",
 };
 
 function EquipmentCard({ item }: { item: Equipment }) {
@@ -137,7 +154,10 @@ function EquipmentCard({ item }: { item: Equipment }) {
               <bdi className="heading block text-lg leading-tight font-bold tracking-wide break-words text-navy group-hover:text-racing rtl:text-right">
                 {item.name}
               </bdi>
-              <span className="mt-0.5 block text-xs text-muted">{t(`category.${item.category}`)}</span>
+              <span className="mt-0.5 flex flex-wrap gap-x-1.5 text-xs text-muted">
+                <span>{t(`category.${item.category}`)}</span>
+                <bdi dir="ltr">{item.code}</bdi>
+              </span>
             </span>
             <EquipmentStatusBadge status={item.status} />
           </span>

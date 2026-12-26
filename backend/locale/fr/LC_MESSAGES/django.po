@@ -2144,6 +2144,126 @@ msgstr "Son retour a déjà été demandé aujourd'hui : redemandez demain."
 msgid "This member's account is closed: contact them another way."
 msgstr "Le compte de ce membre est fermé : contactez-le autrement."
 
+#: .\apps\equipment\models.py
+msgctxt "equipment status"
+msgid "Retired"
+msgstr "Retiré"
+
+#: .\apps\equipment\models.py
+msgctxt "equipment condition"
+msgid "New"
+msgstr "Neuf"
+
+#: .\apps\equipment\models.py
+msgctxt "equipment condition"
+msgid "Good"
+msgstr "Bon"
+
+#: .\apps\equipment\models.py
+msgctxt "equipment condition"
+msgid "Worn"
+msgstr "Usé"
+
+#: .\apps\equipment\models.py
+msgctxt "equipment condition"
+msgid "Damaged"
+msgstr "Abîmé"
+
+#: .\apps\equipment\models.py
+msgctxt "equipment event"
+msgid "Added"
+msgstr "Ajouté"
+
+#: .\apps\equipment\models.py
+msgctxt "equipment event"
+msgid "Edited"
+msgstr "Modifié"
+
+#: .\apps\equipment\models.py
+msgctxt "equipment event"
+msgid "Moved"
+msgstr "Déplacé"
+
+#: .\apps\equipment\models.py
+msgctxt "equipment event"
+msgid "Borrowed"
+msgstr "Emprunté"
+
+#: .\apps\equipment\models.py
+msgctxt "equipment event"
+msgid "Returned"
+msgstr "Rendu"
+
+#: .\apps\equipment\models.py
+msgctxt "equipment event"
+msgid "Damaged"
+msgstr "Abîmé"
+
+#: .\apps\equipment\models.py
+msgctxt "equipment event"
+msgid "Maintenance done"
+msgstr "Maintenance faite"
+
+#: .\apps\equipment\models.py
+msgctxt "equipment event"
+msgid "Status changed"
+msgstr "Statut modifié"
+
+#: .\apps\equipment\models.py
+msgctxt "equipment event"
+msgid "Retired"
+msgstr "Retiré"
+
+#: .\apps\equipment\models.py
+msgctxt "equipment event"
+msgid "Brought back"
+msgstr "Remis en service"
+
+#: .\apps\equipment\models.py
+msgid "label identifier"
+msgstr "identifiant de l'étiquette"
+
+#: .\apps\equipment\models.py
+msgid "serial number"
+msgstr "numéro de série"
+
+#: .\apps\equipment\models.py
+msgid "condition"
+msgstr "état"
+
+#: .\apps\equipment\models.py
+msgid "Shown to the equipment managers only."
+msgstr "Visible seulement par les gestionnaires des équipements."
+
+#: .\apps\equipment\models.py
+msgid "equipment event"
+msgstr "événement d'un équipement"
+
+#: .\apps\equipment\models.py
+msgid "equipment history"
+msgstr "historique des équipements"
+
+#: .\apps\equipment\workflow.py
+msgid "This equipment is retired."
+msgstr "Cet équipement est retiré."
+
+#: .\apps\equipment\workflow.py
+msgid "This equipment is not retired."
+msgstr "Cet équipement n'est pas retiré."
+
+#: .\apps\equipment\views.py
+msgid "Choose the equipment whose labels you want."
+msgstr "Choisissez les équipements dont vous voulez les étiquettes."
+
+#: .\apps\equipment\views.py
+#, python-format
+msgid "%(most)s labels at a time at most."
+msgstr "%(most)s étiquettes à la fois au maximum."
+
+#: .\apps\equipment\views.py
+msgid "Only the club admins bring a retired item back."
+msgstr "Seuls les administrateurs du club remettent en service un équipement retiré."
+
 #: .\apps\equipment\workflow.py
 msgid "This equipment is not out."
 msgstr "Cet équipement n'est pas sorti."

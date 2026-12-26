@@ -17,10 +17,12 @@ import { ApiError } from "@/lib/api/errors";
 import { errorText } from "@/lib/error-text";
 import {
   CATEGORIES,
+  CONDITIONS,
   SETTABLE_STATUSES,
   createEquipment,
   updateEquipment,
   type EquipmentCategory,
+  type EquipmentCondition,
   type EquipmentDetail,
   type SettableStatus,
 } from "./api";
@@ -40,6 +42,8 @@ export function EquipmentForm({ equipment, onSaved, onCancel }: EquipmentFormPro
   const queryClient = useQueryClient();
   const [name, setName] = useState(equipment?.name ?? "");
   const [reference, setReference] = useState(equipment?.reference ?? "");
+  const [serial, setSerial] = useState(equipment?.serial_number ?? "");
+  const [condition, setCondition] = useState<EquipmentCondition | "">(equipment?.condition ?? "");
   const [category, setCategory] = useState<EquipmentCategory>(equipment?.category ?? "machine");
   const [location, setLocation] = useState(equipment?.location ?? "");
   const [description, setDescription] = useState(equipment?.description ?? "");
@@ -48,7 +52,7 @@ export function EquipmentForm({ equipment, onSaved, onCancel }: EquipmentFormPro
   const [purchased, setPurchased] = useState(equipment?.purchased_at ?? "");
   const lent = equipment?.status === "borrowed";
   const [status, setStatus] = useState<SettableStatus>(
-    equipment && equipment.status !== "borrowed" ? equipment.status : "available",
+    SETTABLE_STATUSES.find((value) => value === equipment?.status) ?? "available",
   );
 
   const save = useMutation({
@@ -56,7 +60,9 @@ export function EquipmentForm({ equipment, onSaved, onCancel }: EquipmentFormPro
       const body = {
         name: name.trim(),
         ...(reference.trim() || equipment?.reference ? { reference: reference.trim() } : {}),
+        ...(serial.trim() || equipment?.serial_number ? { serial_number: serial.trim() } : {}),
         category,
+        ...(condition || equipment?.condition ? { condition } : {}),
         location,
         description,
         requires_certification: certification,
@@ -110,6 +116,25 @@ export function EquipmentForm({ equipment, onSaved, onCancel }: EquipmentFormPro
           value={reference}
           onChange={(event) => setReference(event.target.value)}
         />
+        <TextField
+          label={t("serialLabel")}
+          maxLength={150}
+          valueDir="ltr"
+          value={serial}
+          onChange={(event) => setSerial(event.target.value)}
+        />
+        <SelectField
+          label={t("itemConditionLabel")}
+          value={condition}
+          onChange={(event) => setCondition(event.target.value as EquipmentCondition | "")}
+        >
+          <option value="">{t("conditionUnknown")}</option>
+          {CONDITIONS.map((value) => (
+            <option key={value} value={value}>
+              {t(`itemCondition.${value}`)}
+            </option>
+          ))}
+        </SelectField>
         <TextField
           label={t("purchasedLabel")}
           type="date"

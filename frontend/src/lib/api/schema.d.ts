@@ -1332,6 +1332,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/equipment/{id}/history/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Its history, the latest first (every member; the notes for the managers) */
+        get: operations["equipment_history_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/equipment/{id}/loans/": {
         parameters: {
             query?: never;
@@ -1383,6 +1400,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/equipment/{id}/restore/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Bring a retired item back (club admins) */
+        post: operations["equipment_restore_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/equipment/{id}/retire/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Retire it, saying why: kept with its history, out of the lists (equipment managers) */
+        post: operations["equipment_retire_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/equipment/labels/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The QR labels of some items, to print (equipment managers) */
+        get: operations["equipment_labels_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/equipment/rights/": {
         parameters: {
             query?: never;
@@ -1392,6 +1460,23 @@ export interface paths {
         };
         /** What the viewer may do in the workshop */
         get: operations["equipment_rights_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/equipment/scan/{scan_id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The item a QR label belongs to */
+        get: operations["equipment_scan_retrieve"];
         put?: never;
         post?: never;
         delete?: never;
@@ -7569,6 +7654,8 @@ export interface components {
         /** @description An item as listed. */
         Equipment: {
             readonly id: number;
+            /** @description Its short code (EQ-0042), on its label. */
+            readonly code: string;
             readonly name: string;
             readonly reference: string;
             readonly category: components["schemas"]["EquipmentCategoryEnum"];
@@ -7598,9 +7685,19 @@ export interface components {
          * @enum {string}
          */
         EquipmentCategoryEnum: "machine" | "power_tool" | "hand_tool" | "measuring" | "electronics" | "safety" | "other";
+        /**
+         * @description * `new` - New
+         *     * `good` - Good
+         *     * `worn` - Worn
+         *     * `damaged` - Damaged
+         * @enum {string}
+         */
+        EquipmentConditionEnum: "new" | "good" | "worn" | "damaged";
         /** @description An item as listed. */
         EquipmentDetail: {
             readonly id: number;
+            /** @description Its short code (EQ-0042), on its label. */
+            readonly code: string;
             readonly name: string;
             readonly reference: string;
             readonly category: components["schemas"]["EquipmentCategoryEnum"];
@@ -7618,6 +7715,8 @@ export interface components {
             readonly loanable: boolean;
             /** @description The viewer is certified on it. */
             readonly certified: boolean;
+            readonly serial_number: string;
+            readonly condition: components["schemas"]["EquipmentConditionEnum"] | components["schemas"]["BlankEnum"];
             readonly description: string;
             /**
              * Purchase date
@@ -7641,6 +7740,36 @@ export interface components {
             readonly loans: components["schemas"]["Loan"][];
             readonly permissions: components["schemas"]["EquipmentPermissions"];
         };
+        /** @description A line of an item's history. Every member reads it; the notes are for the equipment managers. */
+        EquipmentEvent: {
+            readonly id: number;
+            readonly kind: components["schemas"]["EquipmentEventKindEnum"];
+            /**
+             * Date
+             * Format: date-time
+             */
+            readonly at: string;
+            readonly actor: components["schemas"]["MemberSummary"] | null;
+            readonly member: components["schemas"]["MemberSummary"] | null;
+            /** Details */
+            readonly data: unknown;
+            /** @description Shown to the equipment managers only. */
+            readonly note: string;
+        };
+        /**
+         * @description * `created` - Added
+         *     * `edited` - Edited
+         *     * `moved` - Moved
+         *     * `borrowed` - Borrowed
+         *     * `returned` - Returned
+         *     * `damaged` - Damaged
+         *     * `maintenance` - Maintenance done
+         *     * `status` - Status changed
+         *     * `retired` - Retired
+         *     * `restored` - Brought back
+         * @enum {string}
+         */
+        EquipmentEventKindEnum: "created" | "edited" | "moved" | "borrowed" | "returned" | "damaged" | "maintenance" | "status" | "retired" | "restored";
         EquipmentPermissions: {
             /** @description May change it, its status, record its maintenance and its loans. */
             manage: boolean;
@@ -7650,6 +7779,8 @@ export interface components {
             reserve: boolean;
             /** @description May ask to borrow it now. */
             borrow: boolean;
+            /** @description May bring it back, once retired (the club admins). */
+            restore: boolean;
         };
         EquipmentRef: {
             readonly id: number;
@@ -7660,13 +7791,16 @@ export interface components {
          *     * `borrowed` - Borrowed
          *     * `maintenance` - Maintenance
          *     * `out_of_service` - Out of service
+         *     * `retired` - Retired
          * @enum {string}
          */
-        EquipmentStatusEnum: "available" | "borrowed" | "maintenance" | "out_of_service";
+        EquipmentStatusEnum: "available" | "borrowed" | "maintenance" | "out_of_service" | "retired";
         EquipmentWriteRequest: {
             name: string;
             reference?: string;
+            serial_number?: string;
             category?: components["schemas"]["EquipmentCategoryEnum"];
+            condition?: components["schemas"]["EquipmentConditionEnum"] | components["schemas"]["BlankEnum"];
             location?: string;
             description?: string;
             /**
@@ -8182,6 +8316,27 @@ export interface components {
          * @enum {string}
          */
         KnowledgeCategoryEnum: "team_management" | "mechanical" | "electronics" | "circuit_pcb" | "aerodynamics" | "software" | "manufacturing" | "sponsoring" | "competition" | "administration" | "previous_projects";
+        /** @description What is printed on the label of an item. */
+        Label: {
+            readonly id: number;
+            readonly code: string;
+            readonly name: string;
+            readonly category: components["schemas"]["EquipmentCategoryEnum"];
+            readonly location: string;
+            /** @description What its QR code opens. */
+            readonly link: string;
+            /** @description Its QR code: an SVG path, one unit per module. */
+            readonly qr_path: string;
+            /** @description The side of the QR code, in modules. */
+            readonly qr_size: number;
+        };
+        Labels: {
+            /** @description The address of the site, in every QR code. */
+            site: string;
+            /** @description False while the site is this computer or the local network. */
+            printable: boolean;
+            labels: components["schemas"]["Label"][];
+        };
         /**
          * @description * `fr` - Français
          *     * `en` - English
@@ -9644,6 +9799,21 @@ export interface components {
             previous?: string | null;
             results: components["schemas"]["Document"][];
         };
+        PaginatedEquipmentEventList: {
+            /** @example 123 */
+            count: number;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=4
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=2
+             */
+            previous?: string | null;
+            results: components["schemas"]["EquipmentEvent"][];
+        };
         PaginatedEquipmentList: {
             /** @example 123 */
             count: number;
@@ -10223,7 +10393,9 @@ export interface components {
         PatchedEquipmentWriteRequest: {
             name?: string;
             reference?: string;
+            serial_number?: string;
             category?: components["schemas"]["EquipmentCategoryEnum"];
+            condition?: components["schemas"]["EquipmentConditionEnum"] | components["schemas"]["BlankEnum"];
             location?: string;
             description?: string;
             /**
@@ -11499,6 +11671,10 @@ export interface components {
          * @enum {string}
          */
         ReservationStatusEnum: "pending" | "confirmed" | "cancelled" | "completed";
+        RetireRequest: {
+            /** @description Broken for good, sold, lost… */
+            reason: string;
+        };
         /**
          * @description * `good` - Good condition
          *     * `damaged` - Damaged
@@ -11663,6 +11839,9 @@ export interface components {
          * @enum {string}
          */
         RunStatusEnum: "running" | "completed" | "failed";
+        Scan: {
+            id: number;
+        };
         /**
          * @description * `project` - Project
          *     * `department` - Department
@@ -15567,9 +15746,10 @@ export interface operations {
                 category?: "electronics" | "hand_tool" | "machine" | "measuring" | "other" | "power_tool" | "safety";
                 /** @description A page number within the paginated result set. */
                 page?: number;
-                /** @description Words of its name, its place or its description. */
+                /** @description Words of its name, its place, its description, its reference or its serial number; or its code (EQ-0042). */
                 q?: string;
-                status?: "available" | "borrowed" | "maintenance" | "out_of_service";
+                /** @description The retired items are only listed with status=retired. */
+                status?: "available" | "borrowed" | "maintenance" | "out_of_service" | "retired";
             };
             header?: never;
             path?: never;
@@ -15953,6 +16133,30 @@ export interface operations {
             };
         };
     };
+    equipment_history_list: {
+        parameters: {
+            query?: {
+                /** @description A page number within the paginated result set. */
+                page?: number;
+            };
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedEquipmentEventList"];
+                };
+            };
+        };
+    };
     equipment_loans_create: {
         parameters: {
             query?: never;
@@ -16034,6 +16238,76 @@ export interface operations {
             };
         };
     };
+    equipment_restore_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EquipmentDetail"];
+                };
+            };
+        };
+    };
+    equipment_retire_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RetireRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["RetireRequest"];
+                "multipart/form-data": components["schemas"]["RetireRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EquipmentDetail"];
+                };
+            };
+        };
+    };
+    equipment_labels_retrieve: {
+        parameters: {
+            query: {
+                /** @description Their numbers: 3,8,12 (120 at most). */
+                ids: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Labels"];
+                };
+            };
+        };
+    };
     equipment_rights_retrieve: {
         parameters: {
             query?: never;
@@ -16049,6 +16323,27 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Rights"];
+                };
+            };
+        };
+    };
+    equipment_scan_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                scan_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Scan"];
                 };
             };
         };

@@ -1,7 +1,8 @@
 """
 The workshop's equipment (decision D-016, knowledge base: PROJECTS/ERP/workshop_design.md): machines and tools,
 the members certified to use the marked ones (charter, art. 22-23), slot reservations, loans out of the
-workshop (art. 24) and maintenance. Who may do what: access.py; the rules of each change: workflow.py.
+workshop (art. 24), maintenance and the history of each item, found from its QR label (labels.py).
+Who may do what: access.py; the rules of each change: workflow.py.
 """
 
 from django.contrib.postgres.constraints import ExclusionConstraint
@@ -9,6 +10,7 @@ from django.contrib.postgres.fields import DateTimeRangeField, RangeOperators
 from django.db import models
 from django.db.models import Func
 from django.utils import timezone
+from django.utils.crypto import get_random_string
 from django.utils.translation import gettext
 from django.utils.translation import gettext_lazy as _
 from django.utils.translation import pgettext_lazy
@@ -20,10 +22,19 @@ class EquipmentStatus(models.TextChoices):
     BORROWED = "borrowed", pgettext_lazy("equipment status", "Borrowed")  # set and cleared by the loans only
     MAINTENANCE = "maintenance", pgettext_lazy("equipment status", "Maintenance")
     OUT_OF_SERVICE = "out_of_service", pgettext_lazy("equipment status", "Out of service")
+    # No longer the team's: kept with its history, out of the lists. Set by workflow.retire only.
+    RETIRED = "retired", pgettext_lazy("equipment status", "Retired")
 
 
 # The statuses in which nobody may reserve or borrow it.
-UNAVAILABLE_STATUSES = (EquipmentStatus.MAINTENANCE, EquipmentStatus.OUT_OF_SERVICE)
+UNAVAILABLE_STATUSES = (EquipmentStatus.MAINTENANCE, EquipmentStatus.OUT_OF_SERVICE, EquipmentStatus.RETIRED)
+
+
+class EquipmentCondition(models.TextChoices):
+    NEW = "new", pgettext_lazy("equipment condition", "New")
+    GOOD = "good", pgettext_lazy("equipment condition", "Good")
+    WORN = "worn", pgettext_lazy("equipment condition", "Worn")
+    DAMAGED = "damaged", pgettext_lazy("equipment condition", "Damaged")
 
 
 class EquipmentCategory(models.TextChoices):
@@ -58,14 +69,29 @@ class ReturnCondition(models.TextChoices):
     DAMAGED = "damaged", _("Damaged")
 
 
+# Lower-case letters and digits, without those mistaken for one another (0 o, 1 i l).
+SCAN_ID_LETTERS = "abcdefghjkmnpqrstuvwxyz23456789"
+
+
+def new_scan_id():
+    return get_random_string(12, SCAN_ID_LETTERS)
+
+
 class Equipment(models.Model):
+    # What its QR label opens: random and never changed, so that a new name or place never spoils a label.
+    scan_id = models.CharField(_("label identifier"), max_length=12, unique=True, default=new_scan_id, editable=False)
     name = models.CharField(_("name"), max_length=255)
     reference = models.CharField(_("reference"), max_length=150, blank=True, default="")
+    serial_number = models.CharField(_("serial number"), max_length=150, blank=True, default="")
     category = models.CharField(
         _("category"), max_length=150, choices=EquipmentCategory.choices, default=EquipmentCategory.OTHER
     )
     status = models.CharField(
         _("status"), max_length=20, choices=EquipmentStatus.choices, default=EquipmentStatus.AVAILABLE
+    )
+    # Empty: not said yet.
+    condition = models.CharField(
+        _("condition"), max_length=20, choices=EquipmentCondition.choices, blank=True, default=""
     )
     location = models.CharField(_("location"), max_length=255, blank=True)
     description = models.TextField(_("description"), blank=True)
@@ -93,6 +119,77 @@ class Equipment(models.Model):
 
     def __str__(self):
         return self.name
+
+    @property
+    def code(self):
+        """Its short code, on its label and in the search: "EQ-0042"."""
+        return f"EQ-{self.pk:04d}"
+
+
+class EquipmentEventKind(models.TextChoices):
+    CREATED = "created", pgettext_lazy("equipment event", "Added")
+    EDITED = "edited", pgettext_lazy("equipment event", "Edited")
+    MOVED = "moved", pgettext_lazy("equipment event", "Moved")
+    BORROWED = "borrowed", pgettext_lazy("equipment event", "Borrowed")
+    RETURNED = "returned", pgettext_lazy("equipment event", "Returned")
+    DAMAGED = "damaged", pgettext_lazy("equipment event", "Damaged")
+    MAINTENANCE = "maintenance", pgettext_lazy("equipment event", "Maintenance done")
+    STATUS = "status", pgettext_lazy("equipment event", "Status changed")
+    RETIRED = "retired", pgettext_lazy("equipment event", "Retired")
+    RESTORED = "restored", pgettext_lazy("equipment event", "Brought back")
+
+
+class HistoryIsPermanent(TypeError):
+    """An attempt to change or erase the history of an item."""
+
+
+class EquipmentEventQuerySet(models.QuerySet):
+    def _refuse(self, *args, **kwargs):
+        raise HistoryIsPermanent("The history of the equipment is never changed nor erased.")
+
+    update = delete = bulk_update = _refuse
+
+
+class EquipmentEvent(models.Model):
+    """One line of an item's history: what happened, when, by whom. Written by workflow.py, never changed after.
+    Its item, for that reason, is retired and never deleted (PROTECT)."""
+
+    equipment = models.ForeignKey(
+        Equipment, on_delete=models.PROTECT, related_name="events", verbose_name=_("equipment")
+    )
+    kind = models.CharField(_("kind"), max_length=20, choices=EquipmentEventKind.choices)
+    at = models.DateTimeField(_("date"), default=timezone.now)
+    # Who did it: empty for what happened before the history was kept.
+    actor = models.ForeignKey(
+        "members.Member", null=True, blank=True, on_delete=models.PROTECT, related_name="+", verbose_name=_("by")
+    )
+    # Who borrowed it (borrowed, returned).
+    member = models.ForeignKey(
+        "members.Member", null=True, blank=True, on_delete=models.PROTECT, related_name="+",
+        verbose_name=_("borrower"),
+    )
+    # What changed: {"changes": {"name": ["Drill", "Bench drill"]}}, {"status": [before, after]}, {"due_date": …}.
+    data = models.JSONField(_("details"), default=dict, blank=True)
+    note = models.TextField(_("note"), blank=True, help_text=_("Shown to the equipment managers only."))
+
+    objects = EquipmentEventQuerySet.as_manager()
+
+    class Meta:
+        verbose_name = _("equipment event")
+        verbose_name_plural = _("equipment history")
+        ordering = ["-at", "-id"]
+        indexes = [models.Index(fields=["equipment", "-at"], name="idx_equipment_event")]
+
+    def __str__(self):
+        return f"{self.equipment} - {self.get_kind_display()}"
+
+    def save(self, *args, **kwargs):
+        if not self._state.adding:
+            raise HistoryIsPermanent("The history of the equipment is never changed nor erased.")
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise HistoryIsPermanent("The history of the equipment is never changed nor erased.")
 
 
 class EquipmentCertification(models.Model):

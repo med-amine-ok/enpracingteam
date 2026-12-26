@@ -36,6 +36,7 @@ const STATUS_TONES: Record<EquipmentStatus, BadgeTone> = {
   borrowed: "info",
   maintenance: "warning",
   out_of_service: "danger",
+  retired: "neutral",
 };
 
 const LOAN_TONES: Record<LoanStatus, BadgeTone> = {

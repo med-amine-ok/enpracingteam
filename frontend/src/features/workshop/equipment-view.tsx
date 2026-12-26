@@ -1,13 +1,23 @@
 "use client";
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { CalendarPlus, MapPin, Pencil, ShieldCheck, ShieldOff, Wrench } from "lucide-react";
+import {
+  Archive,
+  ArchiveRestore,
+  CalendarPlus,
+  MapPin,
+  Pencil,
+  QrCode,
+  ShieldCheck,
+  ShieldOff,
+  Wrench,
+} from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { useParams } from "next/navigation";
 import { useMemo, useState, type FormEvent } from "react";
 import { Alert } from "@/components/ui/alert";
 import { BackLink } from "@/components/ui/back-link";
-import { Button } from "@/components/ui/button";
+import { Button, buttonClassName } from "@/components/ui/button";
 import { Card, LinesPlaceholder } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
 import { PageShell } from "@/components/ui/page-shell";
@@ -18,6 +28,7 @@ import { useMe } from "@/features/auth/use-me";
 import { fromLocalInput } from "@/features/meetings/meeting-parts";
 import { useMembers } from "@/features/members/use-members";
 import { Fact } from "@/features/workflow/summary-card";
+import { Link } from "@/i18n/navigation";
 import { clubToday } from "@/lib/dates";
 import { errorText } from "@/lib/error-text";
 import {
@@ -26,11 +37,14 @@ import {
   recordMaintenance,
   requestLoan,
   reserve,
+  restoreEquipment,
+  retireEquipment,
   revokeCertification,
   type EquipmentDetail,
   type SettableStatus,
 } from "./api";
 import { EquipmentForm } from "./equipment-form";
+import { HistoryCard } from "./equipment-history";
 import { LoanCard, ReservationRow } from "./loan-card";
 import { refreshWorkshop, useEquipment, workshopKeys } from "./queries";
 import { CategoryIcon, EquipmentRules, EquipmentStatusBadge, personName, useDay } from "./workshop-parts";
@@ -42,7 +56,11 @@ export function EquipmentView() {
   const { id } = useParams<{ id: string }>();
   const equipment = useEquipment(Number(id));
   const queryClient = useQueryClient();
-  const [editing, setEditing] = useState(false);
+  const [open, setOpen] = useState<"edit" | "retire" | null>(null);
+  const onSaved = (saved: EquipmentDetail) => {
+    queryClient.setQueryData(workshopKeys.detail(saved.id), saved);
+    setOpen(null);
+  };
 
   if (equipment.isError) {
     return (
@@ -63,6 +81,8 @@ export function EquipmentView() {
     );
   }
   const data = equipment.data;
+  // Retired: nothing to ask of it any more, only what it was and what happened to it.
+  const retired = data.status === "retired";
   const certifications = data.requires_certification || data.certifications.length > 0 || data.permissions.certify;
   // Nothing to lend nor to certify: the maintenance takes the second column.
   const beside = data.loanable || data.loans.length > 0 || certifications;
@@ -73,49 +93,149 @@ export function EquipmentView() {
         eyebrow={t(`category.${data.category}`)}
         title={<bdi className="block break-words rtl:text-right">{data.name}</bdi>}
       >
-        {data.permissions.manage && !editing ? (
-          <Button variant="secondary" onClick={() => setEditing(true)}>
-            <Pencil className="size-4" aria-hidden="true" />
-            {t("edit")}
-          </Button>
+        {data.permissions.manage && !retired && !open ? (
+          <div className="flex flex-wrap gap-2">
+            <Link href={`/workshop/labels?ids=${data.id}`} className={buttonClassName("secondary", "md")}>
+              <QrCode className="size-4" aria-hidden="true" />
+              {t("labels.one")}
+            </Link>
+            <Button variant="secondary" onClick={() => setOpen("edit")}>
+              <Pencil className="size-4" aria-hidden="true" />
+              {t("edit")}
+            </Button>
+            <Button variant="ghost" onClick={() => setOpen("retire")}>
+              <Archive className="size-4" aria-hidden="true" />
+              {t("retire")}
+            </Button>
+          </div>
         ) : null}
       </PageHeader>
-      {editing ? (
+      {retired ? <RetiredNote equipment={data} onRestored={onSaved} /> : null}
+      {open === "retire" ? <RetireCard equipment={data} onRetired={onSaved} onCancel={() => setOpen(null)} /> : null}
+      {open === "edit" ? (
         <Card title={t("editTitle")}>
-          <EquipmentForm
-            equipment={data}
-            onSaved={(saved) => {
-              queryClient.setQueryData(workshopKeys.detail(data.id), saved);
-              setEditing(false);
-            }}
-            onCancel={() => setEditing(false)}
-          />
+          <EquipmentForm equipment={data} onSaved={onSaved} onCancel={() => setOpen(null)} />
         </Card>
       ) : (
         <EquipmentSummary equipment={data} />
       )}
-      <div className="grid items-start gap-5 lg:grid-cols-2">
-        <div className="min-w-0 space-y-5">
-          <ReserveCard equipment={data} />
-          <SlotsCard equipment={data} />
-        </div>
-        <div className="min-w-0 space-y-5">
-          {data.loanable ? <BorrowCard equipment={data} /> : null}
-          {data.loans.length > 0 ? (
-            <Card flush title={t("loansTitle")}>
-              <ul className="divide-y divide-line">
-                {data.loans.map((loan) => (
-                  <LoanCard key={loan.id} loan={loan} />
-                ))}
-              </ul>
-            </Card>
-          ) : null}
-          {certifications ? <CertificationsCard equipment={data} /> : null}
-          {beside ? null : <MaintenanceCard equipment={data} />}
-        </div>
-      </div>
-      {beside ? <MaintenanceCard equipment={data} /> : null}
+      {retired ? (
+        <MaintenanceCard equipment={data} />
+      ) : (
+        <>
+          <div className="grid items-start gap-5 lg:grid-cols-2">
+            <div className="min-w-0 space-y-5">
+              <ReserveCard equipment={data} />
+              <SlotsCard equipment={data} />
+            </div>
+            <div className="min-w-0 space-y-5">
+              {data.loanable ? <BorrowCard equipment={data} /> : null}
+              {data.loans.length > 0 ? (
+                <Card flush title={t("loansTitle")}>
+                  <ul className="divide-y divide-line">
+                    {data.loans.map((loan) => (
+                      <LoanCard key={loan.id} loan={loan} />
+                    ))}
+                  </ul>
+                </Card>
+              ) : null}
+              {certifications ? <CertificationsCard equipment={data} /> : null}
+              {beside ? null : <MaintenanceCard equipment={data} />}
+            </div>
+          </div>
+          {beside ? <MaintenanceCard equipment={data} /> : null}
+        </>
+      )}
+      <HistoryCard id={data.id} />
     </PageShell>
+  );
+}
+
+/** Said on top of its page, whoever scans its label; the club admins may bring it back. */
+function RetiredNote({
+  equipment,
+  onRestored,
+}: {
+  equipment: EquipmentDetail;
+  onRestored: (equipment: EquipmentDetail) => void;
+}) {
+  const t = useTranslations("Workshop");
+  const tErrors = useTranslations("Errors");
+  const queryClient = useQueryClient();
+  const restore = useMutation({
+    mutationFn: () => restoreEquipment(equipment.id),
+    onSuccess: async (saved) => {
+      onRestored(saved);
+      await refreshWorkshop(queryClient);
+    },
+  });
+  return (
+    <div className="space-y-3">
+      <Alert tone="info">{t("retiredNote")}</Alert>
+      {restore.isError ? <Alert tone="error">{errorText(restore.error, tErrors)}</Alert> : null}
+      {equipment.permissions.restore ? (
+        <Button variant="secondary" loading={restore.isPending} onClick={() => restore.mutate()}>
+          <ArchiveRestore className="size-4" aria-hidden="true" />
+          {t("restore")}
+        </Button>
+      ) : null}
+    </div>
+  );
+}
+
+/** Instead of deleting it: it leaves the lists, its page and its history stay. */
+function RetireCard({
+  equipment,
+  onRetired,
+  onCancel,
+}: {
+  equipment: EquipmentDetail;
+  onRetired: (equipment: EquipmentDetail) => void;
+  onCancel: () => void;
+}) {
+  const t = useTranslations("Workshop");
+  const tErrors = useTranslations("Errors");
+  const queryClient = useQueryClient();
+  const [reason, setReason] = useState("");
+  const retire = useMutation({
+    mutationFn: () => retireEquipment(equipment.id, reason.trim()),
+    onSuccess: async (saved) => {
+      onRetired(saved);
+      await refreshWorkshop(queryClient);
+    },
+  });
+  return (
+    <Card title={t("retireTitle")} description={t("retireIntro")}>
+      <form
+        className="space-y-4"
+        onSubmit={(event: FormEvent) => {
+          event.preventDefault();
+          if (reason.trim()) {
+            retire.mutate();
+          }
+        }}
+      >
+        {retire.isError ? <Alert tone="error">{errorText(retire.error, tErrors)}</Alert> : null}
+        <TextArea
+          label={t("retireReason")}
+          hint={t("retireReasonHint")}
+          rows={2}
+          dir="auto"
+          required
+          maxLength={500}
+          value={reason}
+          onChange={(event) => setReason(event.target.value)}
+        />
+        <div className="flex flex-wrap gap-2">
+          <Button type="submit" loading={retire.isPending} disabled={!reason.trim()}>
+            {t("retireConfirm")}
+          </Button>
+          <Button variant="secondary" onClick={onCancel}>
+            {t("cancel")}
+          </Button>
+        </div>
+      </form>
+    </Card>
   );
 }
 
@@ -123,7 +243,6 @@ export function EquipmentView() {
 function EquipmentSummary({ equipment }: { equipment: EquipmentDetail }) {
   const t = useTranslations("Workshop");
   const day = useDay();
-  const facts = equipment.location || equipment.reference || equipment.last_maintenance_at;
   return (
     <section className="divide-y divide-line rounded-lg border border-line bg-surface shadow-card">
       <div className="flex items-center gap-3 px-4 py-4 sm:px-5">
@@ -140,26 +259,39 @@ function EquipmentSummary({ equipment }: { equipment: EquipmentDetail }) {
           </Alert>
         </div>
       ) : null}
-      {facts ? (
-        <dl className="grid gap-x-6 gap-y-4 px-4 py-4 sm:grid-cols-3 sm:px-5">
-          {equipment.location ? (
-            <Fact label={t("locationLabel")}>
-              <span className="flex items-start gap-1.5">
-                <MapPin className="mt-0.5 size-4 shrink-0 text-muted" aria-hidden="true" />
-                <bdi className="min-w-0 break-words rtl:text-right">{equipment.location}</bdi>
-              </span>
-            </Fact>
-          ) : null}
-          {equipment.reference ? (
-            <Fact label={t("referenceLabel")}>
-              <bdi dir="ltr">{equipment.reference}</bdi>
-            </Fact>
-          ) : null}
-          {equipment.last_maintenance_at ? (
-            <Fact label={t("lastMaintenanceLabel")}>{day(equipment.last_maintenance_at)}</Fact>
-          ) : null}
-        </dl>
-      ) : null}
+      <dl className="grid grid-cols-2 gap-x-6 gap-y-4 px-4 py-4 sm:grid-cols-3 sm:px-5">
+        <Fact label={t("codeLabel")}>
+          <bdi dir="ltr" className="font-semibold">
+            {equipment.code}
+          </bdi>
+        </Fact>
+        {equipment.location ? (
+          <Fact label={t("locationLabel")}>
+            <span className="flex items-start gap-1.5">
+              <MapPin className="mt-0.5 size-4 shrink-0 text-muted" aria-hidden="true" />
+              <bdi className="min-w-0 break-words rtl:text-right">{equipment.location}</bdi>
+            </span>
+          </Fact>
+        ) : null}
+        {equipment.reference ? (
+          <Fact label={t("referenceLabel")}>
+            <bdi dir="ltr">{equipment.reference}</bdi>
+          </Fact>
+        ) : null}
+        {equipment.serial_number ? (
+          <Fact label={t("serialLabel")}>
+            <bdi dir="ltr" className="break-all">
+              {equipment.serial_number}
+            </bdi>
+          </Fact>
+        ) : null}
+        {equipment.condition ? (
+          <Fact label={t("itemConditionLabel")}>{t(`itemCondition.${equipment.condition}`)}</Fact>
+        ) : null}
+        {equipment.last_maintenance_at ? (
+          <Fact label={t("lastMaintenanceLabel")}>{day(equipment.last_maintenance_at)}</Fact>
+        ) : null}
+      </dl>
       {equipment.description ? (
         <p dir="auto" className="px-4 py-4 text-sm whitespace-pre-line text-ink sm:px-5 rtl:text-right">
           {equipment.description}
@@ -460,7 +592,7 @@ function MaintenanceCard({ equipment }: { equipment: EquipmentDetail }) {
       flush
       title={t("maintenanceTitle")}
       action={
-        equipment.permissions.manage && !open ? (
+        equipment.permissions.manage && equipment.status !== "retired" && !open ? (
           <Button size="sm" variant="secondary" onClick={() => setOpen(true)}>
             <Wrench className="size-4" aria-hidden="true" />
             {t("recordMaintenance")}

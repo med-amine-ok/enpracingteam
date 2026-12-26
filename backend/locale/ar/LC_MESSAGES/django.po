@@ -2101,6 +2101,126 @@ msgstr "سبق طلب إرجاعه اليوم: أعِد الطلب غدًا."
 msgid "This member's account is closed: contact them another way."
 msgstr "حساب هذا العضو مغلق: تواصل معه بطريقة أخرى."
 
+#: .\apps\equipment\models.py
+msgctxt "equipment status"
+msgid "Retired"
+msgstr "مُستبعدة"
+
+#: .\apps\equipment\models.py
+msgctxt "equipment condition"
+msgid "New"
+msgstr "جديدة"
+
+#: .\apps\equipment\models.py
+msgctxt "equipment condition"
+msgid "Good"
+msgstr "جيدة"
+
+#: .\apps\equipment\models.py
+msgctxt "equipment condition"
+msgid "Worn"
+msgstr "مستهلكة"
+
+#: .\apps\equipment\models.py
+msgctxt "equipment condition"
+msgid "Damaged"
+msgstr "متضررة"
+
+#: .\apps\equipment\models.py
+msgctxt "equipment event"
+msgid "Added"
+msgstr "أُضيفت"
+
+#: .\apps\equipment\models.py
+msgctxt "equipment event"
+msgid "Edited"
+msgstr "عُدّلت"
+
+#: .\apps\equipment\models.py
+msgctxt "equipment event"
+msgid "Moved"
+msgstr "نُقلت"
+
+#: .\apps\equipment\models.py
+msgctxt "equipment event"
+msgid "Borrowed"
+msgstr "أُعيرت"
+
+#: .\apps\equipment\models.py
+msgctxt "equipment event"
+msgid "Returned"
+msgstr "أُعيدت"
+
+#: .\apps\equipment\models.py
+msgctxt "equipment event"
+msgid "Damaged"
+msgstr "تضررت"
+
+#: .\apps\equipment\models.py
+msgctxt "equipment event"
+msgid "Maintenance done"
+msgstr "تمت صيانتها"
+
+#: .\apps\equipment\models.py
+msgctxt "equipment event"
+msgid "Status changed"
+msgstr "تغيرت حالتها"
+
+#: .\apps\equipment\models.py
+msgctxt "equipment event"
+msgid "Retired"
+msgstr "استُبعدت"
+
+#: .\apps\equipment\models.py
+msgctxt "equipment event"
+msgid "Brought back"
+msgstr "أُعيدت إلى الخدمة"
+
+#: .\apps\equipment\models.py
+msgid "label identifier"
+msgstr "معرّف الملصق"
+
+#: .\apps\equipment\models.py
+msgid "serial number"
+msgstr "الرقم التسلسلي"
+
+#: .\apps\equipment\models.py
+msgid "condition"
+msgstr "الحالة العامة"
+
+#: .\apps\equipment\models.py
+msgid "Shown to the equipment managers only."
+msgstr "تظهر لمسؤولي المعدات فقط."
+
+#: .\apps\equipment\models.py
+msgid "equipment event"
+msgstr "حدث معدة"
+
+#: .\apps\equipment\models.py
+msgid "equipment history"
+msgstr "سجل المعدات"
+
+#: .\apps\equipment\workflow.py
+msgid "This equipment is retired."
+msgstr "هذه المعدة مستبعدة."
+
+#: .\apps\equipment\workflow.py
+msgid "This equipment is not retired."
+msgstr "هذه المعدة ليست مستبعدة."
+
+#: .\apps\equipment\views.py
+msgid "Choose the equipment whose labels you want."
+msgstr "اختر المعدات التي تريد ملصقاتها."
+
+#: .\apps\equipment\views.py
+#, python-format
+msgid "%(most)s labels at a time at most."
+msgstr "%(most)s ملصقًا في المرة الواحدة على الأكثر."
+
+#: .\apps\equipment\views.py
+msgid "Only the club admins bring a retired item back."
+msgstr "لا يعيد المعدة المستبعدة إلى الخدمة إلا مسؤولو النادي."
+
 #: .\apps\equipment\workflow.py
 msgid "This equipment is not out."
 msgstr "هذه المعدّة ليست مُعارة."

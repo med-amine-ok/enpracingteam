@@ -174,6 +174,8 @@ SPECTACULAR_SETTINGS = {
         "KnowledgeCategoryEnum": "apps.documents.models.KnowledgeCategory",
         "EquipmentCategoryEnum": "apps.equipment.models.EquipmentCategory",
         "EquipmentStatusEnum": "apps.equipment.models.EquipmentStatus",
+        "EquipmentConditionEnum": "apps.equipment.models.EquipmentCondition",
+        "EquipmentEventKindEnum": "apps.equipment.models.EquipmentEventKind",
         "LoanStatusEnum": "apps.equipment.models.LoanStatus",
         "ReservationStatusEnum": "apps.equipment.models.ReservationStatus",
         "ReturnConditionEnum": "apps.equipment.models.ReturnCondition",

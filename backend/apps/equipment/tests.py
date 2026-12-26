@@ -4,15 +4,17 @@ from unittest.mock import patch
 
 from django.core import mail
 from django.core.management import call_command
-from django.test import TestCase
+from django.db.models import ProtectedError
+from django.test import TestCase, override_settings
 from django.utils import timezone
 from rest_framework.test import APITestCase
 
 from apps.communication import notify
 from apps.communication.models import Notification, NotificationKind as Kind
+from apps.equipment.labels import qr_drawing
 from apps.equipment.models import (
-    Equipment, EquipmentCategory, EquipmentLoan, EquipmentMaintenance, EquipmentReservation, EquipmentStatus,
-    LoanStatus, ReservationStatus,
+    Equipment, EquipmentCategory, EquipmentCondition, EquipmentEvent, EquipmentLoan, EquipmentMaintenance,
+    EquipmentReservation, EquipmentStatus, HistoryIsPermanent, LoanStatus, ReservationStatus,
 )
 from apps.inventory.access import WORKSHOP_ROLE
 from apps.members.models import Member, MemberRoleType, Membership, OrgUnit, OrgUnitType, Role, RoleScope
@@ -414,3 +416,239 @@ class LoanTests(WorkshopTestCase):
         self.assertEqual(notified(Kind.LOAN_OVERDUE), ["Engineer"])
         self.assertEqual(len(mail.outbox), 1)
         self.assertEqual(notify.loan_reminders(), 0)  # once
+
+
+class HistoryTests(WorkshopTestCase):
+    """Who did what and when on an item, kept for good."""
+
+    def history(self, member, equipment):
+        return self.ok(member, "get", f"/api/equipment/{equipment.id}/history/")["results"]
+
+    def kinds(self, equipment):
+        return [event.kind for event in equipment.events.order_by("id")]
+
+    def add(self, **extra):
+        body = {"name": "Torque wrench", "category": "hand_tool", "location": "Drawer 1", **extra}
+        found = self.ok(self.t.coordinator, "post", "/api/equipment/", body, status=201)
+        return Equipment.objects.get(pk=found["id"])
+
+    def test_it_says_what_was_added_changed_and_moved(self):
+        t = self.t
+        item = self.add(serial_number="SN-77", condition="good")
+        url = f"/api/equipment/{item.id}/"
+        self.ok(t.coordinator, "patch", url, {"name": "Torque wrench 200 Nm", "location": "Drawer 2"})
+        self.ok(t.coordinator, "patch", url, {"name": "Torque wrench 200 Nm"})  # nothing new: nothing written
+        self.ok(t.workshop, "patch", url, {"condition": "damaged", "status": "maintenance"})
+        self.assertEqual(self.kinds(item), ["created", "moved", "edited", "damaged", "status"])
+        rows = self.history(t.engineer, item)  # every member, the latest first
+        self.assertEqual([row["kind"] for row in rows], ["status", "damaged", "edited", "moved", "created"])
+        self.assertEqual(rows[0]["data"], {"status": ["available", "maintenance"]})
+        self.assertEqual(rows[2]["data"], {"changes": {"name": ["Torque wrench", "Torque wrench 200 Nm"]}})
+        self.assertEqual(rows[3]["data"], {"location": ["Drawer 1", "Drawer 2"]})
+        self.assertEqual(rows[4]["actor"]["first_name"], "Coordinator")
+        self.assertEqual(rows[0]["actor"]["first_name"], "Workshop")
+
+    def test_it_follows_a_loan_and_a_maintenance_and_keeps_the_notes_for_the_managers(self):
+        t = self.t
+        loan = self.borrow(t.engineer, t.caliper)
+        self.ok(t.coordinator, "post", f"/api/equipment-loans/{loan['id']}/approve/")
+        self.ok(t.coordinator, "post", f"/api/equipment-loans/{loan['id']}/return/",
+                {"condition": "damaged", "note": "Bent jaw"})
+        self.ok(t.workshop, "post", f"/api/equipment/{t.caliper.id}/maintenance/",
+                {"description": "Jaw replaced", "status": "available"}, status=201)
+        self.assertEqual(self.kinds(t.caliper), ["borrowed", "returned", "damaged", "maintenance", "status"])
+        t.caliper.refresh_from_db()
+        self.assertEqual(t.caliper.condition, EquipmentCondition.DAMAGED)
+        rows = {row["kind"]: row for row in self.history(t.teammate, t.caliper)}
+        self.assertEqual(rows["borrowed"]["member"]["first_name"], "Engineer")
+        self.assertEqual(rows["borrowed"]["data"], {"due_date": loan["due_date"]})
+        self.assertEqual(rows["maintenance"]["data"]["work"], "Jaw replaced")
+        self.assertEqual(rows["returned"]["note"], "")
+        rows = {row["kind"]: row for row in self.history(t.coordinator, t.caliper)}
+        self.assertEqual(rows["returned"]["note"], "Bent jaw")
+
+    def test_nobody_changes_nor_erases_it(self):
+        t = self.t
+        item = self.add()
+        event = item.events.get()
+        event.note = "Rewritten"
+        for attempt in (
+            event.save, event.delete, EquipmentEvent.objects.all().delete,
+            lambda: EquipmentEvent.objects.update(note="Rewritten"),
+        ):
+            with self.assertRaises(HistoryIsPermanent):
+                attempt()
+        with self.assertRaises(ProtectedError):
+            item.delete()
+        for method in ("post", "patch", "put", "delete"):
+            response = self.send(t.workshop, method, f"/api/equipment/{item.id}/history/")
+            self.assertEqual(response.status_code, 405, method)
+        self.assertEqual(self.send(t.workshop, "delete", f"/api/equipment/{item.id}/").status_code, 405)
+        self.assertEqual(EquipmentEvent.objects.get().note, "")
+
+    def test_the_django_admin_writes_the_history_and_deletes_nothing(self):
+        root = Member.objects.create_superuser(
+            email="root@g.enp.edu.dz", first_name="Ro", last_name="Ot", password="a-long-enough-password"
+        )
+        self.client.force_authenticate(None)
+        self.client.force_login(root)
+        item = self.add()
+        self.client.force_authenticate(None)
+        self.client.force_login(root)
+        page = f"/admin/equipment/equipment/{item.pk}"
+        form = {"name": "Wrench", "category": "hand_tool", "location": "Drawer 1", "loanable": "on"}
+        self.assertEqual(self.client.post(f"{page}/change/", form).status_code, 302)
+        self.assertEqual(self.kinds(item), ["created", "edited"])
+        self.assertEqual(item.events.first().actor, root)
+        self.assertEqual(self.client.post(f"{page}/delete/", {"post": "yes"}).status_code, 403)
+        for model in ("equipmentevent", "equipmentloan", "equipmentmaintenance"):
+            self.assertEqual(self.client.get(f"/admin/equipment/{model}/").status_code, 200)
+            self.assertEqual(self.client.get(f"/admin/equipment/{model}/add/").status_code, 403)
+
+
+class RetireTests(WorkshopTestCase):
+    def retire(self, member, equipment, status=200, reason="Sold"):
+        return self.ok(member, "post", f"/api/equipment/{equipment.id}/retire/", {"reason": reason}, status=status)
+
+    def test_a_manager_retires_it_and_it_leaves_the_lists_with_its_history(self):
+        t = self.t
+        slot = self.reserve(t.teammate, t.caliper)
+        asked = self.borrow(t.engineer, t.caliper, days=20)
+        self.retire(t.engineer, t.caliper, status=403)
+        self.retire(t.coordinator, t.caliper, status=400, reason="")
+        found = self.retire(t.coordinator, t.caliper)
+        self.assertEqual(found["status"], "retired")
+        self.assertFalse(found["permissions"]["reserve"] or found["permissions"]["borrow"])
+        self.assertEqual(EquipmentReservation.objects.get(pk=slot["id"]).status, ReservationStatus.CANCELLED)
+        self.assertEqual(EquipmentLoan.objects.get(pk=asked["id"]).status, LoanStatus.REFUSED)
+        self.assertNotIn("Caliper", self.names(t.engineer))
+        self.assertEqual(self.names(t.engineer, "?status=retired"), ["Caliper"])
+        # Its page stays, for its label and its history; nothing can be done with it any more.
+        self.assertEqual(self.ok(t.engineer, "get", f"/api/equipment/{t.caliper.id}/")["name"], "Caliper")
+        self.reserve(t.engineer, t.caliper, status=400)
+        self.borrow(t.engineer, t.caliper, status=400)
+        url = f"/api/equipment/{t.caliper.id}/"
+        for path, body in (
+            ("", {"name": "Other"}), ("", {"status": "available"}), ("retire/", {"reason": "Again"}),
+            ("maintenance/", {"description": "Cleaned"}),
+        ):
+            method = "post" if path else "patch"
+            self.assertEqual(self.send(t.coordinator, method, url + path, body).status_code, 400, path)
+        event = t.caliper.events.get(kind="retired")
+        self.assertEqual((event.note, event.actor), ("Sold", t.coordinator))
+
+    def test_never_while_it_is_lent_out(self):
+        t = self.t
+        loan = self.borrow(t.engineer, t.caliper)
+        self.ok(t.coordinator, "post", f"/api/equipment-loans/{loan['id']}/approve/")
+        self.retire(t.coordinator, t.caliper, status=400)
+
+    def test_only_a_club_admin_brings_it_back(self):
+        t = self.t
+        url = f"/api/equipment/{t.caliper.id}/restore/"
+        root = Member.objects.create_superuser(
+            email="root@g.enp.edu.dz", first_name="Ro", last_name="Ot", password="a-long-enough-password"
+        )
+        self.assertEqual(self.send(root, "post", url).status_code, 400)  # not retired
+        self.retire(t.coordinator, t.caliper)
+        self.assertEqual(self.send(t.coordinator, "post", url).status_code, 403)
+        self.assertTrue(self.ok(root, "get", f"/api/equipment/{t.caliper.id}/")["permissions"]["restore"])
+        self.assertEqual(self.ok(root, "post", url)["status"], "available")
+        self.assertEqual(t.caliper.events.first().kind, "restored")
+
+
+@override_settings(FRONTEND_URL="https://erp.example.org")
+class LabelTests(WorkshopTestCase):
+    def labels(self, member, ids, status=200):
+        return self.ok(member, "get", f"/api/equipment/labels/?ids={ids}", status=status)
+
+    def test_a_label_opens_its_item_whatever_its_name_becomes(self):
+        t = self.t
+        found = self.labels(t.coordinator, f"{t.drill.id},{t.caliper.id},{t.drill.id}")
+        self.assertEqual([label["name"] for label in found["labels"]], ["Drill", "Caliper"])
+        self.assertTrue(found["printable"])
+        label = found["labels"][0]
+        self.assertEqual(label["code"], f"EQ-{t.drill.id:04d}")
+        self.assertEqual(label["link"], f"https://erp.example.org/e/{t.drill.scan_id}")
+        self.assertNotIn("Drill", label["link"])
+        self.ok(t.coordinator, "patch", f"/api/equipment/{t.drill.id}/", {"name": "Bench drill"})
+        scan = f"/api/equipment/scan/{t.drill.scan_id}/"
+        self.assertEqual(self.ok(t.engineer, "get", scan), {"id": t.drill.id})
+        self.assertEqual(self.labels(t.coordinator, t.drill.id)["labels"][0]["link"], label["link"])
+        self.assertEqual(self.send(t.engineer, "get", "/api/equipment/scan/aaaaaaaaaaaa/").status_code, 404)
+        self.client.force_authenticate(None)
+        self.assertEqual(self.client.get(scan).status_code, 401)
+
+    def test_only_the_managers_print_them(self):
+        t = self.t
+        self.labels(t.engineer, t.drill.id, status=403)
+        self.labels(t.workshop, t.drill.id)
+        for ids in ("", "drill", ",".join(str(number) for number in range(1, 122))):
+            self.labels(t.coordinator, ids, status=400)
+
+    def test_none_is_printed_with_the_address_of_this_computer(self):
+        for site, printable in (
+            ("http://localhost:3000", False), ("http://127.0.0.1:3000", False), ("http://192.168.1.20:3000", False),
+            ("https://erp-enpracingteam.vercel.app", True),
+        ):
+            with self.subTest(site), override_settings(FRONTEND_URL=site):
+                self.assertEqual(self.labels(self.t.coordinator, self.t.drill.id)["printable"], printable)
+
+    def test_the_drawing_is_the_qr_code(self):
+        path, size = qr_drawing("https://erp-enpracingteam.vercel.app/e/k3m9x2p7qa4d")
+        self.assertEqual(size, 37)
+        self.assertTrue(path.startswith("M0 0h7v1h-7z"))  # the top of its first corner square
+
+    def test_an_item_is_found_by_its_code_and_its_serial_number(self):
+        t = self.t
+        self.ok(t.coordinator, "patch", f"/api/equipment/{t.drill.id}/", {"serial_number": "BX-9921"})
+        self.assertEqual(self.names(t.engineer, "?q=bx-9921"), ["Drill"])
+        self.assertEqual(self.names(t.engineer, f"?q=eq-{t.drill.id:04d}"), ["Drill"])
+        self.assertEqual(self.names(t.engineer, "?q=eq-999999999"), [])
+
+
+class HistoryFromBeforeTests(TestCase):
+    """Migration 0009: the loans and the maintenance recorded before the history are its first lines."""
+
+    def test_the_first_lines_come_from_what_is_already_recorded(self):
+        from importlib import import_module
+
+        from django.apps import apps as registry
+
+        manager, borrower = person("manager"), person("borrower")
+        item = Equipment.objects.create(name="Lathe")
+        then = datetime(2026, 9, 1, 9, 0, tzinfo=UTC)
+        EquipmentLoan.objects.create(equipment=item, borrower=borrower, reason="Never decided", due_date="2026-09-30")
+        EquipmentLoan.objects.create(
+            equipment=item, borrower=borrower, reason="Uprights", due_date="2026-09-10", status=LoanStatus.RETURNED,
+            decided_by=manager, decided_at=then, returned_at=then + timedelta(days=3), received_by=manager,
+            return_condition="damaged", return_note="Bent",
+        )
+        EquipmentMaintenance.objects.create(
+            equipment=item, performed_by=manager, performed_at=then + timedelta(days=5), description="Oiled"
+        )
+
+        class Unlabelled:
+            """The item as it was before it had a label: the column accepts no empty value any more."""
+
+            @staticmethod
+            def get_model(app, name):
+                model = registry.get_model(app, name)
+                if name != "Equipment":
+                    return model
+                return type("Before", (), {"objects": type("Items", (), {
+                    "exclude": staticmethod(lambda **k: model.objects.none()),
+                    "filter": staticmethod(lambda **k: model.objects.all()),
+                })})
+
+        before = item.scan_id
+        import_module("apps.equipment.migrations.0009_fill_history_and_labels").fill(Unlabelled, None)
+        item.refresh_from_db()
+        self.assertNotEqual(item.scan_id, before)
+        self.assertEqual(
+            [event.kind for event in item.events.order_by("at", "id")],
+            ["borrowed", "returned", "damaged", "maintenance", "created"],
+        )
+        borrowed = item.events.get(kind="borrowed")
+        self.assertEqual((borrowed.actor, borrowed.member, borrowed.at), (manager, borrower, then))
+        self.assertEqual(item.events.get(kind="returned").note, "Bent")

@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { sessionFile } from "./support/env";
+import { API_URL, sessionFile } from "./support/env";
 
 const DRILL = "Perceuse à colonne (E2E)";
 
@@ -78,4 +78,64 @@ test("Mehdi adds a drill; Yacine books it and borrows it; Mehdi hands it out and
   await mehdi.goto("/fr/workshop");
   const card = mehdi.getByRole("link", { name: new RegExp(DRILL.replace(/[()]/g, "\\$&")) });
   await expect(card.getByText("Disponible", { exact: true })).toBeVisible();
+});
+
+test("The label of an item opens its page, with its history; retired, it leaves the list and keeps both", async ({
+  browser,
+}) => {
+  const mehdi = await (await browser.newContext({ storageState: sessionFile("mehdi") })).newPage();
+  const yacine = await (await browser.newContext({ storageState: sessionFile("yacine") })).newPage();
+  const visitor = await (await browser.newContext()).newPage();
+  const SCALE = "Balance de précision (E2E)";
+
+  await mehdi.goto("/fr/workshop/new");
+  await mehdi.getByRole("textbox", { name: "Nom", exact: true }).fill(SCALE);
+  await mehdi.getByRole("textbox", { name: "Lieu", exact: true }).fill("Labo");
+  await mehdi.getByRole("textbox", { name: "Numéro de série", exact: true }).fill("BP-2207");
+  await mehdi.getByRole("combobox", { name: "État", exact: true }).selectOption("good");
+  await mehdi.getByRole("button", { name: "Ajouter l'équipement" }).click();
+  await expect(mehdi.getByRole("heading", { level: 1, name: SCALE })).toBeVisible();
+  const id = mehdi.url().split("/").pop();
+
+  // Its label: shown, but not printed with the address of this computer.
+  await mehdi.getByRole("link", { name: "Étiquette", exact: true }).click();
+  await expect(mehdi.getByRole("img", { name: `QR code de ${SCALE}` })).toBeVisible();
+  await expect(mehdi.getByText(/^Impression bloquée/)).toBeVisible();
+  await expect(mehdi.getByRole("button", { name: "Imprimer l'étiquette" })).toBeDisabled();
+
+  // It moves and changes name: the label already stuck on it still opens it.
+  const answer = await mehdi.request.get(`${API_URL}/api/equipment/labels/?ids=${id}`);
+  const { link } = (await answer.json()).labels[0] as { link: string };
+  await mehdi.goto(`/fr/workshop/${id}`);
+  await mehdi.getByRole("button", { name: "Modifier" }).click();
+  await mehdi.getByRole("textbox", { name: "Nom", exact: true }).fill(`${SCALE} 2`);
+  await mehdi.getByRole("textbox", { name: "Lieu", exact: true }).fill("Atelier");
+  await mehdi.getByRole("button", { name: "Enregistrer", exact: true }).click();
+  await expect(mehdi.getByRole("heading", { level: 1, name: `${SCALE} 2` })).toBeVisible();
+
+  await yacine.goto(link);
+  await expect(yacine.getByRole("heading", { level: 1, name: `${SCALE} 2` })).toBeVisible();
+  await expect(yacine).toHaveURL(new RegExp(`/fr/workshop/${id}$`));
+  const history = yacine.getByRole("list", { name: "Historique" });
+  await expect(history.getByText("Déplacé : Labo → Atelier")).toBeVisible();
+  await expect(history.getByText("Ajouté à l'atelier")).toBeVisible();
+  await expect(yacine.getByRole("button", { name: "Retirer de l'atelier" })).toHaveCount(0);
+
+  // Someone who is not logged in must log in first.
+  await visitor.goto(link);
+  await expect(visitor).toHaveURL(/\/login\?next=/);
+  await expect(visitor.getByText(SCALE)).toHaveCount(0);
+
+  // Retired, saying why: out of the list; its label still opens its page, where nothing can be asked any more.
+  await mehdi.getByRole("button", { name: "Retirer de l'atelier" }).click();
+  await mehdi.getByRole("textbox", { name: "Pourquoi", exact: true }).fill("Capteur cassé");
+  await mehdi.getByRole("button", { name: "Confirmer le retrait" }).click();
+  await expect(mehdi.getByText(/^Cet équipement est retiré/)).toBeVisible();
+  await expect(mehdi.getByText("Capteur cassé")).toBeVisible();
+  await yacine.goto(link);
+  await expect(yacine.getByText(/^Cet équipement est retiré/)).toBeVisible();
+  await expect(yacine.getByText("Capteur cassé")).toHaveCount(0);
+  await yacine.goto("/fr/workshop");
+  await yacine.getByRole("searchbox", { name: "Rechercher" }).fill("BP-2207");
+  await expect(yacine.getByText("Aucun équipement.")).toBeVisible();
 });
