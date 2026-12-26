@@ -54,21 +54,21 @@ class Phase4BudgetPlannerAndBridgesTests(APITestCase):
             first_name="Regular",
             last_name="Member",
         )
-        cls.treasurer = Member.objects.create_user(
-            email="p4-treasurer@enp.test",
+        cls.president = Member.objects.create_user(
+            email="p4-president@enp.test",
             password="pass",
             first_name="Club",
-            last_name="Treasurer",
+            last_name="President",
         )
-        cls.dept_head = Member.objects.create_user(
-            email="p4-head@enp.test",
+        cls.team_lead = Member.objects.create_user(
+            email="p4-lead@enp.test",
             password="pass",
-            first_name="Dept",
-            last_name="Head",
+            first_name="Team",
+            last_name="Lead",
         )
 
         bureau = OrgUnit.objects.get(code="executive-bureau")
-        fs_elec = OrgUnit.objects.get(code="fs-electronics")
+        fs_board = OrgUnit.objects.get(code="fs-team-board")
         dept_media = OrgUnit.objects.get(code="dept-media")
 
         Membership.objects.create(
@@ -78,18 +78,18 @@ class Phase4BudgetPlannerAndBridgesTests(APITestCase):
             is_primary=True,
         )
         Membership.objects.create(
-            member=cls.treasurer,
+            member=cls.president,
             org_unit=bureau,
-            role=Role.objects.get(code="treasurer"),
+            role=Role.objects.get(code="president"),
             is_primary=True,
         )
         Membership.objects.create(
-            member=cls.dept_head,
-            org_unit=fs_elec,
-            role=Role.objects.get(code="electronics-lead-engineer"),
+            member=cls.team_lead,
+            org_unit=fs_board,
+            role=Role.objects.get(code="team-lead"),
             is_primary=True,
         )
-        GroupSyncService.sync_members([cls.member.id, cls.treasurer.id, cls.dept_head.id])
+        GroupSyncService.sync_members([cls.member.id, cls.president.id, cls.team_lead.id])
 
     def as_user(self, user):
         self.client.force_authenticate(user)
@@ -132,8 +132,8 @@ class Phase4BudgetPlannerAndBridgesTests(APITestCase):
         self.assertEqual(acct_resp.status_code, 200)
         self.assertEqual(acct_resp.json()["results"], [])
 
-        # Technical Dept Head sees only their own team's block (fs_ic_ev, not mate_rov)
-        self.as_user(self.dept_head)
+        # The Team Lead (project manager) sees only their own team's block (fs_ic_ev, not mate_rov)
+        self.as_user(self.team_lead)
         head_blocks = self.client.get("/api/finance/plan/blocks/").json()["results"]
         self.assertEqual([b["code"] for b in head_blocks], ["fs_ic_ev"])
 
@@ -151,8 +151,8 @@ class Phase4BudgetPlannerAndBridgesTests(APITestCase):
         )
         self.assertEqual(refused.status_code, 403)
 
-        # Department head / Treasurer CAN create; client-supplied total_cost is ignored
-        self.as_user(self.treasurer)
+        # A club admin CAN create; client-supplied total_cost is ignored
+        self.as_user(self.president)
         before_grand = Decimal(self.client.get("/api/finance/plan/summary/").json()["grand_total"])
 
         supplier = Supplier.objects.create(name="Phase4 Test Supplier")
@@ -206,7 +206,7 @@ class Phase4BudgetPlannerAndBridgesTests(APITestCase):
         self.assertIsNotNone(item)
 
         with tempfile.TemporaryDirectory() as tmpdir, override_settings(MEDIA_ROOT=tmpdir):
-            self.as_user(self.dept_head)
+            self.as_user(self.team_lead)
 
             # Reject corrupt non-image bytes
             bad = SimpleUploadedFile("fake.png", b"not-a-real-image", content_type="image/png")
@@ -230,8 +230,8 @@ class Phase4BudgetPlannerAndBridgesTests(APITestCase):
             self.as_user(self.member)
             self.assertEqual(self.client.get(f"/api/finance/plan/items/{item.id}/photo/").status_code, 403)
 
-            # Authorized viewer (Treasurer / own-team head) streams bytes with X-Content-Type-Options: nosniff
-            self.as_user(self.treasurer)
+            # Authorized viewer (club admin / own-team project manager) streams bytes with X-Content-Type-Options: nosniff
+            self.as_user(self.president)
             stream = self.client.get(f"/api/finance/plan/items/{item.id}/photo/")
             self.assertEqual(stream.status_code, 200)
             self.assertEqual(stream["Content-Type"], "image/png")
@@ -239,7 +239,7 @@ class Phase4BudgetPlannerAndBridgesTests(APITestCase):
             self.assertGreater(len(b"".join(stream.streaming_content)), 0)
 
             # Editor deletes stored local photo cleanly
-            self.as_user(self.dept_head)
+            self.as_user(self.team_lead)
             del_photo = self.client.delete(f"/api/finance/plan/items/{item.id}/photo/")
             self.assertEqual(del_photo.status_code, 200)
             self.assertIsNone(del_photo.json()["photo_path"])

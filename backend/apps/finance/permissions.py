@@ -1,13 +1,10 @@
 """DRF permissions & object-level team isolation for the Procurement Budget Planner (/api/finance/plan/*).
 
-SEC-C08 Hardening:
-  - Regular Members without finance/leadership/PM authority are DENIED (`403`) on ALL `/api/finance/plan/*` routes.
-  - Global finance viewers: System Administrators, Treasurer (`finance.manage_accounting`),
-    explicit Finance Viewers (`finance.view_all`), and Operations staff (`procurement.fulfill`).
-  - Global finance editors: System Administrators and Treasurer (`finance.manage_accounting`).
-  - Scoped viewers/editors (Team Board, Technical Dept Heads, open-project PMs):
-    strictly isolated to `BudgetBlock`s whose project belongs to their own technical team / led units /
-    managed projects (`fs_ic_ev` vs `mate_rov` isolation — zero cross-team visibility or mutation!).
+SEC-C08 Hardening, with the rights decided on 26/12/2026 (apps/finance/access.py):
+  - Everybody else is DENIED (`403`) on ALL `/api/finance/plan/*` routes.
+  - Every block: the club admins (who edit them) and the members of Operations & Partnerships (read-only).
+  - Scoped viewers/editors: the project managers and the Team Leads, strictly isolated to the `BudgetBlock`s
+    of their projects or of their technical team (`fs_ic_ev` vs `mate_rov` isolation).
 """
 from __future__ import annotations
 
@@ -15,7 +12,7 @@ from django.db.models import Q
 from django.utils.translation import gettext_lazy as _
 from rest_framework.permissions import SAFE_METHODS, BasePermission
 
-from apps.finance.access import finance_access_for
+from apps.finance.access import FinanceAccess, finance_access_for
 from apps.finance.models import BudgetBlock, BudgetItem
 from apps.members.authorization import AccessContext, access_context_for
 from apps.projects.models import Project, ProjectStatus
@@ -38,13 +35,9 @@ def _is_global_plan_editor(request) -> bool:
 
 
 def _scoped_team_unit_ids(ctx: AccessContext) -> set[int]:
-    """Units whose budget plan blocks a scoped leader/PM may access (their own technical team subtree)."""
-    units = set(ctx.operational_led_unit_ids)
-    # Include owning technical team root for technical dept heads so they see their own team's block.
-    for uid in list(ctx.operational_led_unit_ids):
-        team_id = ctx.owning_technical_team_id(uid)
-        if team_id is not None:
-            units.add(team_id)
+    """Units whose budget plan blocks a project manager may access (those of their projects, and their
+    technical team)."""
+    units = set(FinanceAccess(ctx.user).unit_ids) if ctx.is_authenticated else set()
     if ctx.is_authenticated:
         managed_units = Project.objects.filter(
             Q(project_manager=ctx.user) | Q(parent_project__project_manager=ctx.user),
@@ -94,7 +87,7 @@ def can_edit_plan_block(request, block: BudgetBlock) -> bool:
     ctx = _ctx(request)
     if not ctx.is_authenticated:
         return False
-    # Operations staff without leadership over the block's project are read-only on the technical plan.
+    # The members of Operations who do not manage the block's project are read-only on the technical plan.
     units = _scoped_team_unit_ids(ctx)
     if block.project_id is None:
         return False
@@ -118,10 +111,6 @@ def is_finance_plan_editor(user_or_request) -> bool:
         ctx = AccessContext(user_or_request)
         if ctx.is_system_admin:
             return True
-        from apps.finance.access import treasurers
-        from apps.members.models import Membership
-        if ctx.is_authenticated and Membership.objects.filter(treasurers(), member=ctx.user).exists():
-            return True
     if not ctx.is_authenticated:
         return False
     units = _scoped_team_unit_ids(ctx)
@@ -134,7 +123,7 @@ def is_finance_plan_editor(user_or_request) -> bool:
 
 
 def can_access_finance_plan(request) -> bool:
-    """SEC-C08: True for global finance viewers OR leaders/PMs with at least one accessible block."""
+    """SEC-C08: True for global finance viewers OR project managers with at least one accessible block."""
     if not request.user or not request.user.is_authenticated:
         return False
     if _is_global_plan_viewer(request):

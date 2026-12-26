@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 import { sessionFile } from "./support/env";
 
 // seed_demo gives Lina an unread notification (a purchase to approve) and Mehdi another one (a purchase to order).
+// Lina's panel may also hold the alert she read in finance.spec.ts.
 // The work's own notifications, in the ERP and by e-mail, are tested in work.spec.ts.
 
 test.describe("as Lina", () => {
@@ -11,7 +12,6 @@ test.describe("as Lina", () => {
     await page.goto("/fr");
     await page.getByRole("button", { name: "Notifications : 1 non lue", exact: true }).click();
     const panel = page.getByRole("region", { name: "Notifications" });
-    await expect(panel.getByRole("listitem")).toHaveCount(1);
     await panel.getByRole("link", { name: /Demande d'achat à valider : .+ « Support moteur »/ }).click();
 
     await expect(page.getByRole("heading", { level: 1, name: /Support moteur/ })).toBeVisible();

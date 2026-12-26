@@ -710,17 +710,11 @@ def stock_low(item, actor):
 
 
 def budget_exceeded(budget, spent, actor):
-    """The expenses of a budget just went above its allocation: the leaders of its unit, the treasurers
-    and the club admins are told."""
-    from apps.finance.access import treasurers  # the finance app builds on this one
+    """The expenses of a budget just went above its allocation: those concerned who see it are told."""
+    from apps.finance.access import told_when_exceeded  # the finance app builds on this one
 
-    people = [
-        *unit_leaders(budget.org_unit),
-        *Member.objects.filter(treasurers("memberships__"), is_active=True).distinct(),
-        *club_admins(),
-    ]
     notify(
-        Kind.BUDGET_EXCEEDED, people, target=("budget", budget.pk), actor=actor,
+        Kind.BUDGET_EXCEEDED, told_when_exceeded(budget), target=("budget", budget.pk), actor=actor,
         data={
             "unit": budget.org_unit.name, "fiscal_year": budget.fiscal_year,
             "allocated": str(budget.allocated_amount), "spent": str(spent),

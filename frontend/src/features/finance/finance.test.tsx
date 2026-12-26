@@ -109,6 +109,7 @@ function summary(overrides: Partial<FinanceSummary> = {}): FinanceSummary {
     can_manage: false,
     can_see_all: false,
     can_see_budgets: true,
+    can_see_plan: false,
     can_see_sponsors: false,
     can_manage_sponsors: false,
     budgets: 3,
@@ -181,6 +182,17 @@ describe("BudgetsPage", () => {
     expect(screen.queryByRole("button", { name: "Nouveau budget" })).not.toBeInTheDocument();
   });
 
+  it("shows the tab of the budget plan only to those who see a part of it", async () => {
+    vi.mocked(fetchFinanceSummary).mockResolvedValue(summary({ can_see_plan: true }));
+    const { unmount } = renderWithProviders(<BudgetsPage />);
+    expect(await screen.findByRole("link", { name: "Plan budgétaire" })).toHaveAttribute("href", "/fr/finance/plan");
+    unmount();
+    vi.mocked(fetchFinanceSummary).mockResolvedValue(summary());
+    renderWithProviders(<BudgetsPage />);
+    expect(await screen.findByRole("link", { name: "Équipe FS" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Plan budgétaire" })).not.toBeInTheDocument();
+  });
+
   it("explains who sees the budgets to the other members", async () => {
     vi.mocked(fetchFinanceSummary).mockResolvedValue(summary({ can_see_budgets: false, budgets: 0 }));
     renderWithProviders(<BudgetsPage />);
@@ -196,7 +208,7 @@ describe("BudgetsPage", () => {
     await waitFor(() => expect(fetchBudgets).toHaveBeenLastCalledWith("2025-2026"));
   });
 
-  it("lets the treasurer create the budget of a unit that has none", async () => {
+  it("lets an admin create the budget of a unit that has none", async () => {
     const user = userEvent.setup();
     vi.mocked(fetchFinanceSummary).mockResolvedValue(summary({ can_manage: true, can_see_all: true, to_impute: 2 }));
     vi.mocked(createBudget).mockResolvedValue({} as BudgetDetail);
@@ -265,7 +277,7 @@ describe("BudgetView", () => {
     expect(screen.queryByRole("button", { name: "Modifier" })).not.toBeInTheDocument();
   });
 
-  it("lets the treasurer change the allocated amount", async () => {
+  it("lets an admin change the allocated amount", async () => {
     const user = userEvent.setup();
     vi.mocked(fetchFinanceSummary).mockResolvedValue(summary({ can_manage: true, can_see_all: true }));
     vi.mocked(changeBudget).mockResolvedValue({ ...DETAIL, allocated_amount: "300000.00" });
@@ -312,7 +324,7 @@ describe("ExpensesPage", () => {
     expect(screen.queryByRole("button", { name: /^À imputer/ })).not.toBeInTheDocument();
   });
 
-  it("lets the treasurer impute an expense waiting for a budget, and note an invoice", async () => {
+  it("lets an admin impute an expense waiting for a budget, and note an invoice", async () => {
     const user = userEvent.setup();
     address.search = new URLSearchParams("view=to_impute");
     vi.mocked(fetchFinanceSummary).mockResolvedValue(summary({ can_manage: true, can_see_all: true, to_impute: 1 }));
@@ -377,9 +389,9 @@ describe("NewExpense", () => {
     await waitFor(() => expect(router.push).toHaveBeenCalledWith("/finance/budgets/1"));
   });
 
-  it("tells the others that only the treasurer and the admins enter expenses", async () => {
+  it("tells the others that only the admins enter expenses", async () => {
     renderWithProviders(<NewExpense />);
-    expect(await screen.findByText("Seuls le trésorier et les admins saisissent les dépenses.")).toBeInTheDocument();
+    expect(await screen.findByText("Seuls les admins saisissent les dépenses.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Enregistrer la dépense" })).not.toBeInTheDocument();
   });
 });
@@ -460,11 +472,7 @@ describe("SponsorsPage", () => {
 
   it("tells the members who may not see them who follows the sponsors", async () => {
     renderWithProviders(<SponsorsPage />);
-    expect(
-      await screen.findByText(
-        "Les sponsors sont suivis par les Opérations ; le bureau et le trésorier les voient aussi.",
-      ),
-    ).toBeInTheDocument();
+    expect(await screen.findByText("Les sponsors sont réservés aux Opérations et aux admins.")).toBeInTheDocument();
     expect(fetchSponsors).not.toHaveBeenCalled();
   });
 });

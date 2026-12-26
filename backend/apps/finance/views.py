@@ -20,6 +20,7 @@ from apps.purchasing.models import Invoice
 from . import budgets as money
 from .access import finance_access_for
 from .models import Budget, Expense, ExpenseCategory, FinanceAuditLog, Sponsorship, SponsorshipStatus
+from .permissions import can_access_finance_plan
 from .serializers import (
     BudgetChangeSerializer, BudgetDetailSerializer, BudgetSerializer, BudgetWriteSerializer, ExpenseImputeSerializer,
     ExpenseSerializer, ExpenseWriteSerializer, FinanceSummarySerializer, InvoiceWriteSerializer, SponsorshipSerializer,
@@ -88,7 +89,7 @@ def _expense_snapshot(expense):
 
 
 def require_manager(request):
-    require(finance_access_for(request).can_manage(), _("Only the treasurer and the admins manage the club's money."))
+    require(finance_access_for(request).can_manage(), _("Only the admins manage the club's money."))
 
 
 class FinanceSummaryView(APIView):
@@ -107,6 +108,7 @@ class FinanceSummaryView(APIView):
             "can_manage": access.can_manage(),
             "can_see_all": access.can_see_all(),
             "can_see_budgets": access.can_see_budgets(),
+            "can_see_plan": can_access_finance_plan(request),
             "can_see_sponsors": access.can_see_sponsors(),
             "can_manage_sponsors": access.can_manage_sponsors(),
             "budgets": len(visible),
@@ -126,11 +128,11 @@ class FinanceSummaryView(APIView):
         responses=BudgetDetailSerializer,
     ),
     create=extend_schema(
-        summary="A new budget for a unit and a year (treasurer, admins)",
+        summary="A new budget for a unit and a year (admins)",
         request=BudgetWriteSerializer, responses={201: BudgetDetailSerializer},
     ),
     partial_update=extend_schema(
-        summary="Change the allocated amount or the notes of a budget (treasurer, admins)",
+        summary="Change the allocated amount or the notes of a budget (admins)",
         request=BudgetChangeSerializer, responses=BudgetDetailSerializer,
     ),
 )
@@ -214,14 +216,14 @@ class BudgetViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.G
     ),
     retrieve=extend_schema(summary="An expense"),
     create=extend_schema(
-        summary="An expense entered by hand, with its reason (treasurer, admins)",
+        summary="An expense entered by hand, with its reason (admins)",
         request=ExpenseWriteSerializer, responses={201: ExpenseSerializer},
     ),
     partial_update=extend_schema(
-        summary="Change an expense entered by hand, or impute the expense of an order to a budget (treasurer, admins)",
+        summary="Change an expense entered by hand, or impute the expense of an order to a budget (admins)",
         request=ExpenseWriteSerializer, responses=ExpenseSerializer,
     ),
-    destroy=extend_schema(summary="Remove an expense entered by hand (treasurer, admins)"),
+    destroy=extend_schema(summary="Remove an expense entered by hand (admins)"),
 )
 class ExpenseViewSet(
     mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.DestroyModelMixin, viewsets.GenericViewSet
@@ -315,7 +317,7 @@ class ExpenseViewSet(
         return Response(status=204)
 
     @extend_schema(
-        summary="Note the supplier's invoice of the expense of a delivered order (treasurer, admins)",
+        summary="Note the supplier's invoice of the expense of a delivered order (admins)",
         request=InvoiceWriteSerializer, responses=ExpenseSerializer,
     )
     @action(detail=True, methods=["post"])
@@ -348,7 +350,7 @@ class ExpenseViewSet(
 
 @extend_schema_view(
     list=extend_schema(
-        summary="The sponsors (Operations, bureau, treasurer, admins); their contacts for Operations and admins",
+        summary="The sponsors, with their contacts (Operations, admins)",
         parameters=[OpenApiParameter("status", enum=SponsorshipStatus.values, description="Only this stage.")],
     ),
     retrieve=extend_schema(summary="A sponsor"),
@@ -372,7 +374,7 @@ class SponsorshipViewSet(
         super().initial(request, *args, **kwargs)
         require(
             finance_access_for(request).can_see_sponsors(),
-            _("The sponsors are followed by Operations; the bureau and the treasurer see them."),
+            _("The sponsors are for Operations and the admins only."),
         )
 
     def get_queryset(self):

@@ -19,7 +19,6 @@ import type { ReactNode } from "react";
 import { Badge } from "@/components/ui/badge";
 import { PageTabs } from "@/components/ui/page-tabs";
 import { SelectField } from "@/components/ui/select-field";
-import { useMe } from "@/features/auth/use-me";
 import { cn } from "@/lib/utils";
 import type { Budget, ExpenseCategory, FinanceSummary } from "./api";
 
@@ -33,13 +32,11 @@ const TABS = [
 /** The pages of the finance module, under its title: those the viewer may see. */
 export function FinanceTabs({ current, summary }: { current: (typeof TABS)[number]["key"]; summary?: FinanceSummary }) {
   const t = useTranslations("Finance");
-  const me = useMe();
-  const canAccessPlan = Boolean(me.data?.capabilities?.can_access_finance);
   const shown = TABS.filter(
     ({ key, right }) =>
       key === current ||
       (right === "plan"
-        ? canAccessPlan
+        ? summary?.can_see_plan
         : !summary || (right === "budgets" ? summary.can_see_budgets : summary.can_see_sponsors)),
   );
   return (

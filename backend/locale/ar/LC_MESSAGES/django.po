@@ -2384,8 +2384,8 @@ msgid "A purchase becomes an expense when its order is delivered."
 msgstr "يصبح الشراء نفقة عند تسليم طلبيته."
 
 #: .\apps\finance\views.py
-msgid "Only the treasurer and the admins manage the club's money."
-msgstr "يقتصر تسيير أموال النادي على أمين المال ومشرفي النادي."
+msgid "Only the admins manage the club's money."
+msgstr "يقتصر تسيير أموال النادي على مشرفي النادي."
 
 #: .\apps\finance\views.py
 msgid "The expense of an order follows its order: only its budget can change."
@@ -2408,10 +2408,8 @@ msgid "This supplier already has an invoice with this reference."
 msgstr "لهذا المورد فاتورة بهذا المرجع بالفعل."
 
 #: .\apps\finance\views.py
-msgid ""
-"The sponsors are followed by Operations; the bureau and the treasurer see "
-"them."
-msgstr "يتابع قسم العمليات الرعاة؛ ويطّلع عليهم المكتب وأمين المال."
+msgid "The sponsors are for Operations and the admins only."
+msgstr "الاطلاع على الرعاة مقتصر على قسم العمليات ومشرفي النادي."
 
 #: .\apps\finance\views.py
 msgid "Only Operations and the admins follow the sponsors."

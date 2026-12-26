@@ -10,9 +10,11 @@ from django.test import SimpleTestCase, TestCase
 from rest_framework.test import APITestCase
 
 from apps.communication.models import Notification, NotificationKind
-from apps.finance.access import BUREAU_UNIT, TREASURER_ROLE
+from apps.finance.access import TEAM_LEAD_ROLE
 from apps.finance.models import Budget, Expense, ExpenseCategory, Sponsorship, SponsorshipStatus
+from apps.members.access import BUREAU_UNIT
 from apps.members.models import Member, MemberRoleType, Membership, OrgUnit, OrgUnitType, Role, RoleScope
+from apps.projects.models import Project, ProjectHierarchyRole, ProjectStatus, ProjectType
 from apps.projects.work_fixtures import build_team, person
 from apps.purchasing.access import LOGISTICS_ROLE, OPERATIONS_UNIT
 from apps.purchasing.models import (
@@ -92,7 +94,7 @@ def build_finance():
     """build_team() (apps/projects/work_fixtures.py) plus the people of the finance rules and three
     budgets for 2026-2027.
 
-    Executive Bureau: `treasurer` holds the Treasurer role, `bureau` is a bureau member. Operations &
+    Executive Bureau: `treasurer` holds the Treasurer role, `bureau` is a bureau member; neither opens Finance. Operations &
     Partnerships: `ops_head` heads it, `coordinator` is a logistics coordinator, `junior` a junior
     member. Budgets 2026-2027: FS Team 900 000 DA, Electronics 200 000 DA, Aerodynamics 100 000 DA; none
     for the Projects Office. `chassis`: a unit under the FS Team without a budget.
@@ -107,7 +109,7 @@ def build_finance():
     def role(code, name, role_type, leadership=False):
         return Role.objects.create(code=code, name=name, role_type=role_type, scope=RoleScope.CLUB, is_leadership=leadership)
 
-    t.treasurer_role = role(TREASURER_ROLE, "Treasurer", MemberRoleType.ADMIN, leadership=True)
+    t.treasurer_role = role("treasurer", "Treasurer", MemberRoleType.ADMIN, leadership=True)
     bureau_role = role("t-bureau-member", "Executive Bureau Member", MemberRoleType.ADMIN, leadership=True)
     ops_lead = role("t-operations-lead", "Operations Lead", MemberRoleType.HEAD_OF_DEPARTMENT, leadership=True)
     logistics = role(LOGISTICS_ROLE, "Logistics Coordinator", MemberRoleType.MEMBER)
@@ -121,6 +123,20 @@ def build_finance():
     Membership.objects.create(member=t.ops_head, org_unit=t.operations, role=ops_lead)
     Membership.objects.create(member=t.coordinator, org_unit=t.operations, role=logistics, member_level="main")
     Membership.objects.create(member=t.junior, org_unit=t.operations, role=club_member, member_level="junior")
+
+    # The project managers: `manager` (a project of the FS Team, build_team), `elec_manager` (a project of
+    # Electronics) and `team_lead`, the Team Lead of the FS Team, on its Team Board.
+    t.elec_manager, t.team_lead = person("elecmanager"), person("teamlead")
+    t.elec_project = Project.objects.create(
+        name="Battery Test", project_type=ProjectType.TECHNICAL, hierarchy_role=ProjectHierarchyRole.PROGRAM,
+        org_unit=t.electronics, status=ProjectStatus.ACTIVE, project_manager=t.elec_manager,
+    )
+    t.team_board = OrgUnit.objects.filter(parent=t.fs_team, is_team_board=True).first() or OrgUnit.objects.create(
+        code="t-fs-board", name="FS Team Board", type=OrgUnitType.TECHNICAL_DEPARTMENT, parent=t.fs_team, is_team_board=True
+    )
+    Membership.objects.create(
+        member=t.team_lead, org_unit=t.team_board, role=role(TEAM_LEAD_ROLE, "Team Lead", MemberRoleType.ADMIN, leadership=True)
+    )
 
     year = "2026-2027"
     t.fs_budget = Budget.objects.create(org_unit=t.fs_team, fiscal_year=year, allocated_amount=900000)
@@ -189,8 +205,8 @@ class FinanceApiTestCase(APITestCase):
 
 
 class BudgetVisibilityTests(FinanceApiTestCase):
-    """The leaders see the budgets of their units; the bureau, Operations, the treasurer and the
-    admins see them all; the other members see none."""
+    """The admins and the members of Operations see every budget, a project manager those of their units;
+    the leaders, the bureau, the treasurer and the other members see none (decided on 26/12/2026)."""
 
     def test_needs_login(self):
         self.assertEqual(self.client.get("/api/finance/budgets/").status_code, 401)
@@ -198,19 +214,38 @@ class BudgetVisibilityTests(FinanceApiTestCase):
     def test_who_sees_which_budgets(self):
         everything = {"FS Team", "Electronics", "Aerodynamics"}
         expected = {
-            self.t.admin: everything, self.t.treasurer: everything, self.t.bureau: everything,
-            self.t.ops_head: everything, self.t.coordinator: everything,
+            self.t.admin: everything,
+            self.t.ops_head: everything, self.t.coordinator: everything, self.t.junior: everything,
             self.t.manager: everything,  # the project manager of a project of the FS Team, and below it
-            self.t.lead: {"Electronics"},  # the leader of Electronics
-            self.t.engineer: set(), self.t.teammate: set(), self.t.outsider: set(), self.t.junior: set(),
+            self.t.team_lead: everything,  # the Team Lead of the FS Team
+            self.t.elec_manager: {"Electronics"},  # the project manager of a project of Electronics
+            self.t.lead: set(),  # the leader of Electronics
+            self.t.treasurer: set(), self.t.bureau: set(),
+            self.t.engineer: set(), self.t.teammate: set(), self.t.outsider: set(),
         }
         for member, units in expected.items():
             self.assertEqual(set(self.budgets(member)), units, member.first_name)
-        self.as_member(self.t.lead)
-        self.assertEqual(self.client.get(f"/api/finance/budgets/{self.t.aero_budget.id}/").status_code, 404)
+        for member, budget in (
+            (self.t.elec_manager, self.t.aero_budget), (self.t.lead, self.t.elec_budget), (self.t.treasurer, self.t.elec_budget),
+        ):
+            self.as_member(member)
+            self.assertEqual(self.client.get(f"/api/finance/budgets/{budget.id}/").status_code, 404, member.first_name)
+
+    def test_the_menu_follows_the_same_rule(self):
+        opens = {self.t.admin, self.t.ops_head, self.t.coordinator, self.t.junior, self.t.manager, self.t.elec_manager, self.t.team_lead}
+        for member in opens | {self.t.lead, self.t.treasurer, self.t.bureau, self.t.engineer}:
+            me = self.get(member, "/api/auth/me/")
+            self.assertEqual(me["capabilities"]["can_access_finance"], member in opens, member.first_name)
+
+    def test_a_closed_project_or_a_past_membership_opens_nothing(self):
+        Project.objects.filter(pk=self.t.elec_project.pk).update(status=ProjectStatus.COMPLETED)
+        Membership.objects.filter(member=self.t.junior).update(end_date=date(2026, 9, 1))
+        for member in (self.t.elec_manager, self.t.junior):
+            self.assertFalse(self.get(member, "/api/auth/me/")["capabilities"]["can_access_finance"], member.first_name)
+            self.assertEqual(self.budgets(member), {}, member.first_name)
 
     def test_a_budget_shows_what_is_left(self):
-        electronics = self.budgets(self.t.lead)["Electronics"]
+        electronics = self.budgets(self.t.elec_manager)["Electronics"]
         self.assertEqual(
             {key: electronics[key] for key in ("fiscal_year", "allocated_amount", "spent", "committed", "remaining")},
             {"fiscal_year": "2026-2027", "allocated_amount": "200000.00", "spent": "0.00", "committed": "0.00",
@@ -221,16 +256,15 @@ class BudgetVisibilityTests(FinanceApiTestCase):
 
     def test_the_summary_says_what_each_one_may_do(self):
         fields = ("can_manage", "can_see_all", "can_see_budgets", "can_see_sponsors", "can_manage_sponsors", "budgets")
+        nothing = (False, False, False, False, False, 0)
         expected = {
             self.t.admin: (True, True, True, True, True, 3),
-            self.t.treasurer: (True, True, True, True, False, 3),
-            self.t.bureau: (False, True, True, True, False, 3),
             self.t.ops_head: (False, True, True, True, True, 3),
             self.t.coordinator: (False, True, True, True, True, 3),
+            self.t.junior: (False, True, True, True, True, 3),
             self.t.manager: (False, False, True, False, False, 3),
-            self.t.lead: (False, False, True, False, False, 1),
-            self.t.engineer: (False, False, False, False, False, 0),
-            self.t.junior: (False, False, False, False, False, 0),
+            self.t.elec_manager: (False, False, True, False, False, 1),
+            self.t.treasurer: nothing, self.t.bureau: nothing, self.t.lead: nothing, self.t.engineer: nothing,
         }
         for member, rights in expected.items():
             summary = self.summary(member)
@@ -238,25 +272,16 @@ class BudgetVisibilityTests(FinanceApiTestCase):
             self.assertEqual(summary["fiscal_year"], "2026-2027")
             self.assertEqual(summary["to_impute"], 0 if summary["can_see_all"] else None, member.first_name)
 
-    def test_a_former_treasurer_manages_nothing(self):
-        former = person("formertreasurer")
-        Membership.objects.create(
-            member=former, org_unit=self.t.bureau_unit, role=self.t.treasurer_role,
-            start_date=date(2025, 9, 1), end_date=date(2026, 8, 31), is_primary=False,
-        )
-        self.assertFalse(self.summary(former)["can_manage"])
-        self.assertEqual(self.budgets(former), {})
-
 
 class BudgetManagingTests(FinanceApiTestCase):
-    """The treasurer and the admins set the budgets."""
+    """The admins set the budgets."""
 
     def create(self, member, **data):
         return self.send(member, "post", "/api/finance/budgets/", data)
 
-    def test_the_treasurer_and_the_admins_set_the_budgets(self):
+    def test_only_the_admins_set_the_budgets(self):
         response = self.create(
-            self.t.treasurer, org_unit=self.t.office.id, fiscal_year=self.YEAR, allocated_amount="50000",
+            self.t.admin, org_unit=self.t.office.id, fiscal_year=self.YEAR, allocated_amount="50000",
             notes="Voted at the general assembly",
         )
         self.assertEqual(response.status_code, 201, response.content)
@@ -265,23 +290,23 @@ class BudgetManagingTests(FinanceApiTestCase):
                          ("Projects Office", "50000.00", "0.00", "Voted at the general assembly"))
         self.assertEqual(self.create(self.t.admin, org_unit=self.t.office.id, fiscal_year="2027-2028",
                                      allocated_amount="1").status_code, 201)
-        for member in (self.t.ops_head, self.t.bureau, self.t.lead, self.t.manager):
+        for member in (self.t.ops_head, self.t.junior, self.t.treasurer, self.t.bureau, self.t.lead, self.t.manager):
             response = self.create(member, org_unit=self.t.aero.id, fiscal_year="2027-2028", allocated_amount="10")
             self.assertEqual(response.status_code, 403, member.first_name)
 
     def test_one_budget_per_unit_and_year_and_a_real_year_and_amount(self):
-        self.assertEqual(self.create(self.t.treasurer, org_unit=self.t.electronics.id, fiscal_year=self.YEAR,
+        self.assertEqual(self.create(self.t.admin, org_unit=self.t.electronics.id, fiscal_year=self.YEAR,
                                      allocated_amount="5").status_code, 400)
         for wrong in ("2026", "2026-2028"):
-            response = self.create(self.t.treasurer, org_unit=self.t.office.id, fiscal_year=wrong, allocated_amount="5")
+            response = self.create(self.t.admin, org_unit=self.t.office.id, fiscal_year=wrong, allocated_amount="5")
             self.assertEqual(response.status_code, 400, wrong)
             self.assertIn("fiscal_year", response.json())
-        response = self.create(self.t.treasurer, org_unit=self.t.office.id, fiscal_year=self.YEAR, allocated_amount="-5")
+        response = self.create(self.t.admin, org_unit=self.t.office.id, fiscal_year=self.YEAR, allocated_amount="-5")
         self.assertEqual(response.status_code, 400)
 
     def test_changing_the_amount_but_not_the_unit_or_the_year(self):
         url = f"/api/finance/budgets/{self.t.aero_budget.id}/"
-        response = self.send(self.t.treasurer, "patch", url, {"allocated_amount": "120000", "fiscal_year": "2030-2031"})
+        response = self.send(self.t.admin, "patch", url, {"allocated_amount": "120000", "fiscal_year": "2030-2031"})
         self.assertEqual(response.status_code, 200, response.content)
         self.assertEqual((response.json()["allocated_amount"], response.json()["fiscal_year"]), ("120000.00", "2026-2027"))
         self.assertEqual(self.send(self.t.lead, "patch", url, {"allocated_amount": "1"}).status_code, 403)
@@ -293,10 +318,10 @@ class BudgetManagingTests(FinanceApiTestCase):
         self.assertEqual(detail["with_children"]["allocated_amount"], "1200000.00")
         self.assertEqual(detail["expenses"], [])
         self.assertEqual(detail["committed_orders"], [])
-        # The leader of Electronics does not see the page of the FS Team above it.
-        self.as_member(self.t.lead)
+        # The project manager in Electronics does not see the page of the FS Team above it.
+        self.as_member(self.t.elec_manager)
         self.assertEqual(self.client.get(f"/api/finance/budgets/{self.t.fs_budget.id}/").status_code, 404)
-        self.assertEqual(self.budget(self.t.lead, self.t.elec_budget)["children"], [])
+        self.assertEqual(self.budget(self.t.elec_manager, self.t.elec_budget)["children"], [])
 
 
 class ExpenseFromDeliveryTests(FinanceApiTestCase):
@@ -304,10 +329,10 @@ class ExpenseFromDeliveryTests(FinanceApiTestCase):
 
     def test_a_delivered_order_becomes_an_expense_of_its_unit(self):
         purchase = ordered(self.t, self.t.electronics)
-        electronics = self.budgets(self.t.lead)["Electronics"]
+        electronics = self.budgets(self.t.elec_manager)["Electronics"]
         self.assertEqual((electronics["spent"], electronics["committed"], electronics["remaining"]),
                          ("0.00", "2000.00", "198000.00"))
-        self.assertEqual(self.budget(self.t.lead, self.t.elec_budget)["committed_orders"][0]["purchase_request_id"], purchase.id)
+        self.assertEqual(self.budget(self.t.elec_manager, self.t.elec_budget)["committed_orders"][0]["purchase_request_id"], purchase.id)
 
         self.receive(purchase, date(2026, 10, 15))
         expense = self.expense_of(purchase)
@@ -315,10 +340,10 @@ class ExpenseFromDeliveryTests(FinanceApiTestCase):
             (expense.budget, expense.amount, expense.category, expense.recorded_at, expense.recorded_by),
             (self.t.elec_budget, Decimal("2000.00"), ExpenseCategory.PURCHASE, date(2026, 10, 15), self.t.coordinator),
         )
-        electronics = self.budgets(self.t.lead)["Electronics"]
+        electronics = self.budgets(self.t.elec_manager)["Electronics"]
         self.assertEqual((electronics["spent"], electronics["committed"], electronics["spent_percent"]),
                          ("2000.00", "0.00", 1.0))
-        [listed] = self.expenses(self.t.lead, f"?purchase_request={purchase.id}")
+        [listed] = self.expenses(self.t.elec_manager, f"?purchase_request={purchase.id}")
         self.assertEqual((listed["amount"], listed["category"], listed["part"], listed["supplier"], listed["budget"]["id"]),
                          ("2000.00", "purchase", purchase.part.name, "Parts Co", self.t.elec_budget.id))
 
@@ -343,10 +368,10 @@ class ExpenseFromDeliveryTests(FinanceApiTestCase):
         self.receive(purchase, date(2026, 10, 15))
         expense = self.expense_of(purchase)
         self.assertIsNone(expense.budget)
-        [waiting] = self.expenses(self.t.treasurer, "?to_impute=true")
+        [waiting] = self.expenses(self.t.admin, "?to_impute=true")
         self.assertEqual((waiting["id"], waiting["budget"], waiting["suggested_unit"]["name"], waiting["fiscal_year"]),
                          (expense.id, None, "Projects Office", "2026-2027"))
-        self.assertEqual(self.summary(self.t.treasurer)["to_impute"], 1)
+        self.assertEqual(self.summary(self.t.admin)["to_impute"], 1)
         self.assertEqual(self.expenses(self.t.manager, "?to_impute=true"), [])  # for those who see everything
 
     def test_one_expense_per_order_and_none_without_a_price(self):
@@ -361,8 +386,8 @@ class ExpenseFromDeliveryTests(FinanceApiTestCase):
 
 
 class BudgetAlertTests(FinanceApiTestCase):
-    """When the expenses go above a budget, its unit's leaders, the treasurer and the admins are told
-    once, in the ERP and by e-mail; never the person who acted."""
+    """When the expenses go above a budget, the admins, the head of Operations and the project managers of its
+    unit or above are told once, in the ERP and by e-mail; never the person who acted."""
 
     def told(self):
         return set(Notification.objects.filter(kind=NotificationKind.BUDGET_EXCEEDED).values_list("member__first_name", flat=True))
@@ -372,58 +397,58 @@ class BudgetAlertTests(FinanceApiTestCase):
         self.assertEqual(self.told(), set())  # 99.5 %
         with self.captureOnCommitCallbacks(execute=True):
             self.receive(ordered(self.t, self.t.electronics, price="2000.00", quantity=1), date(2026, 10, 12))
-        self.assertEqual(self.told(), {"Lead", "Treasurer", "Admin"})
+        self.assertEqual(self.told(), {"Admin", "Opshead", "Manager", "Elecmanager", "Teamlead"})
         alert = Notification.objects.filter(kind=NotificationKind.BUDGET_EXCEEDED).first()
         self.assertEqual((alert.related_entity_type, alert.related_entity_id), ("budget", self.t.elec_budget.id))
         self.assertEqual((alert.data["unit"], alert.data["fiscal_year"], alert.data["allocated"], alert.data["spent"]),
                          ("Electronics", "2026-2027", "200000.00", "201000.00"))
         self.assertEqual(sorted(message.to[0] for message in mail.outbox),
-                         ["admin@example.invalid", "lead@example.invalid", "treasurer@example.invalid"])
+                         [f"{name}@example.invalid" for name in ("admin", "elecmanager", "manager", "opshead", "teamlead")])
         self.assertIn(f"/finance/budgets/{self.t.elec_budget.id}", mail.outbox[0].body)
 
         self.receive(ordered(self.t, self.t.electronics, price="500.00", quantity=1), date(2026, 10, 14))
-        self.assertEqual(Notification.objects.filter(kind=NotificationKind.BUDGET_EXCEEDED).count(), 3)  # not again
-        self.assertTrue(self.budgets(self.t.lead)["Electronics"]["is_over"])
+        self.assertEqual(Notification.objects.filter(kind=NotificationKind.BUDGET_EXCEEDED).count(), 5)  # not again
+        self.assertTrue(self.budgets(self.t.elec_manager)["Electronics"]["is_over"])
 
     def test_an_expense_entered_by_hand_can_go_over_too(self):
-        response = self.send(self.t.treasurer, "post", "/api/finance/expenses/", {
+        response = self.send(self.t.admin, "post", "/api/finance/expenses/", {
             "budget": self.t.elec_budget.id, "amount": "250000", "category": "tooling", "description": "Oscilloscope",
         })
         self.assertEqual(response.status_code, 201, response.content)
-        self.assertEqual(self.told(), {"Lead", "Admin"})  # not the treasurer, who entered it
+        self.assertEqual(self.told(), {"Opshead", "Manager", "Elecmanager", "Teamlead"})  # not the admin, who entered it
 
 
 class ManualExpenseTests(FinanceApiTestCase):
-    """The treasurer and the admins enter the other expenses (registration, transport...), with their
+    """The admins enter the other expenses (registration, transport...), with their
     reason; the expense of an order follows its order, but can be imputed to another budget."""
 
     def add(self, member, **data):
         return self.send(member, "post", "/api/finance/expenses/", data)
 
-    def test_the_treasurer_records_an_expense_with_its_reason(self):
-        response = self.add(self.t.treasurer, budget=self.t.fs_budget.id, amount="45000", category="registration",
+    def test_an_admin_records_an_expense_with_its_reason(self):
+        response = self.add(self.t.admin, budget=self.t.fs_budget.id, amount="45000", category="registration",
                             recorded_at="2026-10-05", description="Formula Student registration")
         self.assertEqual(response.status_code, 201, response.content)
         created = response.json()
         self.assertEqual(
             (created["amount"], created["category"], created["recorded_at"], created["description"],
              created["recorded_by"]["id"], created["purchase_request_id"]),
-            ("45000.00", "registration", "2026-10-05", "Formula Student registration", self.t.treasurer.id, None),
+            ("45000.00", "registration", "2026-10-05", "Formula Student registration", self.t.admin.id, None),
         )
-        self.assertEqual(self.budgets(self.t.treasurer)["FS Team"]["spent"], "45000.00")
-        self.assertEqual(self.add(self.t.treasurer, budget=self.t.fs_budget.id, amount="10", category="transport").status_code,
+        self.assertEqual(self.budgets(self.t.admin)["FS Team"]["spent"], "45000.00")
+        self.assertEqual(self.add(self.t.admin, budget=self.t.fs_budget.id, amount="10", category="transport").status_code,
                          400)  # no reason
-        self.assertEqual(self.add(self.t.treasurer, budget=self.t.fs_budget.id, amount="10", category="purchase",
+        self.assertEqual(self.add(self.t.admin, budget=self.t.fs_budget.id, amount="10", category="purchase",
                                   description="x").status_code, 400)  # only an order makes a purchase
-        for member in (self.t.lead, self.t.ops_head, self.t.bureau):
+        for member in (self.t.lead, self.t.ops_head, self.t.bureau, self.t.treasurer, self.t.manager):
             response = self.add(member, budget=self.t.fs_budget.id, amount="10", category="transport", description="Bus")
             self.assertEqual(response.status_code, 403, member.first_name)
 
     def test_changing_and_deleting_an_expense_entered_by_hand(self):
-        created = self.add(self.t.treasurer, budget=self.t.fs_budget.id, amount="1000", category="transport",
+        created = self.add(self.t.admin, budget=self.t.fs_budget.id, amount="1000", category="transport",
                            description="Bus").json()
         url = f"/api/finance/expenses/{created['id']}/"
-        response = self.send(self.t.treasurer, "patch", url, {"amount": "1200", "category": "accommodation"})
+        response = self.send(self.t.admin, "patch", url, {"amount": "1200", "category": "accommodation"})
         self.assertEqual((response.status_code, response.json()["amount"], response.json()["category"]),
                          (200, "1200.00", "accommodation"))
         self.assertEqual(self.send(self.t.lead, "delete", url).status_code, 403)
@@ -431,15 +456,15 @@ class ManualExpenseTests(FinanceApiTestCase):
         # Soft-voided (audit trail preserved), excluded from API and budget spend
         expense = Expense.objects.get(pk=created["id"])
         self.assertTrue(expense.is_voided)
-        self.assertEqual(self.expenses(self.t.treasurer), [])
+        self.assertEqual(self.expenses(self.t.admin), [])
 
     def test_the_expense_of_an_order_follows_its_order(self):
         purchase = ordered(self.t, self.t.electronics)
         self.receive(purchase, date(2026, 10, 15))
         url = f"/api/finance/expenses/{self.expense_of(purchase).id}/"
-        self.assertEqual(self.send(self.t.treasurer, "patch", url, {"amount": "1"}).status_code, 400)
-        self.assertEqual(self.send(self.t.treasurer, "delete", url).status_code, 400)
-        response = self.send(self.t.treasurer, "patch", url, {"budget": self.t.fs_budget.id})
+        self.assertEqual(self.send(self.t.admin, "patch", url, {"amount": "1"}).status_code, 400)
+        self.assertEqual(self.send(self.t.admin, "delete", url).status_code, 400)
+        response = self.send(self.t.admin, "patch", url, {"budget": self.t.fs_budget.id})
         self.assertEqual((response.status_code, response.json()["budget"]["id"]), (200, self.t.fs_budget.id))
 
     def test_imputing_an_expense_that_waited(self):
@@ -447,35 +472,35 @@ class ManualExpenseTests(FinanceApiTestCase):
         self.receive(purchase, date(2026, 10, 15))
         url = f"/api/finance/expenses/{self.expense_of(purchase).id}/"
         self.assertEqual(self.send(self.t.ops_head, "patch", url, {"budget": self.t.fs_budget.id}).status_code, 403)
-        self.assertEqual(self.send(self.t.treasurer, "patch", url, {"budget": None}).status_code, 400)
-        self.assertEqual(self.send(self.t.treasurer, "patch", url, {"budget": self.t.fs_budget.id}).status_code, 200)
-        self.assertEqual(self.expenses(self.t.treasurer, "?to_impute=true"), [])
-        self.assertEqual(self.summary(self.t.treasurer)["to_impute"], 0)
+        self.assertEqual(self.send(self.t.admin, "patch", url, {"budget": None}).status_code, 400)
+        self.assertEqual(self.send(self.t.admin, "patch", url, {"budget": self.t.fs_budget.id}).status_code, 200)
+        self.assertEqual(self.expenses(self.t.admin, "?to_impute=true"), [])
+        self.assertEqual(self.summary(self.t.admin)["to_impute"], 0)
 
     def test_the_journal_its_filters_and_what_each_one_sees(self):
         self.receive(ordered(self.t, self.t.electronics), date(2026, 10, 15))
         self.receive(ordered(self.t, self.t.aero), date(2026, 10, 16))
-        self.add(self.t.treasurer, budget=self.t.fs_budget.id, amount="300", category="transport",
+        self.add(self.t.admin, budget=self.t.fs_budget.id, amount="300", category="transport",
                  recorded_at="2026-10-17", description="Taxi")
 
         def amounts(member, query=""):
             return [(e["category"], e["amount"]) for e in self.expenses(member, query)]
 
-        self.assertEqual(amounts(self.t.treasurer), [("transport", "300.00"), ("purchase", "2000.00"), ("purchase", "2000.00")])
-        self.assertEqual(amounts(self.t.lead), [("purchase", "2000.00")])  # Electronics only
+        self.assertEqual(amounts(self.t.admin), [("transport", "300.00"), ("purchase", "2000.00"), ("purchase", "2000.00")])
+        self.assertEqual(amounts(self.t.elec_manager), [("purchase", "2000.00")])  # Electronics only
         self.assertEqual(amounts(self.t.engineer), [])
-        self.assertEqual(amounts(self.t.treasurer, "?source=manual"), [("transport", "300.00")])
-        self.assertEqual(len(amounts(self.t.treasurer, "?source=purchase")), 2)
-        self.assertEqual(amounts(self.t.treasurer, "?category=transport"), [("transport", "300.00")])
-        self.assertEqual(len(amounts(self.t.treasurer, f"?unit={self.t.aero.id}")), 1)
-        self.assertEqual(amounts(self.t.treasurer, "?year=2025-2026"), [])
-        self.assertEqual(len(amounts(self.t.treasurer, "?year=2026-2027")), 3)
-        self.as_member(self.t.treasurer)
+        self.assertEqual(amounts(self.t.admin, "?source=manual"), [("transport", "300.00")])
+        self.assertEqual(len(amounts(self.t.admin, "?source=purchase")), 2)
+        self.assertEqual(amounts(self.t.admin, "?category=transport"), [("transport", "300.00")])
+        self.assertEqual(len(amounts(self.t.admin, f"?unit={self.t.aero.id}")), 1)
+        self.assertEqual(amounts(self.t.admin, "?year=2025-2026"), [])
+        self.assertEqual(len(amounts(self.t.admin, "?year=2026-2027")), 3)
+        self.as_member(self.t.admin)
         self.assertEqual(self.client.get("/api/finance/expenses/?unit=abc").status_code, 400)
 
 
 class InvoiceTests(FinanceApiTestCase):
-    """The treasurer notes the supplier's invoice on the expense of a delivered order."""
+    """An admin notes the supplier's invoice on the expense of a delivered order."""
 
     def test_the_invoice_of_a_delivered_order(self):
         purchase = ordered(self.t, self.t.electronics)
@@ -484,23 +509,23 @@ class InvoiceTests(FinanceApiTestCase):
         url = f"/api/finance/expenses/{expense.id}/invoice/"
         invoice = {"reference": "F-2026-118", "total_amount": "2000.00", "issued_at": "2026-10-16"}
         self.assertEqual(self.send(self.t.lead, "post", url, invoice).status_code, 403)
-        response = self.send(self.t.treasurer, "post", url, invoice)
+        response = self.send(self.t.admin, "post", url, invoice)
         self.assertEqual(response.status_code, 200, response.content)
         self.assertEqual(response.json()["invoice"]["reference"], "F-2026-118")
         expense.refresh_from_db()
         self.assertEqual((expense.invoice.supplier, expense.invoice.total_amount), (self.t.supplier, Decimal("2000.00")))
-        self.assertEqual(self.send(self.t.treasurer, "post", url, invoice).status_code, 400)  # already noted
+        self.assertEqual(self.send(self.t.admin, "post", url, invoice).status_code, 400)  # already noted
 
-        manual = self.send(self.t.treasurer, "post", "/api/finance/expenses/", {
+        manual = self.send(self.t.admin, "post", "/api/finance/expenses/", {
             "budget": self.t.fs_budget.id, "amount": "10", "category": "other", "description": "Stamps",
         }).json()
-        response = self.send(self.t.treasurer, "post", f"/api/finance/expenses/{manual['id']}/invoice/", invoice)
+        response = self.send(self.t.admin, "post", f"/api/finance/expenses/{manual['id']}/invoice/", invoice)
         self.assertEqual(response.status_code, 400)  # an invoice belongs to an order's supplier
 
 
 class SponsorshipTests(FinanceApiTestCase):
-    """Operations and the admins follow the sponsors; the bureau and the treasurer see them and the
-    totals, without the contacts; the others do not see them."""
+    """The members of Operations and the admins follow the sponsors, with their contacts; the others do not
+    see them."""
 
     @classmethod
     def setUpTestData(cls):
@@ -515,14 +540,12 @@ class SponsorshipTests(FinanceApiTestCase):
         return {s["sponsor_name"]: s for s in self.get(member, "/api/finance/sponsorships/")["results"]}
 
     def test_who_sees_the_sponsors_and_their_contacts(self):
-        for member in (self.t.ops_head, self.t.coordinator, self.t.admin):
+        for member in (self.t.ops_head, self.t.coordinator, self.t.junior, self.t.admin):
             self.assertEqual(self.sponsors(member)["Steel Works"]["contact_email"], "sam@sponsor.example", member.first_name)
-        for member in (self.t.bureau, self.t.treasurer):
-            steel = self.sponsors(member)["Steel Works"]
-            self.assertEqual((steel["contact_name"], steel["contact_email"], steel["amount"]), (None, None, "300000.00"))
-        for member in (self.t.lead, self.t.engineer, self.t.junior):
+        for member in (self.t.bureau, self.t.treasurer, self.t.lead, self.t.manager, self.t.team_lead, self.t.engineer):
             self.as_member(member)
-            self.assertEqual(self.client.get("/api/finance/sponsorships/").status_code, 403, member.first_name)
+            for url in ("/api/finance/sponsorships/", "/api/finance/sponsorships/summary/"):
+                self.assertEqual(self.client.get(url).status_code, 403, member.first_name)
 
     def test_operations_follow_a_sponsor_through_its_stages(self):
         response = self.send(self.t.coordinator, "post", "/api/finance/sponsorships/", {
@@ -542,11 +565,11 @@ class SponsorshipTests(FinanceApiTestCase):
         self.assertEqual(self.send(self.t.admin, "delete", url).status_code, 204)
 
     def test_the_stages_and_the_confirmed_total_of_the_year(self):
-        summary = self.get(self.t.bureau, f"/api/finance/sponsorships/summary/?year={self.YEAR}")
+        summary = self.get(self.t.ops_head, f"/api/finance/sponsorships/summary/?year={self.YEAR}")
         self.assertEqual(summary["by_status"], {"prospect": 1, "contacted": 0, "negotiating": 0, "confirmed": 1, "declined": 0})
         self.assertEqual((summary["confirmed_total"], summary["fiscal_year"], summary["can_manage"]),
-                         ("300000.00", "2026-2027", False))
-        self.assertEqual(self.get(self.t.bureau, "/api/finance/sponsorships/summary/?year=2025-2026")["confirmed_total"], "0.00")
+                         ("300000.00", "2026-2027", True))
+        self.assertEqual(self.get(self.t.ops_head, "/api/finance/sponsorships/summary/?year=2025-2026")["confirmed_total"], "0.00")
 
 
 class ImputeDeliveredOrdersTests(TestCase):

@@ -2429,8 +2429,8 @@ msgid "A purchase becomes an expense when its order is delivered."
 msgstr "Un achat devient une dépense quand sa commande est livrée."
 
 #: .\apps\finance\views.py
-msgid "Only the treasurer and the admins manage the club's money."
-msgstr "Seuls le trésorier et les administrateurs gèrent l'argent du club."
+msgid "Only the admins manage the club's money."
+msgstr "Seuls les administrateurs gèrent l'argent du club."
 
 #: .\apps\finance\views.py
 msgid "The expense of an order follows its order: only its budget can change."
@@ -2455,12 +2455,8 @@ msgid "This supplier already has an invoice with this reference."
 msgstr "Ce fournisseur a déjà une facture avec cette référence."
 
 #: .\apps\finance\views.py
-msgid ""
-"The sponsors are followed by Operations; the bureau and the treasurer see "
-"them."
-msgstr ""
-"Les sponsors sont suivis par les Opérations ; le bureau et le trésorier les "
-"voient."
+msgid "The sponsors are for Operations and the admins only."
+msgstr "Les sponsors sont réservés aux Opérations et aux administrateurs."
 
 #: .\apps\finance\views.py
 msgid "Only Operations and the admins follow the sponsors."

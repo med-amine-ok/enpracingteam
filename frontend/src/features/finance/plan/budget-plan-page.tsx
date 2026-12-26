@@ -65,7 +65,7 @@ function statusTone(status: string): "success" | "warning" | "danger" | "neutral
 
 /**
  * 2027 Procurement Budget Planner (Formula Student IC & EV + MATE ROV + 15% contingency).
- * Visible read-only to all authenticated members (D-5); editable by Treasurer, Club/Tech Admins, Dept Heads & PMs.
+ * The admins edit it, Operations read it, a project manager edits the blocks of their team (backend: finance/permissions.py).
  */
 export function BudgetPlanPage() {
   const t = useTranslations("FinancePlan");

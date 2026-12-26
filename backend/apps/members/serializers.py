@@ -673,14 +673,9 @@ class MeSerializer(MemberDetailSerializer):
         technical_team_admin_org_ids = sorted(ctx.team_admin_root_ids)
         managed_project_ids = sorted(ctx.managed_project_ids)
 
-        can_access_finance = bool(
-            club_admin
-            or ctx.can_view_all_finances
-            or ctx.can_manage_sponsorships
-            or ctx.can_fulfill_purchases
-            or ctx.operational_led_unit_ids
-            or ctx.managed_project_ids
-        )
+        from apps.finance.access import FinanceAccess  # the finance app builds on this one
+
+        can_access_finance = FinanceAccess(obj).can_open()
 
         caps = {
             "is_club_admin": club_admin,

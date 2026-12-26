@@ -1252,7 +1252,7 @@
     "noBudgetYearManager": "Crée le budget de chaque unité avec « Nouveau budget ».",
     "noAccess": {
       "title": "Les budgets ne sont pas visibles pour toi",
-      "text": "Chaque chef voit les budgets de son unité et des unités en dessous ; le bureau, les Opérations, le trésorier et les admins les voient tous.",
+      "text": "Les admins et les Opérations voient tous les budgets ; un chef de projet voit ceux de l'unité de son projet et des unités en dessous.",
       "sponsors": "Voir les sponsors"
     },
     "overCount": "{count, plural, one {# budget dépassé} other {# budgets dépassés}}",
@@ -1305,7 +1305,7 @@
     "committedIntro": "Elles comptent comme engagées jusqu'à leur livraison, puis deviennent des dépenses.",
     "orderedOn": "commandée le {date}",
     "expensesPageTitle": "Dépenses",
-    "expensesIntro": "Les dépenses des commandes livrées et celles saisies par le trésorier, les plus récentes en premier.",
+    "expensesIntro": "Les dépenses des commandes livrées et celles saisies par les admins, les plus récentes en premier.",
     "views": {
       "label": "Quelles dépenses",
       "all": "Toutes",
@@ -1363,10 +1363,10 @@
     },
     "newExpenseTitle": "Nouvelle dépense",
     "newExpenseIntro": "Une dépense qui n'est pas un achat : inscription, transport, hébergement… Les achats deviennent des dépenses tout seuls à leur livraison.",
-    "onlyManagers": "Seuls le trésorier et les admins saisissent les dépenses.",
+    "onlyManagers": "Seuls les admins saisissent les dépenses.",
     "sponsorsTitle": "Sponsors",
     "sponsorsIntro": "Les démarches auprès des sponsors, du premier contact à l'accord.",
-    "sponsorsNoAccess": "Les sponsors sont suivis par les Opérations ; le bureau et le trésorier les voient aussi.",
+    "sponsorsNoAccess": "Les sponsors sont réservés aux Opérations et aux admins.",
     "sponsorsTotal": "Confirmés en {year} : <strong>{total}</strong>.",
     "contactsHidden": "Les contacts sont réservés aux Opérations.",
     "newSponsor": "Nouveau sponsor",

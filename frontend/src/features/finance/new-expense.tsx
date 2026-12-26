@@ -21,7 +21,7 @@ import { YearSelect } from "./finance-parts";
 import { refreshFinance, useBudget, useBudgets, useFinanceSummary } from "./queries";
 
 /**
- * An expense that is not a purchase (registration, transport...), entered by the treasurer or an
+ * An expense that is not a purchase (registration, transport...), entered by an
  * admin: the budget it is taken from, how much, when, and why. ?budget=<id> chooses the budget.
  */
 export function NewExpense() {

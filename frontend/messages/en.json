@@ -1252,7 +1252,7 @@
     "noBudgetYearManager": "Create each unit's budget with “New budget”.",
     "noAccess": {
       "title": "The budgets are not visible to you",
-      "text": "Each leader sees the budgets of their unit and the units below; the bureau, Operations, the treasurer and the admins see them all.",
+      "text": "The admins and Operations see all the budgets; a project manager sees those of their project's unit and of the units below.",
       "sponsors": "See the sponsors"
     },
     "overCount": "{count, plural, one {# budget exceeded} other {# budgets exceeded}}",
@@ -1305,7 +1305,7 @@
     "committedIntro": "They count as committed until they are delivered, then become expenses.",
     "orderedOn": "ordered on {date}",
     "expensesPageTitle": "Expenses",
-    "expensesIntro": "The expenses of the delivered orders and those entered by the treasurer, the latest first.",
+    "expensesIntro": "The expenses of the delivered orders and those entered by the admins, the latest first.",
     "views": {
       "label": "Which expenses",
       "all": "All",
@@ -1363,10 +1363,10 @@
     },
     "newExpenseTitle": "New expense",
     "newExpenseIntro": "An expense that is not a purchase: registration, transport, accommodation… Purchases become expenses by themselves when they are delivered.",
-    "onlyManagers": "Only the treasurer and the admins enter expenses.",
+    "onlyManagers": "Only the admins enter expenses.",
     "sponsorsTitle": "Sponsors",
     "sponsorsIntro": "The steps with each sponsor, from the first contact to the agreement.",
-    "sponsorsNoAccess": "The sponsors are followed by Operations; the bureau and the treasurer see them too.",
+    "sponsorsNoAccess": "The sponsors are for Operations and the admins only.",
     "sponsorsTotal": "Confirmed in {year}: <strong>{total}</strong>.",
     "contactsHidden": "The contacts are for Operations only.",
     "newSponsor": "New sponsor",

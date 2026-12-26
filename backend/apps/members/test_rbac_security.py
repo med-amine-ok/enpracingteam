@@ -427,7 +427,7 @@ class GlobalRbacSecurityTests(APITestCase):
         self.assertEqual(_safe_excel_cell(42), 42)
 
     def test_sec_m10_finance_plan_rejects_ssrf_private_photo_urls(self):
-        self.auth(self.treasurer)
+        self.auth(self.club_admin1)
         for bad_url in (
             "http://127.0.0.1:8000/admin/",
             "http://169.254.169.254/latest/meta-data/",
@@ -453,7 +453,7 @@ class GlobalRbacSecurityTests(APITestCase):
         budget = Budget.objects.create(
             org_unit=self.dept_media, fiscal_year="2026-2027", allocated_amount=Decimal("50000.00")
         )
-        self.auth(self.treasurer)
+        self.auth(self.club_admin1)
         created = self.client.post(
             "/api/finance/expenses/",
             {
@@ -471,7 +471,7 @@ class GlobalRbacSecurityTests(APITestCase):
         self.assertEqual(self.client.delete(f"/api/finance/expenses/{exp_id}/").status_code, 204)
         exp = Expense.objects.get(pk=exp_id)
         self.assertTrue(exp.is_voided)
-        self.assertEqual(exp.voided_by_id, self.treasurer.id)
+        self.assertEqual(exp.voided_by_id, self.club_admin1.id)
         self.assertTrue(
             FinanceAuditLog.objects.filter(entity_type="Expense", entity_id=exp_id, action="expense_voided").exists()
         )

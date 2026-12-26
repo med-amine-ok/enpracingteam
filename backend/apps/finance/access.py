@@ -1,108 +1,119 @@
 # apps/finance/access.py
 """
-Who may do what with the club's money (decision D-011 + Global RBAC Hardening):
+Who may do what with the club's money (decided with the user on 26/12/2026, "for now"; it replaces the
+rights of decision D-011):
 
-- Finance managers (`can_manage`): System Administrators and active holders of
-  `RoleCapability.FINANCE_MANAGE_ACCOUNTING` (Treasurer).
-- Global finance viewers (`can_see_all`): Finance managers, explicit Executive Bureau financial oversight
-  positions (`RoleCapability.FINANCE_VIEW_ALL`), and Operations staff (`RoleCapability.PROCUREMENT_FULFILL`
-  / `RoleCapability.SPONSORSHIP_MANAGE`).
-  SEC-C03 fix: Auto-synced `executive-bureau-member` NEVER grants `is_bureau` or `can_see_all()`!
-- Scoped budget viewers (`unit_ids`): Department Heads and Team Board Members see budgets & expenses
-  ONLY for their own `operational_led_unit_ids` and open projects they manage (and descendants).
-- Regular Members see ZERO finance budgets, expenses, sponsors, or procurement budget plans.
-- Sponsors: Operations & System Admins manage & see contacts; Treasurer & explicit `finance.view_all`
-  see sponsors & totals.
+- the club admins see everything and manage the money (`can_manage`): the budgets, the expenses, the
+  invoices and the sponsors;
+- every active member of the Operations & Partnerships department (its head and its members) sees every
+  budget and expense, and follows the sponsors, with their contacts;
+- the project managers see the budgets and the expenses of their units and of the units below, not the
+  sponsors: the manager of an open project (its unit) and the Team Lead of a technical team (that team),
+  whom the ERP also calls its project manager;
+- nobody else opens Finance: not the leaders of the units, nor the treasurer and the other positions of the
+  Executive Bureau, even with the capabilities `finance.manage_accounting` or `finance.view_all`.
 """
 
 from django.db.models import Q
 
-from apps.members.access import bureau_positions
+from apps.members.access import club_admins_filter
 from apps.members.authorization import access_context_for
-from apps.members.models import Membership, OrgUnit, RoleCapability
-from apps.projects.models import Project, ProjectStatus
-from apps.purchasing.access import operations_staff
+from apps.members.models import Member, Membership, OrgUnit
+from apps.projects.models import Project, ProjectMember, ProjectStatus
+from apps.purchasing.access import OPERATIONS_UNIT
 
-BUREAU_UNIT = "executive-bureau"
-TREASURER_ROLE = "treasurer"
+TEAM_LEAD_ROLE = "team-lead"
 OPEN_PROJECTS = (ProjectStatus.PLANNED, ProjectStatus.ACTIVE)
 
 
-def treasurers(prefix=""):
-    """Active memberships (behind `prefix`) granting finance accounting management."""
-    active = Q(**{f"{prefix}end_date__isnull": True, f"{prefix}org_unit__is_active": True})
-    return active & (
-        Q(**{f"{prefix}role__capabilities__contains": [RoleCapability.FINANCE_MANAGE_ACCOUNTING]})
-        | Q(**{f"{prefix}role__code": TREASURER_ROLE})
+def operations_members():
+    """Active memberships in the Operations & Partnerships department, whatever the role."""
+    return Q(end_date__isnull=True, org_unit__is_active=True, org_unit__code=OPERATIONS_UNIT)
+
+
+def team_leads():
+    """Active memberships of the Team Leads of the technical teams."""
+    return Q(end_date__isnull=True, org_unit__is_active=True, role__code=TEAM_LEAD_ROLE)
+
+
+def told_when_exceeded(budget):
+    """Who hears that `budget` is exceeded, among those who see it: the club admins, the leaders of Operations
+    and the project managers of its unit or of a unit above."""
+    units, unit = set(), budget.org_unit
+    while unit is not None and unit.pk not in units:
+        units.add(unit.pk)
+        unit = unit.parent
+    leaders = Membership.objects.filter(operations_members(), role__is_leadership=True).values("member_id")
+    leads = Membership.objects.filter(
+        team_leads(), Q(org_unit_id__in=units) | Q(org_unit__is_team_board=True, org_unit__parent_id__in=units)
+    ).values("member_id")
+    projects = Project.objects.filter(org_unit_id__in=units, status__in=OPEN_PROJECTS)
+    managers = projects.filter(project_manager__isnull=False).values("project_manager_id")
+    rows = ProjectMember.objects.filter(
+        project__in=projects, member__isnull=False, is_project_manager=True, is_active=True, end_date__isnull=True
+    ).values("member_id")
+    admins = Member.objects.filter(club_admins_filter()).values("pk")
+    return Member.objects.filter(
+        Q(pk__in=leaders) | Q(pk__in=leads) | Q(pk__in=managers) | Q(pk__in=rows) | Q(pk__in=admins), is_active=True
     )
 
 
 class FinanceAccess:
     """Per-request answers to "may this viewer…?" about budgets, expenses, and sponsors,
-    backed by centralized `AccessContext`."""
+    backed by centralized `AccessContext`. `who` is the request, or a member."""
 
-    def __init__(self, request):
-        self.ctx = access_context_for(request)
+    def __init__(self, who):
+        self.ctx = access_context_for(who)
         self.viewer = self.ctx.user
         self.is_admin = self.ctx.is_system_admin
-        self._roles = None
+        self._is_operations = None
+        self._project_units = None
         self._unit_ids = None
-
-    def _memberships(self):
-        """(treasurer, explicit bureau finance oversight, Operations staff)."""
-        if self._roles is None:
-            if not self.ctx.is_authenticated:
-                self._roles = (False, False, False)
-            else:
-                is_treas = self.ctx.has_explicit_capability(RoleCapability.FINANCE_MANAGE_ACCOUNTING)
-                is_fin_view = self.ctx.has_explicit_capability(RoleCapability.FINANCE_VIEW_ALL)
-                is_ops = (
-                    self.ctx.has_explicit_capability(RoleCapability.PROCUREMENT_FULFILL)
-                    or self.ctx.has_explicit_capability(RoleCapability.SPONSORSHIP_MANAGE)
-                )
-                if not (is_treas and is_fin_view and is_ops):
-                    mine = Membership.objects.filter(member=self.viewer)
-                    is_treas = is_treas or mine.filter(treasurers()).exists()
-                    # SEC-C03: ONLY explicit bureau officer seats, NEVER auto-synced `executive-bureau-member`.
-                    is_fin_view = is_fin_view or mine.filter(bureau_positions()).exists()
-                    is_ops = is_ops or mine.filter(operations_staff()).exists()
-                self._roles = (is_treas, is_fin_view, is_ops)
-        return self._roles
-
-    @property
-    def is_treasurer(self):
-        return self._memberships()[0]
-
-    @property
-    def is_bureau(self):
-        """Explicit Executive Bureau officer position (never auto-synced `executive-bureau-member`)."""
-        return self._memberships()[1]
 
     @property
     def is_operations(self):
-        return self._memberships()[2]
+        if self._is_operations is None:
+            self._is_operations = bool(
+                self.ctx.is_authenticated
+                and Membership.objects.filter(operations_members(), member=self.viewer).exists()
+            )
+        return self._is_operations
+
+    @property
+    def project_units(self):
+        """The units (None: no unit) of the open projects the viewer manages, and the teams they lead."""
+        if self._project_units is None:
+            self._project_units = set()
+            if self.ctx.is_authenticated:
+                self._project_units.update(
+                    Project.objects.filter(pk__in=self.ctx.managed_project_ids, status__in=OPEN_PROJECTS)
+                    .values_list("org_unit_id", flat=True)
+                )
+                led = Membership.objects.filter(team_leads(), member=self.viewer).values_list("org_unit_id", flat=True)
+                self._project_units.update(self.ctx.owning_technical_team_id(unit_id) for unit_id in led)
+        return self._project_units
 
     @property
     def unit_ids(self):
-        """Units whose budgets a scoped leader sees: `operational_led_unit_ids` plus open projects managed."""
+        """The units whose budgets a project manager sees: their projects' or their team's, and below."""
         if self._unit_ids is None:
-            self._unit_ids = set(self.ctx.operational_led_unit_ids)
-            if self.ctx.is_authenticated:
-                managed = Project.objects.filter(
-                    project_manager=self.viewer, status__in=OPEN_PROJECTS
-                ).values_list("org_unit_id", flat=True)
-                for unit in OrgUnit.objects.filter(pk__in=list(managed), is_active=True):
-                    self._unit_ids.update(unit.descendant_ids())
+            self._unit_ids = set()
+            for unit in OrgUnit.objects.filter(pk__in=self.project_units - {None}, is_active=True):
+                self._unit_ids.update(unit.descendant_ids())
         return self._unit_ids
+
+    def can_open(self):
+        """Finance is in the viewer's menu."""
+        return self.can_see_all() or bool(self.project_units)
 
     # --- Budgets and expenses ---
 
     def can_manage(self):
         """Set budgets, enter/change/void manual expenses, impute order expenses, record supplier invoices."""
-        return self.is_admin or self.is_treasurer
+        return self.is_admin
 
     def can_see_all(self):
-        return self.can_manage() or self.is_bureau or self.is_operations
+        return self.is_admin or self.is_operations
 
     def can_see_budgets(self):
         return self.can_see_all() or bool(self.unit_ids)
@@ -120,7 +131,7 @@ class FinanceAccess:
         return self.is_admin or self.is_operations
 
     def can_see_sponsors(self):
-        return self.can_manage_sponsors() or self.is_bureau or self.is_treasurer
+        return self.can_manage_sponsors()
 
 
 def finance_access_for(request):

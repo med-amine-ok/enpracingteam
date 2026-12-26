@@ -1512,7 +1512,7 @@ export interface paths {
         /** The budgets of a year the viewer sees, with their figures */
         get: operations["finance_budgets_list"];
         put?: never;
-        /** A new budget for a unit and a year (treasurer, admins) */
+        /** A new budget for a unit and a year (admins) */
         post: operations["finance_budgets_create"];
         delete?: never;
         options?: never;
@@ -1534,7 +1534,7 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** Change the allocated amount or the notes of a budget (treasurer, admins) */
+        /** Change the allocated amount or the notes of a budget (admins) */
         patch: operations["finance_budgets_partial_update"];
         trace?: never;
     };
@@ -1548,7 +1548,7 @@ export interface paths {
         /** The expenses the viewer sees, the latest first */
         get: operations["finance_expenses_list"];
         put?: never;
-        /** An expense entered by hand, with its reason (treasurer, admins) */
+        /** An expense entered by hand, with its reason (admins) */
         post: operations["finance_expenses_create"];
         delete?: never;
         options?: never;
@@ -1567,11 +1567,11 @@ export interface paths {
         get: operations["finance_expenses_retrieve"];
         put?: never;
         post?: never;
-        /** Remove an expense entered by hand (treasurer, admins) */
+        /** Remove an expense entered by hand (admins) */
         delete: operations["finance_expenses_destroy"];
         options?: never;
         head?: never;
-        /** Change an expense entered by hand, or impute the expense of an order to a budget (treasurer, admins) */
+        /** Change an expense entered by hand, or impute the expense of an order to a budget (admins) */
         patch: operations["finance_expenses_partial_update"];
         trace?: never;
     };
@@ -1584,7 +1584,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Note the supplier's invoice of the expense of a delivered order (treasurer, admins) */
+        /** Note the supplier's invoice of the expense of a delivered order (admins) */
         post: operations["finance_expenses_invoice_create"];
         delete?: never;
         options?: never;
@@ -1767,7 +1767,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The sponsors (Operations, bureau, treasurer, admins); their contacts for Operations and admins */
+        /** The sponsors, with their contacts (Operations, admins) */
         get: operations["finance_sponsorships_list"];
         put?: never;
         /** A new sponsor to follow (Operations, admins) */
@@ -8017,11 +8017,13 @@ export interface components {
         };
         FinanceSummary: {
             fiscal_year: string;
-            /** @description Set the budgets, enter the expenses (treasurer, admins). */
+            /** @description Set the budgets, enter the expenses (admins). */
             can_manage: boolean;
             /** @description Sees every budget and the expenses to impute. */
             can_see_all: boolean;
             can_see_budgets: boolean;
+            /** @description Sees at least one block of the procurement budget plan. */
+            can_see_plan: boolean;
             can_see_sponsors: boolean;
             can_manage_sponsors: boolean;
             /** @description Budgets of that year the viewer sees. */

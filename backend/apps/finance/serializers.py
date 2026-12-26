@@ -246,9 +246,10 @@ class SponsorshipWriteSerializer(serializers.ModelSerializer):
 
 class FinanceSummarySerializer(serializers.Serializer):
     fiscal_year = serializers.CharField()
-    can_manage = serializers.BooleanField(help_text="Set the budgets, enter the expenses (treasurer, admins).")
+    can_manage = serializers.BooleanField(help_text="Set the budgets, enter the expenses (admins).")
     can_see_all = serializers.BooleanField(help_text="Sees every budget and the expenses to impute.")
     can_see_budgets = serializers.BooleanField()
+    can_see_plan = serializers.BooleanField(help_text="Sees at least one block of the procurement budget plan.")
     can_see_sponsors = serializers.BooleanField()
     can_manage_sponsors = serializers.BooleanField()
     budgets = serializers.IntegerField(help_text="Budgets of that year the viewer sees.")

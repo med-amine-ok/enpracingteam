@@ -4,7 +4,7 @@ A separate database, recreated empty at each run, with the reference data (org u
 lifecycle steps) and the fictitious demo people of seed_demo only: no real member's data, and the
 same content every time. Plus, here only, two fictitious people whose roles belong to real members in
 the development database (seed_demo gives no leadership role): a head of Operations (Samia Demo), for
-the second approval of the purchases, a treasurer (Nadia Demo), for the finance module, and a Team Manager
+the second approval of the purchases, a treasurer (Nadia Demo), whose role does not open the finance module, and a Team Manager
 (Omar Demo), who sees the whole team's dashboard and ranking (decision D-025: the Board and the Team Manager), and a
 president (Leila Demo), a club administrator: she approves what the head of Operations asks for (nobody approves their
 own purchase). frontend/playwright.config.ts runs it before starting the API:
@@ -25,8 +25,8 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db import connections
 from psycopg import sql
 
+from apps.members.access import BUREAU_UNIT
 from apps.members.models import Member, Membership, OrgUnit, Role
-from apps.finance.access import BUREAU_UNIT, TREASURER_ROLE
 from apps.projects.models import Project
 from apps.purchasing.access import OPERATIONS_UNIT
 from apps.task_management.models import Season
@@ -46,7 +46,7 @@ DEMO_PHONE = ("rayan.demo@example.invalid", "+213 000 00 00 01")
 # key, first name, skill, role, unit: the people e2e_reset adds to the demo.
 EXTRA_PEOPLE = [
     ("samia", "Samia", "Opérations et partenariats", "operations-lead", OPERATIONS_UNIT),
-    ("nadia", "Nadia", "Trésorerie", TREASURER_ROLE, BUREAU_UNIT),
+    ("nadia", "Nadia", "Trésorerie", "treasurer", BUREAU_UNIT),
     ("omar", "Omar", "Team Manager", "team-manager", "fs-team"),
     ("leila", "Leila", "Présidence", "president", BUREAU_UNIT),
 ]

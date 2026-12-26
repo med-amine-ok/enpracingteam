@@ -58,6 +58,7 @@ const FINANCE_SUMMARY: FinanceSummary = {
   can_manage: false,
   can_see_all: false,
   can_see_budgets: false,
+  can_see_plan: false,
   can_see_sponsors: false,
   can_manage_sponsors: false,
   budgets: 0,
