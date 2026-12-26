@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Card, LinesPlaceholder } from "@/components/ui/card";
 import { LoadError } from "@/components/ui/load-error";
 import { PageHeader } from "@/components/ui/page-header";
+import { PageShell } from "@/components/ui/page-shell";
 import { SelectField } from "@/components/ui/select-field";
 import { TextField } from "@/components/ui/text-field";
 import { STUDY_LEVELS, type StudyLevel } from "@/features/auth/api";
@@ -40,7 +41,7 @@ export function AddMember() {
   const error = adding.error ?? units.error;
 
   return (
-    <div className="mx-auto max-w-3xl space-y-6">
+    <PageShell className="max-w-4xl">
       <BackLink href="/directory">{tShell("directory")}</BackLink>
       <PageHeader eyebrow={t("eyebrow")} title={t("addTitle")} description={t("addIntro")} />
       {error ? (
@@ -57,7 +58,7 @@ export function AddMember() {
           units={units.data.filter((unit) => adding.data.unit_ids.includes(unit.id))}
         />
       )}
-    </div>
+    </PageShell>
   );
 }
 
@@ -117,7 +118,7 @@ function AddMemberForm({ adding, units }: { adding: MemberAdding; units: OrgUnit
   }
 
   return (
-    <form onSubmit={submit} className="space-y-6" aria-labelledby="add-member-title">
+    <form onSubmit={submit} className="space-y-5" aria-labelledby="add-member-title">
       {added ? (
         <Alert tone="success">
           {t.rich("added", {
@@ -291,23 +292,22 @@ export function ProjectsField({
   const tWork = useTranslations("Work");
   return (
     <fieldset className="space-y-2">
-      <legend className="mb-1.5 text-xs font-semibold tracking-widest text-muted uppercase">
-        {t("projectsLabel")}
-      </legend>
+      <legend className="mb-1.5 text-sm font-semibold text-ink">{t("projectsLabel")}</legend>
       <div className="grid gap-2 sm:grid-cols-2">
         {projects.map((project) => (
           <label
             key={project.id}
-            className="flex items-center gap-2 rounded-lg border border-line px-3 py-2.5 text-sm text-ink has-[:checked]:border-racing"
+            className="flex cursor-pointer items-center gap-3 rounded-md border border-line px-3 py-2.5 text-sm text-ink transition-colors hover:bg-canvas has-[:checked]:border-navy has-[:checked]:bg-info-soft/40"
           >
             <input
               type="checkbox"
+              className="size-4 shrink-0 cursor-pointer accent-navy"
               checked={value.includes(project.id)}
               onChange={(event) =>
                 onChange(event.target.checked ? [...value, project.id] : value.filter((id) => id !== project.id))
               }
             />
-            <span className="min-w-0 flex-1 truncate">{project.name}</span>
+            <bdi className="min-w-0 flex-1 break-words">{project.name}</bdi>
             <span className="shrink-0 text-xs text-muted">
               {tWork(`projectType.${project.project_type as ProjectType}`)}
             </span>

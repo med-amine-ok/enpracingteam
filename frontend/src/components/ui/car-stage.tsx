@@ -8,6 +8,8 @@ type CarStageProps = {
   /** "hero": the top of a page, with the reflection of the car. "card": a small one, in a list. */
   size?: "hero" | "card";
   className?: string;
+  /** Another place or width for a small car (a narrow tile on a phone). */
+  carClassName?: string;
   /** Written in white over the dark side, away from the car. */
   children?: ReactNode;
 };
@@ -17,7 +19,7 @@ type CarStageProps = {
  * ground. The picture itself is never changed, nor turned round in Arabic (its sponsors would read backwards).
  * Decoration only: the department is always written beside it.
  */
-export function CarStage({ livery, size = "card", className, children }: CarStageProps) {
+export function CarStage({ livery, size = "card", className, carClassName, children }: CarStageProps) {
   const hero = size === "hero";
   return (
     <div
@@ -54,6 +56,7 @@ export function CarStage({ livery, size = "card", className, children }: CarStag
             hero
               ? "car-arrives end-6 bottom-8 hidden w-[46%] max-w-[640px] md:block"
               : "end-2.5 bottom-3.5 w-[62%] transition-transform duration-500 group-hover:translate-x-1",
+            carClassName,
           )}
           aria-hidden="true"
         >

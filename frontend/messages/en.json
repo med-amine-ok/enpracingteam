@@ -255,6 +255,7 @@
     "columnRole": "Role",
     "columnUnit": "Unit",
     "columnStatus": "Status",
+    "columnActions": "Actions",
     "raceNumber": "Number",
     "columnNumber": "No.",
     "mentor": "Mentor",

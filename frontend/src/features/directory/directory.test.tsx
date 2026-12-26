@@ -145,8 +145,9 @@ describe("Directory", () => {
     renderWithProviders(<Directory />);
     expect(await screen.findByText("2 membres")).toBeInTheDocument();
     const card = screen.getByRole("heading", { name: "Lina Demo" }).closest("li")!;
-    expect(within(card).getByText("Lead Journalist · Media Department")).toBeInTheDocument();
-    expect(within(card).getByText("Appartenance principale")).toBeInTheDocument();
+    expect(within(card).getByText("Lead Journalist")).toBeInTheDocument();
+    expect(within(card).getByText("Media Department")).toBeInTheDocument();
+    expect(within(card).queryByText("Appartenance principale")).not.toBeInTheDocument(); // their only one
     expect(within(card).getByText("Niveau : Principal")).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Karim Demo" })).not.toBeInTheDocument();
   });
@@ -169,6 +170,7 @@ describe("Directory", () => {
     ]);
     renderWithProviders(<Directory />);
     const card = (await screen.findByRole("heading", { name: "Lina Demo" })).closest("li")!;
+    expect(within(card).getByText("Appartenance principale")).toBeInTheDocument(); // among several
     expect(within(card).getByText("President")).toBeInTheDocument(); // the position, not "Board of Directors"
     expect(within(card).getByText("Aerodynamics")).toBeInTheDocument(); // another unit: its name
     const projects = within(card).getByRole("list", { name: "Projets de Lina Demo" });

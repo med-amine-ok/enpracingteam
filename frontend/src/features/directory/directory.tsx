@@ -14,14 +14,21 @@ import {
   UserRoundSearch,
 } from "lucide-react";
 import { useTranslations } from "next-intl";
-import Image from "next/image";
-import { useDeferredValue, useMemo, useState, type CSSProperties, type ReactNode } from "react";
+import { useDeferredValue, useMemo, useState, type ReactNode } from "react";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonClassName } from "@/components/ui/button";
+import { CarStage } from "@/components/ui/car-stage";
+import { DataTable, type Column } from "@/components/ui/data-table";
+import { EmptyState } from "@/components/ui/empty-state";
+import { FilterBar } from "@/components/ui/filter-bar";
+import { LiveryLogo } from "@/components/ui/livery-logo";
 import { PageHeader } from "@/components/ui/page-header";
+import { PageShell } from "@/components/ui/page-shell";
+import { Segmented } from "@/components/ui/segmented";
 import { SelectField } from "@/components/ui/select-field";
 import { TextField } from "@/components/ui/text-field";
+import { UnitMark } from "@/components/ui/unit-mark";
 import { useMe } from "@/features/auth/use-me";
 import { useFollowedMembers, useLeads } from "@/features/engagement/queries";
 import type { Member, MemberLevel, RoleType } from "@/features/members/api";
@@ -48,6 +55,7 @@ const STATUSES: StatusFilter[] = ["active", "on_leave", "alumni", "all"];
 export function Directory() {
   const t = useTranslations("Directory");
   const tMember = useTranslations("Member");
+  const tWorkflow = useTranslations("Workflow");
   const tErrors = useTranslations("Errors");
   const members = useMembers();
   const units = useOrgUnits();
@@ -126,7 +134,7 @@ export function Directory() {
   );
 
   return (
-    <div className="mx-auto max-w-7xl space-y-6">
+    <PageShell>
       <PageHeader eyebrow={t("eyebrow")} title={t("title")} description={t("intro")}>
         {adding.data?.can_add ? (
           <Link href="/directory/new" className={buttonClassName("primary", "md")}>
@@ -136,8 +144,16 @@ export function Directory() {
         ) : null}
       </PageHeader>
 
-      <div className="space-y-4 rounded-lg border border-line bg-surface p-4 shadow-card sm:p-5">
-        <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
+      <FilterBar
+        label={tWorkflow("filters")}
+        active={
+          Number(selectedPrimary !== null) +
+          Number(effectiveSubUnitId !== null) +
+          Number(roleType !== null) +
+          Number(effectiveLevel !== null) +
+          Number(status !== "active")
+        }
+        search={
           <TextField
             label={t("searchLabel")}
             type="search"
@@ -146,145 +162,114 @@ export function Directory() {
             value={query}
             onChange={(event) => setQuery(event.target.value)}
           />
-          <div
-            role="group"
-            aria-label={t("view")}
-            className="flex h-11 justify-self-start border border-line sm:justify-self-end"
+        }
+      >
+        <div className="md:w-56">
+          <SelectField
+            label={t("unitLabel")}
+            value={effectivePrimaryId ?? ""}
+            disabled={!orgFilters}
+            onChange={(event) => {
+              setSelectedUnitId(event.target.value ? Number(event.target.value) : null);
+              setSubUnitId(null);
+            }}
           >
-            {(
-              [
-                ["grid", LayoutGrid, t("viewGrid")],
-                ["list", List, t("viewList")],
-              ] as const
-            ).map(([value, Icon, label]) => (
-              <button
-                key={value}
-                type="button"
-                aria-pressed={view === value}
-                aria-label={label}
-                title={label}
-                onClick={() => setView(value)}
-                className={cn(
-                  "grid w-11 place-items-center transition-colors",
-                  view === value ? "bg-navy text-white" : "bg-surface text-muted hover:text-ink",
-                )}
-              >
-                <Icon className="size-4" aria-hidden="true" />
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div className="grid gap-3 sm:grid-cols-2 lg:flex lg:items-end">
-          <div className="min-w-0 lg:flex-1">
-            <SelectField
-              label={t("unitLabel")}
-              value={effectivePrimaryId ?? ""}
-              disabled={!orgFilters}
-              onChange={(event) => {
-                setSelectedUnitId(event.target.value ? Number(event.target.value) : null);
-                setSubUnitId(null);
-              }}
-            >
-              {orgFilters?.root ? <option value={orgFilters.root.id}>{orgFilters.root.name}</option> : null}
-              {orgFilters && orgFilters.club_departments.length > 0 ? (
-                <optgroup label={t("clubDepartmentsGroup")}>
-                  {orgFilters.club_departments.map((unit) => (
-                    <option key={unit.id} value={unit.id}>
-                      {unit.name}
-                    </option>
-                  ))}
-                </optgroup>
-              ) : null}
-              {orgFilters && orgFilters.project_teams.length > 0 ? (
-                <optgroup label={t("projectTeamsGroup")}>
-                  {orgFilters.project_teams.map((unit) => (
-                    <option key={unit.id} value={unit.id}>
-                      {unit.name}
-                    </option>
-                  ))}
-                </optgroup>
-              ) : null}
-            </SelectField>
-          </div>
-
-          {showSubUnitFilter && selectedPrimary ? (
-            <div className="min-w-0 lg:flex-1">
-              <SelectField
-                label={t("subUnitLabel")}
-                value={effectiveSubUnitId ?? ""}
-                disabled={selectedPrimary.sub_units.length === 0}
-                onChange={(event) => setSubUnitId(event.target.value ? Number(event.target.value) : null)}
-              >
-                <option value="">
-                  {selectedPrimary.sub_units.length > 0
-                    ? t("allSubUnits", { unit: selectedPrimary.name })
-                    : t("noSubUnits", { unit: selectedPrimary.name })}
-                </option>
-                {selectedPrimary.sub_units.map((sub) => (
-                  <option key={sub.id} value={sub.id}>
-                    {sub.name}
+            {orgFilters?.root ? <option value={orgFilters.root.id}>{orgFilters.root.name}</option> : null}
+            {orgFilters && orgFilters.club_departments.length > 0 ? (
+              <optgroup label={t("clubDepartmentsGroup")}>
+                {orgFilters.club_departments.map((unit) => (
+                  <option key={unit.id} value={unit.id}>
+                    {unit.name}
                   </option>
                 ))}
-              </SelectField>
-            </div>
-          ) : null}
+              </optgroup>
+            ) : null}
+            {orgFilters && orgFilters.project_teams.length > 0 ? (
+              <optgroup label={t("projectTeamsGroup")}>
+                {orgFilters.project_teams.map((unit) => (
+                  <option key={unit.id} value={unit.id}>
+                    {unit.name}
+                  </option>
+                ))}
+              </optgroup>
+            ) : null}
+          </SelectField>
+        </div>
 
-          <div className="min-w-0 lg:flex-1">
+        {showSubUnitFilter && selectedPrimary ? (
+          <div className="md:w-52">
             <SelectField
-              label={t("roleTypeLabel")}
-              value={roleType ?? ""}
-              disabled={roleTypeOptions.length === 0}
-              onChange={(event) => {
-                setRoleType(event.target.value ? (event.target.value as RoleType) : null);
-                setMemberLevel(null);
-              }}
+              label={t("subUnitLabel")}
+              value={effectiveSubUnitId ?? ""}
+              disabled={selectedPrimary.sub_units.length === 0}
+              onChange={(event) => setSubUnitId(event.target.value ? Number(event.target.value) : null)}
             >
-              <option value="">{t("allRoleTypes")}</option>
-              {roleTypeOptions.map((option) => (
-                <option key={option.role_type} value={option.role_type}>
-                  {tMember.has(`roleTypes.${option.role_type}`)
-                    ? tMember(`roleTypes.${option.role_type}`)
+              <option value="">
+                {selectedPrimary.sub_units.length > 0
+                  ? t("allSubUnits", { unit: selectedPrimary.name })
+                  : t("noSubUnits", { unit: selectedPrimary.name })}
+              </option>
+              {selectedPrimary.sub_units.map((sub) => (
+                <option key={sub.id} value={sub.id}>
+                  {sub.name}
+                </option>
+              ))}
+            </SelectField>
+          </div>
+        ) : null}
+
+        <div className="md:w-48">
+          <SelectField
+            label={t("roleTypeLabel")}
+            value={roleType ?? ""}
+            disabled={roleTypeOptions.length === 0}
+            onChange={(event) => {
+              setRoleType(event.target.value ? (event.target.value as RoleType) : null);
+              setMemberLevel(null);
+            }}
+          >
+            <option value="">{t("allRoleTypes")}</option>
+            {roleTypeOptions.map((option) => (
+              <option key={option.role_type} value={option.role_type}>
+                {tMember.has(`roleTypes.${option.role_type}`) ? tMember(`roleTypes.${option.role_type}`) : option.label}
+              </option>
+            ))}
+          </SelectField>
+        </div>
+
+        {showLevelFilter && selectedRoleTypeOption ? (
+          <div className="md:w-40">
+            <SelectField
+              label={t("levelLabel")}
+              value={effectiveLevel ?? ""}
+              onChange={(event) => setMemberLevel(event.target.value ? (event.target.value as MemberLevel) : null)}
+            >
+              <option value="">{t("allLevels")}</option>
+              {selectedRoleTypeOption.levels.map((option) => (
+                <option key={option.member_level} value={option.member_level}>
+                  {tMember.has(`levels.${option.member_level}`)
+                    ? tMember(`levels.${option.member_level}`)
                     : option.label}
                 </option>
               ))}
             </SelectField>
           </div>
+        ) : null}
 
-          {showLevelFilter && selectedRoleTypeOption ? (
-            <div className="min-w-0 lg:flex-1">
-              <SelectField
-                label={t("levelLabel")}
-                value={effectiveLevel ?? ""}
-                onChange={(event) => setMemberLevel(event.target.value ? (event.target.value as MemberLevel) : null)}
-              >
-                <option value="">{t("allLevels")}</option>
-                {selectedRoleTypeOption.levels.map((option) => (
-                  <option key={option.member_level} value={option.member_level}>
-                    {tMember.has(`levels.${option.member_level}`)
-                      ? tMember(`levels.${option.member_level}`)
-                      : option.label}
-                  </option>
-                ))}
-              </SelectField>
-            </div>
-          ) : null}
-
-          <div className="min-w-0 lg:flex-1">
-            <SelectField
-              label={t("statusLabel")}
-              value={status}
-              onChange={(event) => setStatus(event.target.value as StatusFilter)}
-            >
-              {STATUSES.map((value) => (
-                <option key={value} value={value}>
-                  {value === "all" ? t("allStatuses") : tMember(`statuses.${value}`)}
-                </option>
-              ))}
-            </SelectField>
-          </div>
+        <div className="md:w-40">
+          <SelectField
+            label={t("statusLabel")}
+            value={status}
+            onChange={(event) => setStatus(event.target.value as StatusFilter)}
+          >
+            {STATUSES.map((value) => (
+              <option key={value} value={value}>
+                {value === "all" ? t("allStatuses") : tMember(`statuses.${value}`)}
+              </option>
+            ))}
+          </SelectField>
         </div>
-      </div>
+      </FilterBar>
 
       {members.isError ? (
         <div className="space-y-3">
@@ -297,17 +282,24 @@ export function Directory() {
         <CardsPlaceholder />
       ) : (
         <>
-          <p role="status" className="eyebrow">
-            {t("count", { count: results.length, shown: String(results.length) })}
-          </p>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p role="status" className="eyebrow">
+              {t("count", { count: results.length, shown: String(results.length) })}
+            </p>
+            <Segmented
+              label={t("view")}
+              value={view}
+              onChange={setView}
+              options={[
+                { value: "grid", label: t("viewGrid"), icon: <LayoutGrid /> },
+                { value: "list", label: t("viewList"), icon: <List /> },
+              ]}
+            />
+          </div>
           {results.length === 0 ? (
-            <div className="grid place-items-center gap-3 rounded-lg border border-dashed border-line px-6 py-14 text-center">
-              <UserRoundSearch className="size-8 text-muted" aria-hidden="true" />
-              <p className="font-medium text-ink">{t("emptyTitle")}</p>
-              <p className="text-sm text-muted">{t("emptyHint")}</p>
-            </div>
+            <EmptyState icon={<UserRoundSearch />} title={t("emptyTitle")} text={t("emptyHint")} />
           ) : view === "grid" ? (
-            <ul className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
+            <ul className="grid gap-3 sm:grid-cols-2 sm:gap-5 xl:grid-cols-3">
               {results.map((member) => (
                 <DriverCard
                   key={member.id}
@@ -322,11 +314,15 @@ export function Directory() {
           )}
         </>
       )}
-    </div>
+    </PageShell>
   );
 }
 
-/** A member as the Figma's driver card: their department's livery, its team's car and logo, then how to reach them. */
+/**
+ * A member as the Figma's driver card: the car of their department with their number, then their name, role and
+ * how to reach them. From tablets, the name is written on the car's garage, above the car and never over it. On a
+ * phone, the card is a row: the garage is a small tile and the name stands beside it.
+ */
 function DriverCard({ member, sheet, deletable }: { member: Member; sheet: boolean; deletable: boolean }) {
   const unitLivery = useUnitLivery();
   const t = useTranslations("Directory");
@@ -340,144 +336,97 @@ function DriverCard({ member, sheet, deletable }: { member: Member; sheet: boole
         .filter(Boolean)
         .slice(0, 2)
     : [];
+  const heading = (
+    <>
+      <span className="font-display font-semibold sm:block sm:text-lg sm:leading-tight">{member.first_name}</span>{" "}
+      <span className="heading font-extrabold [overflow-wrap:anywhere] sm:block sm:text-3xl sm:leading-none sm:rtl:text-2xl sm:rtl:leading-tight">
+        {member.last_name}
+      </span>
+    </>
+  );
 
   return (
-    <li className="group flex flex-col overflow-hidden rounded-lg border border-line bg-surface shadow-card transition-all duration-300 hover:-translate-y-1 hover:shadow-card-hover">
-      <div
-        className="relative h-44 overflow-hidden p-4"
-        style={
-          {
-            background: `linear-gradient(105deg, ${colours.shade} 8%, ${colours.color} 100%)`,
-            color: colours.foreground,
-          } as CSSProperties
-        }
+    <li className="group grid grid-cols-[7.5rem_minmax(0,1fr)] grid-rows-[auto_1fr] overflow-hidden rounded-lg border border-line bg-surface shadow-card transition-all duration-300 hover:shadow-card-hover sm:grid-cols-1 sm:hover:-translate-y-1">
+      <CarStage
+        livery={colours}
+        className="row-span-2 sm:col-start-1 sm:row-span-1 sm:row-start-1 sm:min-h-44"
+        carClassName="max-sm:inset-x-1.5 max-sm:bottom-4 max-sm:w-auto"
       >
-        <Image
-          src="/racing/speed-pattern.webp"
-          alt=""
-          width={1282}
-          height={632}
-          className="pointer-events-none absolute -start-6 top-1/2 h-[124%] w-auto max-w-none -translate-y-1/2 opacity-20"
-        />
-        {colours.car ? (
-          <Image
-            src={colours.car}
-            alt=""
-            width={1018}
-            height={224}
-            className="pointer-events-none absolute start-3 -bottom-1 w-[74%] object-contain opacity-30 transition-all duration-300 group-hover:translate-x-2 group-hover:opacity-45"
-          />
-        ) : null}
-        <svg
-          viewBox="0 0 100 140"
-          className="pointer-events-none absolute end-3 -bottom-12 h-48 w-32 fill-current opacity-30 transition-transform duration-300 group-hover:scale-105"
-          aria-hidden="true"
-        >
-          <circle cx="50" cy="28" r="20" />
-          <path d="M9 140c1-45 9-72 25-82 5-3 10-5 16-5s11 2 16 5c16 10 24 37 25 82H9Z" />
-        </svg>
-        {sheet ? (
-          // The whole livery opens the member's page (the name below is the link for keyboards and screen readers).
-          <Link href={`/members/${member.id}`} aria-hidden="true" tabIndex={-1} className="absolute inset-0 z-[5]" />
-        ) : null}
-        <div className="pointer-events-none relative z-10 flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <h2 className="text-xl leading-6">
-              {sheet ? (
-                <Link
-                  href={`/members/${member.id}`}
-                  className="pointer-events-auto rounded-sm hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current"
-                >
-                  <span className="block truncate font-normal underline decoration-1 underline-offset-4">
-                    {member.first_name}
-                  </span>{" "}
-                  <span className="block truncate font-semibold underline decoration-1 underline-offset-4">
-                    {member.last_name}
-                  </span>
-                </Link>
-              ) : (
-                <>
-                  <span className="block truncate font-normal underline decoration-1 underline-offset-4">
-                    {member.first_name}
-                  </span>{" "}
-                  <span className="block truncate font-semibold underline decoration-1 underline-offset-4">
-                    {member.last_name}
-                  </span>
-                </>
-              )}
-            </h2>
-            <p className="mt-1 text-sm font-semibold">{colours.team}</p>
-          </div>
-          <div className="flex shrink-0 flex-col items-end gap-2">
-            <span
-              className="grid size-10 place-items-center rounded-full p-1.5"
-              style={{ background: colours.shade }}
-              aria-hidden="true"
-            >
-              <Image src={colours.logo} alt="" width={48} height={48} className="size-full object-contain" />
-            </span>
-            {member.race_number ? (
-              <p className="font-display text-3xl leading-none font-bold">
-                <span className="sr-only">{t("raceNumber")} </span>
-                {member.race_number}
-              </p>
-            ) : null}
-          </div>
-        </div>
-        <div className="absolute start-4 bottom-4 z-10 max-w-[64%] space-y-1.5">
-          <p className="truncate font-display text-base leading-tight font-bold">
-            {primary ? <bdi>{primary.role.name}</bdi> : t("noUnit")}
+        <LiveryLogo livery={colours} className="absolute end-2.5 top-2.5 size-8 sm:end-4 sm:top-4 sm:size-10" />
+        {member.race_number ? (
+          <p className="heading absolute start-3 top-3 text-3xl leading-none font-extrabold tabular-nums sm:start-4 sm:top-auto sm:bottom-4 sm:text-5xl sm:leading-none">
+            <span className="sr-only">{t("raceNumber")} </span>
+            {member.race_number}
           </p>
-          {skills.length ? (
-            <p className="flex flex-wrap gap-1.5">
-              {skills.map((skill) => (
-                <span
-                  key={skill}
-                  className="rounded-sm border border-current/40 px-2 py-0.5 text-2xs font-bold tracking-wider uppercase"
-                >
-                  {skill}
-                </span>
-              ))}
-            </p>
-          ) : null}
-        </div>
+        ) : null}
+        {sheet ? (
+          // The whole garage opens the member's page (the name is the link for keyboards and screen readers).
+          <Link href={`/members/${member.id}`} aria-hidden="true" tabIndex={-1} className="absolute inset-0" />
+        ) : null}
+      </CarStage>
+      <div className="pointer-events-none z-10 min-w-0 px-3 pt-3 sm:col-start-1 sm:row-start-1 sm:p-4 sm:pe-16 sm:pb-20 sm:text-white">
+        <h2 className="text-lg leading-snug break-words text-navy sm:text-white">
+          {sheet ? (
+            <Link
+              href={`/members/${member.id}`}
+              className="pointer-events-auto rounded-sm underline-offset-4 hover:underline focus-visible:outline-current sm:inline-block"
+            >
+              {heading}
+            </Link>
+          ) : (
+            heading
+          )}
+        </h2>
+        <p className="text-xs font-semibold text-muted sm:mt-1 sm:text-sm sm:text-white/80">{colours.team}</p>
       </div>
 
-      <div className="flex flex-1 flex-col gap-3 p-4">
-        <div className="flex items-start justify-between gap-2">
+      <div className="flex min-w-0 flex-col gap-2.5 px-3 pt-1.5 pb-3 sm:gap-3 sm:p-4 sm:pb-3">
+        <div className="flex items-start justify-between gap-2 text-sm">
           {primary ? (
-            <p className="min-w-0 truncate text-sm text-muted">
-              {primary.role.name} · {primary.org_unit.name}
-            </p>
+            <div className="min-w-0 break-words">
+              <p className="font-semibold text-ink">
+                <bdi>{primary.role.name}</bdi>
+              </p>
+              <p className="text-muted">
+                <bdi>{primary.org_unit.name}</bdi>
+              </p>
+            </div>
           ) : (
-            <p className="text-sm text-muted">{t("noUnit")}</p>
+            <p className="text-muted">{t("noUnit")}</p>
           )}
           {member.status && member.status !== "active" ? <StatusBadge status={member.status} /> : null}
         </div>
         {member.alumni_profile ? <AlumniLine profile={member.alumni_profile} /> : null}
-        {primary ? (
-          <div className="flex flex-wrap gap-2">
-            <MembershipBadges membership={primary} />
-            {others.map((membership) => (
-              <span key={membership.id} className="rounded-full bg-canvas px-2.5 py-0.5 text-xs text-muted">
-                {/* A position in the club (decision D-025): its role says it (President...); elsewhere, the unit. */}
-                <bdi>
-                  {membership.org_unit.type === "governing_body" ? membership.role.name : membership.org_unit.name}
-                </bdi>
-              </span>
-            ))}
-          </div>
-        ) : null}
+        <div className="flex flex-wrap gap-1.5 empty:hidden">
+          {primary ? (
+            <>
+              {/* "Primary membership" only helps beside other memberships. */}
+              <MembershipBadges membership={others.length ? primary : { ...primary, is_primary: false }} />
+              {others.map((membership) => (
+                <Badge key={membership.id} className="max-w-full whitespace-normal">
+                  {/* A position in the club (decision D-025): its role says it (President...); elsewhere, the unit. */}
+                  <bdi>
+                    {membership.org_unit.type === "governing_body" ? membership.role.name : membership.org_unit.name}
+                  </bdi>
+                </Badge>
+              ))}
+            </>
+          ) : null}
+          {skills.map((skill) => (
+            <Badge key={skill} tone="info" className="max-w-full whitespace-normal">
+              <bdi>{skill}</bdi>
+            </Badge>
+          ))}
+        </div>
         {member.projects.length ? (
-          <ul className="flex flex-wrap gap-2" aria-label={t("projectsOf", { name })}>
+          <ul className="flex flex-wrap gap-x-4 gap-y-1" aria-label={t("projectsOf", { name })}>
             {member.projects.map((project) => (
-              <li
-                key={project.id}
-                className="inline-flex items-center gap-1 rounded-full border border-line px-2.5 py-0.5 text-xs text-ink"
-              >
-                <FolderKanban className="size-3 text-muted" aria-hidden="true" />
-                <bdi>{project.name}</bdi>
-                {project.manages ? <span className="text-muted">· {t("projectManager")}</span> : null}
+              <li key={project.id} className="flex min-w-0 items-start gap-1.5 text-xs text-ink">
+                <FolderKanban className="mt-px size-3.5 shrink-0 text-muted" aria-hidden="true" />
+                <span className="min-w-0 break-words">
+                  <bdi>{project.name}</bdi>
+                  {project.manages ? <span className="ms-1 text-muted">· {t("projectManager")}</span> : null}
+                </span>
               </li>
             ))}
           </ul>
@@ -519,7 +468,7 @@ function ContactLinks({
   const phone = telHref(member.phone);
   const facebook = safeWebUrl(member.facebook_url);
   return (
-    <div className="mt-auto flex flex-wrap gap-2 border-t border-line pt-3">
+    <div className="mt-auto flex flex-wrap items-center gap-2 border-line sm:border-t sm:pt-3">
       <ContactLink
         href={`mailto:${member.email}`}
         icon={<Mail />}
@@ -530,23 +479,13 @@ function ContactLinks({
       {facebook ? (
         <ContactLink href={facebook} icon={<Link2 />} label={t("facebookMember", { name })} text="Facebook" external />
       ) : null}
-      {sheet ? (
-        <Link
-          href={`/members/${member.id}`}
-          aria-label={t("sheetOf", { name })}
-          title={t("sheetOf", { name })}
-          className="inline-flex h-8 items-center gap-1.5 rounded-md border border-line px-2.5 text-2xs font-bold tracking-wider text-ink uppercase transition-colors hover:border-racing hover:text-racing"
-        >
-          <ClipboardList className="size-3.5" aria-hidden="true" />
-          {t("sheet")}
-        </Link>
-      ) : null}
+      {sheet ? <SheetLink id={member.id} name={name} /> : null}
       {deletable ? <DeleteMemberButton memberId={member.id} name={name} /> : null}
     </div>
   );
 }
 
-/** The Figma's list view: one line per member, their department's colour on the role. */
+/** The list view: one line per member, their department's colour before the unit. */
 function MemberTable({
   members,
   sheets,
@@ -558,80 +497,87 @@ function MemberTable({
 }) {
   const unitLivery = useUnitLivery();
   const t = useTranslations("Directory");
+  const today = clubToday(new Date());
+  const rows = members.map((member) => ({
+    member,
+    name: `${member.first_name} ${member.last_name}`,
+    primary: currentMemberships(member.memberships, today).at(0),
+  }));
+  // Room for the three actions on one line, when there are three.
+  const deletes = members.some((member) => canDelete(member.id));
+  const columns: Column<(typeof rows)[number]>[] = [
+    {
+      key: "name",
+      header: t("columnName"),
+      cell: ({ member, name }) =>
+        sheets.has(member.id) ? (
+          <Link href={`/members/${member.id}`} className="font-semibold text-navy hover:text-racing">
+            <bdi>{name}</bdi>
+          </Link>
+        ) : (
+          <bdi className="font-semibold text-navy">{name}</bdi>
+        ),
+    },
+    {
+      key: "number",
+      header: t("columnNumber"),
+      numeric: true,
+      cell: ({ member }) => member.race_number ?? "—",
+    },
+    {
+      key: "role",
+      header: t("columnRole"),
+      cell: ({ primary }) => (primary ? <bdi>{primary.role.name}</bdi> : "—"),
+    },
+    {
+      key: "unit",
+      header: t("columnUnit"),
+      cell: ({ primary }) =>
+        primary ? (
+          <UnitMark color={unitLivery(primary.org_unit.code).color}>{primary.org_unit.name}</UnitMark>
+        ) : (
+          <span className="text-muted">{t("noUnit")}</span>
+        ),
+    },
+    {
+      key: "status",
+      header: t("columnStatus"),
+      cell: ({ member }) => (member.status ? <StatusBadge status={member.status} /> : null),
+    },
+    {
+      key: "actions",
+      header: t("columnActions"),
+      hiddenHeader: true,
+      cell: ({ member, name }) => (
+        <div className={cn("flex w-full flex-wrap items-center gap-2 @3xl:justify-end", deletes && "@3xl:min-w-64")}>
+          <ContactLink
+            href={`mailto:${member.email}`}
+            icon={<Mail />}
+            label={t("emailMember", { name })}
+            text={t("email")}
+          />
+          {sheets.has(member.id) ? <SheetLink id={member.id} name={name} /> : null}
+          {canDelete(member.id) ? <DeleteMemberButton memberId={member.id} name={name} /> : null}
+        </div>
+      ),
+    },
+  ];
+  return <DataTable label={t("title")} columns={columns} rows={rows} rowKey={({ member }) => member.id} />;
+}
+
+// On a phone, the icon alone (its name is read out); a finger needs the room more than the word.
+const actionClass =
+  "inline-flex h-9 min-w-10 items-center justify-center gap-1.5 rounded-md border border-line px-2.5 text-2xs font-bold tracking-wider text-ink uppercase transition-colors hover:border-racing hover:text-racing sm:h-8 [&>svg]:size-4 sm:[&>svg]:size-3.5";
+
+/** Opens the member's full sheet. */
+function SheetLink({ id, name }: { id: number; name: string }) {
+  const t = useTranslations("Directory");
+  const label = t("sheetOf", { name });
   return (
-    <div className="overflow-x-auto rounded-lg border border-line bg-surface shadow-card">
-      <table className="w-full min-w-[720px] text-start">
-        <thead>
-          <tr className="border-b border-line bg-canvas">
-            {[t("columnNumber"), t("columnName"), t("columnRole"), t("columnUnit"), t("columnStatus"), ""].map(
-              (label, index) => (
-                <th
-                  key={index}
-                  className="px-4 py-3 text-start text-2xs font-semibold tracking-widest text-muted uppercase"
-                >
-                  {label}
-                </th>
-              ),
-            )}
-          </tr>
-        </thead>
-        <tbody>
-          {members.map((member) => {
-            const [primary] = currentMemberships(member.memberships, clubToday(new Date()));
-            const colours = unitLivery(primary?.org_unit.code);
-            const name = `${member.first_name} ${member.last_name}`;
-            return (
-              <tr key={member.id} className="border-b border-line last:border-0 hover:bg-canvas">
-                <td className="px-4 py-3 font-display text-sm font-bold" style={{ color: colours.text }}>
-                  {member.race_number ?? "—"}
-                </td>
-                <td className="px-4 py-3">
-                  {sheets.has(member.id) ? (
-                    <Link href={`/members/${member.id}`} className="hover:underline">
-                      <span className="font-display font-light text-muted">{member.first_name} </span>
-                      <span className="font-display font-bold text-navy uppercase">{member.last_name}</span>
-                    </Link>
-                  ) : (
-                    <>
-                      <span className="font-display font-light text-muted">{member.first_name} </span>
-                      <span className="font-display font-bold text-navy uppercase">{member.last_name}</span>
-                    </>
-                  )}
-                </td>
-                <td className="px-4 py-3 text-sm text-muted">{primary ? <bdi>{primary.role.name}</bdi> : "—"}</td>
-                <td className="px-4 py-3">
-                  <span className="text-xs font-semibold tracking-wide" style={{ color: colours.text }}>
-                    {primary ? <bdi>{primary.org_unit.name}</bdi> : t("noUnit")}
-                  </span>
-                </td>
-                <td className="px-4 py-3">{member.status ? <StatusBadge status={member.status} /> : null}</td>
-                <td className="px-4 py-3">
-                  <div className="flex justify-end gap-2">
-                    <ContactLink
-                      href={`mailto:${member.email}`}
-                      icon={<Mail />}
-                      label={t("emailMember", { name })}
-                      text={t("email")}
-                    />
-                    {sheets.has(member.id) ? (
-                      <Link
-                        href={`/members/${member.id}`}
-                        aria-label={t("sheetOf", { name })}
-                        className="inline-flex h-8 items-center gap-1.5 rounded-md border border-line px-2.5 text-2xs font-bold tracking-wider text-ink uppercase hover:border-racing hover:text-racing"
-                      >
-                        <ClipboardList className="size-3.5" aria-hidden="true" />
-                        {t("sheet")}
-                      </Link>
-                    ) : null}
-                    {canDelete(member.id) ? <DeleteMemberButton memberId={member.id} name={name} /> : null}
-                  </div>
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </div>
+    <Link href={`/members/${id}`} aria-label={label} title={label} className={actionClass}>
+      <ClipboardList aria-hidden="true" />
+      <span className="max-sm:hidden">{t("sheet")}</span>
+    </Link>
   );
 }
 
@@ -644,19 +590,19 @@ function ContactLink({ href, icon, label, text, external }: ContactLinkProps) {
       aria-label={label}
       title={label}
       {...(external ? { target: "_blank", rel: "noopener noreferrer" } : {})}
-      className="inline-flex h-8 items-center gap-1.5 rounded-md border border-line px-2.5 text-2xs font-bold tracking-wider text-ink uppercase transition-colors hover:border-racing hover:text-racing [&>svg]:size-3.5"
+      className={actionClass}
     >
       {icon}
-      {text}
+      <span className="max-sm:hidden">{text}</span>
     </a>
   );
 }
 
 function CardsPlaceholder() {
   return (
-    <ul className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3" aria-hidden="true">
+    <ul className="grid gap-3 sm:grid-cols-2 sm:gap-5 xl:grid-cols-3" aria-hidden="true">
       {Array.from({ length: 6 }, (_, index) => (
-        <li key={index} className="h-72 animate-pulse rounded-lg border border-line bg-surface" />
+        <li key={index} className="h-40 animate-pulse rounded-lg border border-line bg-surface sm:h-80" />
       ))}
     </ul>
   );

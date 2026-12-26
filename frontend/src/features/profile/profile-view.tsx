@@ -3,15 +3,13 @@
 import { ClipboardList, Link2, Mail, Phone, Sparkles } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import type { ReactNode } from "react";
-import { Avatar } from "@/components/ui/avatar";
-import { CarStage } from "@/components/ui/car-stage";
 import { Card, LinesPlaceholder } from "@/components/ui/card";
-import { LiveryLogo } from "@/components/ui/livery-logo";
 import { PageShell } from "@/components/ui/page-shell";
 import type { Me } from "@/features/auth/api";
 import { useMe } from "@/features/auth/use-me";
 import type { Membership } from "@/features/members/api";
 import { MembershipBadges, StatusBadge } from "@/features/members/member-badges";
+import { MemberHero } from "@/features/members/member-hero";
 import { currentMemberships, pastMemberships } from "@/features/members/memberships";
 import { useMemberLivery } from "@/features/members/use-member-livery";
 import { DepartmentName } from "@/features/workflow/rows";
@@ -49,58 +47,35 @@ function ProfileHero({ member }: { member: Me | undefined }) {
   const t = useTranslations("Profile");
   const format = useFormatter();
   const mine = useMemberLivery();
-  const colours = mine?.colours ?? livery("team");
   // "Today" is only asked for in the browser, once the member is known: never frozen at build time.
   const main = member ? mainMembership(member.memberships, clubToday(new Date())) : undefined;
   return (
-    <CarStage
-      livery={{ color: colours.color, shade: colours.shade, car: mine?.car.car ?? null }}
-      size="hero"
-      className="flex min-h-68 flex-col justify-center p-5 sm:p-8"
+    <MemberHero
+      member={member}
+      colours={mine?.colours ?? livery("team")}
+      car={mine?.car.car ?? null}
+      pageTitle={t("title")}
+      membership={main}
     >
-      <h1 className="heading text-lg leading-tight font-bold tracking-wide text-steel">{t("title")}</h1>
       {member ? (
-        <div className="mt-4 flex flex-wrap items-start gap-x-6 gap-y-4 md:max-w-[52%]">
-          <span className="rounded-full border-3 p-1" style={{ borderColor: colours.color }}>
-            <Avatar
-              firstName={member.first_name}
-              lastName={member.last_name}
-              seed={member.id}
-              className="size-16 text-xl sm:size-24 sm:text-3xl"
-            />
-          </span>
-          <div className="min-w-0 flex-1 basis-56">
-            <h2 className="heading text-4xl leading-none font-extrabold break-words sm:text-5xl sm:leading-none rtl:leading-tight">
-              <bdi>
-                {member.first_name} {member.last_name}
-              </bdi>
-            </h2>
-            {main ? (
-              <p className="mt-3 flex items-center gap-2.5 text-sm font-semibold text-white/90">
-                <LiveryLogo livery={colours} className="size-8" />
-                <bdi>{`${main.role.name} · ${main.org_unit.name}`}</bdi>
-              </p>
+        <>
+          <p className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-steel">
+            <StatusBadge status={member.status} />
+            {member.join_date ? (
+              <span>
+                {t("joined", {
+                  date: format.dateTime(new Date(member.join_date), { dateStyle: "long", numberingSystem: "latn" }),
+                })}
+              </span>
             ) : null}
-            <p className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-steel">
-              <StatusBadge status={member.status} />
-              {member.join_date ? (
-                <span>
-                  {t("joined", {
-                    date: format.dateTime(new Date(member.join_date), { dateStyle: "long", numberingSystem: "latn" }),
-                  })}
-                </span>
-              ) : null}
-            </p>
-            <Link href={`/members/${member.id}`} className={cn(buttonClassName("secondary"), "mt-5")}>
-              <ClipboardList className="size-4" aria-hidden="true" />
-              {t("fullSheet")}
-            </Link>
-          </div>
-        </div>
-      ) : (
-        <div className="mt-4 h-24 w-80 max-w-full animate-pulse rounded bg-white/10" aria-hidden="true" />
-      )}
-    </CarStage>
+          </p>
+          <Link href={`/members/${member.id}`} className={cn(buttonClassName("secondary"), "mt-5")}>
+            <ClipboardList className="size-4" aria-hidden="true" />
+            {t("fullSheet")}
+          </Link>
+        </>
+      ) : null}
+    </MemberHero>
   );
 }
 

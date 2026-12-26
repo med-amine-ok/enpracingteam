@@ -12,7 +12,6 @@ import {
   ShieldAlert,
 } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
-import Image from "next/image";
 import { useParams } from "next/navigation";
 import type { ReactNode } from "react";
 import { Alert } from "@/components/ui/alert";
@@ -20,17 +19,20 @@ import { BackLink } from "@/components/ui/back-link";
 import { Badge } from "@/components/ui/badge";
 import { buttonClassName } from "@/components/ui/button";
 import { Card, LinesPlaceholder } from "@/components/ui/card";
+import { PageShell } from "@/components/ui/page-shell";
 import { useMe } from "@/features/auth/use-me";
 import { StatusBadge } from "@/features/members/member-badges";
+import { MemberHero } from "@/features/members/member-hero";
 import { currentMemberships } from "@/features/members/memberships";
 import { useScore } from "@/features/ranking/ranking-parts";
 import { MemberHealthBadge } from "@/features/team/team-parts";
 import { DeliverableStatusBadge } from "@/features/workflow/badges";
+import { Fact } from "@/features/workflow/summary-card";
 import { Link } from "@/i18n/navigation";
 import { clubToday } from "@/lib/dates";
 import { errorText } from "@/lib/error-text";
-import { initials } from "@/lib/initials";
 import { safeWebUrl } from "@/lib/links";
+import { cn } from "@/lib/utils";
 import type { MemberSheet } from "./api";
 import { TrainingStatusBadge, VolunteeringStatusBadge, useDay, useMonth } from "./engagement-parts";
 import { GoalRow } from "./objectives-page";
@@ -51,7 +53,7 @@ export function MemberSheetView() {
   const back = me.data && String(me.data.id) === id ? "/profile" : leads ? "/engagement/team" : "/";
 
   return (
-    <div className="mx-auto max-w-5xl space-y-6">
+    <PageShell>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <BackLink href={back}>
           {t(back === "/profile" ? "backProfile" : back === "/" ? "backHome" : "backTeam")}
@@ -73,9 +75,12 @@ export function MemberSheetView() {
       ) : (
         <SheetContent sheet={sheet.data} />
       )}
-    </div>
+    </PageShell>
   );
 }
+
+const listClass = "divide-y divide-line";
+const rowClass = "flex flex-wrap items-center gap-x-3 gap-y-1.5 py-2.5 text-sm last:pb-0";
 
 function SheetContent({ sheet }: { sheet: MemberSheet }) {
   const unitLivery = useUnitLivery();
@@ -99,123 +104,55 @@ function SheetContent({ sheet }: { sheet: MemberSheet }) {
 
   return (
     <>
-      {/* The Figma's member detail: a header in the livery of the member's department, their team's car. */}
-      <section
-        className="relative overflow-hidden rounded-lg shadow-card"
-        style={{
-          background: `linear-gradient(135deg, ${colours.shade} 0%, ${colours.color} 80%)`,
-          color: colours.foreground,
-        }}
-      >
-        <Image
-          src="/racing/speed-pattern.webp"
-          alt=""
-          width={1282}
-          height={632}
-          className="pointer-events-none absolute inset-y-0 end-0 h-full w-auto max-w-none opacity-20"
-        />
-        {member.race_number ? (
-          <span
-            className="pointer-events-none absolute end-6 top-2 font-display text-[120px] leading-none font-extrabold opacity-15 select-none"
-            aria-hidden="true"
-          >
-            {member.race_number}
-          </span>
-        ) : null}
-        {colours.car ? (
-          <Image
-            src={colours.car}
-            alt=""
-            width={1018}
-            height={224}
-            className="pointer-events-none absolute end-4 -bottom-2 hidden w-[40%] object-contain opacity-90 md:block"
-          />
-        ) : null}
-        <div className="relative z-10 flex flex-wrap items-end gap-6 px-6 py-7 sm:px-8 md:max-w-[64%]">
-          <span
-            className="grid size-20 shrink-0 place-items-center rounded-full bg-black/25 font-display text-2xl font-extrabold text-white ring-4 ring-white/20"
-            aria-hidden="true"
-          >
-            {initials(member.first_name, member.last_name)}
-          </span>
-          <div className="min-w-0 flex-1 space-y-1.5">
-            {primary ? (
-              <p className="text-2xs font-bold tracking-widest uppercase opacity-70">
-                <bdi>{primary.org_unit.name}</bdi>
-              </p>
-            ) : null}
-            <h1 className="font-display text-4xl leading-none font-extrabold tracking-wide uppercase">
-              <span className="font-light opacity-75">{member.first_name}</span> {member.last_name}
-            </h1>
-            {primary ? (
-              <p className="text-sm font-medium opacity-85">
-                <bdi>{primary.role.name}</bdi>
-              </p>
-            ) : null}
-            <p className="text-xs font-semibold opacity-65">
-              {colours.team}
-              {member.race_number ? ` · ${t("raceNumber", { number: String(member.race_number) })}` : null}
-            </p>
-            <div className="flex flex-wrap gap-2 pt-1">
-              <StatusBadge status={member.status} />
-              {sheet.health.status ? <MemberHealthBadge status={sheet.health.status} /> : null}
-            </div>
-          </div>
+      <MemberHero member={member} colours={colours} car={colours.car} membership={primary}>
+        <p className="mt-2 text-sm text-steel">
+          {colours.team}
+          {member.race_number ? ` · ${t("raceNumber", { number: String(member.race_number) })}` : null}
+        </p>
+        <div className="mt-3 flex flex-wrap gap-2">
+          <StatusBadge status={member.status} />
+          {sheet.health.status ? <MemberHealthBadge status={sheet.health.status} /> : null}
         </div>
-      </section>
+      </MemberHero>
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <div className="rounded-lg border border-line bg-surface px-4 py-3 shadow-card">
-          <p className="eyebrow mb-1">{t("studies")}</p>
-          <p className="text-sm font-medium text-navy">
-            {member.study_level ? t(`studyLevel.${member.study_level}`) : t("studyUnknown")}
-            {member.study_field ? (
-              <>
-                {" · "}
-                <bdi>{member.study_field}</bdi>
-              </>
-            ) : null}
-          </p>
-        </div>
-        <div className="rounded-lg border border-line bg-surface px-4 py-3 shadow-card">
-          <p className="eyebrow mb-1">{t("currentUnits")}</p>
-          <p className="text-sm font-medium text-navy">
-            {memberships.length > 0
-              ? memberships.map((membership, index) => (
-                  <span key={membership.id}>
-                    {index > 0 ? " · " : null}
-                    <bdi>{membership.org_unit.name}</bdi> (<bdi>{membership.role.name}</bdi>)
-                  </span>
-                ))
-              : "—"}
-          </p>
-        </div>
+      <dl className="grid gap-x-6 gap-y-4 rounded-lg border border-line bg-surface p-4 shadow-card sm:grid-cols-2 sm:p-5 xl:grid-cols-4">
+        <Fact label={t("studies")}>
+          {member.study_level ? t(`studyLevel.${member.study_level}`) : t("studyUnknown")}
+          {member.study_field ? (
+            <>
+              {" · "}
+              <bdi>{member.study_field}</bdi>
+            </>
+          ) : null}
+        </Fact>
+        <Fact label={t("currentUnits")}>
+          {memberships.length > 0
+            ? memberships.map((membership) => (
+                <span key={membership.id} className="block">
+                  <bdi>{`${membership.org_unit.name} (${membership.role.name})`}</bdi>
+                </span>
+              ))
+            : "—"}
+        </Fact>
         {/* The projects under way or planned they work on or manage (decision D-025). */}
-        <div className="rounded-lg border border-line bg-surface px-4 py-3 shadow-card">
-          <p className="eyebrow mb-1">{t("currentProjects")}</p>
-          <p className="text-sm font-medium text-navy">
-            {member.projects.length > 0
-              ? member.projects.map((project, index) => (
-                  <span key={project.id}>
-                    {index > 0 ? " · " : null}
-                    <Link href={`/projects/${project.id}`} className="hover:underline">
-                      <bdi>{project.name}</bdi>
-                    </Link>
-                    {project.manages ? ` (${tDirectory("projectManager")})` : null}
-                  </span>
-                ))
-              : "—"}
-          </p>
-        </div>
-        <div className="rounded-lg border border-line bg-surface px-4 py-3 shadow-card">
-          <p className="eyebrow mb-1">{t("activity")}</p>
-          <p className="text-sm font-medium text-navy">
-            {sheet.health.last_activity
-              ? t("lastActivity", { date: dateTime(sheet.health.last_activity) })
-              : t("noActivity")}
-          </p>
-        </div>
-      </div>
+        <Fact label={t("currentProjects")}>
+          {member.projects.length > 0
+            ? member.projects.map((project) => (
+                <span key={project.id} className="block">
+                  <Link href={`/projects/${project.id}`} className="text-navy hover:text-racing">
+                    <bdi>{project.name}</bdi>
+                  </Link>
+                  {project.manages ? ` (${tDirectory("projectManager")})` : null}
+                </span>
+              ))
+            : "—"}
+        </Fact>
+        <Fact label={t("activity")}>
+          {sheet.health.last_activity
+            ? t("lastActivity", { date: dateTime(sheet.health.last_activity) })
+            : t("noActivity")}
+        </Fact>
+      </dl>
 
       {member.alumni_profile ? <AlumniCard profile={member.alumni_profile} colour={colours.color} /> : null}
 
@@ -231,23 +168,23 @@ function SheetContent({ sheet }: { sheet: MemberSheet }) {
         )}
       </Card>
 
-      <div className="grid gap-6 md:grid-cols-2">
+      <div className="grid gap-5 lg:grid-cols-2">
         <Card title={t("sheetDeliverablesTitle")}>
           <Figures
             items={[
               [t("openDeliverables"), String(sheet.deliverables.open)],
-              [t("overdueDeliverables"), String(sheet.deliverables.overdue)],
+              [t("overdueDeliverables"), String(sheet.deliverables.overdue), sheet.deliverables.overdue > 0],
               [t("validatedDeliverables"), String(sheet.deliverables.validated_recently)],
             ]}
           />
           {sheet.deliverables.current.length > 0 ? (
-            <ul className="mt-4 space-y-2">
+            <ul className={cn(listClass, "mt-4 border-t border-line")}>
               {sheet.deliverables.current.map((item) => (
-                <li key={item.id} className="flex flex-wrap items-center gap-2 text-sm">
+                <li key={item.id} className={rowClass}>
                   <Link
                     href={`/work/deliverables/${item.id}`}
                     dir="auto"
-                    className="min-w-0 flex-1 text-ink hover:underline"
+                    className="min-w-0 flex-1 basis-28 font-semibold break-words text-navy hover:text-racing rtl:text-right"
                   >
                     {item.title}
                   </Link>
@@ -272,11 +209,15 @@ function SheetContent({ sheet }: { sheet: MemberSheet }) {
             ]}
           />
           {sheet.presence.recent.length > 0 ? (
-            <ul className="mt-4 space-y-2">
+            <ul className={cn(listClass, "mt-4 border-t border-line")}>
               {sheet.presence.recent.map((session) => (
-                <li key={session.id} className="flex flex-wrap items-center gap-2 text-sm">
-                  <CalendarDays className="size-4 text-muted" aria-hidden="true" />
-                  <Link href={`/meetings/${session.id}`} dir="auto" className="min-w-0 flex-1 text-ink hover:underline">
+                <li key={session.id} className={rowClass}>
+                  <CalendarDays className="size-4 shrink-0 text-muted" aria-hidden="true" />
+                  <Link
+                    href={`/meetings/${session.id}`}
+                    dir="auto"
+                    className="min-w-0 flex-1 basis-28 font-semibold break-words text-navy hover:text-racing rtl:text-right"
+                  >
                     {session.title}
                   </Link>
                   <span className="text-xs text-muted">{dateTime(session.starts_at)}</span>
@@ -295,9 +236,9 @@ function SheetContent({ sheet }: { sheet: MemberSheet }) {
           <Card title={t("sheetContributionsTitle")}>
             <Figures items={[[t("seasonPoints"), String(sheet.contributions.season_points)]]} />
             {sheet.contributions.scores.length > 0 ? (
-              <ul className="mt-4 space-y-2">
+              <ul className={cn(listClass, "mt-4 border-t border-line")}>
                 {sheet.contributions.scores.map((row) => (
-                  <li key={row.month} className="flex flex-wrap items-center gap-2 text-sm">
+                  <li key={row.month} className={rowClass}>
                     <span className="min-w-0 flex-1 text-ink">{month(row.month)}</span>
                     <span className="text-muted">{t("scoreValue", { value: score(row.final) })}</span>
                     {row.category ? <Badge tone="info">{tRanking(`categoryName.${row.category}`)}</Badge> : null}
@@ -317,16 +258,19 @@ function SheetContent({ sheet }: { sheet: MemberSheet }) {
           {sheet.warnings.length === 0 ? (
             <p className="text-sm text-muted">{t("noWarnings")}</p>
           ) : (
-            <ul className="space-y-2">
+            <ul className={cn(listClass, "[&>li:first-child]:pt-0")}>
               {sheet.warnings.map((warning) => (
-                <li key={warning.id} className="flex flex-wrap items-center gap-2 text-sm">
-                  <ShieldAlert className="size-4 text-racing" aria-hidden="true" />
-                  <Link href={`/discipline/warnings/${warning.id}`} className="text-ink hover:underline">
+                <li key={warning.id} className={rowClass}>
+                  <ShieldAlert className="size-4 shrink-0 text-racing" aria-hidden="true" />
+                  <Link
+                    href={`/discipline/warnings/${warning.id}`}
+                    className="font-semibold text-navy hover:text-racing"
+                  >
                     {t("warningNumber", { level: warning.level })}
                   </Link>
                   <Badge tone="neutral">{tDiscipline(`ground.${warning.ground}`)}</Badge>
                   <span className="text-xs text-muted">{dateTime(warning.issued_at)}</span>
-                  {warning.status === "cancelled" ? <Badge tone="warning">{t("cancelledWarning")}</Badge> : null}
+                  {warning.status === "cancelled" ? <Badge>{t("cancelledWarning")}</Badge> : null}
                 </li>
               ))}
             </ul>
@@ -337,11 +281,11 @@ function SheetContent({ sheet }: { sheet: MemberSheet }) {
           {sheet.trainings.length === 0 ? (
             <p className="text-sm text-muted">{t("noTrainings")}</p>
           ) : (
-            <ul className="space-y-2">
+            <ul className={cn(listClass, "[&>li:first-child]:pt-0")}>
               {sheet.trainings.map((training) => (
-                <li key={training.id} className="flex flex-wrap items-center gap-2 text-sm">
-                  <GraduationCap className="size-4 text-navy" aria-hidden="true" />
-                  <span dir="auto" className="min-w-0 flex-1 text-ink">
+                <li key={training.id} className={rowClass}>
+                  <GraduationCap className="size-4 shrink-0 text-muted" aria-hidden="true" />
+                  <span dir="auto" className="min-w-0 flex-1 basis-28 font-medium break-words text-ink rtl:text-right">
                     {training.topic}
                   </span>
                   <TrainingStatusBadge status={training.status} />
@@ -363,11 +307,11 @@ function SheetContent({ sheet }: { sheet: MemberSheet }) {
           {sheet.volunteering.activities.length === 0 ? (
             <p className="text-sm text-muted">{t("noActivities")}</p>
           ) : (
-            <ul className="space-y-2">
+            <ul className={cn(listClass, "[&>li:first-child]:pt-0")}>
               {sheet.volunteering.activities.map((activity) => (
-                <li key={activity.id} className="flex flex-wrap items-center gap-2 text-sm">
-                  <HandHeart className="size-4 text-racing" aria-hidden="true" />
-                  <span dir="auto" className="min-w-0 flex-1 text-ink">
+                <li key={activity.id} className={rowClass}>
+                  <HandHeart className="size-4 shrink-0 text-muted" aria-hidden="true" />
+                  <span dir="auto" className="min-w-0 flex-1 basis-28 font-medium break-words text-ink rtl:text-right">
                     {activity.title}
                   </span>
                   <span className="text-xs text-muted">{day(activity.date)}</span>
@@ -382,7 +326,6 @@ function SheetContent({ sheet }: { sheet: MemberSheet }) {
   );
 }
 
-/** A few figures side by side: a label above a large number. */
 /** The Figma's alumni card: where a former member works now, and whether they mentor the team. */
 function AlumniCard({
   profile,
@@ -407,19 +350,21 @@ function AlumniCard({
   return (
     <section
       aria-labelledby="alumni-title"
-      className="rounded-lg border border-s-4 border-line bg-surface p-5 shadow-card"
+      className="rounded-lg border border-s-4 border-line bg-surface p-4 shadow-card sm:p-5"
       style={{ borderInlineStartColor: colour }}
     >
-      <h2 id="alumni-title" className="eyebrow mb-3 flex items-center gap-2">
-        <Briefcase className="size-3.5" aria-hidden="true" />
+      <h2
+        id="alumni-title"
+        className="heading mb-4 flex items-center gap-2.5 text-lg leading-tight font-bold tracking-wide text-navy"
+      >
+        <Briefcase className="size-4 text-muted" aria-hidden="true" />
         {t("alumniTitle")}
       </h2>
-      <dl className="grid gap-4 sm:grid-cols-4">
+      <dl className="grid grid-cols-2 gap-4 sm:grid-cols-4">
         {items.map(([label, value]) => (
-          <div key={label}>
-            <dt className="text-2xs tracking-widest text-muted uppercase">{label}</dt>
-            <dd className="mt-0.5 font-semibold text-navy">{value}</dd>
-          </div>
+          <Fact key={label} label={label}>
+            {value}
+          </Fact>
         ))}
       </dl>
       {linkedin ? (
@@ -427,7 +372,7 @@ function AlumniCard({
           href={linkedin}
           target="_blank"
           rel="noopener noreferrer"
-          className="mt-3 inline-flex items-center gap-1.5 text-xs font-semibold text-racing hover:underline"
+          className="mt-4 inline-flex items-center gap-1.5 text-sm font-semibold text-navy transition-colors hover:text-racing"
         >
           <Link2 className="size-3.5" aria-hidden="true" />
           {t("alumniLinkedin")}
@@ -437,13 +382,21 @@ function AlumniCard({
   );
 }
 
-function Figures({ items }: { items: [string, ReactNode][] }) {
+/** A few figures side by side: a label above a large number, in red for what is late. */
+function Figures({ items }: { items: [label: string, value: ReactNode, late?: boolean][] }) {
   return (
-    <dl className="grid grid-cols-3 gap-3">
-      {items.map(([label, value]) => (
-        <div key={label} className="space-y-0.5">
+    <dl className="flex flex-wrap gap-x-8 gap-y-3">
+      {items.map(([label, value, late]) => (
+        <div key={label} className="space-y-1">
           <dt className="text-xs text-muted">{label}</dt>
-          <dd className="text-xl font-semibold text-ink tabular-nums">{value}</dd>
+          <dd
+            className={cn(
+              "font-display text-3xl leading-none font-bold tabular-nums",
+              late ? "text-racing" : "text-navy",
+            )}
+          >
+            {value}
+          </dd>
         </div>
       ))}
     </dl>
