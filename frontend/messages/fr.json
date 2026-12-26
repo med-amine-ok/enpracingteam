@@ -1916,7 +1916,7 @@
     "save": "Enregistrer",
     "cancel": "Annuler",
     "lentTo": "Prêté à {name}, retour prévu le {date}",
-    "lastMaintenance": "Dernière maintenance : {date}",
+    "lastMaintenanceLabel": "Dernière maintenance",
     "reserveTitle": "Réserver un créneau",
     "reserveIntro": "Confirmé tout de suite si le créneau est libre.",
     "fromLabel": "Début",

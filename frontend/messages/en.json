@@ -1916,7 +1916,7 @@
     "save": "Save",
     "cancel": "Cancel",
     "lentTo": "Lent to {name}, due back on {date}",
-    "lastMaintenance": "Last maintenance: {date}",
+    "lastMaintenanceLabel": "Last maintenance",
     "reserveTitle": "Book a slot",
     "reserveIntro": "Confirmed at once if the slot is free.",
     "fromLabel": "Start",

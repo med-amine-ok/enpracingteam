@@ -2,13 +2,15 @@
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
-import { useId, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { Alert } from "@/components/ui/alert";
 import { BackLink } from "@/components/ui/back-link";
 import { Button } from "@/components/ui/button";
 import { Card, LinesPlaceholder } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
+import { PageShell } from "@/components/ui/page-shell";
 import { SelectField } from "@/components/ui/select-field";
+import { TextArea } from "@/components/ui/text-area";
 import { TextField } from "@/components/ui/text-field";
 import { useRouter } from "@/i18n/navigation";
 import { ApiError } from "@/lib/api/errors";
@@ -23,7 +25,6 @@ import {
   type SettableStatus,
 } from "./api";
 import { refreshWorkshop, useWorkshopRights } from "./queries";
-import { textareaClass } from "./workshop-parts";
 
 type EquipmentFormProps = {
   /** The item to change; a new one when absent. */
@@ -37,7 +38,6 @@ export function EquipmentForm({ equipment, onSaved, onCancel }: EquipmentFormPro
   const t = useTranslations("Workshop");
   const tErrors = useTranslations("Errors");
   const queryClient = useQueryClient();
-  const descriptionId = useId();
   const [name, setName] = useState(equipment?.name ?? "");
   const [reference, setReference] = useState(equipment?.reference ?? "");
   const [category, setCategory] = useState<EquipmentCategory>(equipment?.category ?? "machine");
@@ -130,34 +130,36 @@ export function EquipmentForm({ equipment, onSaved, onCancel }: EquipmentFormPro
           </SelectField>
         ) : null}
       </div>
-      <div className="space-y-1.5">
-        <label htmlFor={descriptionId} className="block text-xs font-semibold tracking-widest text-muted uppercase">
-          {t("descriptionLabel")}
+      <TextArea
+        label={t("descriptionLabel")}
+        rows={3}
+        dir="auto"
+        value={description}
+        onChange={(event) => setDescription(event.target.value)}
+      />
+      <div className="divide-y divide-line rounded-md border border-line bg-canvas">
+        <label className="flex cursor-pointer items-start gap-3 px-4 py-3 text-sm text-ink">
+          <input
+            type="checkbox"
+            className="mt-0.5 size-4 shrink-0 accent-navy"
+            checked={certification}
+            onChange={(event) => setCertification(event.target.checked)}
+          />
+          <span className="min-w-0">
+            <span className="font-medium">{t("requiresCertificationLabel")}</span>{" "}
+            <span className="block text-xs text-muted">{t("requiresCertificationHint")}</span>
+          </span>
         </label>
-        <textarea
-          id={descriptionId}
-          rows={3}
-          value={description}
-          onChange={(event) => setDescription(event.target.value)}
-          className={textareaClass}
-        />
+        <label className="flex cursor-pointer items-start gap-3 px-4 py-3 text-sm font-medium text-ink">
+          <input
+            type="checkbox"
+            className="mt-0.5 size-4 shrink-0 accent-navy"
+            checked={loanable}
+            onChange={(event) => setLoanable(event.target.checked)}
+          />
+          {t("loanableLabel")}
+        </label>
       </div>
-      <label className="flex items-start gap-2 text-sm text-ink">
-        <input
-          type="checkbox"
-          className="mt-1"
-          checked={certification}
-          onChange={(event) => setCertification(event.target.checked)}
-        />
-        <span>
-          {t("requiresCertificationLabel")}
-          <span className="block text-xs text-muted">{t("requiresCertificationHint")}</span>
-        </span>
-      </label>
-      <label className="flex items-center gap-2 text-sm text-ink">
-        <input type="checkbox" checked={loanable} onChange={(event) => setLoanable(event.target.checked)} />
-        {t("loanableLabel")}
-      </label>
       <div className="flex flex-wrap gap-2">
         <Button type="submit" loading={save.isPending} disabled={!name.trim()}>
           {equipment ? t("save") : t("create")}
@@ -179,7 +181,7 @@ export function NewEquipment() {
   const router = useRouter();
   const rights = useWorkshopRights();
   return (
-    <div className="mx-auto max-w-3xl space-y-6">
+    <PageShell className="max-w-4xl">
       <BackLink href="/workshop">{t("title")}</BackLink>
       <PageHeader eyebrow={tShell("groups.logistics")} title={t("newTitle")} description={t("newIntro")} />
       <Card>
@@ -191,6 +193,6 @@ export function NewEquipment() {
           <EquipmentForm onSaved={(saved) => router.replace(`/workshop/${saved.id}`)} />
         )}
       </Card>
-    </div>
+    </PageShell>
   );
 }

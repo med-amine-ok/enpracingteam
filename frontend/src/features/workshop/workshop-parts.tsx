@@ -1,14 +1,35 @@
 "use client";
 
-import { CalendarDays, ClipboardList, Hammer, UserRound } from "lucide-react";
+import {
+  Box,
+  CalendarDays,
+  ClipboardList,
+  Cog,
+  Cpu,
+  Drill,
+  Hammer,
+  HardHat,
+  Ruler,
+  ShieldCheck,
+  UserRound,
+  Wrench,
+  type LucideIcon,
+} from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
 import { PageTabs } from "@/components/ui/page-tabs";
-import type { EquipmentStatus, LoanStatus } from "./api";
+import type { Equipment, EquipmentCategory, EquipmentStatus, LoanStatus } from "./api";
 import { useLoans, useWorkshopRights } from "./queries";
 
-export const textareaClass =
-  "w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink shadow-xs focus:border-navy focus:ring-3 focus:ring-navy/10 focus:outline-none";
+const CATEGORY_ICONS: Record<EquipmentCategory, LucideIcon> = {
+  machine: Cog,
+  power_tool: Drill,
+  hand_tool: Wrench,
+  measuring: Ruler,
+  electronics: Cpu,
+  safety: HardHat,
+  other: Box,
+};
 
 const STATUS_TONES: Record<EquipmentStatus, BadgeTone> = {
   available: "success",
@@ -28,6 +49,35 @@ const LOAN_TONES: Record<LoanStatus, BadgeTone> = {
 export function EquipmentStatusBadge({ status }: { status: EquipmentStatus }) {
   const t = useTranslations("Workshop");
   return <Badge tone={STATUS_TONES[status]}>{t(`status.${status}`)}</Badge>;
+}
+
+/** The drawing of its category, in a grey square. */
+export function CategoryIcon({ category }: { category: EquipmentCategory }) {
+  const Icon = CATEGORY_ICONS[category];
+  return (
+    <span
+      className="grid size-10 shrink-0 place-items-center rounded-md border border-line bg-canvas text-navy"
+      aria-hidden="true"
+    >
+      <Icon className="size-5" strokeWidth={1.75} />
+    </span>
+  );
+}
+
+/** What it asks of the viewer: a certification (which they may have), to stay in the workshop. */
+export function EquipmentRules({ item }: { item: Equipment }) {
+  const t = useTranslations("Workshop");
+  return (
+    <>
+      {item.requires_certification ? (
+        <Badge tone={item.certified ? "success" : "warning"}>
+          <ShieldCheck className="size-3.5" aria-hidden="true" />
+          {item.certified ? t("certified") : t("certificationRequired")}
+        </Badge>
+      ) : null}
+      {!item.loanable ? <Badge tone="neutral">{t("staysInWorkshop")}</Badge> : null}
+    </>
+  );
 }
 
 export function LoanStatusBadge({ status }: { status: LoanStatus }) {

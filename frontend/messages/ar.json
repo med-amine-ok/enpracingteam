@@ -1916,7 +1916,7 @@
     "save": "حفظ",
     "cancel": "إلغاء",
     "lentTo": "مُعارة إلى {name}، الإرجاع المتوقع يوم {date}",
-    "lastMaintenance": "آخر صيانة: {date}",
+    "lastMaintenanceLabel": "آخر صيانة",
     "reserveTitle": "حجز فترة",
     "reserveIntro": "يُؤكَّد فورًا إن كانت الفترة متاحة.",
     "fromLabel": "البداية",

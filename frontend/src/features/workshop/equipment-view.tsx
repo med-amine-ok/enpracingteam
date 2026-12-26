@@ -4,17 +4,20 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { CalendarPlus, MapPin, Pencil, ShieldCheck, ShieldOff, Wrench } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { useParams } from "next/navigation";
-import { useId, useMemo, useState, type FormEvent } from "react";
+import { useMemo, useState, type FormEvent } from "react";
 import { Alert } from "@/components/ui/alert";
 import { BackLink } from "@/components/ui/back-link";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, LinesPlaceholder } from "@/components/ui/card";
+import { PageHeader } from "@/components/ui/page-header";
+import { PageShell } from "@/components/ui/page-shell";
 import { SelectField } from "@/components/ui/select-field";
+import { TextArea } from "@/components/ui/text-area";
 import { TextField } from "@/components/ui/text-field";
 import { useMe } from "@/features/auth/use-me";
 import { fromLocalInput } from "@/features/meetings/meeting-parts";
 import { useMembers } from "@/features/members/use-members";
+import { Fact } from "@/features/workflow/summary-card";
 import { clubToday } from "@/lib/dates";
 import { errorText } from "@/lib/error-text";
 import {
@@ -30,7 +33,7 @@ import {
 import { EquipmentForm } from "./equipment-form";
 import { LoanCard, ReservationRow } from "./loan-card";
 import { refreshWorkshop, useEquipment, workshopKeys } from "./queries";
-import { EquipmentStatusBadge, personName, textareaClass, useDay } from "./workshop-parts";
+import { CategoryIcon, EquipmentRules, EquipmentStatusBadge, personName, useDay } from "./workshop-parts";
 
 /** An item of the workshop: book it, borrow it; its managers change it, certify the members, record its care. */
 export function EquipmentView() {
@@ -43,24 +46,40 @@ export function EquipmentView() {
 
   if (equipment.isError) {
     return (
-      <div className="mx-auto max-w-5xl">
+      <PageShell>
+        <BackLink href="/workshop">{t("title")}</BackLink>
         <Alert tone="error">{errorText(equipment.error, tErrors)}</Alert>
-      </div>
+      </PageShell>
     );
   }
   if (!equipment.data) {
     return (
-      <div className="mx-auto max-w-5xl" aria-hidden="true">
+      <PageShell>
+        <BackLink href="/workshop">{t("title")}</BackLink>
         <Card>
           <LinesPlaceholder lines={5} />
         </Card>
-      </div>
+      </PageShell>
     );
   }
   const data = equipment.data;
+  const certifications = data.requires_certification || data.certifications.length > 0 || data.permissions.certify;
+  // Nothing to lend nor to certify: the maintenance takes the second column.
+  const beside = data.loanable || data.loans.length > 0 || certifications;
   return (
-    <div className="mx-auto max-w-5xl space-y-6">
+    <PageShell>
       <BackLink href="/workshop">{t("title")}</BackLink>
+      <PageHeader
+        eyebrow={t(`category.${data.category}`)}
+        title={<bdi className="block break-words rtl:text-right">{data.name}</bdi>}
+      >
+        {data.permissions.manage && !editing ? (
+          <Button variant="secondary" onClick={() => setEditing(true)}>
+            <Pencil className="size-4" aria-hidden="true" />
+            {t("edit")}
+          </Button>
+        ) : null}
+      </PageHeader>
       {editing ? (
         <Card title={t("editTitle")}>
           <EquipmentForm
@@ -73,86 +92,78 @@ export function EquipmentView() {
           />
         </Card>
       ) : (
-        <EquipmentHeader equipment={data} onEdit={() => setEditing(true)} />
+        <EquipmentSummary equipment={data} />
       )}
-      <div className="grid gap-6 lg:grid-cols-2">
-        <div className="space-y-6">
+      <div className="grid items-start gap-5 lg:grid-cols-2">
+        <div className="min-w-0 space-y-5">
           <ReserveCard equipment={data} />
           <SlotsCard equipment={data} />
         </div>
-        <div className="space-y-6">
+        <div className="min-w-0 space-y-5">
           {data.loanable ? <BorrowCard equipment={data} /> : null}
           {data.loans.length > 0 ? (
-            <Card title={t("loansTitle")}>
-              <ul className="space-y-3">
+            <Card flush title={t("loansTitle")}>
+              <ul className="divide-y divide-line">
                 {data.loans.map((loan) => (
                   <LoanCard key={loan.id} loan={loan} />
                 ))}
               </ul>
             </Card>
           ) : null}
-          {data.requires_certification || data.certifications.length > 0 || data.permissions.certify ? (
-            <CertificationsCard equipment={data} />
-          ) : null}
+          {certifications ? <CertificationsCard equipment={data} /> : null}
+          {beside ? null : <MaintenanceCard equipment={data} />}
         </div>
       </div>
-      <MaintenanceCard equipment={data} />
-    </div>
+      {beside ? <MaintenanceCard equipment={data} /> : null}
+    </PageShell>
   );
 }
 
-function EquipmentHeader({ equipment, onEdit }: { equipment: EquipmentDetail; onEdit: () => void }) {
+/** Its state, what it asks for, where it is and who has it. */
+function EquipmentSummary({ equipment }: { equipment: EquipmentDetail }) {
   const t = useTranslations("Workshop");
   const day = useDay();
+  const facts = equipment.location || equipment.reference || equipment.last_maintenance_at;
   return (
-    <section className="space-y-4 rounded-xl border border-line bg-surface p-5 shadow-card sm:p-6">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="min-w-0 space-y-2">
-          <span className="flex flex-wrap items-center gap-1.5">
-            <EquipmentStatusBadge status={equipment.status} />
-            <Badge tone="neutral">{t(`category.${equipment.category}`)}</Badge>
-            {equipment.reference ? (
-              <Badge tone="neutral">
-                <bdi dir="ltr">{equipment.reference}</bdi>
-              </Badge>
-            ) : null}
-            {equipment.requires_certification ? (
-              <Badge tone={equipment.certified ? "success" : "warning"}>
-                <ShieldCheck className="size-3.5" aria-hidden="true" />
-                {equipment.certified ? t("certified") : t("certificationRequired")}
-              </Badge>
-            ) : null}
-            {!equipment.loanable ? <Badge tone="neutral">{t("staysInWorkshop")}</Badge> : null}
-          </span>
-          <h1 dir="auto" className="text-2xl font-semibold tracking-tight text-ink rtl:text-right">
-            {equipment.name}
-          </h1>
-          {equipment.location ? (
-            <p className="flex items-center gap-1.5 text-sm text-muted">
-              <MapPin className="size-4" aria-hidden="true" />
-              <bdi>{equipment.location}</bdi>
-            </p>
-          ) : null}
-        </div>
-        {equipment.permissions.manage ? (
-          <Button variant="secondary" size="sm" onClick={onEdit}>
-            <Pencil className="size-4" aria-hidden="true" />
-            {t("edit")}
-          </Button>
-        ) : null}
+    <section className="divide-y divide-line rounded-lg border border-line bg-surface shadow-card">
+      <div className="flex items-center gap-3 px-4 py-4 sm:px-5">
+        <CategoryIcon category={equipment.category} />
+        <span className="flex min-w-0 flex-wrap items-center gap-1.5">
+          <EquipmentStatusBadge status={equipment.status} />
+          <EquipmentRules item={equipment} />
+        </span>
       </div>
+      {equipment.lent_to && equipment.lent_until ? (
+        <div className="px-4 py-4 sm:px-5">
+          <Alert tone="info">
+            {t("lentTo", { name: personName(equipment.lent_to), date: day(equipment.lent_until) })}
+          </Alert>
+        </div>
+      ) : null}
+      {facts ? (
+        <dl className="grid gap-x-6 gap-y-4 px-4 py-4 sm:grid-cols-3 sm:px-5">
+          {equipment.location ? (
+            <Fact label={t("locationLabel")}>
+              <span className="flex items-start gap-1.5">
+                <MapPin className="mt-0.5 size-4 shrink-0 text-muted" aria-hidden="true" />
+                <bdi className="min-w-0 break-words rtl:text-right">{equipment.location}</bdi>
+              </span>
+            </Fact>
+          ) : null}
+          {equipment.reference ? (
+            <Fact label={t("referenceLabel")}>
+              <bdi dir="ltr">{equipment.reference}</bdi>
+            </Fact>
+          ) : null}
+          {equipment.last_maintenance_at ? (
+            <Fact label={t("lastMaintenanceLabel")}>{day(equipment.last_maintenance_at)}</Fact>
+          ) : null}
+        </dl>
+      ) : null}
       {equipment.description ? (
-        <p dir="auto" className="text-sm whitespace-pre-line text-ink">
+        <p dir="auto" className="px-4 py-4 text-sm whitespace-pre-line text-ink sm:px-5">
           {equipment.description}
         </p>
-      ) : null}
-      {equipment.lent_to && equipment.lent_until ? (
-        <Alert tone="info">
-          {t("lentTo", { name: personName(equipment.lent_to), date: day(equipment.lent_until) })}
-        </Alert>
-      ) : null}
-      {equipment.last_maintenance_at ? (
-        <p className="text-xs text-muted">{t("lastMaintenance", { date: day(equipment.last_maintenance_at) })}</p>
       ) : null}
     </section>
   );
@@ -227,11 +238,11 @@ function SlotsCard({ equipment }: { equipment: EquipmentDetail }) {
   const t = useTranslations("Workshop");
   const me = useMe();
   return (
-    <Card title={t("slotsTitle")}>
+    <Card flush title={t("slotsTitle")}>
       {equipment.reservations.length === 0 ? (
-        <p className="text-sm text-muted">{t("noSlots")}</p>
+        <p className="px-4 py-4 text-sm text-muted sm:px-5">{t("noUpcoming")}</p>
       ) : (
-        <ul className="space-y-3">
+        <ul className="divide-y divide-line">
           {equipment.reservations.map((reservation) => (
             <ReservationRow
               key={reservation.id}
@@ -249,7 +260,6 @@ function BorrowCard({ equipment }: { equipment: EquipmentDetail }) {
   const t = useTranslations("Workshop");
   const tErrors = useTranslations("Errors");
   const queryClient = useQueryClient();
-  const reasonId = useId();
   const [reason, setReason] = useState("");
   const [due, setDue] = useState("");
   const ask = useMutation({
@@ -286,19 +296,14 @@ function BorrowCard({ equipment }: { equipment: EquipmentDetail }) {
           }}
         >
           {ask.isError ? <Alert tone="error">{errorText(ask.error, tErrors)}</Alert> : null}
-          <div className="space-y-1.5">
-            <label htmlFor={reasonId} className="block text-xs font-semibold tracking-widest text-muted uppercase">
-              {t("reasonLabel")}
-            </label>
-            <textarea
-              id={reasonId}
-              rows={2}
-              required
-              value={reason}
-              onChange={(event) => setReason(event.target.value)}
-              className={textareaClass}
-            />
-          </div>
+          <TextArea
+            label={t("reasonLabel")}
+            rows={2}
+            dir="auto"
+            required
+            value={reason}
+            onChange={(event) => setReason(event.target.value)}
+          />
           <TextField
             label={t("dueLabel")}
             type="date"
@@ -351,15 +356,19 @@ function CertificationsCard({ equipment }: { equipment: EquipmentDetail }) {
   const error = grant.error ?? revoke.error;
 
   return (
-    <Card title={t("certificationsTitle")}>
-      <div className="space-y-4">
-        {error ? <Alert tone="error">{errorText(error, tErrors)}</Alert> : null}
+    <Card flush title={t("certificationsTitle")}>
+      <div className="divide-y divide-line">
+        {error ? (
+          <div className="p-4 sm:p-5">
+            <Alert tone="error">{errorText(error, tErrors)}</Alert>
+          </div>
+        ) : null}
         {equipment.certifications.length === 0 ? (
-          <p className="text-sm text-muted">{t("noCertifications")}</p>
+          <p className="px-4 py-4 text-sm text-muted sm:px-5">{t("noCertifications")}</p>
         ) : (
           <ul className="divide-y divide-line">
             {equipment.certifications.map((row) => (
-              <li key={row.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+              <li key={row.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 sm:px-5">
                 <span className="min-w-0">
                   <span className="block text-sm font-medium text-ink">{personName(row.member)}</span>
                   <span className="block text-xs text-muted">
@@ -388,7 +397,7 @@ function CertificationsCard({ equipment }: { equipment: EquipmentDetail }) {
         )}
         {equipment.permissions.certify ? (
           <form
-            className="space-y-3 rounded-lg border border-line bg-canvas p-3"
+            className="space-y-4 bg-canvas p-4 sm:p-5"
             onSubmit={(event: FormEvent) => {
               event.preventDefault();
               if (member) {
@@ -422,7 +431,6 @@ function MaintenanceCard({ equipment }: { equipment: EquipmentDetail }) {
   const format = useFormatter();
   const day = useDay();
   const queryClient = useQueryClient();
-  const workId = useId();
   const [open, setOpen] = useState(false);
   const [date, setDate] = useState("");
   const [work, setWork] = useState("");
@@ -449,6 +457,7 @@ function MaintenanceCard({ equipment }: { equipment: EquipmentDetail }) {
 
   return (
     <Card
+      flush
       title={t("maintenanceTitle")}
       action={
         equipment.permissions.manage && !open ? (
@@ -459,10 +468,10 @@ function MaintenanceCard({ equipment }: { equipment: EquipmentDetail }) {
         ) : null
       }
     >
-      <div className="space-y-4">
+      <div className="divide-y divide-line">
         {open ? (
           <form
-            className="space-y-3 rounded-lg border border-line bg-canvas p-3"
+            className="space-y-4 bg-canvas p-4 sm:p-5"
             onSubmit={(event: FormEvent) => {
               event.preventDefault();
               if (work.trim()) {
@@ -502,19 +511,14 @@ function MaintenanceCard({ equipment }: { equipment: EquipmentDetail }) {
                 </SelectField>
               ) : null}
             </div>
-            <div className="space-y-1.5">
-              <label htmlFor={workId} className="block text-xs font-semibold tracking-widest text-muted uppercase">
-                {t("maintenanceWork")}
-              </label>
-              <textarea
-                id={workId}
-                rows={2}
-                required
-                value={work}
-                onChange={(event) => setWork(event.target.value)}
-                className={textareaClass}
-              />
-            </div>
+            <TextArea
+              label={t("maintenanceWork")}
+              rows={2}
+              dir="auto"
+              required
+              value={work}
+              onChange={(event) => setWork(event.target.value)}
+            />
             <div className="flex flex-wrap gap-2">
               <Button type="submit" size="sm" disabled={!work.trim()} loading={save.isPending}>
                 {t("saveMaintenance")}
@@ -526,11 +530,11 @@ function MaintenanceCard({ equipment }: { equipment: EquipmentDetail }) {
           </form>
         ) : null}
         {equipment.maintenance.length === 0 ? (
-          <p className="text-sm text-muted">{t("noMaintenance")}</p>
+          <p className="px-4 py-4 text-sm text-muted sm:px-5">{t("noMaintenance")}</p>
         ) : (
           <ul className="divide-y divide-line">
             {equipment.maintenance.map((row) => (
-              <li key={row.id} className="space-y-1 py-2">
+              <li key={row.id} className="space-y-1 px-4 py-3 sm:px-5">
                 <p dir="auto" className="text-sm whitespace-pre-line text-ink">
                   {row.description}
                 </p>
