@@ -2342,6 +2342,19 @@ msgid "Only the stock managers (Operations, the workshop lead) can do this."
 msgstr "لا يمكن القيام بذلك إلا لمسيّري المخزون (العمليات، مسؤول الورشة)."
 
 #: .\apps\inventory\views.py
+msgid "Only the active members can take parts out or put them back."
+msgstr "يمكن للأعضاء النشطين فقط إخراج القطع أو إعادتها."
+
+#: .\apps\inventory\views.py
+msgid "You can only take parts out in your own name."
+msgstr "لا يمكنك إخراج القطع إلا باسمك."
+
+#: .\apps\inventory\views.py
+#, python-format
+msgid "You can put back %(held)s at most: what you took from this line."
+msgstr "يمكنك إعادة %(held)s على الأكثر: ما أخذته من هذا السطر."
+
+#: .\apps\inventory\views.py
 msgid "Stock already there when the line was created."
 msgstr "مخزون موجود عند إنشاء السطر."
 

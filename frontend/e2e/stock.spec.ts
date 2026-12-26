@@ -4,7 +4,8 @@ import { waitForEmail } from "./support/mailbox";
 
 // seed_demo: Mehdi (logistics coordinator) manages the stock; its cable line has 5 coils, threshold 2,
 // and the heat-shrink line is at its threshold. e2e_reset adds Samia, head of Operations, who also
-// manages the stock. Decided with the user on 19/10/2026: exits are recorded by the stock managers.
+// manages the stock. Decided with the user on 26/12/2026: every member takes parts out and puts them back, in
+// their own name only; a stock manager hands them to anyone.
 
 const CABLE = "Câble silicone 2,5 mm² (bobine de 10 m)";
 const SHRINK = "Gaine thermorétractable 6 mm (rouleau)";
@@ -45,7 +46,7 @@ test("a stock manager takes parts out; the other managers are told when it runs 
   ).toBeVisible();
 });
 
-test("every member sees the stock, asks a manager for parts, and can ask for a purchase of a low part", async ({
+test("every member takes parts in their own name, puts them back, and can ask for a purchase of a low part", async ({
   browser,
 }) => {
   const rayan = await pageOf(browser, "rayan");
@@ -53,8 +54,24 @@ test("every member sees the stock, asks a manager for parts, and can ask for a p
   await rayan.getByRole("button", { name: /Sous le seuil/ }).click();
   await rayan.getByRole("link", { name: SHRINK }).click();
   await expect(rayan.getByRole("heading", { level: 1, name: SHRINK })).toBeVisible();
-  await expect(rayan.getByRole("button", { name: "Sortir des pièces" })).toHaveCount(0);
-  await expect(rayan.getByText(/demandez-la à un gestionnaire du stock/)).toBeVisible();
+  // Neither an entry nor a count: only the stock managers. The name of who takes the parts cannot be changed.
+  await expect(rayan.getByText(/Les pièces sortent à votre nom/)).toBeVisible();
+  await expect(rayan.getByRole("button", { name: "Inventaire" })).toHaveCount(0);
+  await rayan.getByRole("button", { name: "Sortir des pièces" }).click();
+  await expect(rayan.getByLabel("Remise à")).toHaveValue(DEMO.rayan.name);
+  await expect(rayan.getByLabel("Remise à")).not.toBeEditable();
+  await rayan.getByLabel("Quantité (disponible : 2)").fill("1");
+  await rayan.getByRole("button", { name: "Enregistrer la sortie" }).click();
+  const latest = rayan
+    .getByRole("heading", { name: "Historique" })
+    .locator("xpath=ancestor::section[1]")
+    .getByRole("listitem")
+    .first();
+  await expect(latest).toContainText(`-1 pièces prises par ${DEMO.rayan.name}`);
+  await rayan.getByRole("button", { name: "Rendre des pièces" }).click();
+  await rayan.getByLabel(/^Quantité rendue/).fill("1");
+  await rayan.getByRole("button", { name: "Enregistrer le retour" }).click();
+  await expect(latest).toContainText(`+1 pièces rendues par ${DEMO.rayan.name}`);
   await rayan.getByRole("link", { name: "Demander l'achat" }).click();
   await expect(rayan.getByRole("heading", { level: 1, name: "Nouvelle demande d'achat" })).toBeVisible();
   await expect(rayan.getByRole("group", { name: "Quelle pièce ?" })).toContainText(SHRINK); // already chosen

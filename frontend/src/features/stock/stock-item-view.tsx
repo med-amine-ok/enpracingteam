@@ -1,7 +1,17 @@
 "use client";
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { ArrowDownToLine, ArrowUpFromLine, ClipboardCheck, MapPin, Pencil, Search, ShoppingCart } from "lucide-react";
+import {
+  ArrowDownToLine,
+  ArrowUpFromLine,
+  ClipboardCheck,
+  Lock,
+  MapPin,
+  Pencil,
+  Search,
+  ShoppingCart,
+  Undo2,
+} from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useParams } from "next/navigation";
 import { useDeferredValue, useState, type FormEvent, type ReactNode } from "react";
@@ -14,17 +24,18 @@ import { PageShell } from "@/components/ui/page-shell";
 import { SelectField } from "@/components/ui/select-field";
 import { TextArea } from "@/components/ui/text-area";
 import { TextField } from "@/components/ui/text-field";
+import { useMe } from "@/features/auth/use-me";
 import { useMembers } from "@/features/members/use-members";
 import { DELIVERABLE_STATUSES, type Deliverable } from "@/features/workflow/api";
 import { useDeliverables } from "@/features/workflow/queries";
 import { Fact } from "@/features/workflow/summary-card";
 import { Link } from "@/i18n/navigation";
 import { errorText } from "@/lib/error-text";
-import { addToStock, changeStockLine, countStock, takeFromStock, type StockItemDetail } from "./api";
+import { addToStock, changeStockLine, countStock, giveBackToStock, takeFromStock, type StockItemDetail } from "./api";
 import { refreshStock, stockKeys, useStockItem, useStockSummary } from "./queries";
 import { MovementList, StockGauge, StockLevelBadge } from "./stock-parts";
 
-type Panel = "take" | "add" | "count" | "edit";
+type Panel = "take" | "giveBack" | "add" | "count" | "edit";
 
 /** A stock line: how many are left, what a manager may record, and its history. */
 export function StockItemView() {
@@ -74,6 +85,8 @@ function Summary({ item }: { item: StockItemDetail }) {
   const summary = useStockSummary();
   const [panel, setPanel] = useState<Panel | null>(null);
   const manage = summary.data?.can_manage ?? false;
+  const canTake = summary.data?.can_take ?? false;
+  const held = item.held_by_viewer;
 
   return (
     <section className="space-y-5">
@@ -115,12 +128,20 @@ function Summary({ item }: { item: StockItemDetail }) {
         <div className="space-y-3 px-4 py-4 sm:px-5">
           {panel === null ? (
             <div className="flex flex-wrap gap-2">
+              {canTake ? (
+                <Button size="sm" onClick={() => setPanel("take")} disabled={item.quantity_available === 0}>
+                  <ArrowUpFromLine className="size-4" aria-hidden="true" />
+                  {t("actions.take")}
+                </Button>
+              ) : null}
+              {canTake && held > 0 ? (
+                <Button variant="secondary" size="sm" onClick={() => setPanel("giveBack")}>
+                  <Undo2 className="size-4 rtl:-scale-x-100" aria-hidden="true" />
+                  {t("actions.giveBack")}
+                </Button>
+              ) : null}
               {manage ? (
                 <>
-                  <Button size="sm" onClick={() => setPanel("take")} disabled={item.quantity_available === 0}>
-                    <ArrowUpFromLine className="size-4" aria-hidden="true" />
-                    {t("actions.take")}
-                  </Button>
                   <Button variant="secondary" size="sm" onClick={() => setPanel("add")}>
                     <ArrowDownToLine className="size-4" aria-hidden="true" />
                     {t("actions.add")}
@@ -144,16 +165,29 @@ function Summary({ item }: { item: StockItemDetail }) {
               </Link>
             </div>
           ) : (
-            <ActionPanel item={item} panel={panel} onClose={() => setPanel(null)} />
+            <ActionPanel item={item} panel={panel} manage={manage} onClose={() => setPanel(null)} />
           )}
-          {summary.data && !manage ? <p className="text-sm text-muted">{t("askManager")}</p> : null}
+          {held > 0 ? <p className="text-sm font-medium text-ink">{t("heldByYou", { count: String(held) })}</p> : null}
+          {summary.data && !manage ? (
+            <p className="text-sm text-muted">{canTake ? t("ownName") : t("askManager")}</p>
+          ) : null}
         </div>
       </div>
     </section>
   );
 }
 
-function ActionPanel({ item, panel, onClose }: { item: StockItemDetail; panel: Panel; onClose: () => void }) {
+function ActionPanel({
+  item,
+  panel,
+  manage,
+  onClose,
+}: {
+  item: StockItemDetail;
+  panel: Panel;
+  manage: boolean;
+  onClose: () => void;
+}) {
   const t = useTranslations("Stock");
   const tErrors = useTranslations("Errors");
   const queryClient = useQueryClient();
@@ -170,7 +204,22 @@ function ActionPanel({ item, panel, onClose }: { item: StockItemDetail; panel: P
 
   switch (panel) {
     case "take":
-      return <TakeForm {...props} onSubmit={(body) => act.mutate(() => takeFromStock(item.id, body))} />;
+      return (
+        <TakeForm {...props} manage={manage} onSubmit={(body) => act.mutate(() => takeFromStock(item.id, body))} />
+      );
+    case "giveBack":
+      return (
+        <QuantityForm
+          {...props}
+          title={t("panels.giveBackTitle")}
+          quantityLabel={t("panels.giveBackQuantity", { held: String(item.held_by_viewer) })}
+          notesLabel={t("panels.notes")}
+          confirm={t("panels.giveBackConfirm")}
+          max={item.held_by_viewer}
+          notesOptional
+          onSubmit={(quantity, notes) => act.mutate(() => giveBackToStock(item.id, { quantity, notes }))}
+        />
+      );
     case "add":
       return (
         <QuantityForm
@@ -256,16 +305,49 @@ function PanelButtons({
   );
 }
 
-/** An exit, recorded by a manager: how many, for which deliverable, handed to whom. */
+/** Who receives the parts: any member, chosen by a stock manager. */
+function HandedToSelect({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+  const t = useTranslations("Stock");
+  const members = useMembers();
+  return (
+    <SelectField label={t("panels.handedTo")} value={value} onChange={(event) => onChange(event.target.value)}>
+      <option value="">{t("panels.nobody")}</option>
+      {members.data
+        ?.filter((member) => member.status !== "alumni")
+        .map((member) => (
+          <option key={member.id} value={member.id}>
+            {member.first_name} {member.last_name}
+          </option>
+        ))}
+    </SelectField>
+  );
+}
+
+/** Who receives the parts for everyone else: themselves, which they cannot change (the API refuses it too). */
+function HandedToMe() {
+  const t = useTranslations("Stock");
+  const me = useMe();
+  return (
+    <TextField
+      label={t("panels.handedTo")}
+      icon={<Lock />}
+      readOnly
+      value={me.data ? `${me.data.first_name} ${me.data.last_name}` : ""}
+      className="cursor-default bg-canvas"
+    />
+  );
+}
+
+/** An exit: how many, for which deliverable, and to whom (themselves, unless they manage the stock). */
 function TakeForm({
   item,
+  manage,
   pending,
   error,
   onClose,
   onSubmit,
-}: FormProps & { onSubmit: (body: Parameters<typeof takeFromStock>[1]) => void }) {
+}: FormProps & { manage: boolean; onSubmit: (body: Parameters<typeof takeFromStock>[1]) => void }) {
   const t = useTranslations("Stock");
-  const members = useMembers();
   const [quantity, setQuantity] = useState("1");
   const [deliverable, setDeliverable] = useState<Deliverable | null>(null);
   const [handedTo, setHandedTo] = useState("");
@@ -279,7 +361,8 @@ function TakeForm({
       onSubmit({
         quantity: count,
         deliverable_id: deliverable?.id ?? null,
-        handed_to_id: handedTo ? Number(handedTo) : null,
+        // Anyone but a manager takes the parts themselves: the API writes their name.
+        ...(manage ? { handed_to_id: handedTo ? Number(handedTo) : null } : {}),
         notes: notes.trim(),
       });
     }
@@ -299,20 +382,7 @@ function TakeForm({
           onChange={(event) => setQuantity(event.target.value)}
           autoFocus
         />
-        <SelectField
-          label={t("panels.handedTo")}
-          value={handedTo}
-          onChange={(event) => setHandedTo(event.target.value)}
-        >
-          <option value="">{t("panels.nobody")}</option>
-          {members.data
-            ?.filter((member) => member.status !== "alumni")
-            .map((member) => (
-              <option key={member.id} value={member.id}>
-                {member.first_name} {member.last_name}
-              </option>
-            ))}
-        </SelectField>
+        {manage ? <HandedToSelect value={handedTo} onChange={setHandedTo} /> : <HandedToMe />}
       </div>
       <DeliverablePicker deliverable={deliverable} onChange={setDeliverable} />
       <TextArea
@@ -410,10 +480,13 @@ type QuantityFormProps = FormProps & {
   allowZero?: boolean;
   /** Shows the difference with the stock (a count). */
   difference?: boolean;
+  /** No more than this (parts put back). */
+  max?: number;
+  notesOptional?: boolean;
   onSubmit: (quantity: number, notes: string) => void;
 };
 
-/** A manual entry or a count: a number and why (required). */
+/** A manual entry, a count or a return: a number and why (required, except for a return). */
 function QuantityForm({
   item,
   pending,
@@ -425,13 +498,21 @@ function QuantityForm({
   confirm,
   allowZero = false,
   difference = false,
+  max,
+  notesOptional = false,
   onSubmit,
 }: QuantityFormProps) {
   const t = useTranslations("Stock");
   const [quantity, setQuantity] = useState("");
   const [notes, setNotes] = useState("");
   const count = Number(quantity);
-  const valid = quantity !== "" && Number.isInteger(count) && count >= (allowZero ? 0 : 1) && notes.trim().length > 0;
+  const tooMany = max !== undefined && count > max;
+  const valid =
+    quantity !== "" &&
+    Number.isInteger(count) &&
+    count >= (allowZero ? 0 : 1) &&
+    !tooMany &&
+    (notesOptional || notes.trim().length > 0);
   const gap = count - item.quantity_available;
 
   function submit(event: FormEvent) {
@@ -448,6 +529,7 @@ function QuantityForm({
           label={quantityLabel}
           type="number"
           min={allowZero ? 0 : 1}
+          max={max}
           step={1}
           inputMode="numeric"
           value={quantity}
@@ -466,10 +548,11 @@ function QuantityForm({
         label={notesLabel}
         rows={2}
         dir="auto"
-        required
+        required={!notesOptional}
         value={notes}
         onChange={(event) => setNotes(event.target.value)}
       />
+      {tooMany ? <p className="text-sm text-racing-strong">{t("panels.tooMany", { available: String(max) })}</p> : null}
       {error}
       <PanelButtons confirm={confirm} pending={pending} disabled={!valid} onClose={onClose} />
     </PanelFrame>

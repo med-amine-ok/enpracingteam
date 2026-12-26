@@ -3,6 +3,8 @@
 Who may do what with the stock (knowledge base: PROJECTS/ERP/stock_design.md + Global RBAC Hardening).
 
 Every logged-in member sees the stock: its lines, their places, their history.
+Every active member takes parts out and puts them back, in their own name only (decided on 26/12/2026): never for
+someone else, dated of the moment, and no more put back than they still have. Not the alumni nor those on leave.
 Stock managers = System Administrators and active holders of `RoleCapability.INVENTORY_MANAGE`
 (Operations staff + Manufacturing & Workshop Lead).
 """
@@ -45,8 +47,12 @@ class StockAccess:
         return self._manager
 
     def can_manage(self):
-        """Create lines, change places and thresholds, record entries, exits and counts."""
+        """Create lines, change places and thresholds, record entries, exits for anyone and counts."""
         return self.is_admin or self.is_manager
+
+    def can_take(self):
+        """Take parts out, and put them back: for anyone as a manager, else in one's own name."""
+        return self.ctx.is_operational or self.can_manage()
 
 
 def stock_access_for(request):

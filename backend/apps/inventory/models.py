@@ -67,7 +67,8 @@ class StockMovement(models.Model):
     moved_by = models.ForeignKey(
         "members.Member", on_delete=models.PROTECT, related_name="stock_movements", verbose_name=_("moved by")
     )
-    # Who received the parts of an exit (a stock manager records it for them, like a storekeeper).
+    # Who received the parts of an exit: chosen by a stock manager, else the member who takes them. On an entry:
+    # the member who puts back parts they had taken (movements.give_back).
     handed_to = models.ForeignKey(
         "members.Member", null=True, blank=True,
         on_delete=models.SET_NULL, related_name="stock_received", verbose_name=_("handed to"),

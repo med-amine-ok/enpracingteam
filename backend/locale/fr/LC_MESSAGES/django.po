@@ -2394,6 +2394,19 @@ msgstr ""
 "faire."
 
 #: .\apps\inventory\views.py
+msgid "Only the active members can take parts out or put them back."
+msgstr "Seuls les membres actifs peuvent sortir des pièces ou les rendre."
+
+#: .\apps\inventory\views.py
+msgid "You can only take parts out in your own name."
+msgstr "Vous ne pouvez sortir des pièces qu'à votre nom."
+
+#: .\apps\inventory\views.py
+#, python-format
+msgid "You can put back %(held)s at most: what you took from this line."
+msgstr "Vous pouvez en rendre %(held)s au maximum : ce que vous avez pris sur cette ligne."
+
+#: .\apps\inventory\views.py
 msgid "Stock already there when the line was created."
 msgstr "Stock déjà présent à la création de la ligne."
 

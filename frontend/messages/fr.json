@@ -1119,7 +1119,7 @@
   },
   "Stock": {
     "title": "Stock",
-    "intro": "Où sont les pièces et combien il en reste. Les gestionnaires (Opérations, chef d'atelier) enregistrent les entrées, les sorties et les inventaires.",
+    "intro": "Où sont les pièces et combien il en reste. Chaque membre sort et rend des pièces à son nom. Les gestionnaires (Opérations, chef d'atelier) enregistrent les entrées et les inventaires.",
     "sections": "Rubriques du stock",
     "tabs": {
       "lines": "Lignes de stock",
@@ -1144,9 +1144,12 @@
       "empty": "Épuisé",
       "low": "Bas"
     },
+    "ownName": "Les pièces sortent à votre nom. Pour une entrée ou une erreur, adressez-vous à un gestionnaire du stock (Opérations, chef d'atelier).",
+    "heldByYou": "Prises par vous et pas encore rendues : {count}.",
     "askManager": "Pour prendre une pièce, demandez-la à un gestionnaire du stock (Opérations, chef d'atelier) : c'est lui qui enregistre la sortie.",
     "actions": {
       "take": "Sortir des pièces",
+      "giveBack": "Rendre des pièces",
       "add": "Entrée",
       "count": "Inventaire",
       "edit": "Modifier",
@@ -1156,6 +1159,8 @@
       "title": "Historique",
       "empty": "Aucun mouvement pour l'instant.",
       "take": "sortie enregistrée par <who>{actor}</who>",
+      "taken": "pièces prises par <who>{actor}</who>",
+      "returned": "pièces rendues par <who>{actor}</who>",
       "add": "entrée enregistrée par <who>{actor}</who>",
       "count": "inventaire par <who>{actor}</who>",
       "handedTo": "remise à <who>{name}</who>",
@@ -1175,6 +1180,9 @@
       "deliverable": "Livrable (facultatif)",
       "deliverablePlaceholder": "Code ou titre du livrable (2 caractères au moins)",
       "noDeliverable": "Aucun livrable trouvé.",
+      "giveBackTitle": "Rendre des pièces",
+      "giveBackQuantity": "Quantité rendue (à rendre : {held})",
+      "giveBackConfirm": "Enregistrer le retour",
       "addTitle": "Entrée manuelle",
       "quantity": "Quantité",
       "addNotes": "D'où viennent les pièces ?",

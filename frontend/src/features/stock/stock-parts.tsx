@@ -106,7 +106,18 @@ function MovementItem({
   const { icon: Icon, tone } = KINDS[movement.movement_type];
   const who = `${movement.moved_by.first_name} ${movement.moved_by.last_name}`;
   const name = (chunks: ReactNode) => <bdi className="font-medium text-ink">{chunks}</bdi>;
-  const kind = movement.movement_type === "adjustment" ? "count" : movement.movement_type === "out" ? "take" : "add";
+  // Taken or put back by the member themselves, or recorded by a manager.
+  const ownParts = movement.handed_to?.id === movement.moved_by.id;
+  const kind =
+    movement.movement_type === "adjustment"
+      ? "count"
+      : movement.movement_type === "out"
+        ? ownParts
+          ? "taken"
+          : "take"
+        : movement.handed_to
+          ? "returned"
+          : "add";
   return (
     <li className="grid grid-cols-[2rem_3.25rem_minmax(0,1fr)] items-start gap-x-3 gap-y-1 px-4 py-3.5 sm:px-5 @3xl:grid-cols-[2rem_3.75rem_minmax(0,1fr)_auto]">
       <span className={cn("grid size-8 place-items-center rounded-full", tone)} aria-hidden="true">
@@ -126,7 +137,7 @@ function MovementItem({
             </Link>
           ) : null}{" "}
           {t.rich(`history.${kind}`, { who: name, actor: who })}
-          {movement.handed_to ? (
+          {movement.handed_to && kind === "take" ? (
             <>
               {" "}
               ·{" "}

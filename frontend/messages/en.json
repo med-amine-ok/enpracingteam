@@ -1119,7 +1119,7 @@
   },
   "Stock": {
     "title": "Stock",
-    "intro": "Where the parts are and how many are left. The stock managers (Operations, the workshop lead) record the entries, the exits and the counts.",
+    "intro": "Where the parts are and how many are left. Every member takes parts out and puts them back in their own name. The stock managers (Operations, the workshop lead) record the entries and the counts.",
     "sections": "Stock sections",
     "tabs": {
       "lines": "Stock lines",
@@ -1144,9 +1144,12 @@
       "empty": "Out of stock",
       "low": "Low"
     },
+    "ownName": "Parts are taken out in your name. For an entry or a mistake, ask a stock manager (Operations, the workshop lead).",
+    "heldByYou": "Taken by you and not put back yet: {count}.",
     "askManager": "To take a part, ask a stock manager (Operations, the workshop lead): they record the exit.",
     "actions": {
       "take": "Take parts out",
+      "giveBack": "Put parts back",
       "add": "Entry",
       "count": "Count",
       "edit": "Edit",
@@ -1156,6 +1159,8 @@
       "title": "History",
       "empty": "No movement yet.",
       "take": "exit recorded by <who>{actor}</who>",
+      "taken": "parts taken by <who>{actor}</who>",
+      "returned": "parts put back by <who>{actor}</who>",
       "add": "entry recorded by <who>{actor}</who>",
       "count": "count by <who>{actor}</who>",
       "handedTo": "handed to <who>{name}</who>",
@@ -1175,6 +1180,9 @@
       "deliverable": "Deliverable (optional)",
       "deliverablePlaceholder": "Code or title of the deliverable (at least 2 characters)",
       "noDeliverable": "No deliverable found.",
+      "giveBackTitle": "Put parts back",
+      "giveBackQuantity": "Quantity put back (you have: {held})",
+      "giveBackConfirm": "Record the return",
       "addTitle": "Manual entry",
       "quantity": "Quantity",
       "addNotes": "Where do the parts come from?",

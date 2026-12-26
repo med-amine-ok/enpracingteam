@@ -1816,6 +1816,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/inventory/items/{id}/give-back/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Put back parts the viewer took from this line, in their own name */
+        post: operations["inventory_items_give_back_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/inventory/items/{id}/take/": {
         parameters: {
             query?: never;
@@ -1825,7 +1842,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Take parts out (stock managers): for a deliverable, handed to a member */
+        /** Take parts out, for a deliverable: in one's own name, or handed to any member (stock managers) */
         post: operations["inventory_items_take_create"];
         delete?: never;
         options?: never;
@@ -1840,7 +1857,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** How many lines, how many low, and whether the viewer manages the stock */
+        /** How many lines, how many low, and what the viewer may do with the stock */
         get: operations["inventory_items_summary_retrieve"];
         put?: never;
         post?: never;
@@ -12163,6 +12180,11 @@ export interface components {
             /** @description How many were counted. */
             counted: number;
         };
+        /** @description Parts the viewer took and puts back: how many, and a word about them (optional). */
+        StockGiveBackRequest: {
+            quantity: number;
+            notes?: string;
+        };
         /** @description A stock line as listed: the part, its place, how many are left. */
         StockItem: {
             readonly id: number;
@@ -12218,6 +12240,8 @@ export interface components {
             readonly last_moved_at: string | null;
             /** Format: date-time */
             readonly updated_at: string;
+            /** @description How many parts of this line the viewer took and has not put back. */
+            readonly held_by_viewer: number;
             readonly movements: components["schemas"]["StockMovement"][];
         };
         /** @description A stock line inside a movement of the journal: its part and its place. */
@@ -12241,6 +12265,7 @@ export interface components {
              * Format: date-time
              */
             readonly moved_at: string;
+            /** @description Who received the parts; on an entry, who put them back. */
             readonly handed_to: components["schemas"]["MemberSummary"] | null;
             readonly deliverable: components["schemas"]["DeliverableSummary"] | null;
             /** @description The purchase request whose order brought the parts in. */
@@ -12263,8 +12288,13 @@ export interface components {
             low: number;
             /** @description The viewer manages the stock. */
             can_manage: boolean;
+            /** @description The viewer may take parts out, in their own name at least. */
+            can_take: boolean;
         };
-        /** @description An exit, recorded by a stock manager: how many, for which deliverable, handed to whom (optional). */
+        /**
+         * @description An exit: how many, for which deliverable (optional). A stock manager says to whom the parts are handed;
+         *     for anyone else they are always handed to themselves, now.
+         */
         StockTakeRequest: {
             /**
              * Format: date-time
@@ -12275,6 +12305,7 @@ export interface components {
             quantity: number;
             /** @description An official one: neither cancelled nor only proposed. */
             deliverable_id?: number | null;
+            /** @description Stock managers only: for anyone else, the viewer. */
             handed_to_id?: number | null;
         };
         /**
@@ -16901,6 +16932,34 @@ export interface operations {
                 "application/json": components["schemas"]["StockCountRequest"];
                 "application/x-www-form-urlencoded": components["schemas"]["StockCountRequest"];
                 "multipart/form-data": components["schemas"]["StockCountRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockItemDetail"];
+                };
+            };
+        };
+    };
+    inventory_items_give_back_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this stock item. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StockGiveBackRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["StockGiveBackRequest"];
+                "multipart/form-data": components["schemas"]["StockGiveBackRequest"];
             };
         };
         responses: {

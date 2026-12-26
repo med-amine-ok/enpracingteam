@@ -380,6 +380,7 @@ export function stockItem(id: number, partName: string, overrides: Partial<Stock
     is_low: false,
     last_moved_at: "2026-10-18T09:00:00Z",
     updated_at: "2026-10-18T09:00:00Z",
+    held_by_viewer: 0,
     movements: [stockMovement(1, { stock_item: { id, part: partName, unit: "pcs", location: "Atelier — bac A3" } })],
     ...overrides,
   };

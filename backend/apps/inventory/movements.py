@@ -7,6 +7,7 @@ for the rest. When an exit or a count brings a line to its threshold or below, t
 are told (once, when it crosses).
 """
 
+from django.db.models import Sum
 from django.utils import timezone
 
 from apps.communication import notify
@@ -20,6 +21,14 @@ class NotEnoughStock(Exception):
     def __init__(self, available):
         super().__init__(available)
         self.available = available
+
+
+class NotHeld(Exception):
+    """More parts put back than the member still has from this line."""
+
+    def __init__(self, held):
+        super().__init__(held)
+        self.held = held
 
 
 def change_of(movement_type, quantity):
@@ -50,6 +59,25 @@ def record(item, movement_type, quantity, *, by, moved_at=None, notes="", delive
     if not is_low(before, line.min_threshold) and is_low(after, line.min_threshold):
         notify.stock_low(line, by)
     return movement
+
+
+def held_by(item, member):
+    """How many parts of this line the member still has: those handed to them, less those they put back."""
+    totals = dict(
+        StockMovement.objects.filter(stock_item=item, handed_to=member, movement_type__in=(Type.OUT, Type.IN))
+        .order_by().values_list("movement_type").annotate(total=Sum("quantity"))
+    )
+    return max(0, totals.get(Type.OUT, 0) - totals.get(Type.IN, 0))
+
+
+def give_back(item, member, quantity, *, notes=""):
+    """The member puts back parts they took from this line: an entry in their name (inside a transaction)."""
+    # Locked before counting: the same parts put back twice at once would otherwise both be accepted.
+    StockItem.objects.select_for_update().get(pk=item.pk)
+    held = held_by(item, member)
+    if quantity > held:
+        raise NotHeld(held)
+    return record(item, Type.IN, quantity, by=member, handed_to=member, notes=notes)
 
 
 def line_for(part, location=""):

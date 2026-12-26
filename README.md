@@ -341,9 +341,9 @@ sequenceDiagram
 - `GET /api/purchasing/suppliers/`: Suppliers (their contacts: Operations, club admins and unit leaders only); `POST /api/purchasing/suppliers/` and `PATCH /api/purchasing/suppliers/<id>/`: Operations.
 - `GET /api/purchasing/parts/`: Parts already known (`search`); `GET /api/purchasing/parts/<id>/`: one of them; `GET /api/purchasing/shipping-addresses/`: Operations only.
 - `GET /api/inventory/items/`: Stock lines, the low ones first (filters `search`, `low`, `category`, `part`); `POST /api/inventory/items/`: a new line with the stock already there (stock managers).
-- `GET /api/inventory/items/summary/`: How many lines, how many at their threshold or below, and whether the viewer manages the stock.
+- `GET /api/inventory/items/summary/`: How many lines, how many at their threshold or below, and whether the viewer manages the stock or may take parts out.
 - `GET /api/inventory/items/<id>/`: A line with its latest movements; `PATCH /api/inventory/items/<id>/`: its place and threshold (stock managers).
-- `POST /api/inventory/items/<id>/take/`: Take parts out, for a deliverable, handed to a member; `POST /api/inventory/items/<id>/add/`: a manual entry, with where it comes from; `POST /api/inventory/items/<id>/count/`: a count, the difference becomes an adjustment (stock managers).
+- `POST /api/inventory/items/<id>/take/`: Take parts out, for a deliverable, in one's own name (a stock manager: handed to any member); `POST /api/inventory/items/<id>/give-back/`: put back parts the viewer took; `POST /api/inventory/items/<id>/add/`: a manual entry, with where it comes from; `POST /api/inventory/items/<id>/count/`: a count, the difference becomes an adjustment (stock managers).
 - `GET /api/inventory/movements/`: The stock journal, the latest first (filters `item`, `deliverable`, `type`, `mine`).
 - `GET /api/health/`: System health check endpoint.
 
@@ -361,7 +361,7 @@ project manager), then by the head of Operations & Partnerships, before Operatio
 step is kept in its history, and the parts enter the stock when they are received. The rights are
 in `backend/apps/purchasing/access.py`, the steps in `backend/apps/purchasing/workflow.py`.
 
-Stock (decided on 19/10/2026): every member sees the stock; the stock managers — Operations (the head of Operations & Partnerships and its logistics coordinators), the Manufacturing & Workshop Lead and the club admins — record the entries, the exits (like a storekeeper: members ask, a manager records) and the counts. Every change of a quantity goes through `backend/apps/inventory/movements.py`, so the quantity always equals the sum of the movements; the parts of a received order enter the stock there too. When a line reaches its threshold, the stock managers are told (ERP and e-mail). The rights are in `backend/apps/inventory/access.py`.
+Stock (decided on 19/10/2026, exits on 26/12/2026): every member sees the stock; every active member takes parts out and puts them back in their own name only, and never puts back more than they still have from the line; the stock managers — Operations (the head of Operations & Partnerships and its logistics coordinators), the Manufacturing & Workshop Lead and the club admins — record the entries, the counts and the exits handed to anyone. Every change of a quantity goes through `backend/apps/inventory/movements.py`, so the quantity always equals the sum of the movements; the parts of a received order enter the stock there too. When a line reaches its threshold, the stock managers are told (ERP and e-mail). The rights are in `backend/apps/inventory/access.py`.
 - `GET /api/docs/`: Interactive API documentation (Swagger), staff only: log into `/admin/` first. The raw OpenAPI schema is at `/api/schema/`.
 
 > These paths are checked by the test `ReadmeEndpointsTests`: if you rename a route, update this list.

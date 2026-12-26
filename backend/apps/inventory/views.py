@@ -14,7 +14,8 @@ from . import movements
 from .access import stock_access_for
 from .models import StockItem, StockMovement, StockMovementType as Type
 from .serializers import (
-    StockAddSerializer, StockCountSerializer, StockItemChangeSerializer, StockItemCreateSerializer, StockItemDetailSerializer,
+    StockAddSerializer, StockCountSerializer, StockGiveBackSerializer, StockItemChangeSerializer,
+    StockItemCreateSerializer, StockItemDetailSerializer,
     StockItemSerializer, StockMovementSerializer, StockSummarySerializer, StockTakeSerializer,
 )
 
@@ -29,6 +30,11 @@ MOVEMENT_RELATIONS = (
 def require_manager(request):
     if not stock_access_for(request).can_manage():
         raise PermissionDenied(_("Only the stock managers (Operations, the workshop lead) can do this."))
+
+
+def require_taker(request):
+    if not stock_access_for(request).can_take():
+        raise PermissionDenied(_("Only the active members can take parts out or put them back."))
 
 
 def integer(params, name):
@@ -86,6 +92,7 @@ class StockItemViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewset
 
     def detail_response(self, item, status=200):
         fresh = self.base_queryset().get(pk=item.pk)
+        fresh.held_by_viewer = movements.held_by(fresh, self.request.user)
         fresh.recent_movements = list(
             fresh.movements.select_related(*MOVEMENT_RELATIONS).order_by("-moved_at", "-id")[:RECENT_MOVEMENTS]
         )
@@ -132,9 +139,9 @@ class StockItemViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewset
                 notify.stock_low(item, request.user)
         return self.detail_response(item)
 
-    def moved(self, request, pk, serializer_class, make):
-        """Validates the body, then records the movement `make(item, data)` returns, as a manager."""
-        require_manager(request)
+    def moved(self, request, pk, serializer_class, make, check=require_manager):
+        """Checks the right (a manager's by default) and the body, then records the movement of `make(item, data)`."""
+        check(request)
         serializer = serializer_class(data=request.data, context=self.get_serializer_context())
         serializer.is_valid(raise_exception=True)
         item = self.get_object()
@@ -144,17 +151,38 @@ class StockItemViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewset
             except movements.NotEnoughStock as short:
                 message = _("Only %(available)s left in stock.") % {"available": short.available}
                 raise ValidationError({"quantity": [message]}) from None
+            except movements.NotHeld as short:
+                message = _("You can put back %(held)s at most: what you took from this line.") % {"held": short.held}
+                raise ValidationError({"quantity": [message]}) from None
         return self.detail_response(item)
 
-    @extend_schema(summary="Take parts out (stock managers): for a deliverable, handed to a member", request=StockTakeSerializer,
-                   responses=StockItemDetailSerializer)
+    @extend_schema(
+        summary="Take parts out, for a deliverable: in one's own name, or handed to any member (stock managers)",
+        request=StockTakeSerializer, responses=StockItemDetailSerializer,
+    )
     @action(detail=True, methods=["post"])
     def take(self, request, pk=None):
-        return self.moved(request, pk, StockTakeSerializer, lambda item, data: movements.record(
-            item, Type.OUT, data["quantity"], by=request.user, moved_at=data.get("moved_at"),
-            notes=data.get("notes", ""), deliverable=data.get("deliverable"),
-            handed_to=data.get("handed_to"),
-        ))
+        def record(item, data):
+            handed_to, moved_at = data.get("handed_to"), data.get("moved_at")
+            if not stock_access_for(request).can_manage():
+                # Whatever the page sends: in the member's own name, and now.
+                if handed_to is not None and handed_to != request.user:
+                    raise ValidationError({"handed_to_id": [_("You can only take parts out in your own name.")]})
+                handed_to, moved_at = request.user, None
+            movements.record(
+                item, Type.OUT, data["quantity"], by=request.user, moved_at=moved_at, notes=data.get("notes", ""),
+                deliverable=data.get("deliverable"), handed_to=handed_to,
+            )
+
+        return self.moved(request, pk, StockTakeSerializer, record, check=require_taker)
+
+    @extend_schema(summary="Put back parts the viewer took from this line, in their own name",
+                   request=StockGiveBackSerializer, responses=StockItemDetailSerializer)
+    @action(detail=True, methods=["post"], url_path="give-back")
+    def give_back(self, request, pk=None):
+        return self.moved(request, pk, StockGiveBackSerializer, lambda item, data: movements.give_back(
+            item, request.user, data["quantity"], notes=data.get("notes", ""),
+        ), check=require_taker)
 
     @extend_schema(summary="Put parts in by hand, saying where they come from (stock managers)",
                    request=StockAddSerializer, responses=StockItemDetailSerializer)
@@ -178,7 +206,7 @@ class StockItemViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewset
 
         return self.moved(request, pk, StockCountSerializer, adjust)
 
-    @extend_schema(summary="How many lines, how many low, and whether the viewer manages the stock",
+    @extend_schema(summary="How many lines, how many low, and what the viewer may do with the stock",
                    responses=StockSummarySerializer)
     @action(detail=False, methods=["get"])
     def summary(self, request):
@@ -187,6 +215,7 @@ class StockItemViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewset
             "lines": items.count(),
             "low": items.filter(quantity_available__lte=F("min_threshold")).count(),
             "can_manage": stock_access_for(request).can_manage(),
+            "can_take": stock_access_for(request).can_take(),
         })
 
 
