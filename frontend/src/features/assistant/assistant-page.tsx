@@ -1,21 +1,30 @@
 "use client";
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Bot, FileStack, LoaderCircle, MessageSquarePlus, MessagesSquare, Send, Trash2 } from "lucide-react";
+import {
+  Bot,
+  ChevronDown,
+  FileStack,
+  FileText,
+  LoaderCircle,
+  MessageSquarePlus,
+  MessagesSquare,
+  Send,
+  Trash2,
+} from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useId, useState, type FormEvent, type KeyboardEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { LinesPlaceholder } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
+import { PageShell } from "@/components/ui/page-shell";
 import { PageTabs } from "@/components/ui/page-tabs";
+import { TextArea } from "@/components/ui/text-area";
 import { errorText } from "@/lib/error-text";
 import { cn } from "@/lib/utils";
 import { askAssistant, deleteConversation, type Citation, type Message } from "./api";
 import { assistantKeys, refreshAssistant, useAssistantRights, useConversation, useConversations } from "./queries";
-
-export const textareaClass =
-  "w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink shadow-xs focus:border-navy focus:ring-3 focus:ring-navy/10 focus:outline-none";
 
 /** "2026-2027": a season, from the year it starts. */
 export function seasonName(season: number) {
@@ -44,6 +53,9 @@ export function AssistantPage() {
   const rights = useAssistantRights();
   const conversations = useConversations();
   const [selected, setSelected] = useState<number | null>(null);
+  // On a phone, the earlier conversations stay folded: the discussion comes first.
+  const [listOpen, setListOpen] = useState(false);
+  const listId = useId();
   const conversation = useConversation(selected);
   const remove = useMutation({
     mutationFn: (id: number) => deleteConversation(id),
@@ -56,52 +68,99 @@ export function AssistantPage() {
   });
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6">
+    // On a large screen the page is as high as the window: the discussion scrolls inside itself, and the question's
+    // field never leaves the view.
+    <PageShell className="lg:flex lg:h-[max(38rem,calc(100dvh-7.75rem))] lg:flex-col">
       <PageHeader eyebrow={tShell("groups.execution")} title={t("title")} description={t("intro")} />
       <AssistantTabs current="chat" />
       {rights.data && !rights.data.ready ? <Alert tone="info">{t("noSourcesYet")}</Alert> : null}
-      <div className="grid gap-6 lg:grid-cols-[18rem_minmax(0,1fr)]">
-        <aside className="space-y-3">
-          <Button variant="secondary" className="w-full" onClick={() => setSelected(null)}>
-            <MessageSquarePlus className="size-4" aria-hidden="true" />
-            {t("newConversation")}
-          </Button>
-          <h2 className="px-1 text-xs font-semibold tracking-wide text-muted uppercase">{t("history")}</h2>
-          {conversations.isError ? (
-            <Alert tone="error">{errorText(conversations.error, tErrors)}</Alert>
-          ) : !conversations.data ? (
-            <LinesPlaceholder lines={3} />
-          ) : conversations.data.length === 0 ? (
-            <p className="px-1 text-sm text-muted">{t("noConversations")}</p>
-          ) : (
-            <ul className="space-y-1">
-              {conversations.data.map((item) => (
-                <li key={item.id} className="group flex items-center gap-1">
-                  <button
-                    type="button"
-                    onClick={() => setSelected(item.id)}
-                    aria-current={item.id === selected ? "true" : undefined}
+      <div className="grid gap-4 lg:min-h-0 lg:flex-1 lg:grid-cols-[17rem_minmax(0,1fr)] lg:gap-5">
+        <aside className="flex flex-col overflow-hidden rounded-lg border border-line bg-surface shadow-card lg:min-h-0">
+          <div className="flex flex-wrap gap-2 p-3 lg:p-4">
+            <Button
+              variant="secondary"
+              className="flex-1 lg:w-full"
+              onClick={() => {
+                setSelected(null);
+                setListOpen(false);
+              }}
+            >
+              <MessageSquarePlus className="size-4" aria-hidden="true" />
+              {t("newConversation")}
+            </Button>
+            <Button
+              variant="ghost"
+              className="lg:hidden"
+              aria-expanded={listOpen}
+              aria-controls={listId}
+              onClick={() => setListOpen((open) => !open)}
+            >
+              {t("history")}
+              <ChevronDown className={cn("size-4 transition-transform", listOpen && "rotate-180")} aria-hidden="true" />
+            </Button>
+          </div>
+          <div
+            id={listId}
+            className={cn(
+              "border-t border-line max-lg:max-h-72 max-lg:overflow-y-auto lg:flex lg:min-h-0 lg:flex-1 lg:flex-col",
+              !listOpen && "max-lg:hidden",
+            )}
+          >
+            <h2 className="eyebrow px-4 pt-3.5 pb-2 max-lg:sr-only">{t("history")}</h2>
+            {conversations.isError ? (
+              <div className="p-4">
+                <Alert tone="error">{errorText(conversations.error, tErrors)}</Alert>
+              </div>
+            ) : !conversations.data ? (
+              <div className="p-4">
+                <LinesPlaceholder lines={3} />
+              </div>
+            ) : conversations.data.length === 0 ? (
+              <p className="px-4 py-3 text-sm text-muted">{t("noConversations")}</p>
+            ) : (
+              <ul className="divide-y divide-line border-line lg:min-h-0 lg:overflow-y-auto lg:border-y">
+                {conversations.data.map((item) => (
+                  <li
+                    key={item.id}
                     className={cn(
-                      "min-w-0 flex-1 truncate rounded-lg px-3 py-2 text-start text-sm",
-                      item.id === selected ? "bg-navy text-white" : "text-ink hover:bg-canvas",
+                      "relative flex items-center gap-1 pe-2 transition-colors",
+                      item.id === selected
+                        ? "bg-canvas before:absolute before:inset-y-0 before:start-0 before:w-1 before:bg-racing"
+                        : "hover:bg-canvas",
                     )}
                   >
-                    <bdi>{item.title}</bdi>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => remove.mutate(item.id)}
-                    aria-label={t("deleteConversation", { title: item.title })}
-                    className="rounded-lg p-2 text-muted hover:bg-canvas hover:text-racing"
-                  >
-                    <Trash2 className="size-4" aria-hidden="true" />
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelected(item.id);
+                        setListOpen(false);
+                      }}
+                      aria-current={item.id === selected ? "true" : undefined}
+                      className={cn(
+                        "min-w-0 flex-1 py-2.5 ps-4 pe-1 text-start text-sm focus-visible:-outline-offset-2",
+                        item.id === selected ? "font-semibold text-navy" : "text-ink",
+                      )}
+                    >
+                      <bdi className="line-clamp-2 break-words">{item.title}</bdi>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => remove.mutate(item.id)}
+                      aria-label={t("deleteConversation", { title: item.title })}
+                      className="grid size-8 shrink-0 place-items-center rounded-md text-muted hover:text-racing pointer-coarse:size-11"
+                    >
+                      <Trash2 className="size-4" aria-hidden="true" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
         </aside>
-        <section className="flex min-h-[28rem] flex-col rounded-xl border border-line bg-surface shadow-card">
+        <section
+          aria-label={t("chatTab")}
+          className="flex min-h-[26rem] min-w-0 flex-col rounded-lg border border-line bg-surface shadow-card lg:min-h-0"
+        >
           <Chat
             key={selected ?? "new"}
             conversationId={selected}
@@ -115,7 +174,7 @@ export function AssistantPage() {
           />
         </section>
       </div>
-    </div>
+    </PageShell>
   );
 }
 
@@ -135,7 +194,7 @@ function Chat({
   const t = useTranslations("Assistant");
   const tErrors = useTranslations("Errors");
   const queryClient = useQueryClient();
-  const questionId = useId();
+  const list = useRef<HTMLDivElement>(null);
   const [question, setQuestion] = useState("");
   const [asked, setAsked] = useState("");
   const ask = useMutation({
@@ -171,17 +230,30 @@ function Chat({
   }
 
   const shown = messages ?? [];
+  // The last question and what answers it: brought into view when the conversation opens, and at each question.
+  useEffect(() => {
+    const box = list.current;
+    const last = box ? [...box.querySelectorAll<HTMLElement>("[data-question]")].at(-1) : undefined;
+    if (!box || !last) {
+      return;
+    }
+    if (box.scrollHeight > box.clientHeight) {
+      box.scrollTop = last.offsetTop - 16;
+    } else {
+      last.scrollIntoView?.({ block: "nearest" });
+    }
+  }, [shown.length, ask.isPending]);
   return (
     <>
-      <div className="flex-1 space-y-4 overflow-y-auto p-4 sm:p-5" aria-live="polite">
+      <div ref={list} className="relative flex-1 space-y-6 p-4 sm:p-6 lg:min-h-0 lg:overflow-y-auto" aria-live="polite">
         {error ? (
           <Alert tone="error">{errorText(error, tErrors)}</Alert>
         ) : loading ? (
           <LinesPlaceholder lines={4} />
         ) : shown.length === 0 && !ask.isPending ? (
-          <div className="grid h-full place-items-center gap-2 py-10 text-center">
-            <Bot className="size-10 text-navy" aria-hidden="true" />
-            <p className="max-w-md text-sm text-muted">{t("welcome")}</p>
+          <div className="grid h-full place-content-center justify-items-center gap-4 py-10 text-center">
+            <AssistantMark large />
+            <p className="max-w-md text-muted">{t("welcome")}</p>
           </div>
         ) : (
           shown.map((message) => <MessageBubble key={message.id} message={message} />)
@@ -189,63 +261,116 @@ function Chat({
         {ask.isPending ? (
           <>
             <MessageBubble message={{ id: 0, role: "user", content: asked, citations: [], created_at: "" }} />
-            <p className="flex items-center gap-2 text-sm text-muted">
-              <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />
+            <p className="flex items-center gap-3 text-sm text-muted">
+              <AssistantMark />
               {t("thinking")}
+              <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />
             </p>
           </>
         ) : null}
-        {ask.isError ? <Alert tone="error">{errorText(ask.error, tErrors)}</Alert> : null}
       </div>
-      <form onSubmit={send} className="space-y-2 border-t border-line p-3 sm:p-4">
-        <label htmlFor={questionId} className="sr-only">
-          {t("questionLabel")}
-        </label>
-        <textarea
-          id={questionId}
-          rows={2}
-          dir="auto"
-          value={question}
-          placeholder={t("questionPlaceholder")}
-          onChange={(event) => setQuestion(event.target.value)}
-          onKeyDown={onKeyDown}
-          className={textareaClass}
-        />
-        <div className="flex items-center justify-between gap-3">
-          <p className="text-xs text-muted">{t("questionHint")}</p>
-          <Button type="submit" size="sm" disabled={!question.trim()} loading={ask.isPending}>
-            <Send className="size-4 rtl:rotate-180" aria-hidden="true" />
-            {t("send")}
+      {/* On a phone the page scrolls, and the field stays at the bottom of the screen. */}
+      <form
+        onSubmit={send}
+        className="rounded-b-lg border-t border-line bg-surface p-3 max-lg:sticky max-lg:bottom-0 sm:p-4"
+      >
+        {ask.isError ? (
+          <div className="mb-3">
+            <Alert tone="error">{errorText(ask.error, tErrors)}</Alert>
+          </div>
+        ) : null}
+        <div className="flex items-end gap-2 sm:gap-3">
+          <div className="min-w-0 flex-1">
+            <TextArea
+              label={t("questionLabel")}
+              hideLabel
+              rows={2}
+              dir="auto"
+              value={question}
+              placeholder={t("questionPlaceholder")}
+              onChange={(event) => setQuestion(event.target.value)}
+              onKeyDown={onKeyDown}
+              className="block resize-none max-sm:text-base rtl:placeholder:text-right"
+            />
+          </div>
+          <Button type="submit" disabled={!question.trim()} loading={ask.isPending} className="max-sm:px-3">
+            <Send className="size-4 rtl:-scale-x-100" aria-hidden="true" />
+            <span className="max-sm:sr-only">{t("send")}</span>
           </Button>
         </div>
+        <p className="mt-2 text-xs text-muted pointer-coarse:hidden">{t("questionHint")}</p>
       </form>
     </>
   );
 }
 
+function AssistantMark({ large }: { large?: boolean }) {
+  return (
+    <span
+      className={cn("grid shrink-0 place-items-center rounded-md bg-racing text-white", large ? "size-14" : "size-9")}
+      aria-hidden="true"
+    >
+      <Bot className={large ? "size-8" : "size-5"} />
+    </span>
+  );
+}
+
 function MessageBubble({ message }: { message: Message }) {
   const t = useTranslations("Assistant");
-  const mine = message.role === "user";
-  return (
-    <div className={cn("flex", mine ? "justify-end" : "justify-start")}>
-      <div
-        className={cn(
-          "max-w-[85%] space-y-2 rounded-2xl px-4 py-2.5 text-sm",
-          mine ? "bg-navy text-white" : "border border-line bg-canvas text-ink",
-        )}
-      >
-        <p dir="auto" className="whitespace-pre-line">
+  const sourcesId = useId();
+  if (message.role === "user") {
+    return (
+      <div data-question className="flex scroll-mt-20 justify-end max-lg:scroll-mb-64">
+        <p
+          dir="auto"
+          className="max-w-[85%] rounded-lg rounded-ee-none bg-navy px-4 py-2.5 text-sm break-words whitespace-pre-line text-white sm:max-w-[75%]"
+        >
           {message.content}
         </p>
-        {!mine && message.citations.length > 0 ? (
-          <ul aria-label={t("sources")} className="space-y-0.5 border-t border-line pt-2 text-xs text-muted">
-            {message.citations.map((citation) => (
-              <li key={`${citation.number}-${citation.source}-${citation.page}`}>{citationText(citation, t)}</li>
-            ))}
-          </ul>
+      </div>
+    );
+  }
+  return (
+    <div className="flex items-start gap-3">
+      <AssistantMark />
+      <div className="max-w-3xl min-w-0 flex-1 space-y-3 pt-1.5 text-sm">
+        <p dir="auto" className="leading-relaxed break-words whitespace-pre-line text-ink">
+          <WithReferences text={message.content} citations={message.citations} />
+        </p>
+        {message.citations.length > 0 ? (
+          <div className="space-y-1.5">
+            <p id={sourcesId} className="eyebrow">
+              {t("sources")}
+            </p>
+            <ul aria-labelledby={sourcesId} className="space-y-1.5">
+              {message.citations.map((citation) => (
+                <li
+                  key={`${citation.number}-${citation.source}-${citation.page}`}
+                  className="flex items-start gap-2.5 rounded-md border border-line bg-canvas px-3 py-2"
+                >
+                  <FileText className="mt-0.5 size-4 shrink-0 text-muted" aria-hidden="true" />
+                  <span className="min-w-0 break-words">{citationText(citation, t)}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
         ) : null}
       </div>
     </div>
+  );
+}
+
+/** The answer with its references ("[1]") in colour, when they are among its sources. */
+function WithReferences({ text, citations }: { text: string; citations: Citation[] }) {
+  const known = new Set(citations.map((citation) => `[${citation.number}]`));
+  return text.split(/(\[\d+\])/).map((part, index) =>
+    known.has(part) ? (
+      <span key={index} className="font-bold text-progress">
+        {part}
+      </span>
+    ) : (
+      part
+    ),
   );
 }
 

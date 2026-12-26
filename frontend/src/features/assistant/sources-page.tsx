@@ -1,14 +1,16 @@
 "use client";
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { FileUp, RotateCcw, Trash2 } from "lucide-react";
+import { FileStack, FileUp, RotateCcw, Trash2 } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { useId, useState, type FormEvent } from "react";
 import { Alert } from "@/components/ui/alert";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, LinesPlaceholder } from "@/components/ui/card";
+import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
+import { PageShell } from "@/components/ui/page-shell";
 import { SelectField } from "@/components/ui/select-field";
 import { TextField } from "@/components/ui/text-field";
 import { useOrgUnits } from "@/features/members/use-members";
@@ -27,7 +29,7 @@ import {
 import { AssistantTabs, seasonName } from "./assistant-page";
 import { refreshAssistant, useAssistantRights, useSources } from "./queries";
 
-const TONES: Record<SourceStatus, BadgeTone> = { reading: "warning", ready: "success", failed: "danger" };
+const TONES: Record<SourceStatus, BadgeTone> = { reading: "info", ready: "success", failed: "danger" };
 
 /** The Executive Bureau's window: the files the assistant answers from, read as soon as they are dropped. */
 export function AssistantSourcesPage() {
@@ -39,32 +41,36 @@ export function AssistantSourcesPage() {
   const sources = useSources(allowed);
 
   return (
-    <div className="mx-auto max-w-5xl space-y-6">
+    <PageShell>
       <PageHeader eyebrow={tShell("groups.execution")} title={t("title")} description={t("sourcesIntro")} />
       <AssistantTabs current="sources" />
       {rights.isError ? <Alert tone="error">{errorText(rights.error, tErrors)}</Alert> : null}
       {rights.data && !allowed ? <Alert tone="info">{t("sourcesForbidden")}</Alert> : null}
       {allowed ? (
-        <>
+        <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
           <AddSource />
-          <Card title={t("sourcesTitle")}>
+          <Card flush title={t("sourcesTitle")}>
             {sources.isError ? (
-              <Alert tone="error">{errorText(sources.error, tErrors)}</Alert>
+              <div className="p-4 sm:p-5">
+                <Alert tone="error">{errorText(sources.error, tErrors)}</Alert>
+              </div>
             ) : !sources.data ? (
-              <LinesPlaceholder lines={3} />
+              <div className="p-4 sm:p-5">
+                <LinesPlaceholder lines={3} />
+              </div>
             ) : sources.data.length === 0 ? (
-              <p className="text-sm text-muted">{t("noSources")}</p>
+              <EmptyState icon={<FileStack />} title={t("noSources")} className="border-0" />
             ) : (
-              <ul className="space-y-3">
+              <ul className="divide-y divide-line">
                 {sources.data.map((source) => (
                   <SourceRow key={source.id} source={source} />
                 ))}
               </ul>
             )}
           </Card>
-        </>
+        </div>
       ) : null}
-    </div>
+    </PageShell>
   );
 }
 
@@ -117,7 +123,7 @@ function AddSource() {
         }}
       >
         {add.isError ? <Alert tone="error">{errorText(add.error, tErrors)}</Alert> : null}
-        <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_12rem]">
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-1">
           <TextField
             label={t("sourceTitle")}
             maxLength={255}
@@ -133,7 +139,7 @@ function AddSource() {
             ))}
           </SelectField>
         </div>
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-1">
           <SelectField
             label={t("visibilityLabel")}
             value={visibility}
@@ -167,7 +173,7 @@ function AddSource() {
           ) : null}
         </div>
         <div className="space-y-1.5">
-          <label htmlFor={fileId} className="block text-xs font-semibold tracking-widest text-muted uppercase">
+          <label htmlFor={fileId} className="block text-sm font-semibold text-ink">
             {t("fileLabel")}
           </label>
           <input
@@ -177,7 +183,7 @@ function AddSource() {
             aria-required="true"
             accept={ACCEPTED_SOURCES}
             onChange={(event) => setFile(event.target.files?.[0] ?? null)}
-            className="block w-full text-sm text-ink file:me-3 file:rounded-lg file:border file:border-line file:bg-surface file:px-3 file:py-1.5 file:text-sm file:font-medium"
+            className="block w-full rounded-md border border-dashed border-line bg-canvas p-2.5 text-sm text-ink file:me-3 file:cursor-pointer file:rounded-md file:border file:border-solid file:border-line file:bg-surface file:px-3 file:py-1.5 file:text-sm file:font-semibold"
           />
           <p className="text-xs text-muted">{t("fileHint")}</p>
         </div>
@@ -212,30 +218,39 @@ function SourceRow({ source }: { source: Source }) {
   const date = format.dateTime(new Date(source.created_at), { dateStyle: "medium", numberingSystem: "latn" });
 
   return (
-    <li className="space-y-2 rounded-lg border border-line p-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <span dir="auto" className="font-medium text-ink">
+    <li className="space-y-2.5 px-4 py-4 sm:px-5">
+      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1.5">
+        <span dir="auto" className="min-w-0 flex-1 basis-56 font-semibold break-words text-navy rtl:text-right">
           {source.title}
         </span>
+        <Badge tone={TONES[source.status]}>{t(`status.${source.status}`)}</Badge>
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
         <Badge tone="neutral">{seasonName(source.season)}</Badge>
-        <Badge tone={source.visibility === "public" ? "neutral" : "info"}>
+        <Badge
+          tone={source.visibility === "public" ? "neutral" : "info"}
+          className="max-w-full shrink whitespace-normal"
+        >
           {t(`visibility.${source.visibility}`)}
           {source.org_unit ? ` · ${source.org_unit.name}` : ""}
         </Badge>
-        <Badge tone={TONES[source.status]}>{t(`status.${source.status}`)}</Badge>
       </div>
-      <p className="text-xs text-muted">
+      <p className="text-xs break-words text-muted">
         <bdi>{source.file_name}</bdi>
         {" · "}
         {t("addedBy", { name: `${source.uploaded_by.first_name} ${source.uploaded_by.last_name}`, date })}
         {source.status === "ready" ? ` · ${t("readCounts", { pages: source.pages, passages: source.passages })}` : ""}
       </p>
       {/* Why it failed, or the pages left out of a source read (a scanned page whose picture could not be read). */}
-      {source.status !== "reading" && source.error ? <Alert tone="warning">{source.error}</Alert> : null}
+      {source.status !== "reading" && source.error ? (
+        <Alert tone="warning">
+          <bdi>{source.error}</bdi>
+        </Alert>
+      ) : null}
       {change.isError ? <Alert tone="error">{errorText(change.error, tErrors)}</Alert> : null}
       {confirm ? (
-        <div className="flex flex-wrap items-center gap-2 rounded-lg border border-racing/30 bg-racing-soft p-3">
-          <p className="text-sm text-ink">{t("deleteWarning")}</p>
+        <div className="flex flex-wrap items-center gap-2 rounded-md border border-racing/30 bg-racing-soft p-3">
+          <p className="min-w-0 flex-1 basis-56 text-sm text-ink">{t("deleteWarning")}</p>
           <Button size="sm" onClick={() => change.mutate("delete")} loading={change.isPending}>
             {t("yesDelete")}
           </Button>
