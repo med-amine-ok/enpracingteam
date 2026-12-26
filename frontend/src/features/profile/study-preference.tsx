@@ -36,24 +36,27 @@ export function StudyPreference({ member }: { member: Me }) {
         save.mutate();
       }}
     >
-      <SelectField
-        label={t("studyLevel")}
-        value={level}
-        onChange={(event) => setLevel(event.target.value as StudyLevel | "")}
-      >
-        <option value="">{t("studyNotSaid")}</option>
-        {STUDY_LEVELS.map((value) => (
-          <option key={value} value={value}>
-            {tEngagement(`studyLevel.${value}`)}
-          </option>
-        ))}
-      </SelectField>
-      <TextField label={t("studyField")} value={field} onChange={(event) => setField(event.target.value)} />
+      {/* The two fields and their button on one line; one under the other where there is no room. */}
+      <div className="flex flex-wrap items-end gap-3 *:min-w-0 [&>div]:flex-1 [&>div]:basis-40">
+        <SelectField
+          label={t("studyLevel")}
+          value={level}
+          onChange={(event) => setLevel(event.target.value as StudyLevel | "")}
+        >
+          <option value="">{t("studyNotSaid")}</option>
+          {STUDY_LEVELS.map((value) => (
+            <option key={value} value={value}>
+              {tEngagement(`studyLevel.${value}`)}
+            </option>
+          ))}
+        </SelectField>
+        <TextField label={t("studyField")} value={field} onChange={(event) => setField(event.target.value)} />
+        <Button type="submit" variant="secondary" loading={save.isPending}>
+          {t("studySave")}
+        </Button>
+      </div>
       {save.isError ? <Alert tone="error">{errorText(save.error, tErrors)}</Alert> : null}
       {save.isSuccess ? <Alert tone="success">{t("studySaved")}</Alert> : null}
-      <Button type="submit" size="sm" loading={save.isPending}>
-        {t("studySave")}
-      </Button>
     </form>
   );
 }

@@ -465,6 +465,13 @@ describe("NotificationsPage", () => {
     await waitFor(() => expect(markAllRead).toHaveBeenCalled());
   });
 
+  it("says in words which ones are unread", async () => {
+    renderWithProviders(<NotificationsPage />);
+    const [unread, read] = await screen.findAllByRole("listitem");
+    expect(within(unread).getByText("Non lue")).toBeVisible();
+    expect(within(read).queryByText("Non lue")).not.toBeInTheDocument();
+  });
+
   it("says when there is nothing", async () => {
     vi.mocked(fetchUnreadCount).mockResolvedValue(0);
     vi.mocked(fetchNotifications).mockResolvedValue([]);

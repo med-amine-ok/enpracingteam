@@ -37,10 +37,16 @@ import {
   ShieldCheck,
   ShoppingCart,
   WalletMinimal,
+  Check,
+  ChevronRight,
+  Link2,
+  MessageSquare,
+  OctagonX,
   type LucideIcon,
 } from "lucide-react";
 import { useFormatter, useNow, useTranslations } from "next-intl";
 import type { ReactNode } from "react";
+import { Badge } from "@/components/ui/badge";
 import { Link } from "@/i18n/navigation";
 import { cn } from "@/lib/utils";
 import type { Ground, SeriousGround } from "@/features/discipline/api";
@@ -89,6 +95,37 @@ const ICONS: Record<NotificationKind, LucideIcon> = {
   deliverable_reminder: Clock,
   deliverable_late: AlarmClock,
 };
+
+/** The work events with an icon of their own; the others have the one of "work_event". */
+const WORK_ICONS: Record<string, LucideIcon> = {
+  deliverable_submitted: PackageCheck,
+  deliverable_validated: Check,
+  deliverable_revision_requested: RotateCcw,
+  deliverable_commented: MessageSquare,
+  blocker_reported: OctagonX,
+  blocker_assigned: OctagonX,
+  blocker_confirmed: OctagonX,
+  blocker_not_confirmed: OctagonX,
+  blocker_resolved: Check,
+  dependency_added: Link2,
+  dependency_released: Link2,
+  dependency_proposed: Link2,
+  dependency_proposal_approved: Link2,
+  dependency_proposal_rejected: Link2,
+  relief_claimed: CalendarClock,
+  relief_approved: CalendarClock,
+  relief_rejected: CalendarClock,
+};
+
+/** Red: late, blocked or over budget. Amber: something to put right or to answer. The sentence says it too. */
+const RED: string[] = ["deliverable_late", "loan_overdue", "budget_exceeded", "blocker_reported"];
+const AMBER: string[] = [
+  "deliverable_revision_requested",
+  "bom_changes_requested",
+  "stock_low",
+  "excuse_requested",
+  "volunteering_reminder",
+];
 
 /** The ground of a breach or warning, or the serious behaviour of an exclusion, in the reader's language. */
 function disciplineGround(data: NotificationData, t: ReturnType<typeof useTranslations<"Discipline">>) {
@@ -202,8 +239,8 @@ export function NotificationText({ notification }: { notification: Notification 
   const data = notification.data as NotificationData;
   const actor = notification.actor ? `${notification.actor.first_name} ${notification.actor.last_name}` : t("someone");
   const tags = {
-    who: (chunks: ReactNode) => <bdi className="font-medium text-ink">{chunks}</bdi>,
-    what: (chunks: ReactNode) => <bdi className="font-medium text-ink">{chunks}</bdi>,
+    who: (chunks: ReactNode) => <bdi>{chunks}</bdi>,
+    what: (chunks: ReactNode) => <bdi>{chunks}</bdi>,
     quote: (chunks: ReactNode) => <bdi>{chunks}</bdi>,
   };
   const date = data.due_date
@@ -353,38 +390,28 @@ export function NotificationText({ notification }: { notification: Notification 
   }
 }
 
-/** The work events shown in red, like the warnings: the work is stopped or comes back. */
-const ALERT_EVENTS = ["deliverable_revision_requested", "blocker_reported"];
-
 type NotificationItemProps = {
   notification: Notification;
+  /** In the bell's panel, which is narrow: a red dot instead of the word "Unread", and no arrow. */
+  compact?: boolean;
   /** After a click (the bell's panel closes). */
   onOpen?: () => void;
 };
 
 /** One notification: what happened, in which project, when; opening it marks it read. */
-export function NotificationItem({ notification, onOpen }: NotificationItemProps) {
+export function NotificationItem({ notification, compact, onOpen }: NotificationItemProps) {
   const t = useTranslations("Notifications");
   const format = useFormatter();
   const now = useNow({ updateInterval: 60_000 });
   const markRead = useMarkRead();
   const data = notification.data as NotificationData;
-  const Icon = ICONS[notification.kind];
-  const alert = notification.kind === "work_event" && ALERT_EVENTS.includes(data.event ?? "");
-  const late =
-    alert ||
-    [
-      "deliverable_late",
-      "bom_changes_requested",
-      "stock_low",
-      "budget_exceeded",
-      "excuse_requested",
-      "volunteering_reminder",
-    ].includes(notification.kind);
+  const subject = notification.kind === "work_event" ? (data.event ?? "") : notification.kind;
+  const Icon = WORK_ICONS[subject] ?? ICONS[notification.kind];
   const href = notificationHref(notification);
+  const unread = !notification.is_read;
 
   function open() {
-    if (!notification.is_read) {
+    if (unread) {
       markRead.mutate(notification.id);
     }
     onOpen?.();
@@ -394,36 +421,53 @@ export function NotificationItem({ notification, onOpen }: NotificationItemProps
     <>
       <span
         className={cn(
-          "mt-0.5 grid size-8 shrink-0 place-items-center rounded-full",
-          late ? "bg-racing-soft text-racing-strong" : "bg-info-soft text-navy",
+          "grid shrink-0 place-items-center rounded-md",
+          compact ? "size-8" : "size-10",
+          RED.includes(subject)
+            ? "bg-racing-soft text-racing-strong"
+            : AMBER.includes(subject)
+              ? "bg-warning-soft text-warning"
+              : "bg-info-soft text-navy",
         )}
         aria-hidden="true"
       >
-        <Icon className="size-4" />
+        <Icon className={compact ? "size-4" : "size-5"} />
       </span>
-      <span className="min-w-0 flex-1 space-y-0.5">
-        <span className={cn("block text-sm leading-snug", notification.is_read ? "text-muted" : "text-ink")}>
-          <NotificationText notification={notification} />
+      {/* The word "Unread" stands at the end of the line, or under the sentence when there is no room (a phone). */}
+      <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-1.5">
+        <span className={cn("min-w-0 flex-1 space-y-0.5", !compact && "basis-64")}>
+          <span className={cn("block text-sm leading-snug break-words text-ink", unread && "font-semibold")}>
+            <NotificationText notification={notification} />
+          </span>
+          <span className="block text-xs text-muted">
+            {data.project ? (
+              <>
+                <bdi>{data.project}</bdi>
+                {" · "}
+              </>
+            ) : null}
+            <time dateTime={notification.created_at}>
+              {format.relativeTime(new Date(notification.created_at), now)}
+            </time>
+          </span>
         </span>
-        <span className="block text-xs text-muted">
-          {data.project ? (
-            <>
-              <bdi>{data.project}</bdi>
-              {" · "}
-            </>
-          ) : null}
-          <time dateTime={notification.created_at}>{format.relativeTime(new Date(notification.created_at), now)}</time>
-        </span>
+        {unread && !compact ? <Badge tone="info">{t("unreadMark")}</Badge> : null}
       </span>
-      {notification.is_read ? null : (
-        <span className="mt-2 size-2 shrink-0 rounded-full bg-racing" aria-hidden="true" />
-      )}
-      {notification.is_read ? null : <span className="sr-only">{t("unreadMark")}</span>}
+      {unread && compact ? (
+        <>
+          <span className="mt-1.5 size-2 shrink-0 self-start rounded-full bg-racing" aria-hidden="true" />
+          <span className="sr-only">{t("unreadMark")}</span>
+        </>
+      ) : null}
+      {href && !compact ? (
+        <ChevronRight className="size-4 shrink-0 text-subtle rtl:rotate-180" aria-hidden="true" />
+      ) : null}
     </>
   );
   const itemClass = cn(
-    "flex w-full items-start gap-3 px-4 py-3 text-start transition-colors hover:bg-canvas",
-    !notification.is_read && "bg-info-soft/40",
+    "flex w-full gap-3 border-s-4 text-start transition-colors hover:bg-canvas focus-visible:-outline-offset-2",
+    compact ? "items-start py-2.5 ps-3 pe-4" : "items-center py-3 ps-3 pe-4 sm:gap-4 sm:ps-4 sm:pe-5",
+    unread ? "border-racing bg-info-soft/40" : "border-transparent",
   );
   return href ? (
     <Link href={href} onClick={open} className={itemClass}>

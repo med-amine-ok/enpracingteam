@@ -9,6 +9,7 @@ import {
   updateRaceNumber,
   updateStudies,
 } from "@/features/auth/api";
+import { fetchOrgUnits } from "@/features/members/api";
 import { me, membership, role, unit } from "@/test/fixtures";
 import { renderWithProviders } from "@/test/render";
 import { ProfileView } from "./profile-view";
@@ -23,6 +24,11 @@ vi.mock("@/features/auth/api", async (importOriginal) => ({
   updateRaceNumber: vi.fn(),
   updateAlumniProfile: vi.fn(),
   updateMutedEmailTopics: vi.fn(),
+}));
+// The units tree: it gives the member's department, so their car and colours.
+vi.mock("@/features/members/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/features/members/api")>()),
+  fetchOrgUnits: vi.fn().mockResolvedValue([]),
 }));
 // The presence card of the page: no session yet.
 vi.mock("@/features/meetings/api", async (importOriginal) => ({
@@ -58,6 +64,23 @@ describe("ProfileView", () => {
     expect(await screen.findByRole("heading", { name: "Lina Demo" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "0555 12 34 56" })).toHaveAttribute("href", "tel:0555123456");
     expect(screen.getAllByText("Non renseigné")).toHaveLength(2); // Facebook and skills
+  });
+
+  it("opens with who they are: their name, main role and unit, and their department's car", async () => {
+    vi.mocked(fetchOrgUnits).mockResolvedValue([unit(1, "Media Department", { code: "dept-media" })]);
+    vi.mocked(fetchMe).mockResolvedValue(
+      me({
+        memberships: [
+          membership(unit(1, "Media Department", { code: "dept-media" }), role(1, "Lead Journalist"), {
+            is_primary: true,
+          }),
+        ],
+      }),
+    );
+    const { container } = renderWithProviders(<ProfileView />);
+    expect(screen.getByRole("heading", { level: 1, name: "Mon profil" })).toBeInTheDocument();
+    expect(await screen.findByText("Lead Journalist · Media Department")).toBeInTheDocument();
+    await waitFor(() => expect(container.querySelector('img[src*="mercedes-car"]')).toBeInTheDocument());
   });
 
   it("separates current and past memberships, with their dates", async () => {

@@ -79,13 +79,16 @@ export function NotificationBell({ enabled }: { enabled: boolean }) {
           className="fixed inset-x-2 top-15 z-50 overflow-hidden rounded-lg border border-line bg-surface shadow-xl sm:absolute sm:inset-x-auto sm:end-0 sm:top-11 sm:w-[22rem]"
         >
           <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-3">
-            <h2 className="heading text-lg leading-tight font-bold tracking-wide text-navy">{t("title")}</h2>
+            <h2 className="heading flex items-center gap-2.5 text-lg leading-tight font-bold tracking-wide text-navy">
+              <span className="heading-mark" aria-hidden="true" />
+              {t("title")}
+            </h2>
             {unread > 0 ? (
               <button
                 type="button"
                 onClick={() => readAll.mutate()}
                 disabled={readAll.isPending}
-                className="text-xs font-medium text-navy underline-offset-2 hover:underline disabled:opacity-60"
+                className="text-xs font-semibold text-muted transition-colors hover:text-racing disabled:opacity-60"
               >
                 {t("markAllRead")}
               </button>
@@ -101,7 +104,7 @@ export function NotificationBell({ enabled }: { enabled: boolean }) {
                 <ul className="divide-y divide-line">
                   {list.data.slice(0, SHOWN).map((notification) => (
                     <li key={notification.id}>
-                      <NotificationItem notification={notification} onOpen={() => setOpen(false)} />
+                      <NotificationItem compact notification={notification} onOpen={() => setOpen(false)} />
                     </li>
                   ))}
                 </ul>
@@ -118,7 +121,7 @@ export function NotificationBell({ enabled }: { enabled: boolean }) {
             <Link
               href="/notifications"
               onClick={() => setOpen(false)}
-              className="text-sm font-medium text-navy underline-offset-2 hover:underline"
+              className="text-sm font-semibold text-navy transition-colors hover:text-racing"
             >
               {t("seeAll")}
             </Link>

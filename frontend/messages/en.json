@@ -160,7 +160,6 @@
   },
   "Profile": {
     "title": "My profile",
-    "intro": "Your details in the ERP and your preferences.",
     "joined": "Member since {date}",
     "contactTitle": "Contact details",
     "contactNote": "To correct these details, contact the team's board.",

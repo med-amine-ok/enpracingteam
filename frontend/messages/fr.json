@@ -160,7 +160,6 @@
   },
   "Profile": {
     "title": "Mon profil",
-    "intro": "Vos informations dans l'ERP et vos préférences.",
     "joined": "Membre depuis le {date}",
     "contactTitle": "Coordonnées",
     "contactNote": "Pour corriger ces informations, adressez-vous au bureau de l'équipe.",

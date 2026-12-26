@@ -3,6 +3,7 @@
 import { useFormatter, useTranslations } from "next-intl";
 import { Card, LinesPlaceholder } from "@/components/ui/card";
 import { LoadError } from "@/components/ui/load-error";
+import { ProgressBar } from "@/components/ui/progress-bar";
 import { Link } from "@/i18n/navigation";
 import { AttendanceBadge } from "./meeting-parts";
 import { usePresence } from "./queries";
@@ -22,14 +23,19 @@ export function PresenceCard() {
         <LinesPlaceholder lines={3} />
       ) : (
         <div className="space-y-4">
-          <p className="flex items-baseline gap-2">
-            <span className="font-display text-4xl leading-none font-bold text-navy tabular-nums">
+          <div className="flex items-center gap-4">
+            <span className="heading text-5xl leading-none font-extrabold text-navy tabular-nums">
               {data.score === null
                 ? "—"
                 : format.number(data.score, { maximumFractionDigits: 1, numberingSystem: "latn" })}
             </span>
-            <span className="text-sm text-muted">{data.score === null ? t("notCalculable") : t("outOf100")}</span>
-          </p>
+            <span className="min-w-0 flex-1 space-y-1.5 text-sm text-muted">
+              <span className="block">{data.score === null ? t("notCalculable") : t("outOf100")}</span>
+              {data.score === null ? null : (
+                <ProgressBar value={data.score} label={t("presenceTitle")} className="block" />
+              )}
+            </span>
+          </div>
           {data.history.length === 0 ? (
             <p className="text-sm text-muted">{t("noSessions")}</p>
           ) : (
