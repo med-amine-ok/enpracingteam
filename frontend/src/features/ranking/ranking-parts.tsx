@@ -6,12 +6,15 @@ import type { ReactNode } from "react";
 import { Alert } from "@/components/ui/alert";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
 import { Card, LinesPlaceholder } from "@/components/ui/card";
+import { PageShell } from "@/components/ui/page-shell";
 import { PageTabs } from "@/components/ui/page-tabs";
+import { ProgressBar } from "@/components/ui/progress-bar";
 import { SelectField } from "@/components/ui/select-field";
 import { useMe } from "@/features/auth/use-me";
 import { Link } from "@/i18n/navigation";
 import { ApiError } from "@/lib/api/errors";
 import { CLUB_TIME_ZONE } from "@/lib/dates";
+import { cn } from "@/lib/utils";
 import { PARTS, type Criterion, type RankingCategory, type Score, type ScoredWork } from "./api";
 import { useRankingRights } from "./queries";
 
@@ -38,11 +41,11 @@ export function RankingGate({ children }: { children: ReactNode }) {
   const me = useMe();
   if (me.isPending) {
     return (
-      <div className="mx-auto max-w-5xl" aria-hidden="true">
+      <PageShell>
         <Card>
           <LinesPlaceholder lines={5} />
         </Card>
-      </div>
+      </PageShell>
     );
   }
   if (!me.data?.capabilities?.ranking?.can_access_monthly) {
@@ -50,9 +53,6 @@ export function RankingGate({ children }: { children: ReactNode }) {
   }
   return <>{children}</>;
 }
-
-export const textareaClass =
-  "w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink shadow-xs focus:border-navy focus:ring-3 focus:ring-navy/10 focus:outline-none";
 
 const CATEGORY_TONES: Record<RankingCategory, BadgeTone> = {
   A: "success",
@@ -144,31 +144,35 @@ export function RankingTabs({ current }: { current: "mine" | "team" | "contribut
   return <PageTabs label={t("tabsNav")} tabs={tabs} current={current} />;
 }
 
-/** What the delivery part counts, each with its points, quality and timing. */
 /** What counted in the month; without links when `hrefOf` is left out (the tasks of the closed months are gone). */
 function ScoredWorkList({ items, hrefOf }: { items: ScoredWork[]; hrefOf?: (id: number) => string }) {
   const t = useTranslations("Ranking");
   const format = useFormatter();
   const number = (value: number) => format.number(value, { maximumFractionDigits: 2, numberingSystem: "latn" });
   return (
-    <ul className="divide-y divide-line rounded-lg border border-line">
+    <ul className="divide-y divide-line">
       {items.map((item) => (
-        <li key={item.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-sm">
-          {hrefOf ? (
-            <Link href={hrefOf(item.id)} className="min-w-0 font-medium text-navy hover:underline">
-              <bdi>{item.title}</bdi>
-            </Link>
-          ) : (
-            <bdi className="min-w-0 font-medium text-ink">{item.title}</bdi>
-          )}
-          <span className="flex items-center gap-2 text-xs text-muted">
-            {item.not_delivered ? <Badge tone="danger">{t("notDelivered")}</Badge> : null}
-            {t("workLine", {
-              points: number(item.points),
-              quality: number(item.quality),
-              timing: number(item.timing),
-            })}
+        <li
+          key={item.id}
+          className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 px-4 py-3 text-sm sm:px-5"
+        >
+          <span className="min-w-0 flex-1 basis-56 space-y-0.5">
+            {hrefOf ? (
+              <Link href={hrefOf(item.id)} className="font-semibold break-words text-navy hover:text-racing">
+                <bdi>{item.title}</bdi>
+              </Link>
+            ) : (
+              <bdi className="font-semibold break-words text-ink">{item.title}</bdi>
+            )}
+            <span className="block text-xs text-muted">
+              {t("workLine", {
+                points: number(item.points),
+                quality: number(item.quality),
+                timing: number(item.timing),
+              })}
+            </span>
           </span>
+          {item.not_delivered ? <Badge tone="danger">{t("notDelivered")}</Badge> : null}
         </li>
       ))}
     </ul>
@@ -177,8 +181,8 @@ function ScoredWorkList({ items, hrefOf }: { items: ScoredWork[]; hrefOf?: (id: 
 
 const deliverableHref = (id: number) => `/work/deliverables/${id}`;
 
-/** The month's score: the final one, the ranking score and category, then each part and how it was made. */
-export function ScoreBreakdown({ score }: { score: Score }) {
+/** The month's score as the main figure, then its four parts with their weights and how each was made. */
+export function ScorePanel({ score, month }: { score: Score; month: string }) {
   const t = useTranslations("Ranking");
   const format = useFormatter();
   const formatScore = useScore();
@@ -225,82 +229,119 @@ export function ScoreBreakdown({ score }: { score: Score }) {
   };
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-end gap-x-8 gap-y-3">
-        <div>
-          <p className="text-sm text-muted">{t("final")}</p>
-          <p className="text-3xl font-semibold text-ink">
-            {score.final == null ? t("notCalculable") : t("outOf100", { score: formatScore(score.final) })}
+    <div className="grid overflow-hidden rounded-lg border border-line bg-surface shadow-card lg:grid-cols-[minmax(0,1fr)_minmax(0,2.3fr)]">
+      <div className="flex flex-col justify-between gap-6 bg-navy p-5 text-white sm:p-6">
+        <div className="space-y-4">
+          <h2 className="text-sm font-semibold text-steel first-letter:uppercase">{month}</h2>
+          <div>
+            <p className="text-sm text-steel">{t("final")}</p>
+            {score.final == null ? (
+              <p className="heading mt-1 text-3xl leading-tight font-bold">{t("notCalculable")}</p>
+            ) : (
+              <p className="heading mt-1 text-5xl leading-none font-extrabold whitespace-nowrap tabular-nums lg:text-3xl xl:text-5xl">
+                <bdi dir="ltr">{t("outOf100", { score: formatScore(score.final) })}</bdi>
+              </p>
+            )}
+          </div>
+          <p className="flex flex-wrap items-center gap-2 empty:hidden">
+            <CategoryBadge category={score.category} />
+            {score.provisional ? <Badge tone="warning">{t("provisional")}</Badge> : null}
           </p>
         </div>
-        {score.ranking_score != null ? (
-          <div>
-            <p className="text-sm text-muted" title={t("rankingScoreHint")}>
-              {t("rankingScore")}
-            </p>
-            <p className="text-xl font-semibold text-ink">{formatScore(score.ranking_score)}</p>
-          </div>
+        {score.ranking_score != null || score.rank != null ? (
+          <dl className="space-y-3 border-t border-white/15 pt-4">
+            {score.ranking_score != null ? (
+              <div className="flex items-center justify-between gap-4">
+                <dt className="text-sm">
+                  {t("rankingScore")}
+                  <span className="block text-xs text-steel">{t("rankingScoreHint")}</span>
+                </dt>
+                <dd className="font-display text-2xl leading-none font-bold tabular-nums">
+                  {formatScore(score.ranking_score)}
+                </dd>
+              </div>
+            ) : null}
+            {score.rank != null ? (
+              <div className="flex items-center justify-between gap-4">
+                <dt className="text-sm">{t("rank")}</dt>
+                <dd className="font-display text-2xl leading-none font-bold tabular-nums">{score.rank}</dd>
+              </div>
+            ) : null}
+          </dl>
         ) : null}
-        {score.rank != null ? (
-          <div>
-            <p className="text-sm text-muted">{t("rank")}</p>
-            <p className="text-xl font-semibold text-ink">{score.rank}</p>
-          </div>
-        ) : null}
-        <span className="flex flex-wrap items-center gap-1.5">
-          <CategoryBadge category={score.category} />
-          {score.provisional ? <Badge tone="warning">{t("provisional")}</Badge> : null}
-        </span>
       </div>
-      <ul className="grid gap-3 sm:grid-cols-2">
-        {PARTS.map(({ key, weight }) => (
-          <li key={key} className="space-y-1.5 rounded-lg border border-line p-3">
-            <p className="flex items-baseline justify-between gap-2">
-              <span className="text-sm font-medium text-ink">
-                {t(`part.${key}`)}{" "}
-                <span className="text-xs text-muted">({t("weight", { weight: String(weight) })})</span>
-              </span>
-              <span className="text-lg font-semibold text-ink">{formatScore(score[key])}</span>
-            </p>
-            {lines[key].map((line) => (
-              <p key={line} className="text-xs text-muted">
-                {line}
-              </p>
-            ))}
-          </li>
-        ))}
+      <ul className="grid gap-px bg-line sm:grid-cols-2">
+        {PARTS.map(({ key, weight }) => {
+          const value = score[key];
+          return (
+            <li key={key} className="space-y-3 bg-surface p-4 sm:p-5">
+              <div className="flex items-baseline justify-between gap-3">
+                <p className="heading text-lg leading-tight font-bold text-navy">
+                  {t(`part.${key}`)}{" "}
+                  <span className="font-sans text-sm font-normal text-muted not-italic">
+                    {t("weight", { weight: String(weight) })}
+                  </span>
+                </p>
+                <span
+                  className={cn(
+                    "font-display text-3xl leading-none font-bold tabular-nums",
+                    value == null ? "text-muted" : "text-navy",
+                  )}
+                >
+                  {formatScore(value)}
+                </span>
+              </div>
+              {/* No bar without a mark: an empty one would read as a 0. */}
+              {value == null ? null : <ProgressBar value={value} label={t(`part.${key}`)} className="block" />}
+              {lines[key].length > 0 ? (
+                <div className="space-y-0.5">
+                  {lines[key].map((line) => (
+                    <p key={line} className="text-sm text-muted">
+                      {line}
+                    </p>
+                  ))}
+                </div>
+              ) : null}
+            </li>
+          );
+        })}
       </ul>
+    </div>
+  );
+}
+
+/** The deliverables behind the score, then those that wait for a quality mark. */
+export function CountedWork({ score }: { score: Score }) {
+  const t = useTranslations("Ranking");
+  const { details } = score;
+  return (
+    <>
       {details.tasks.length > 0 ? (
-        <div className="space-y-2">
-          <h3 className="text-sm font-semibold text-ink">{t("tasksTitle")}</h3>
-          <p className="text-xs text-muted">{t("closedMonth")}</p>
+        <Card flush title={t("tasksTitle")} description={t("closedMonth")}>
           <ScoredWorkList items={details.tasks} />
-        </div>
+        </Card>
       ) : (
-        <div className="space-y-2">
-          <h3 className="text-sm font-semibold text-ink">{t("deliverablesTitle")}</h3>
+        <Card flush title={t("deliverablesTitle")}>
           {details.deliverables.length === 0 ? (
-            <p className="text-sm text-muted">{t("noDeliverables")}</p>
+            <p className="px-4 py-4 text-sm text-muted sm:px-5">{t("noDeliverables")}</p>
           ) : (
             <ScoredWorkList items={details.deliverables} hrefOf={deliverableHref} />
           )}
-        </div>
+        </Card>
       )}
       {details.unmarked.length > 0 ? (
-        <div className="space-y-2">
-          <h3 className="text-sm font-semibold text-ink">{t("unmarkedTitle")}</h3>
-          <p className="text-xs text-muted">{t("unmarkedHint")}</p>
-          <ul className="space-y-1 text-sm">
+        <Card flush title={t("unmarkedTitle")} description={t("unmarkedHint")}>
+          <ul className="divide-y divide-line text-sm">
             {details.unmarked.map((item) => (
-              <li key={item.id}>
-                <Link href={deliverableHref(item.id)} className="font-medium text-navy hover:underline">
+              <li key={item.id} className="px-4 py-3 sm:px-5">
+                <Link href={deliverableHref(item.id)} className="font-semibold break-words text-navy hover:text-racing">
                   <bdi>{item.title}</bdi>
                 </Link>
               </li>
             ))}
           </ul>
-        </div>
+        </Card>
       ) : null}
-    </div>
+    </>
   );
 }

@@ -8,10 +8,14 @@ import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, LinesPlaceholder } from "@/components/ui/card";
+import { DataTable, type Column } from "@/components/ui/data-table";
 import { PageHeader } from "@/components/ui/page-header";
+import { PageShell } from "@/components/ui/page-shell";
+import { UnitMark } from "@/components/ui/unit-mark";
+import { useUnitLivery } from "@/features/members/use-members";
 import { Link } from "@/i18n/navigation";
 import { errorText } from "@/lib/error-text";
-import { PARTS, publishMonth } from "./api";
+import { PARTS, publishMonth, type MonthRow, type MonthTable } from "./api";
 import { rankingKeys, refreshRanking, useMonthTable, useRankingRights } from "./queries";
 import {
   CategoryBadge,
@@ -47,7 +51,6 @@ function TeamRankingContent() {
   const rights = useRankingRights();
   const table = useMonthTable(month, rights.data?.team ?? false);
   const monthName = useMonthName();
-  const formatScore = useScore();
   const queryClient = useQueryClient();
   const [confirming, setConfirming] = useState(false);
   const publish = useMutation({
@@ -69,7 +72,7 @@ function TeamRankingContent() {
   const data = table.data;
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6">
+    <PageShell>
       <PageHeader eyebrow={tShell("groups.team")} title={t("teamTitle")} description={t("teamIntro")} />
       <RankingTabs current="team" />
       <Alert tone="info">{t("neverSanction")}</Alert>
@@ -86,10 +89,10 @@ function TeamRankingContent() {
       </div>
       {data?.closed ? <Alert tone="info">{t("closedMonth")}</Alert> : null}
       {data && !data.published_at && data.missing_quality > 0 ? (
-        <Alert tone="info">{t("missingQuality", { count: data.missing_quality })}</Alert>
+        <Alert tone="warning">{t("missingQuality", { count: data.missing_quality })}</Alert>
       ) : null}
       {confirming ? (
-        <div className="flex flex-wrap items-center gap-3 rounded-lg border border-line bg-canvas p-3">
+        <div className="flex flex-wrap items-center gap-3 rounded-md border border-line bg-surface p-3 shadow-card sm:px-5">
           <p className="text-sm text-ink">{t("publishConfirm", { month: monthName(month) })}</p>
           <Button size="sm" onClick={() => publish.mutate()} loading={publish.isPending} autoFocus>
             {t("confirmPublish")}
@@ -108,6 +111,7 @@ function TeamRankingContent() {
         </Card>
       ) : (
         <Card
+          flush
           title={monthName(data.month)}
           description={
             data.published_at
@@ -119,65 +123,76 @@ function TeamRankingContent() {
           }
         >
           {data.rows.length === 0 ? (
-            <p className="text-sm text-muted">{t("noRows")}</p>
+            <p className="px-4 py-4 text-sm text-muted sm:px-5">{t("noRows")}</p>
           ) : (
-            <div className="-mx-5 overflow-x-auto sm:mx-0">
-              <table className="w-full min-w-[48rem] text-sm">
-                <thead>
-                  <tr className="border-b border-line text-start text-xs text-muted">
-                    <th className="px-3 py-2 text-start font-medium">{t("rank")}</th>
-                    <th className="px-3 py-2 text-start font-medium">{t("member")}</th>
-                    <th className="px-3 py-2 text-start font-medium">{t("department")}</th>
-                    {PARTS.map(({ key }) => (
-                      <th key={key} className="px-3 py-2 text-end font-medium">
-                        {t(`part.${key}`)}
-                      </th>
-                    ))}
-                    <th className="px-3 py-2 text-end font-medium">{t("final")}</th>
-                    <th className="px-3 py-2 text-end font-medium">{t("rankingScore")}</th>
-                    <th className="px-3 py-2 text-start font-medium">{t("category")}</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-line">
-                  {data.rows.map((row) => (
-                    <tr key={row.member.id}>
-                      <td className="px-3 py-2 text-muted">{row.rank ?? "—"}</td>
-                      <td className="px-3 py-2">
-                        <Link
-                          href={`/ranking/members/${row.member.id}?month=${data.month}`}
-                          className="font-medium text-navy hover:underline"
-                        >
-                          {row.member.first_name} {row.member.last_name}
-                        </Link>
-                      </td>
-                      <td className="px-3 py-2 text-muted">
-                        <bdi>{row.department?.name ?? "—"}</bdi>
-                      </td>
-                      {PARTS.map(({ key }) => (
-                        <td key={key} className="px-3 py-2 text-end tabular-nums">
-                          {formatScore(row[key])}
-                        </td>
-                      ))}
-                      <td className="px-3 py-2 text-end font-semibold tabular-nums">
-                        {formatScore(row.final)}
-                        {row.provisional ? (
-                          <Badge tone="warning" className="ms-1.5">
-                            {t("provisional")}
-                          </Badge>
-                        ) : null}
-                      </td>
-                      <td className="px-3 py-2 text-end tabular-nums">{formatScore(row.ranking_score)}</td>
-                      <td className="px-3 py-2">
-                        <CategoryBadge category={row.category} />
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <MonthRows data={data} />
           )}
         </Card>
       )}
-    </div>
+    </PageShell>
+  );
+}
+
+function MonthRows({ data }: { data: MonthTable }) {
+  const t = useTranslations("Ranking");
+  const formatScore = useScore();
+  const liveryOf = useUnitLivery();
+  const figure = (value: number | null) => (
+    <span className={value == null ? "text-muted" : "text-navy"}>{formatScore(value)}</span>
+  );
+  const columns: Column<MonthRow>[] = [
+    {
+      key: "member",
+      header: t("member"),
+      cell: (row) => (
+        <Link
+          href={`/ranking/members/${row.member.id}?month=${data.month}`}
+          className="font-semibold text-navy hover:text-racing"
+        >
+          {row.member.first_name} {row.member.last_name}
+        </Link>
+      ),
+    },
+    { key: "rank", header: t("rank"), numeric: true, className: "text-navy", cell: (row) => row.rank ?? "—" },
+    {
+      key: "department",
+      header: t("department"),
+      cell: (row) =>
+        !row.department ? (
+          "—"
+        ) : row.department.code ? (
+          <UnitMark color={liveryOf(row.department.code, row.department.type).color}>{row.department.name}</UnitMark>
+        ) : (
+          <bdi>{row.department.name}</bdi>
+        ),
+    },
+    ...PARTS.map(({ key }) => ({
+      key,
+      header: t(`part.${key}`),
+      numeric: true,
+      cell: (row: MonthRow) => formatScore(row[key]),
+    })),
+    { key: "final", header: t("final"), numeric: true, cell: (row) => figure(row.final) },
+    { key: "score", header: t("rankingScore"), numeric: true, cell: (row) => formatScore(row.ranking_score) },
+    {
+      key: "category",
+      header: t("category"),
+      cell: (row) => (
+        <span className="flex flex-wrap items-center gap-1.5 @max-3xl:justify-end">
+          <CategoryBadge category={row.category} />
+          {row.provisional ? <Badge tone="warning">{t("provisional")}</Badge> : null}
+          {!row.category && !row.provisional ? "—" : null}
+        </span>
+      ),
+    },
+  ];
+  return (
+    <DataTable
+      label={t("teamTitle")}
+      columns={columns}
+      rows={data.rows}
+      rowKey={(row) => row.member.id}
+      className="rounded-none border-0 shadow-none"
+    />
   );
 }

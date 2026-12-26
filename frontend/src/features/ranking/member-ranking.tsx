@@ -3,24 +3,27 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNow, useTranslations } from "next-intl";
 import { useParams, useSearchParams } from "next/navigation";
-import { useId, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { Alert } from "@/components/ui/alert";
 import { BackLink } from "@/components/ui/back-link";
 import { Button } from "@/components/ui/button";
 import { Card, LinesPlaceholder } from "@/components/ui/card";
+import { PageHeader } from "@/components/ui/page-header";
+import { PageShell } from "@/components/ui/page-shell";
 import { SelectField } from "@/components/ui/select-field";
+import { TextArea } from "@/components/ui/text-area";
 import { TextField } from "@/components/ui/text-field";
 import { errorText } from "@/lib/error-text";
 import { saveAssessment, type Assessment, type MemberMonth } from "./api";
 import { ContributionList } from "./contributions";
 import { rankingKeys, refreshRanking, useMemberMonth } from "./queries";
 import {
+  CountedWork,
   RankingGate,
   RankingNotFound,
-  ScoreBreakdown,
+  ScorePanel,
   isRankingNotFound,
   monthKey,
-  textareaClass,
   useMonthName,
 } from "./ranking-parts";
 
@@ -37,6 +40,7 @@ export function MemberRanking() {
 
 function MemberRankingContent() {
   const t = useTranslations("Ranking");
+  const tShell = useTranslations("Shell");
   const tErrors = useTranslations("Errors");
   const { id } = useParams<{ id: string }>();
   const search = useSearchParams();
@@ -50,40 +54,32 @@ function MemberRankingContent() {
       return <RankingNotFound />;
     }
     return (
-      <div className="mx-auto max-w-5xl">
+      <PageShell>
         <Alert tone="error">{errorText(data.error, tErrors)}</Alert>
-      </div>
+      </PageShell>
     );
   }
   if (!data.data) {
     return (
-      <div className="mx-auto max-w-5xl" aria-hidden="true">
+      <PageShell>
         <Card>
           <LinesPlaceholder lines={6} />
         </Card>
-      </div>
+      </PageShell>
     );
   }
   const memberMonth = data.data;
   const name = `${memberMonth.member.first_name} ${memberMonth.member.last_name}`;
   return (
-    <div className="mx-auto max-w-5xl space-y-6">
+    <PageShell>
       <BackLink href="/ranking/team">{t("backToTeam")}</BackLink>
-      <header className="space-y-1">
-        <h1 className="text-2xl font-semibold tracking-tight text-ink">{name}</h1>
-        <p className="text-sm text-muted">
-          {monthName(memberMonth.month)}
-          {memberMonth.department ? (
-            <>
-              {" · "}
-              <bdi>{memberMonth.department.name}</bdi>
-            </>
-          ) : null}
-        </p>
-      </header>
-      <Card>
-        <ScoreBreakdown score={memberMonth.score} />
-      </Card>
+      <PageHeader
+        eyebrow={tShell("groups.team")}
+        title={<bdi>{name}</bdi>}
+        // The department's name is in English: kept whole inside an Arabic line.
+        description={memberMonth.department ? `\u2068${memberMonth.department.name}\u2069` : undefined}
+      />
+      <ScorePanel score={memberMonth.score} month={monthName(memberMonth.month)} />
       {memberMonth.permissions.assess ? (
         <Card title={t("assessTitle")} description={t("assessIntro")}>
           {memberMonth.published ? (
@@ -94,10 +90,15 @@ function MemberRankingContent() {
           <AssessmentForm memberMonth={memberMonth} />
         </Card>
       ) : null}
-      <Card title={t("contributionsTitle")}>
-        <ContributionList contributions={memberMonth.contributions} empty={t("noContributions")} />
-      </Card>
-    </div>
+      <div className="grid items-start gap-5 xl:grid-cols-2">
+        <div className="space-y-5">
+          <CountedWork score={memberMonth.score} />
+        </div>
+        <Card flush title={t("contributionsTitle")}>
+          <ContributionList contributions={memberMonth.contributions} empty={t("noContributions")} />
+        </Card>
+      </div>
+    </PageShell>
   );
 }
 
@@ -113,7 +114,6 @@ function AssessmentForm({ memberMonth }: { memberMonth: MemberMonth }) {
   const t = useTranslations("Ranking");
   const tErrors = useTranslations("Errors");
   const queryClient = useQueryClient();
-  const ids = useId();
   const initial: Partial<Assessment> = memberMonth.assessment ?? {};
   const [communication, setCommunication] = useState(criterionValue(initial.communication_mark));
   const [workshop, setWorkshop] = useState(criterionValue(initial.workshop_mark, initial.workshop_na_reason));
@@ -165,7 +165,7 @@ function AssessmentForm({ memberMonth }: { memberMonth: MemberMonth }) {
 
   return (
     <form
-      className="space-y-4"
+      className="space-y-5"
       onSubmit={(event: FormEvent) => {
         event.preventDefault();
         if (!missingReason) {
@@ -175,9 +175,8 @@ function AssessmentForm({ memberMonth }: { memberMonth: MemberMonth }) {
     >
       {save.isError ? <Alert tone="error">{errorText(save.error, tErrors)}</Alert> : null}
       {save.isSuccess ? <Alert tone="success">{t("saved")}</Alert> : null}
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid items-start gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {markSelect(t("communicationLabel"), communication, setCommunication)}
-        <div />
         <div className="space-y-2">
           {markSelect(t("workshopLabel"), workshop, setWorkshop, true)}
           {workshop === "na" ? (
@@ -202,20 +201,6 @@ function AssessmentForm({ memberMonth }: { memberMonth: MemberMonth }) {
         </div>
         {markSelect(t("logisticsLabel"), logistics, setLogistics)}
         {markSelect(t("effortLabel"), effort, setEffort)}
-      </div>
-      <div className="space-y-1.5">
-        <label htmlFor={`${ids}-evidence`} className="block text-xs font-semibold tracking-widest text-muted uppercase">
-          {t("effortEvidenceLabel")}
-        </label>
-        <textarea
-          id={`${ids}-evidence`}
-          rows={2}
-          value={evidence}
-          onChange={(event) => setEvidence(event.target.value)}
-          className={textareaClass}
-        />
-      </div>
-      <div className="grid gap-4 sm:grid-cols-2">
         <TextField
           label={t("excusedWeeksLabel")}
           type="number"
@@ -226,27 +211,22 @@ function AssessmentForm({ memberMonth }: { memberMonth: MemberMonth }) {
           onChange={(event) => setExcused(event.target.value)}
         />
       </div>
-      <label className="flex items-start gap-2 text-sm text-ink">
+      <TextArea
+        label={t("effortEvidenceLabel")}
+        rows={2}
+        value={evidence}
+        onChange={(event) => setEvidence(event.target.value)}
+      />
+      <label className="flex items-start gap-2.5 text-sm text-ink">
         <input
           type="checkbox"
-          className="mt-1"
+          className="mt-0.5 size-4 shrink-0 accent-navy"
           checked={noWork}
           onChange={(event) => setNoWork(event.target.checked)}
         />
         {t("noWorkLabel")}
       </label>
-      <div className="space-y-1.5">
-        <label htmlFor={`${ids}-note`} className="block text-xs font-semibold tracking-widest text-muted uppercase">
-          {t("noteLabel")}
-        </label>
-        <textarea
-          id={`${ids}-note`}
-          rows={2}
-          value={note}
-          onChange={(event) => setNote(event.target.value)}
-          className={textareaClass}
-        />
-      </div>
+      <TextArea label={t("noteLabel")} rows={2} value={note} onChange={(event) => setNote(event.target.value)} />
       {memberMonth.assessment?.assessed_by ? (
         <p className="text-xs text-muted">
           {t("assessedBy", {
