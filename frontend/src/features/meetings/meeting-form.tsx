@@ -2,16 +2,17 @@
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
-import { useId, useMemo, useState, type FormEvent } from "react";
+import { useMemo, useState, type FormEvent } from "react";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { SelectField } from "@/components/ui/select-field";
+import { TextArea } from "@/components/ui/text-area";
 import { TextField } from "@/components/ui/text-field";
 import { useMe } from "@/features/auth/use-me";
 import { useMembers, useOrgUnits } from "@/features/members/use-members";
 import { errorText } from "@/lib/error-text";
 import { MEETING_KINDS, createMeeting, updateMeeting, type MeetingDetail, type MeetingKind } from "./api";
-import { fromLocalInput, textareaClass, toLocalInput } from "./meeting-parts";
+import { fromLocalInput, toLocalInput } from "./meeting-parts";
 import { refreshMeetings } from "./queries";
 
 type MeetingFormProps = {
@@ -32,7 +33,6 @@ export function MeetingForm({ meeting, onSaved, onCancel }: MeetingFormProps) {
   const me = useMe();
   const members = useMembers();
   const units = useOrgUnits();
-  const agendaId = useId();
   const started = meeting ? new Date(meeting.starts_at) <= new Date() : false;
 
   const [title, setTitle] = useState(meeting?.title ?? "");
@@ -170,18 +170,17 @@ export function MeetingForm({ meeting, onSaved, onCancel }: MeetingFormProps) {
         </SelectField>
       </div>
       {unit ? (
-        <fieldset className="space-y-2 rounded-xl border border-line p-4" disabled={started}>
-          <legend className="px-1 text-2xs font-semibold tracking-widest text-muted uppercase">
-            {t("otherUnitsLegend")}
-          </legend>
+        <fieldset className="space-y-3 rounded-md border border-line px-4 pt-2 pb-4" disabled={started}>
+          <legend className="px-1 text-sm font-semibold text-ink">{t("otherUnitsLegend")}</legend>
           <p className="text-xs text-muted">{t("otherUnitsHint")}</p>
-          <div className="grid gap-1.5 sm:grid-cols-2">
+          <div className="grid gap-2 sm:grid-cols-2">
             {(units.data ?? [])
               .filter((item) => String(item.id) !== unit)
               .map((item) => (
                 <label key={item.id} className="flex items-center gap-2 text-sm text-ink">
                   <input
                     type="checkbox"
+                    className="size-4 shrink-0 accent-navy"
                     checked={others.includes(item.id)}
                     onChange={(event) =>
                       setOthers((current) =>
@@ -189,50 +188,39 @@ export function MeetingForm({ meeting, onSaved, onCancel }: MeetingFormProps) {
                       )
                     }
                   />
-                  {item.name}
+                  <bdi>{item.name}</bdi>
                 </label>
               ))}
           </div>
         </fieldset>
       ) : null}
-      <div className="space-y-1.5">
-        <label htmlFor={agendaId} className="block text-xs font-semibold tracking-widest text-muted uppercase">
-          {t("agendaLabel")}
-        </label>
-        <textarea
-          id={agendaId}
-          rows={4}
-          value={agenda}
-          onChange={(event) => setAgenda(event.target.value)}
-          className={textareaClass}
-        />
-      </div>
-      <fieldset className="space-y-2 rounded-xl border border-line p-4">
-        <legend className="px-1 text-2xs font-semibold tracking-widest text-muted uppercase">
-          {t("countsLegend")}
-        </legend>
-        <label className="flex items-start gap-2 text-sm text-ink">
+      <TextArea label={t("agendaLabel")} rows={4} value={agenda} onChange={(event) => setAgenda(event.target.value)} />
+      <fieldset className="space-y-3 rounded-md border border-line px-4 pt-2 pb-4">
+        <legend className="px-1 text-sm font-semibold text-ink">{t("countsLegend")}</legend>
+        <label className="flex items-start gap-2.5 text-sm text-ink">
           <input
             type="checkbox"
-            className="mt-1"
+            className="mt-0.5 size-4 shrink-0 accent-navy"
             checked={mandatory}
             disabled={started}
             onChange={(event) => setMandatory(event.target.checked)}
           />
           <span>
-            {t("mandatoryLabel")} <span className="block text-xs text-muted">{t("mandatoryHint")}</span>
+            <span className="font-medium">{t("mandatoryLabel")}</span>{" "}
+            <span className="block text-xs text-muted">{t("mandatoryHint")}</span>
           </span>
         </label>
-        <label className="flex items-start gap-2 text-sm text-ink">
+        <label className="flex items-start gap-2.5 text-sm text-ink">
           <input
             type="checkbox"
-            className="mt-1"
+            className="mt-0.5 size-4 shrink-0 accent-navy"
             checked={critical}
             disabled={started}
             onChange={(event) => setCritical(event.target.checked)}
           />
           <span>
-            {t("criticalLabel")} <span className="block text-xs text-muted">{t("criticalHint")}</span>
+            <span className="font-medium">{t("criticalLabel")}</span>{" "}
+            <span className="block text-xs text-muted">{t("criticalHint")}</span>
           </span>
         </label>
       </fieldset>

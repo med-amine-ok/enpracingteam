@@ -23,7 +23,7 @@ export function PresenceCard() {
       ) : (
         <div className="space-y-4">
           <p className="flex items-baseline gap-2">
-            <span className="text-3xl font-semibold text-ink tabular-nums">
+            <span className="font-display text-4xl leading-none font-bold text-navy tabular-nums">
               {data.score === null
                 ? "—"
                 : format.number(data.score, { maximumFractionDigits: 1, numberingSystem: "latn" })}
@@ -35,11 +35,14 @@ export function PresenceCard() {
           ) : (
             <ul className="divide-y divide-line">
               {data.history.slice(0, 8).map((row) => (
-                <li key={row.meeting.id} className="flex flex-wrap items-center gap-3 py-2 first:pt-0 last:pb-0">
+                <li
+                  key={row.meeting.id}
+                  className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2.5 first:pt-0 last:pb-0"
+                >
                   <Link
                     href={`/meetings/${row.meeting.id}`}
                     dir="auto"
-                    className="min-w-0 flex-1 text-sm font-medium text-ink hover:underline"
+                    className="min-w-0 flex-1 basis-40 text-sm font-semibold break-words text-navy hover:text-racing rtl:text-right"
                   >
                     {row.meeting.title}
                   </Link>

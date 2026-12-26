@@ -304,6 +304,27 @@ describe("MeetingView", () => {
     expect(within(responsible).queryByRole("option", { name: "Karim Demo" })).not.toBeInTheDocument();
   });
 
+  it("shows a guest their own attendance and what was published, and nothing to manage", async () => {
+    show(
+      meetingDetail(5, "Point électronique", {
+        ...PAST,
+        my_attendance: { ...mine, status: "present" },
+        attendances: [attendance(9, RAYAN, { status: "present" })],
+        minutes: "Fournisseur A retenu.",
+        minutes_published_at: "2026-10-01T19:00:00Z",
+        decisions: [{ id: 1, text: "Commander le BMS", created_by: null, created_at: "2026-10-01T18:00:00Z" }],
+        actions: [action],
+      }),
+    );
+    expect(await screen.findByText("Fournisseur A retenu.")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Ma présence" })).toBeInTheDocument();
+    expect(screen.getByText("Commander le BMS")).toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: /Demander deux devis/ })).toBeDisabled();
+    expect(screen.queryByRole("heading", { name: /Invités/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+  });
+
   it("says a cancelled session is cancelled, and why", async () => {
     show(meetingDetail(5, "Point électronique", { status: "cancelled", cancel_reason: "Semaine d'examens" }));
     expect(await screen.findByText("Séance annulée : Semaine d'examens")).toBeInTheDocument();

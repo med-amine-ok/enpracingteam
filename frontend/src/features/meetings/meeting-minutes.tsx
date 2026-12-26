@@ -3,11 +3,12 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Plus, Trash2, Zap } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
-import { useCallback, useId, useMemo, useState, type FormEvent } from "react";
+import { useCallback, useMemo, useState, type FormEvent } from "react";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { SelectField } from "@/components/ui/select-field";
+import { TextArea } from "@/components/ui/text-area";
 import { TextField } from "@/components/ui/text-field";
 import { useMe } from "@/features/auth/use-me";
 import { useMembers } from "@/features/members/use-members";
@@ -16,6 +17,7 @@ import { Modal } from "@/features/workflow/orders/shared";
 import { SmallJobForm } from "@/features/workflow/orders/small-job-form";
 import { Link } from "@/i18n/navigation";
 import { errorText } from "@/lib/error-text";
+import { cn } from "@/lib/utils";
 import {
   actionToSmallJob,
   addAction,
@@ -26,14 +28,23 @@ import {
   type MeetingAction,
   type MeetingDetail,
 } from "./api";
-import { textareaClass } from "./meeting-parts";
 import { meetingKeys, refreshMeetings } from "./queries";
+
+/** Whether there is anything of it to show: always for who runs the session, else once something is written. */
+export function hasMinutes(meeting: MeetingDetail) {
+  return (
+    meeting.permissions.run ||
+    !!meeting.minutes_published_at ||
+    meeting.decisions.length > 0 ||
+    meeting.actions.length > 0
+  );
+}
 
 /** The minutes, the decisions taken and the actions to follow: written by who runs the session. */
 export function MeetingMinutes({ meeting }: { meeting: MeetingDetail }) {
   const run = meeting.permissions.run;
   const published = !!meeting.minutes_published_at;
-  if (!run && !published && meeting.decisions.length === 0 && meeting.actions.length === 0) {
+  if (!hasMinutes(meeting)) {
     return null;
   }
   return (
@@ -50,7 +61,6 @@ function Minutes({ meeting }: { meeting: MeetingDetail }) {
   const tErrors = useTranslations("Errors");
   const format = useFormatter();
   const queryClient = useQueryClient();
-  const fieldId = useId();
   const [text, setText] = useState(meeting.minutes);
   const save = useMutation({
     mutationFn: (publish: boolean) => saveMinutes(meeting.id, text, publish),
@@ -81,15 +91,12 @@ function Minutes({ meeting }: { meeting: MeetingDetail }) {
           }}
         >
           {save.isError ? <Alert tone="error">{errorText(save.error, tErrors)}</Alert> : null}
-          <label htmlFor={fieldId} className="sr-only">
-            {t("minutesTitle")}
-          </label>
-          <textarea
-            id={fieldId}
-            rows={6}
+          <TextArea
+            label={t("minutesTitle")}
+            hideLabel
+            rows={8}
             value={text}
             onChange={(event) => setText(event.target.value)}
-            className={textareaClass}
           />
           <div className="flex flex-wrap gap-2">
             <Button type="submit" variant="secondary" size="sm" loading={save.isPending && !save.variables}>
@@ -103,7 +110,7 @@ function Minutes({ meeting }: { meeting: MeetingDetail }) {
           </div>
         </form>
       ) : (
-        <p dir="auto" className="text-sm whitespace-pre-line text-ink">
+        <p dir="auto" className="max-w-4xl text-sm leading-relaxed whitespace-pre-line text-ink rtl:text-right">
           {meeting.minutes}
         </p>
       )}
@@ -138,31 +145,36 @@ function Decisions({ meeting }: { meeting: MeetingDetail }) {
         {meeting.decisions.length === 0 ? (
           <p className="text-sm text-muted">{t("noDecisions")}</p>
         ) : (
-          <ol className="list-decimal space-y-2 ps-5">
-            {meeting.decisions.map((decision) => (
-              <li key={decision.id} className="text-sm text-ink">
-                <span className="flex items-start justify-between gap-2">
-                  <span dir="auto" className="whitespace-pre-line">
-                    {decision.text}
-                  </span>
-                  {run ? (
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => remove.mutate(decision.id)}
-                      aria-label={t("removeDecision")}
-                    >
-                      <Trash2 className="size-4" aria-hidden="true" />
-                    </Button>
-                  ) : null}
+          <ol className="divide-y divide-line">
+            {meeting.decisions.map((decision, index) => (
+              <li key={decision.id} className="flex items-start gap-3 py-2.5 text-sm text-ink first:pt-0 last:pb-0">
+                <span
+                  className="w-5 shrink-0 text-center font-display text-lg leading-none font-bold text-navy tabular-nums"
+                  aria-hidden="true"
+                >
+                  {index + 1}
                 </span>
+                <span dir="auto" className="min-w-0 flex-1 break-words whitespace-pre-line rtl:text-right">
+                  {decision.text}
+                </span>
+                {run ? (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => remove.mutate(decision.id)}
+                    aria-label={t("removeDecision")}
+                    className="-my-1.5 w-9 px-0"
+                  >
+                    <Trash2 className="size-4" aria-hidden="true" />
+                  </Button>
+                ) : null}
               </li>
             ))}
           </ol>
         )}
         {run ? (
           <form
-            className="flex flex-wrap items-end gap-3"
+            className="flex flex-wrap items-end gap-3 border-t border-line pt-4"
             onSubmit={(event) => {
               event.preventDefault();
               if (text.trim()) {
@@ -170,7 +182,7 @@ function Decisions({ meeting }: { meeting: MeetingDetail }) {
               }
             }}
           >
-            <div className="min-w-64 flex-1">
+            <div className="min-w-0 flex-1 basis-52">
               <TextField label={t("newDecision")} value={text} onChange={(event) => setText(event.target.value)} />
             </div>
             <Button type="submit" variant="secondary" disabled={!text.trim()} loading={add.isPending}>
@@ -189,7 +201,6 @@ function Actions({ meeting }: { meeting: MeetingDetail }) {
   const tErrors = useTranslations("Errors");
   const queryClient = useQueryClient();
   const members = useMembers();
-  const descriptionId = useId();
   const [description, setDescription] = useState("");
   const [responsible, setResponsible] = useState("");
   const [due, setDue] = useState("");
@@ -242,7 +253,7 @@ function Actions({ meeting }: { meeting: MeetingDetail }) {
         )}
         {run ? (
           <form
-            className="space-y-3 rounded-lg border border-line bg-canvas p-4"
+            className="space-y-4 border-t border-line pt-4"
             onSubmit={(event) => {
               event.preventDefault();
               if (description.trim()) {
@@ -250,22 +261,13 @@ function Actions({ meeting }: { meeting: MeetingDetail }) {
               }
             }}
           >
-            <div className="space-y-1.5">
-              <label
-                htmlFor={descriptionId}
-                className="block text-xs font-semibold tracking-widest text-muted uppercase"
-              >
-                {t("newAction")}
-              </label>
-              <textarea
-                id={descriptionId}
-                rows={2}
-                value={description}
-                onChange={(event) => setDescription(event.target.value)}
-                className={textareaClass}
-              />
-            </div>
-            <div className="grid gap-3 sm:grid-cols-2">
+            <TextArea
+              label={t("newAction")}
+              rows={2}
+              value={description}
+              onChange={(event) => setDescription(event.target.value)}
+            />
+            <div className="grid gap-4 sm:grid-cols-2">
               <SelectField
                 label={t("responsibleLabel")}
                 value={responsible}
@@ -286,7 +288,7 @@ function Actions({ meeting }: { meeting: MeetingDetail }) {
                 onChange={(event) => setDue(event.target.value)}
               />
             </div>
-            <Button type="submit" variant="secondary" size="sm" disabled={!description.trim()} loading={add.isPending}>
+            <Button type="submit" variant="secondary" disabled={!description.trim()} loading={add.isPending}>
               <Plus className="size-4" aria-hidden="true" />
               {t("addAction")}
             </Button>
@@ -325,7 +327,7 @@ function ActionRow({ meeting, item }: { meeting: MeetingDetail; item: MeetingAct
       <div className="flex flex-wrap items-start gap-3">
         <input
           type="checkbox"
-          className="mt-1"
+          className="mt-0.5 size-4 shrink-0 accent-navy"
           checked={done}
           disabled={!mayTick || tick.isPending}
           onChange={(event) => {
@@ -335,11 +337,17 @@ function ActionRow({ meeting, item }: { meeting: MeetingDetail; item: MeetingAct
           aria-label={t("doneOf", { action: item.description })}
         />
         <div className="min-w-0 flex-1 space-y-1">
-          <p dir="auto" className={done ? "text-sm text-muted line-through" : "text-sm text-ink"}>
+          <p
+            dir="auto"
+            className={cn(
+              "text-sm break-words whitespace-pre-line rtl:text-right",
+              done ? "text-muted line-through" : "font-medium text-ink",
+            )}
+          >
             {item.description}
           </p>
           <p className="text-xs text-muted">
-            {name}
+            <bdi>{name}</bdi>
             {item.due_date
               ? ` · ${t("dueOn", {
                   date: format.dateTime(new Date(item.due_date), { dateStyle: "medium", numberingSystem: "latn" }),
@@ -349,7 +357,7 @@ function ActionRow({ meeting, item }: { meeting: MeetingDetail; item: MeetingAct
           {item.work_order ? <SmallJobState job={item.work_order} /> : null}
         </div>
         {mayConvert ? (
-          <Button variant="ghost" size="sm" onClick={() => setConverting(true)}>
+          <Button variant="secondary" size="sm" onClick={() => setConverting(true)}>
             <Zap className="size-4" aria-hidden="true" />
             {t("makeSmallJob")}
           </Button>
@@ -385,7 +393,7 @@ function SmallJobState({ job }: { job: NonNullable<MeetingAction["work_order"]> 
   return (
     <p className="flex flex-wrap items-center gap-2 text-xs">
       {job.can_open ? (
-        <Link href={`/work/orders/${job.id}`} className="font-medium text-navy hover:underline">
+        <Link href={`/work/orders/${job.id}`} className="font-semibold text-navy hover:text-racing hover:underline">
           {t("smallJobLink", { title: job.title })}
         </Link>
       ) : (

@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils";
 export function TextArea({
   label,
   hint,
+  hideLabel,
   id,
   className,
   rows = 3,
@@ -15,12 +16,14 @@ export function TextArea({
   label: string;
   /** What to write, under the field. */
   hint?: string;
+  /** Its card already has the same title: the label is then for screen readers only. */
+  hideLabel?: boolean;
 }) {
   const generatedId = useId();
   const textId = id ?? generatedId;
   return (
     <div className="space-y-1.5">
-      <label htmlFor={textId} className="block text-sm font-semibold text-ink">
+      <label htmlFor={textId} className={hideLabel ? "sr-only" : "block text-sm font-semibold text-ink"}>
         {label}
       </label>
       <textarea

@@ -5,6 +5,7 @@ import { CheckCheck, UserMinus, UserPlus } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { useMemo, useState } from "react";
 import { Alert } from "@/components/ui/alert";
+import { Avatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { SelectField } from "@/components/ui/select-field";
@@ -71,6 +72,7 @@ export function MeetingAttendance({ meeting }: { meeting: MeetingDetail }) {
     onSuccess: () => refreshMeetings(queryClient),
   });
   const error = confirm.error ?? add.error ?? remove.error;
+  const mayInvite = run && !over && meeting.status === "planned";
   const editable = run && started && meeting.status === "planned";
 
   return (
@@ -98,25 +100,38 @@ export function MeetingAttendance({ meeting }: { meeting: MeetingDetail }) {
           {meeting.attendances.map((row) => {
             const name = `${row.member.first_name} ${row.member.last_name}`;
             return (
-              <li key={row.id} className="flex flex-wrap items-center gap-3 py-2.5 first:pt-0 last:pb-0">
-                <span className="min-w-0 flex-1 text-sm font-medium text-ink">{name}</span>
-                {row.checked_in_at ? (
-                  <span className="text-xs text-muted">
-                    {t("checkedInAt", {
-                      time: format.dateTime(new Date(row.checked_in_at), {
-                        hour: "2-digit",
-                        minute: "2-digit",
-                        numberingSystem: "latn",
-                      }),
-                    })}
-                  </span>
-                ) : null}
-                {row.excuse_status !== "none" ? (
-                  <span className="text-xs text-muted">
-                    {t(`reason.${row.excuse_reason || "exam"}`)}
-                    {row.excuse_note ? ` · ${row.excuse_note}` : ""}
-                  </span>
-                ) : null}
+              <li key={row.id} className="flex flex-wrap items-center gap-x-2 gap-y-2 py-2.5 first:pt-0 last:pb-0">
+                <Avatar
+                  firstName={row.member.first_name}
+                  lastName={row.member.last_name}
+                  seed={row.member.id}
+                  size="sm"
+                />
+                <span className="min-w-0 flex-1 basis-24">
+                  <bdi className="block text-sm font-semibold break-words text-ink rtl:text-right">{name}</bdi>
+                  {row.checked_in_at ? (
+                    <span className="block text-xs text-muted">
+                      {t("checkedInAt", {
+                        time: format.dateTime(new Date(row.checked_in_at), {
+                          hour: "2-digit",
+                          minute: "2-digit",
+                          numberingSystem: "latn",
+                        }),
+                      })}
+                    </span>
+                  ) : null}
+                  {row.excuse_status !== "none" ? (
+                    <span className="block text-xs text-muted">
+                      {t(`reason.${row.excuse_reason || "exam"}`)}
+                      {row.excuse_note ? (
+                        <>
+                          {" · "}
+                          <bdi>{row.excuse_note}</bdi>
+                        </>
+                      ) : null}
+                    </span>
+                  ) : null}
+                </span>
                 {editable && row.excuse_status !== "accepted" ? (
                   <select
                     aria-label={t("markOf", { name })}
@@ -124,7 +139,7 @@ export function MeetingAttendance({ meeting }: { meeting: MeetingDetail }) {
                     onChange={(event) =>
                       setMarks((current) => ({ ...current, [row.member.id]: event.target.value as Mark }))
                     }
-                    className="h-8 rounded-md border border-line bg-surface px-2 text-sm text-ink focus:border-navy focus:outline-none"
+                    className="h-9 w-28 rounded-md border border-line bg-surface px-2 text-sm font-medium text-ink shadow-xs focus:border-navy focus:ring-3 focus:ring-navy/10 focus:outline-none"
                   >
                     {MARKS.map((mark) => (
                       <option key={mark} value={mark}>
@@ -135,16 +150,20 @@ export function MeetingAttendance({ meeting }: { meeting: MeetingDetail }) {
                 ) : (
                   <AttendanceBadge status={row.status} excuse={row.excuse_status} />
                 )}
-                {run && !over && meeting.status === "planned" && !row.checked_in_at ? (
+                {!mayInvite ? null : row.checked_in_at ? (
+                  // Whoever checked in stays on the list: the room of the button, so that the marks line up.
+                  <span className="w-9" aria-hidden="true" />
+                ) : (
                   <Button
                     variant="ghost"
                     size="sm"
                     onClick={() => remove.mutate(row.member.id)}
                     aria-label={t("uninvite", { name })}
+                    className="w-9 px-0"
                   >
                     <UserMinus className="size-4" aria-hidden="true" />
                   </Button>
-                ) : null}
+                )}
               </li>
             );
           })}
@@ -155,9 +174,9 @@ export function MeetingAttendance({ meeting }: { meeting: MeetingDetail }) {
             {meeting.attendance_confirmed_at ? t("saveMarks") : t("confirmAttendance")}
           </Button>
         ) : null}
-        {run && !over && meeting.status === "planned" ? (
+        {mayInvite ? (
           <form
-            className="flex flex-wrap items-end gap-3"
+            className="flex flex-wrap items-end gap-3 border-t border-line pt-4"
             onSubmit={(event) => {
               event.preventDefault();
               if (guest) {

@@ -5,18 +5,6 @@ import { Badge, type BadgeTone } from "@/components/ui/badge";
 import { clubDateTime, fromClubDateTime } from "@/lib/dates";
 import type { AttendanceStatus, ExcuseStatus, Meeting, MeetingKind } from "./api";
 
-export const textareaClass =
-  "w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink shadow-xs focus:border-navy focus:ring-3 focus:ring-navy/10 focus:outline-none";
-
-const KIND_TONES: Record<MeetingKind, BadgeTone> = {
-  department: "info",
-  general: "strong",
-  workshop: "neutral",
-  training: "success",
-  event: "warning",
-  council: "danger",
-};
-
 const STATUS_TONES: Record<AttendanceStatus, BadgeTone> = {
   pending: "neutral",
   present: "success",
@@ -26,7 +14,7 @@ const STATUS_TONES: Record<AttendanceStatus, BadgeTone> = {
 
 export function KindBadge({ kind }: { kind: MeetingKind }) {
   const t = useTranslations("Meetings");
-  return <Badge tone={KIND_TONES[kind]}>{t(`kind.${kind}`)}</Badge>;
+  return <Badge>{t(`kind.${kind}`)}</Badge>;
 }
 
 /** Type, mandatory, critical, cancelled: what the session is, at a glance. */
@@ -39,9 +27,9 @@ export function MeetingBadges({
   return (
     <span className="flex flex-wrap items-center gap-1.5">
       <KindBadge kind={meeting.kind} />
-      {meeting.is_mandatory ? <Badge tone="danger">{t("mandatory")}</Badge> : null}
-      {meeting.is_critical ? <Badge tone="strong">{t("critical")}</Badge> : null}
-      {meeting.status === "cancelled" ? <Badge tone="neutral">{t("cancelled")}</Badge> : null}
+      {meeting.is_mandatory ? <Badge tone="info">{t("mandatory")}</Badge> : null}
+      {meeting.is_critical ? <Badge tone="danger">{t("critical")}</Badge> : null}
+      {meeting.status === "cancelled" ? <Badge tone="danger">{t("cancelled")}</Badge> : null}
     </span>
   );
 }
@@ -76,25 +64,6 @@ export function useWhen() {
       : `${format.dateTime(end, { day: "numeric", month: "short", numberingSystem: "latn" })} ${time(end)}`;
     return `${day}, ${time(start)} – ${endText}`;
   };
-}
-
-/** The day of the month over its short month name, as on a calendar page. */
-export function DateBlock({ date }: { date: string }) {
-  const format = useFormatter();
-  const value = new Date(date);
-  return (
-    <span
-      className="flex w-12 shrink-0 flex-col items-center rounded-lg border border-line bg-canvas py-1.5 text-center"
-      aria-hidden="true"
-    >
-      <span className="text-2xs font-medium text-racing uppercase">
-        {format.dateTime(value, { month: "short", numberingSystem: "latn" })}
-      </span>
-      <span className="text-lg leading-tight font-semibold text-ink tabular-nums">
-        {format.dateTime(value, { day: "numeric", numberingSystem: "latn" })}
-      </span>
-    </span>
-  );
 }
 
 /**
