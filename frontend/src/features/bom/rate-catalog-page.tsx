@@ -5,9 +5,13 @@ import { BookOpen, Plus, Search, Trash2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useDeferredValue, useState, type FormEvent } from "react";
 import { Alert } from "@/components/ui/alert";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { DataTable, type Column } from "@/components/ui/data-table";
+import { EmptyState } from "@/components/ui/empty-state";
+import { FilterBar } from "@/components/ui/filter-bar";
 import { PageHeader } from "@/components/ui/page-header";
+import { PageShell } from "@/components/ui/page-shell";
 import { SelectField } from "@/components/ui/select-field";
 import { TextField } from "@/components/ui/text-field";
 import { useMe } from "@/features/auth/use-me";
@@ -20,6 +24,7 @@ import {
   createRateCatalogItem,
   deleteRateCatalogItem,
   type BomCurrency,
+  type BomRateCatalogItem,
   type BomUnit,
   type CostItemType,
 } from "./api";
@@ -60,8 +65,83 @@ export function RateCatalogPage() {
 
   const projectNames = new Map((projects.data ?? []).map((p) => [p.id, p.name]));
 
+  const columns: Column<BomRateCatalogItem>[] = [
+    {
+      key: "name",
+      header: t("rateCatalog.colName"),
+      cell: (rate) => (
+        <div className="min-w-0">
+          <p dir="auto" className="font-semibold break-words text-navy rtl:text-right">
+            {rate.name}
+          </p>
+          {rate.default_cost_comment ? (
+            <p dir="auto" className="text-xs text-muted rtl:text-right">
+              {rate.default_cost_comment}
+            </p>
+          ) : null}
+        </div>
+      ),
+    },
+    { key: "type", header: t("rateCatalog.colType"), cell: (rate) => <CostTypeBadge type={rate.item_type} /> },
+    {
+      key: "scope",
+      header: t("rateCatalog.colScope"),
+      cell: (rate) =>
+        rate.project ? (
+          <bdi>{projectNames.get(rate.project) ?? `#${rate.project}`}</bdi>
+        ) : (
+          <span className="text-muted">{t("rateCatalog.global")}</span>
+        ),
+    },
+    {
+      key: "cost",
+      header: t("rateCatalog.colUnitCost"),
+      numeric: true,
+      className: "whitespace-nowrap text-navy",
+      cell: (rate) => (
+        <span dir="ltr">
+          {money(rate.default_unit_cost, rate.currency ?? "EUR")}
+          <span className="font-sans text-xs font-normal text-muted"> / {rate.default_unit}</span>
+        </span>
+      ),
+    },
+    {
+      key: "carbon",
+      header: t("rateCatalog.colCarbon"),
+      numeric: true,
+      className: "whitespace-nowrap",
+      cell: (rate) => (
+        <span dir="ltr">
+          {rate.default_unit_carbon_kg ? t("carbonValue", { value: num(rate.default_unit_carbon_kg, 3) }) : "—"}
+        </span>
+      ),
+    },
+    ...(canManageAny
+      ? [
+          {
+            key: "actions",
+            header: t("rateCatalog.colActions"),
+            hiddenHeader: true,
+            className: "@max-3xl:justify-end @3xl:text-end",
+            cell: (rate: BomRateCatalogItem) =>
+              rate.can_delete ? (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  aria-label={t("rateCatalog.deleteRate", { name: rate.name })}
+                  loading={delRate.isPending && delRate.variables === rate.id}
+                  onClick={() => delRate.mutate(rate.id)}
+                >
+                  <Trash2 className="size-4" aria-hidden="true" />
+                </Button>
+              ) : null,
+          },
+        ]
+      : []),
+  ];
+
   return (
-    <div className="mx-auto max-w-6xl space-y-6">
+    <PageShell>
       <PageHeader
         eyebrow={tShell("groups.execution")}
         title={t("rateCatalog.title")}
@@ -78,28 +158,35 @@ export function RateCatalogPage() {
 
       {adding ? <NewRateForm canManageGlobal={canManageGlobal} onClose={() => setAdding(false)} /> : null}
 
-      <div className="grid gap-3 sm:grid-cols-2">
-        <TextField
-          label={t("filters.search")}
-          type="search"
-          icon={<Search />}
-          placeholder={t("rateCatalog.searchPlaceholder")}
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-        />
-        <SelectField
-          label={t("tree.costTypeLabel")}
-          value={typeFilter}
-          onChange={(e) => setTypeFilter(e.target.value as CostItemType | "")}
-        >
-          <option value="">{t("rateCatalog.allTypes")}</option>
-          {COST_ITEM_TYPES.map((ct) => (
-            <option key={ct} value={ct}>
-              {ct} — {t(`costType.${ct}`)}
-            </option>
-          ))}
-        </SelectField>
-      </div>
+      <FilterBar
+        label={t("filters.label")}
+        active={typeFilter ? 1 : 0}
+        search={
+          <TextField
+            label={t("filters.search")}
+            type="search"
+            icon={<Search />}
+            placeholder={t("rateCatalog.searchPlaceholder")}
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+        }
+      >
+        <div className="md:w-56">
+          <SelectField
+            label={t("tree.costTypeLabel")}
+            value={typeFilter}
+            onChange={(e) => setTypeFilter(e.target.value as CostItemType | "")}
+          >
+            <option value="">{t("rateCatalog.allTypes")}</option>
+            {COST_ITEM_TYPES.map((ct) => (
+              <option key={ct} value={ct}>
+                {ct} — {t(`costType.${ct}`)}
+              </option>
+            ))}
+          </SelectField>
+        </div>
+      </FilterBar>
 
       {delRate.isError ? <Alert tone="error">{errorText(delRate.error, tErrors)}</Alert> : null}
 
@@ -111,72 +198,13 @@ export function RateCatalogPage() {
           </Button>
         </div>
       ) : !rates.data ? (
-        <div className="h-32 animate-pulse rounded-xl border border-line bg-surface" aria-hidden="true" />
+        <div className="h-64 animate-pulse rounded-lg border border-line bg-surface" aria-hidden="true" />
       ) : rates.data.length === 0 ? (
-        <div className="grid place-items-center gap-2 rounded-xl border border-dashed border-line px-6 py-12 text-center">
-          <BookOpen className="size-8 text-muted" aria-hidden="true" />
-          <p className="font-medium text-ink">{t("rateCatalog.empty")}</p>
-        </div>
+        <EmptyState icon={<BookOpen />} title={t("rateCatalog.empty")} />
       ) : (
-        <div className="overflow-x-auto rounded-xl border border-line bg-surface shadow-card">
-          <table className="w-full border-collapse text-start text-sm">
-            <thead className="border-b border-line bg-canvas text-xs font-semibold tracking-wider text-muted uppercase">
-              <tr>
-                <th className="px-4 py-3 text-start">{t("rateCatalog.colType")}</th>
-                <th className="px-3 py-3 text-start">{t("rateCatalog.colName")}</th>
-                <th className="px-3 py-3 text-start">{t("rateCatalog.colScope")}</th>
-                <th className="px-3 py-3 text-end">{t("rateCatalog.colUnitCost")}</th>
-                <th className="px-3 py-3 text-end">{t("rateCatalog.colCarbon")}</th>
-                {canManageAny ? <th className="px-4 py-3 text-end">{t("rateCatalog.colActions")}</th> : null}
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-line">
-              {rates.data.map((rate) => (
-                <tr key={rate.id} className="hover:bg-canvas/60">
-                  <td className="px-4 py-3">
-                    <CostTypeBadge type={rate.item_type} />
-                  </td>
-                  <td className="px-3 py-3">
-                    <p className="font-medium text-ink">{rate.name}</p>
-                    {rate.default_cost_comment ? (
-                      <p className="text-xs text-muted">{rate.default_cost_comment}</p>
-                    ) : null}
-                  </td>
-                  <td className="px-3 py-3">
-                    <Badge tone={rate.project ? "info" : "neutral"}>
-                      {rate.project ? (projectNames.get(rate.project) ?? `#${rate.project}`) : t("rateCatalog.global")}
-                    </Badge>
-                  </td>
-                  <td className="px-3 py-3 text-end font-semibold text-ink tabular-nums" dir="ltr">
-                    {money(rate.default_unit_cost, rate.currency ?? "EUR")} / {rate.default_unit}
-                  </td>
-                  <td className="px-3 py-3 text-end text-xs text-muted tabular-nums" dir="ltr">
-                    {rate.default_unit_carbon_kg
-                      ? t("carbonValue", { value: num(rate.default_unit_carbon_kg, 3) })
-                      : "—"}
-                  </td>
-                  {canManageAny ? (
-                    <td className="px-4 py-3 text-end">
-                      {rate.can_delete ? (
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          aria-label={t("rateCatalog.deleteRate", { name: rate.name })}
-                          loading={delRate.isPending && delRate.variables === rate.id}
-                          onClick={() => delRate.mutate(rate.id)}
-                        >
-                          <Trash2 className="size-4" aria-hidden="true" />
-                        </Button>
-                      ) : null}
-                    </td>
-                  ) : null}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <DataTable label={t("rateCatalog.title")} columns={columns} rows={rates.data} rowKey={(rate) => rate.id} />
       )}
-    </div>
+    </PageShell>
   );
 }
 
@@ -223,8 +251,7 @@ function NewRateForm({ canManageGlobal, onClose }: { canManageGlobal: boolean; o
   });
 
   return (
-    <section className="space-y-4 rounded-xl border border-navy/30 bg-surface p-5 shadow-card">
-      <h2 className="text-base font-semibold text-ink">{t("rateCatalog.newTitle")}</h2>
+    <Card title={t("rateCatalog.newTitle")}>
       <form
         className="space-y-4"
         onSubmit={(event: FormEvent) => {
@@ -304,6 +331,6 @@ function NewRateForm({ canManageGlobal, onClose }: { canManageGlobal: boolean; o
           </Button>
         </div>
       </form>
-    </section>
+    </Card>
   );
 }

@@ -4091,7 +4091,16 @@
       "project": "Project",
       "allProjects": "All projects",
       "status": "Status",
-      "allStatuses": "All statuses"
+      "allStatuses": "All statuses",
+      "label": "Filters"
+    },
+    "table": {
+      "document": "Document",
+      "revision": "Revision",
+      "carbon": "Carbon footprint",
+      "cost": "Total cost",
+      "updated": "Updated",
+      "open": "Open"
     },
     "form": {
       "createTitle": "Create a new BOM",
@@ -4114,7 +4123,8 @@
       "totalCarbon": "Carbon footprint",
       "lockedBanner": "Read-only snapshot ({status}). Create a new revision or return to draft to edit.",
       "toggleStock": "Live stock",
-      "structureTitle": "BOM structure ({count} sections)"
+      "structureTitle": "BOM structure ({count} sections)",
+      "view": "View"
     },
     "workflow": {
       "submit": "Submit for review",
@@ -4198,7 +4208,8 @@
       "costTypeLabel": "Cost item type",
       "costItemName": "Item name",
       "deleteCostItem": "Delete cost item {name}",
-      "noCostItems": "No P/M/F/T breakdown items yet."
+      "noCostItems": "No P/M/F/T breakdown items yet.",
+      "colItem": "Item"
     },
     "rateCatalog": {
       "title": "P/M/F/T rate catalog",

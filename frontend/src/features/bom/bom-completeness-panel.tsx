@@ -1,11 +1,12 @@
 "use client";
 
-import { AlertTriangle, CheckCircle2, X } from "lucide-react";
+import { AlertTriangle, CheckCircle2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { errorText } from "@/lib/error-text";
+import { cn } from "@/lib/utils";
+import { BomPanel } from "./bom-parts";
 import { useBomCompleteness } from "./queries";
 
 export function BomCompletenessPanel({ bomId, onClose }: { bomId: number; onClose: () => void }) {
@@ -14,24 +15,17 @@ export function BomCompletenessPanel({ bomId, onClose }: { bomId: number; onClos
   const query = useBomCompleteness(bomId, true);
 
   return (
-    <section
-      aria-label={t("completeness.title")}
-      className="space-y-4 rounded-xl border border-line bg-surface p-5 shadow-card"
+    <BomPanel
+      title={t("completeness.title")}
+      onClose={onClose}
+      badge={
+        query.data ? (
+          <Badge tone={query.data.is_ready_for_submission ? "success" : "warning"}>
+            {query.data.is_ready_for_submission ? t("completeness.ready") : t("completeness.incomplete")}
+          </Badge>
+        ) : null
+      }
     >
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <h2 className="text-base font-semibold text-ink">{t("completeness.title")}</h2>
-          {query.data ? (
-            <Badge tone={query.data.is_ready_for_submission ? "success" : "warning"}>
-              {query.data.is_ready_for_submission ? t("completeness.ready") : t("completeness.incomplete")}
-            </Badge>
-          ) : null}
-        </div>
-        <Button size="sm" variant="ghost" aria-label={t("close")} onClick={onClose}>
-          <X className="size-4" aria-hidden="true" />
-        </Button>
-      </div>
-
       {query.isError ? (
         <Alert tone="error">{errorText(query.error, tErrors)}</Alert>
       ) : !query.data ? (
@@ -46,7 +40,9 @@ export function BomCompletenessPanel({ bomId, onClose }: { bomId: number; onClos
                   total: String(query.data.total_lines),
                 })}
               </span>
-              <span className="font-semibold text-ink tabular-nums">{query.data.completion_pct}%</span>
+              <span className="font-display text-lg leading-none font-bold text-navy tabular-nums" dir="ltr">
+                {query.data.completion_pct}%
+              </span>
             </div>
             <div
               role="meter"
@@ -54,24 +50,24 @@ export function BomCompletenessPanel({ bomId, onClose }: { bomId: number; onClos
               aria-valuemin={0}
               aria-valuemax={100}
               aria-valuenow={Math.round(query.data.completion_pct)}
-              className="h-2 overflow-hidden rounded-full bg-canvas ring-1 ring-line ring-inset"
+              className="segments h-2.5 overflow-hidden rounded-xs bg-line"
             >
               <div
-                className={query.data.is_ready_for_submission ? "h-full bg-success" : "h-full bg-warning"}
+                className={cn("h-full", query.data.is_ready_for_submission ? "bg-green" : "bg-progress")}
                 style={{ width: `${Math.min(100, query.data.completion_pct)}%` }}
               />
             </div>
           </div>
 
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <MetricPill label={t("completeness.unpricedBought")} count={query.data.unpriced_bought_line_ids.length} />
-            <MetricPill label={t("completeness.emptyMade")} count={query.data.empty_made_line_ids.length} />
-            <MetricPill label={t("completeness.unpricedCostItems")} count={query.data.unpriced_cost_item_ids.length} />
-            <MetricPill
+          <ul className="grid gap-px overflow-hidden rounded-md border border-line bg-line sm:grid-cols-2 xl:grid-cols-4">
+            <Check label={t("completeness.unpricedBought")} count={query.data.unpriced_bought_line_ids.length} />
+            <Check label={t("completeness.emptyMade")} count={query.data.empty_made_line_ids.length} />
+            <Check label={t("completeness.unpricedCostItems")} count={query.data.unpriced_cost_item_ids.length} />
+            <Check
               label={t("completeness.flaggedRows")}
               count={query.data.flagged_review_line_ids.length + query.data.flagged_review_cost_item_ids.length}
             />
-          </div>
+          </ul>
 
           {query.data.missing_metadata_fields.length > 0 ? (
             <Alert tone="info">
@@ -80,22 +76,22 @@ export function BomCompletenessPanel({ bomId, onClose }: { bomId: number; onClos
           ) : null}
         </div>
       )}
-    </section>
+    </BomPanel>
   );
 }
 
-function MetricPill({ label, count }: { label: string; count: number }) {
+function Check({ label, count }: { label: string; count: number }) {
   return (
-    <div className="flex items-center justify-between gap-2 rounded-lg border border-line bg-canvas px-3 py-2 text-xs">
+    <li className="flex items-center justify-between gap-3 bg-surface px-4 py-3 text-sm">
       <span className="text-muted">{label}</span>
-      <span className="inline-flex items-center gap-1 font-semibold text-ink tabular-nums">
+      <span className="inline-flex items-center gap-1.5 font-display text-xl leading-none font-bold text-navy tabular-nums">
         {count === 0 ? (
-          <CheckCircle2 className="size-3.5 text-success" aria-hidden="true" />
+          <CheckCircle2 className="size-4 text-green" aria-hidden="true" />
         ) : (
-          <AlertTriangle className="size-3.5 text-warning" aria-hidden="true" />
+          <AlertTriangle className="size-4 text-amber" aria-hidden="true" />
         )}
-        {count}
+        {String(count)}
       </span>
-    </div>
+    </li>
   );
 }

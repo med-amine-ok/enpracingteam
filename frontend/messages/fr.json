@@ -4091,7 +4091,16 @@
       "project": "Projet",
       "allProjects": "Tous les projets",
       "status": "Statut",
-      "allStatuses": "Tous les statuts"
+      "allStatuses": "Tous les statuts",
+      "label": "Filtres"
+    },
+    "table": {
+      "document": "Document",
+      "revision": "Révision",
+      "carbon": "Empreinte carbone",
+      "cost": "Coût total",
+      "updated": "Mise à jour",
+      "open": "Ouvrir"
     },
     "form": {
       "createTitle": "Créer une nouvelle BOM",
@@ -4114,7 +4123,8 @@
       "totalCarbon": "Empreinte carbone",
       "lockedBanner": "Instantané en lecture seule ({status}). Créez une nouvelle révision ou renvoyez en brouillon pour modifier.",
       "toggleStock": "Stock en direct",
-      "structureTitle": "Structure BOM ({count} sections)"
+      "structureTitle": "Structure BOM ({count} sections)",
+      "view": "Affichage"
     },
     "workflow": {
       "submit": "Soumettre en revue",
@@ -4198,7 +4208,8 @@
       "costTypeLabel": "Type de poste",
       "costItemName": "Nom du poste",
       "deleteCostItem": "Supprimer le poste {name}",
-      "noCostItems": "Aucun poste P/M/F/T pour l'instant."
+      "noCostItems": "Aucun poste P/M/F/T pour l'instant.",
+      "colItem": "Élément"
     },
     "rateCatalog": {
       "title": "Catalogue de taux P/M/F/T",

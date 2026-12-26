@@ -1,13 +1,17 @@
 "use client";
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Layers, Plus, Search } from "lucide-react";
+import { ChevronRight, Layers, Plus, Search } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { useDeferredValue, useMemo, useState, type FormEvent } from "react";
 import { Alert } from "@/components/ui/alert";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { DataTable, type Column } from "@/components/ui/data-table";
+import { EmptyState } from "@/components/ui/empty-state";
+import { FilterBar } from "@/components/ui/filter-bar";
 import { PageHeader } from "@/components/ui/page-header";
+import { PageShell } from "@/components/ui/page-shell";
 import { SelectField } from "@/components/ui/select-field";
 import { TextField } from "@/components/ui/text-field";
 import { useMe } from "@/features/auth/use-me";
@@ -23,10 +27,7 @@ export function BomListPage() {
   const t = useTranslations("Bom");
   const tShell = useTranslations("Shell");
   const tErrors = useTranslations("Errors");
-  const format = useFormatter();
   const router = useRouter();
-  const money = useBomMoney();
-  const num = useBomNumber();
 
   const me = useMe();
   const projects = useProjects();
@@ -66,7 +67,7 @@ export function BomListPage() {
   }, [boms.data, words]);
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6">
+    <PageShell>
       <PageHeader eyebrow={tShell("groups.execution")} title={t("title")} description={t("intro")}>
         {canCreate && !creating ? (
           <Button onClick={() => setCreating(true)}>
@@ -88,40 +89,49 @@ export function BomListPage() {
         />
       ) : null}
 
-      <div className="grid gap-3 sm:grid-cols-3">
-        <TextField
-          label={t("filters.search")}
-          type="search"
-          icon={<Search />}
-          placeholder={t("filters.searchPlaceholder")}
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-        />
-        <SelectField
-          label={t("filters.project")}
-          value={projectFilter}
-          onChange={(event) => setProjectFilter(event.target.value)}
-        >
-          <option value="">{t("filters.allProjects")}</option>
-          {(projects.data ?? []).map((proj) => (
-            <option key={proj.id} value={proj.id}>
-              {proj.name}
-            </option>
-          ))}
-        </SelectField>
-        <SelectField
-          label={t("filters.status")}
-          value={statusFilter}
-          onChange={(event) => setStatusFilter(event.target.value as BomStatus | "")}
-        >
-          <option value="">{t("filters.allStatuses")}</option>
-          {BOM_STATUSES.map((st) => (
-            <option key={st} value={st}>
-              {t(`status.${st}`)}
-            </option>
-          ))}
-        </SelectField>
-      </div>
+      <FilterBar
+        label={t("filters.label")}
+        active={[projectFilter, statusFilter].filter(Boolean).length}
+        search={
+          <TextField
+            label={t("filters.search")}
+            type="search"
+            icon={<Search />}
+            placeholder={t("filters.searchPlaceholder")}
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+          />
+        }
+      >
+        <div className="md:w-56">
+          <SelectField
+            label={t("filters.project")}
+            value={projectFilter}
+            onChange={(event) => setProjectFilter(event.target.value)}
+          >
+            <option value="">{t("filters.allProjects")}</option>
+            {(projects.data ?? []).map((proj) => (
+              <option key={proj.id} value={proj.id}>
+                {proj.name}
+              </option>
+            ))}
+          </SelectField>
+        </div>
+        <div className="md:w-48">
+          <SelectField
+            label={t("filters.status")}
+            value={statusFilter}
+            onChange={(event) => setStatusFilter(event.target.value as BomStatus | "")}
+          >
+            <option value="">{t("filters.allStatuses")}</option>
+            {BOM_STATUSES.map((st) => (
+              <option key={st} value={st}>
+                {t(`status.${st}`)}
+              </option>
+            ))}
+          </SelectField>
+        </div>
+      </FilterBar>
 
       {boms.isError ? (
         <div className="space-y-3">
@@ -131,67 +141,100 @@ export function BomListPage() {
           </Button>
         </div>
       ) : !shown ? (
-        <div className="space-y-3" aria-hidden="true">
-          {Array.from({ length: 3 }, (_, idx) => (
-            <div key={idx} className="h-24 animate-pulse rounded-xl border border-line bg-surface" />
-          ))}
-        </div>
+        <div className="h-64 animate-pulse rounded-lg border border-line bg-surface" aria-hidden="true" />
       ) : shown.length === 0 ? (
-        <div className="grid place-items-center gap-3 rounded-xl border border-dashed border-line px-6 py-14 text-center">
-          <Layers className="size-8 text-muted" aria-hidden="true" />
-          <p className="font-medium text-ink">
-            {words.length || projectFilter || statusFilter ? t("emptyFiltered") : t("empty")}
-          </p>
-        </div>
+        <EmptyState
+          icon={<Layers />}
+          title={words.length || projectFilter || statusFilter ? t("emptyFiltered") : t("empty")}
+        />
       ) : (
-        <ul className="space-y-3">
-          {shown.map((doc) => (
-            <li
-              key={doc.id}
-              className="relative flex flex-wrap items-center justify-between gap-4 rounded-xl border border-line bg-surface p-5 shadow-card transition-colors hover:bg-canvas"
-            >
-              <div className="min-w-0 flex-1 space-y-1.5">
-                <div className="flex flex-wrap items-center gap-2">
-                  <Link
-                    href={`/bom/${doc.id}`}
-                    className="text-base font-semibold text-ink after:absolute after:inset-0 hover:underline focus-visible:underline"
-                  >
-                    <bdi>{doc.title}</bdi>
-                  </Link>
-                  <Badge tone="neutral">
-                    <bdi dir="ltr">{doc.revision_label}</bdi>
-                  </Badge>
-                  <BomStatusBadge status={doc.status} />
-                </div>
-                <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
-                  <span className="font-medium text-ink">{doc.project_name}</span>
-                  <span>{doc.template_name}</span>
-                  <span dir="ltr">{doc.code}</span>
-                  <span>
-                    {format.dateTime(new Date(doc.updated_at), {
-                      dateStyle: "medium",
-                      numberingSystem: "latn",
-                    })}
-                  </span>
-                </p>
-              </div>
-              <div className="text-end">
-                <p className="text-lg font-semibold text-ink tabular-nums" dir="ltr">
-                  {money(doc.total_cost, doc.currency)}
-                </p>
-                {Number(doc.total_carbon_kg) > 0 ? (
-                  <p className="text-xs text-muted tabular-nums" dir="ltr">
-                    {t("carbonValue", { value: num(doc.total_carbon_kg, 2) })}
-                  </p>
-                ) : null}
-              </div>
-            </li>
-          ))}
-        </ul>
+        <BomTable rows={shown} />
       )}
       {templates.isError ? <Alert tone="error">{errorText(templates.error, tErrors)}</Alert> : null}
-    </div>
+    </PageShell>
   );
+}
+
+function BomTable({ rows }: { rows: BomDocumentList[] }) {
+  const t = useTranslations("Bom");
+  const format = useFormatter();
+  const money = useBomMoney();
+  const num = useBomNumber();
+  const columns: Column<BomDocumentList>[] = [
+    {
+      key: "document",
+      header: t("table.document"),
+      cell: (doc) => (
+        <div className="flex min-w-0 items-start gap-3">
+          <span
+            className="slant mt-0.5 grid h-8 w-10 shrink-0 place-items-center bg-info-soft text-navy"
+            aria-hidden="true"
+          >
+            <Layers className="size-4" />
+          </span>
+          <div className="min-w-0">
+            {/* The whole row opens the BOM (the link covers it). */}
+            <Link
+              href={`/bom/${doc.id}`}
+              className="text-sm font-semibold break-words text-navy after:absolute after:inset-0 hover:text-racing"
+            >
+              <bdi>{doc.title}</bdi>
+            </Link>
+            <p className="text-xs break-words text-muted">
+              <bdi dir="ltr" className="font-mono break-all">
+                {doc.code}
+              </bdi>
+              {" · "}
+              <bdi>{doc.template_name}</bdi>
+            </p>
+          </div>
+        </div>
+      ),
+    },
+    { key: "project", header: t("filters.project"), cell: (doc) => <bdi>{doc.project_name}</bdi> },
+    {
+      key: "revision",
+      header: t("table.revision"),
+      cell: (doc) => (
+        <bdi dir="ltr" className="font-display text-lg leading-none font-bold text-navy italic">
+          {doc.revision_label}
+        </bdi>
+      ),
+    },
+    { key: "status", header: t("filters.status"), cell: (doc) => <BomStatusBadge status={doc.status} /> },
+    {
+      key: "carbon",
+      header: t("table.carbon"),
+      numeric: true,
+      className: "whitespace-nowrap",
+      cell: (doc) => (
+        <span dir="ltr">
+          {Number(doc.total_carbon_kg) > 0 ? t("carbonValue", { value: num(doc.total_carbon_kg, 2) }) : "—"}
+        </span>
+      ),
+    },
+    {
+      key: "cost",
+      header: t("table.cost"),
+      numeric: true,
+      className: "whitespace-nowrap text-navy",
+      cell: (doc) => <span dir="ltr">{money(doc.total_cost, doc.currency)}</span>,
+    },
+    {
+      key: "updated",
+      header: t("table.updated"),
+      className: "whitespace-nowrap text-muted",
+      cell: (doc) => format.dateTime(new Date(doc.updated_at), { dateStyle: "medium", numberingSystem: "latn" }),
+    },
+    {
+      key: "open",
+      header: t("table.open"),
+      hiddenHeader: true,
+      className: "@max-3xl:hidden",
+      cell: () => <ChevronRight className="size-4 text-subtle rtl:rotate-180" aria-hidden="true" />,
+    },
+  ];
+  return <DataTable label={t("tabs.list")} columns={columns} rows={rows} rowKey={(doc) => doc.id} />;
 }
 
 function NewBomForm({
@@ -255,8 +298,7 @@ function NewBomForm({
   }
 
   return (
-    <section className="space-y-4 rounded-xl border border-navy/30 bg-surface p-5 shadow-card sm:p-6">
-      <h2 className="text-base font-semibold text-ink">{t("form.createTitle")}</h2>
+    <Card title={t("form.createTitle")}>
       <form onSubmit={submit} className="space-y-4" noValidate>
         <div className="grid gap-4 sm:grid-cols-2">
           <SelectField
@@ -330,6 +372,7 @@ function NewBomForm({
         <label className="flex items-center gap-2 text-sm text-ink">
           <input
             type="checkbox"
+            className="size-4 accent-navy"
             checked={populateSections}
             onChange={(event) => setPopulateSections(event.target.checked)}
             disabled={Boolean(cloneFromId)}
@@ -350,6 +393,6 @@ function NewBomForm({
           </Button>
         </div>
       </form>
-    </section>
+    </Card>
   );
 }

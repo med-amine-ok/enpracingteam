@@ -9,10 +9,16 @@ import { renderWithProviders } from "@/test/render";
 import {
   approveBom,
   createBom,
+  createBomAssembly,
   createBomCostItem,
   createBomLine,
   createBomRevision,
+  createBomSection,
   createRateCatalogItem,
+  deleteBomAssembly,
+  deleteBomCostItem,
+  deleteBomLine,
+  deleteBomSection,
   deleteRateCatalogItem,
   downloadBomCsv,
   downloadBomPdf,
@@ -63,6 +69,8 @@ vi.mock("./api", async (importOriginal) => ({
   createBomSection: vi.fn(),
   createBomAssembly: vi.fn(),
   createBomLine: vi.fn(),
+  deleteBomSection: vi.fn(),
+  deleteBomAssembly: vi.fn(),
   deleteBomLine: vi.fn(),
   createBomCostItem: vi.fn(),
   deleteBomCostItem: vi.fn(),
@@ -353,6 +361,52 @@ describe("BomListPage", () => {
     await screen.findByRole("link", { name: "Formula Student IC 2027 — BOM" });
     expect(screen.queryByRole("button", { name: "Nouvelle BOM" })).not.toBeInTheDocument();
   });
+
+  it("asks the API for one project or one status, and searches in the list it has", async () => {
+    const user = userEvent.setup();
+    vi.mocked(fetchBoms).mockResolvedValue([
+      BOM_SUMMARY,
+      { ...BOM_SUMMARY, id: 43, title: "Remorque", code: "remorque", status: "approved" },
+    ]);
+    renderWithProviders(<BomListPage />);
+    await screen.findByRole("link", { name: "Remorque" });
+
+    await user.type(screen.getByRole("searchbox", { name: "Rechercher" }), "remor");
+    await waitFor(() =>
+      expect(screen.queryByRole("link", { name: "Formula Student IC 2027 — BOM" })).not.toBeInTheDocument(),
+    );
+    expect(screen.getByRole("link", { name: "Remorque" })).toBeInTheDocument();
+    await user.type(screen.getByRole("searchbox", { name: "Rechercher" }), "zzz");
+    expect(await screen.findByText("Aucun document BOM ne correspond aux filtres actifs.")).toBeInTheDocument();
+
+    await user.selectOptions(screen.getByRole("combobox", { name: "Projet" }), "1");
+    await user.selectOptions(screen.getByRole("combobox", { name: "Statut" }), "approved");
+    await waitFor(() => expect(fetchBoms).toHaveBeenLastCalledWith({ project: 1, status: "approved" }));
+  });
+
+  it("creates a copy of an existing BOM, without the default sections", async () => {
+    const user = userEvent.setup();
+    vi.mocked(createBom).mockResolvedValue(makeDetail({ id: 99 }));
+    renderWithProviders(<BomListPage />);
+    await screen.findByRole("link", { name: "Formula Student IC 2027 — BOM" });
+    await user.click(screen.getByRole("button", { name: "Nouvelle BOM" }));
+
+    await user.click(screen.getByRole("button", { name: "Créer" }));
+    expect(await screen.findByText("Le projet et le titre sont obligatoires.")).toBeInTheDocument();
+    expect(createBom).not.toHaveBeenCalled();
+
+    await user.selectOptions(screen.getAllByRole("combobox", { name: "Projet" })[0], "1");
+    await user.type(screen.getByRole("textbox", { name: "Titre" }), "Copie");
+    await user.click(screen.getByRole("checkbox", { name: "Pré-remplir les sections par défaut du modèle" }));
+    await user.selectOptions(screen.getByRole("combobox", { name: /Cloner depuis/ }), "42");
+    expect(screen.getByRole("checkbox", { name: /Pré-remplir les sections/ })).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "Créer" }));
+    await waitFor(() =>
+      expect(createBom).toHaveBeenCalledWith(
+        expect.objectContaining({ title: "Copie", clone_from_bom_id: 42, populate_default_sections: false }),
+      ),
+    );
+  });
 });
 
 describe("BomWorkspacePage", () => {
@@ -531,6 +585,116 @@ describe("BomWorkspacePage", () => {
     await user.type(screen.getByRole("textbox", { name: "Commentaire de revue (obligatoire)" }), "Fix brake prices");
     await user.click(screen.getByRole("button", { name: "Renvoyer en brouillon" }));
     await waitFor(() => expect(requestBomChanges).toHaveBeenCalledWith(42, "Fix brake prices"));
+  });
+
+  it("adds a section, an assembly and a bought part", async () => {
+    const user = userEvent.setup();
+    const detail = makeDetail();
+    vi.mocked(createBomSection).mockResolvedValue(detail.sections[0]);
+    vi.mocked(createBomAssembly).mockResolvedValue(detail.sections[0].assemblies[0]);
+    vi.mocked(createBomLine).mockResolvedValue(detail.sections[0].assemblies[0].lines[0]);
+    renderWithProviders(<BomWorkspacePage />);
+
+    await user.click(await screen.findByRole("button", { name: "Ajouter une section" }));
+    expect(screen.getByRole("button", { name: "Créer" })).toBeDisabled();
+    await user.type(screen.getByRole("textbox", { name: "Code section" }), "en");
+    await user.type(screen.getByRole("textbox", { name: "Nom de la section" }), "Moteur");
+    await user.click(screen.getByRole("button", { name: "Créer" }));
+    await waitFor(() =>
+      expect(createBomSection).toHaveBeenCalledWith(42, { code: "EN", name: "Moteur", color_hex: "#7FA6D6" }),
+    );
+    await waitFor(() => expect(screen.queryByRole("textbox", { name: "Code section" })).not.toBeInTheDocument());
+
+    await user.click(screen.getByRole("button", { name: "Ajouter un ensemble" }));
+    await user.type(screen.getByRole("textbox", { name: "Nom de l'ensemble" }), "Pédalier");
+    await user.click(screen.getByRole("button", { name: "Créer" }));
+    await waitFor(() => expect(createBomAssembly).toHaveBeenCalledWith(100, { name: "Pédalier" }));
+    await waitFor(() => expect(screen.queryByRole("textbox", { name: "Nom de l'ensemble" })).not.toBeInTheDocument());
+
+    await user.click(screen.getByRole("button", { name: "Ajouter une pièce" }));
+    await user.type(screen.getByRole("textbox", { name: "Nom de la pièce" }), "Disque");
+    await user.clear(screen.getByRole("spinbutton", { name: "Quantité" }));
+    await user.type(screen.getByRole("spinbutton", { name: "Quantité" }), "4");
+    await user.type(screen.getByRole("spinbutton", { name: "Coût unitaire" }), "25.5");
+    await user.click(screen.getByRole("button", { name: "Créer" }));
+    await waitFor(() =>
+      expect(createBomLine).toHaveBeenCalledWith(200, {
+        name: "Disque",
+        make_or_buy: "b",
+        quantity: "4",
+        unit: "pcs",
+        unit_cost: "25.5",
+      }),
+    );
+  });
+
+  it("deletes each level of the tree by its own button", async () => {
+    const user = userEvent.setup();
+    vi.mocked(deleteBomCostItem).mockResolvedValue(undefined);
+    vi.mocked(deleteBomLine).mockResolvedValue(undefined);
+    vi.mocked(deleteBomAssembly).mockResolvedValue(undefined);
+    vi.mocked(deleteBomSection).mockResolvedValue(undefined);
+    renderWithProviders(<BomWorkspacePage />);
+
+    await user.click(await screen.findByRole("button", { name: "Supprimer le poste Aluminium 6061" }));
+    await waitFor(() => expect(deleteBomCostItem).toHaveBeenCalledWith(400));
+    await user.click(screen.getByRole("button", { name: "Supprimer la pièce Wilwood Caliper" }));
+    await waitFor(() => expect(deleteBomLine).toHaveBeenCalledWith(300));
+    await user.click(screen.getByRole("button", { name: "Supprimer l'ensemble Calipers & Brackets" }));
+    await waitFor(() => expect(deleteBomAssembly).toHaveBeenCalledWith(200));
+    await user.click(screen.getByRole("button", { name: "Supprimer la section Brake System" }));
+    await waitFor(() => expect(deleteBomSection).toHaveBeenCalledWith(100));
+  });
+
+  it("folds the tree, shows the stock and the history, and opens another revision", async () => {
+    const user = userEvent.setup();
+    vi.mocked(fetchBoms).mockResolvedValue([
+      BOM_SUMMARY,
+      { ...BOM_SUMMARY, id: 41, revision_number: 0, revision_label: "r0", status: "superseded" },
+    ]);
+    renderWithProviders(<BomWorkspacePage />);
+
+    const details = await screen.findByRole("button", { name: "Afficher le détail P/M/F/T pour Caliper Bracket" });
+    expect(details).toHaveAttribute("aria-expanded", "true");
+    await user.click(details);
+    expect(screen.queryByText("Aluminium 6061")).not.toBeInTheDocument();
+
+    const section = screen.getByRole("button", { name: /Brake System/, expanded: true });
+    await user.click(section);
+    expect(screen.queryByText("Wilwood Caliper")).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Stock en direct" }));
+    await waitFor(() => expect(fetchBom).toHaveBeenLastCalledWith(42, true));
+
+    await user.click(await screen.findByRole("button", { name: "Historique (1)" }));
+    expect(screen.getByText("Created from template fs_cost_bom_v1")).toBeInTheDocument();
+
+    await user.selectOptions(await screen.findByRole("combobox", { name: "Changer de révision BOM" }), "41");
+    expect(router.push).toHaveBeenCalledWith("/bom/41");
+  });
+
+  it("shows a member without rights the whole tree, and no button that changes it", async () => {
+    const detail = makeDetail({
+      permissions: {
+        can_manage: false,
+        can_approve: false,
+        can_edit_dept: false,
+        can_contribute: false,
+        can_submit: false,
+        can_create_revision: false,
+        can_manage_procurement: false,
+      },
+    });
+    const [section] = detail.sections;
+    const assemblies = section.assemblies.map((item) => ({ ...item, can_edit: false, can_add_line: false }));
+    vi.mocked(fetchBom).mockResolvedValue({ ...detail, sections: [{ ...section, assemblies }] });
+    renderWithProviders(<BomWorkspacePage />);
+
+    expect(await screen.findByText("Wilwood Caliper")).toBeInTheDocument();
+    expect(screen.getByText("Aluminium 6061")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Ajouter|Supprimer|Soumettre|Approuver|Pont achats/ })).toBeNull();
+    expect(screen.getByRole("button", { name: "Exporter PDF" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Complétude" })).toBeInTheDocument();
   });
 });
 

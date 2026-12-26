@@ -4091,7 +4091,16 @@
       "project": "المشروع",
       "allProjects": "كل المشاريع",
       "status": "الحالة",
-      "allStatuses": "كل الحالات"
+      "allStatuses": "كل الحالات",
+      "label": "عوامل التصفية"
+    },
+    "table": {
+      "document": "الوثيقة",
+      "revision": "المراجعة",
+      "carbon": "البصمة الكربونية",
+      "cost": "التكلفة الإجمالية",
+      "updated": "آخر تحديث",
+      "open": "فتح"
     },
     "form": {
       "createTitle": "إنشاء قائمة BOM جديدة",
@@ -4114,7 +4123,8 @@
       "totalCarbon": "البصمة الكربونية",
       "lockedBanner": "نسخة للقراءة فقط ({status}). أنشئ مراجعة جديدة أو أعدها إلى مسودة للتعديل.",
       "toggleStock": "المخزون المباشر",
-      "structureTitle": "بنية BOM ({count} أقسام)"
+      "structureTitle": "بنية BOM ({count} أقسام)",
+      "view": "العرض"
     },
     "workflow": {
       "submit": "إرسال للمراجعة",
@@ -4198,7 +4208,8 @@
       "costTypeLabel": "نوع البند",
       "costItemName": "اسم البند",
       "deleteCostItem": "حذف البند {name}",
-      "noCostItems": "لا توجد بنود P/M/F/T بعد."
+      "noCostItems": "لا توجد بنود P/M/F/T بعد.",
+      "colItem": "العنصر"
     },
     "rateCatalog": {
       "title": "كتالوج أسعار P/M/F/T",

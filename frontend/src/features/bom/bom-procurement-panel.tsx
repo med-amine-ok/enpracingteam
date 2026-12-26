@@ -1,18 +1,19 @@
 "use client";
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { ShoppingCart, X } from "lucide-react";
+import { ShoppingCart } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useState, type FormEvent } from "react";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { DataTable, type Column } from "@/components/ui/data-table";
 import { SelectField } from "@/components/ui/select-field";
 import { TextField } from "@/components/ui/text-field";
 import { Link } from "@/i18n/navigation";
 import { errorText } from "@/lib/error-text";
 import { generateBomPurchaseRequests, type BomProcurementItem } from "./api";
-import { useBomNumber } from "./bom-parts";
+import { BomPanel, useBomNumber } from "./bom-parts";
 import { refreshBom, useBomProcurementPreview } from "./queries";
 
 function itemKey(item: BomProcurementItem) {
@@ -79,35 +80,108 @@ export function BomProcurementPanel({ bomId, onClose }: { bomId: number; onClose
     }
   }
 
-  return (
-    <section
-      aria-label={t("procurement.title")}
-      className="space-y-4 rounded-xl border border-line bg-surface p-5 shadow-card"
-    >
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="space-y-0.5">
-          <h2 className="text-base font-semibold text-ink">{t("procurement.title")}</h2>
-          {preview.data ? (
-            <p className="text-xs text-muted">
-              {t("procurement.summary", {
-                total: String(preview.data.total_purchasable_items),
-                shortages: String(preview.data.items_with_shortage),
-              })}
-            </p>
-          ) : null}
-        </div>
-        <div className="flex items-center gap-2">
-          {items.some((i) => i.recommended_order_qty > 0) ? (
-            <Button size="sm" variant="secondary" type="button" onClick={selectShortages}>
-              {t("procurement.selectShortages")}
-            </Button>
-          ) : null}
-          <Button size="sm" variant="ghost" aria-label={t("close")} onClick={onClose}>
-            <X className="size-4" aria-hidden="true" />
-          </Button>
-        </div>
-      </div>
+  const columns: Column<BomProcurementItem>[] = [
+    {
+      key: "item",
+      header: t("procurement.colItem"),
+      cell: (item) => {
+        const k = itemKey(item);
+        return (
+          <label className="flex cursor-pointer items-start gap-3">
+            <input
+              type="checkbox"
+              className="mt-0.5 size-4 shrink-0 accent-navy"
+              aria-label={t("procurement.selectItem", { name: item.name })}
+              checked={Boolean(selected[k])}
+              onChange={(event) => setSelected((prev) => ({ ...prev, [k]: event.target.checked }))}
+            />
+            <span className="min-w-0">
+              <span className="block font-semibold break-words text-navy">
+                <bdi>{item.name}</bdi>
+              </span>
+              <span className="block text-xs break-words text-muted">
+                <bdi>{item.section_code}</bdi> · <bdi>{item.assembly_name}</bdi>
+                {item.parent_part_name ? (
+                  <>
+                    {" · "}
+                    <bdi>{item.parent_part_name}</bdi>
+                  </>
+                ) : null}
+              </span>
+            </span>
+          </label>
+        );
+      },
+    },
+    {
+      key: "required",
+      header: t("procurement.colRequired"),
+      numeric: true,
+      className: "whitespace-nowrap",
+      cell: (item) => (
+        <span dir="ltr">
+          {num(item.required_qty, 2)} {item.unit}
+        </span>
+      ),
+    },
+    {
+      key: "stock",
+      header: t("procurement.colStock"),
+      numeric: true,
+      cell: (item) => String(item.stock_available_qty),
+    },
+    {
+      key: "open",
+      header: t("procurement.colOpenPr"),
+      numeric: true,
+      cell: (item) => String(item.existing_open_pr_qty),
+    },
+    {
+      key: "order",
+      header: t("procurement.colOrderQty"),
+      className: "@3xl:text-end",
+      cell: (item) => {
+        const k = itemKey(item);
+        return (
+          <span className="inline-flex items-center justify-end gap-2">
+            <Badge tone={item.recommended_order_qty > 0 ? "warning" : "success"}>{item.recommended_order_qty}</Badge>
+            {selected[k] ? (
+              <input
+                type="number"
+                min={1}
+                step={1}
+                aria-label={t("procurement.qtyFor", { name: item.name })}
+                value={quantities[k] ?? String(Math.max(1, item.recommended_order_qty))}
+                onChange={(event) => setQuantities((prev) => ({ ...prev, [k]: event.target.value }))}
+                className="h-9 w-20 rounded-md border border-line bg-surface px-2 text-end text-sm tabular-nums shadow-xs focus:border-navy focus:ring-3 focus:ring-navy/10 focus:outline-none"
+              />
+            ) : null}
+          </span>
+        );
+      },
+    },
+  ];
 
+  return (
+    <BomPanel
+      title={t("procurement.title")}
+      description={
+        preview.data
+          ? t("procurement.summary", {
+              total: String(preview.data.total_purchasable_items),
+              shortages: String(preview.data.items_with_shortage),
+            })
+          : undefined
+      }
+      onClose={onClose}
+      action={
+        items.some((i) => i.recommended_order_qty > 0) ? (
+          <Button size="sm" variant="secondary" type="button" onClick={selectShortages}>
+            {t("procurement.selectShortages")}
+          </Button>
+        ) : null
+      }
+    >
       {createdCount !== null ? (
         <Alert tone="success">
           {t("procurement.createdSuccess", { count: String(createdCount) })}{" "}
@@ -125,77 +199,13 @@ export function BomProcurementPanel({ bomId, onClose }: { bomId: number; onClose
         <p className="text-sm text-muted">{t("procurement.empty")}</p>
       ) : (
         <form onSubmit={submit} className="space-y-4">
-          <div className="overflow-x-auto rounded-lg border border-line">
-            <table className="w-full border-collapse text-start text-xs">
-              <thead className="border-b border-line bg-canvas text-[11px] font-semibold tracking-wider text-muted uppercase">
-                <tr>
-                  <th className="w-8 px-3 py-2" />
-                  <th className="px-3 py-2 text-start">{t("procurement.colItem")}</th>
-                  <th className="px-3 py-2 text-end">{t("procurement.colRequired")}</th>
-                  <th className="px-3 py-2 text-end">{t("procurement.colStock")}</th>
-                  <th className="px-3 py-2 text-end">{t("procurement.colOpenPr")}</th>
-                  <th className="px-3 py-2 text-end">{t("procurement.colOrderQty")}</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-line">
-                {items.map((item) => {
-                  const k = itemKey(item);
-                  const checked = Boolean(selected[k]);
-                  const qtyValue = quantities[k] ?? String(Math.max(1, item.recommended_order_qty));
-                  return (
-                    <tr key={k} className="hover:bg-canvas/60">
-                      <td className="px-3 py-2">
-                        <input
-                          type="checkbox"
-                          aria-label={t("procurement.selectItem", { name: item.name })}
-                          checked={checked}
-                          onChange={(event) => setSelected((prev) => ({ ...prev, [k]: event.target.checked }))}
-                        />
-                      </td>
-                      <td className="px-3 py-2">
-                        <p className="font-medium text-ink">
-                          <bdi>{item.name}</bdi>
-                        </p>
-                        <p className="text-muted">
-                          {item.section_code} · {item.assembly_name}
-                          {item.parent_part_name ? ` · ${item.parent_part_name}` : ""}
-                        </p>
-                      </td>
-                      <td className="px-3 py-2 text-end tabular-nums" dir="ltr">
-                        {num(item.required_qty, 2)} {item.unit}
-                      </td>
-                      <td className="px-3 py-2 text-end tabular-nums" dir="ltr">
-                        {item.stock_available_qty}
-                      </td>
-                      <td className="px-3 py-2 text-end tabular-nums" dir="ltr">
-                        {item.existing_open_pr_qty}
-                      </td>
-                      <td className="px-3 py-2 text-end">
-                        <div className="inline-flex items-center justify-end gap-1.5">
-                          {item.recommended_order_qty > 0 ? (
-                            <Badge tone="warning">{item.recommended_order_qty}</Badge>
-                          ) : (
-                            <Badge tone="success">0</Badge>
-                          )}
-                          {checked ? (
-                            <input
-                              type="number"
-                              min={1}
-                              step={1}
-                              aria-label={t("procurement.qtyFor", { name: item.name })}
-                              value={qtyValue}
-                              onChange={(event) => setQuantities((prev) => ({ ...prev, [k]: event.target.value }))}
-                              className="w-16 rounded border border-line bg-surface px-2 py-1 text-end text-xs tabular-nums"
-                            />
-                          ) : null}
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+          <DataTable
+            label={t("procurement.title")}
+            columns={columns}
+            rows={items}
+            rowKey={itemKey}
+            className="shadow-none"
+          />
 
           <div className="grid gap-3 sm:grid-cols-3">
             <SelectField
@@ -226,6 +236,6 @@ export function BomProcurementPanel({ bomId, onClose }: { bomId: number; onClose
           </div>
         </form>
       )}
-    </section>
+    </BomPanel>
   );
 }

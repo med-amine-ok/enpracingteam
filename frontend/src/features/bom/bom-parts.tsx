@@ -1,8 +1,10 @@
 "use client";
 
-import { BookOpen, Layers } from "lucide-react";
+import { BookOpen, Layers, X } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
+import type { ReactNode } from "react";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { PageTabs } from "@/components/ui/page-tabs";
 import type { BomCurrency, BomStatus, CostItemType, MakeOrBuy } from "./api";
 
@@ -22,6 +24,51 @@ export function BomTabs({ current }: { current: (typeof TABS)[number]["key"] }) 
   );
 }
 
+/** A tool opened under the header of the workspace (completeness, purchases), with its own closing button. */
+export function BomPanel({
+  title,
+  description,
+  badge,
+  action,
+  onClose,
+  children,
+}: {
+  title: string;
+  description?: string;
+  badge?: ReactNode;
+  action?: ReactNode;
+  onClose: () => void;
+  children: ReactNode;
+}) {
+  const t = useTranslations("Bom");
+  return (
+    <section
+      aria-label={title}
+      className="space-y-4 rounded-lg border border-t-[3px] border-line border-t-navy bg-surface p-4 shadow-card sm:p-5"
+    >
+      <header className="flex items-start justify-between gap-3">
+        <div className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-4 gap-y-2">
+          <div className="min-w-0 space-y-1">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <h2 className="heading flex items-center gap-2.5 text-lg leading-tight font-bold tracking-wide text-navy">
+                <span className="heading-mark" aria-hidden="true" />
+                {title}
+              </h2>
+              {badge}
+            </div>
+            {description ? <p className="text-sm text-muted">{description}</p> : null}
+          </div>
+          {action}
+        </div>
+        <Button size="sm" variant="ghost" className="-me-2 -mt-1 shrink-0" aria-label={t("close")} onClick={onClose}>
+          <X className="size-4" aria-hidden="true" />
+        </Button>
+      </header>
+      {children}
+    </section>
+  );
+}
+
 export function BomStatusBadge({ status }: { status: BomStatus }) {
   const t = useTranslations("Bom");
   const tone =
@@ -31,13 +78,13 @@ export function BomStatusBadge({ status }: { status: BomStatus }) {
 
 export function MakeBuyBadge({ value }: { value: MakeOrBuy }) {
   const t = useTranslations("Bom");
-  return <Badge tone={value === "m" ? "warning" : "info"}>{t(`makeOrBuy.${value}`)}</Badge>;
+  return <Badge tone={value === "m" ? "strong" : "info"}>{t(`makeOrBuy.${value}`)}</Badge>;
 }
 
 export function CostTypeBadge({ type }: { type: CostItemType }) {
   const t = useTranslations("Bom");
-  const tone = type === "P" ? "info" : type === "M" ? "warning" : type === "F" ? "neutral" : "success";
-  return <Badge tone={tone}>{`${type} · ${t(`costType.${type}`)}`}</Badge>;
+  // A kind, not a state: no green, amber or red, which mean one.
+  return <Badge tone="neutral">{`${type} · ${t(`costType.${type}`)}`}</Badge>;
 }
 
 const CURRENCY_SUFFIX: Record<BomCurrency, string> = {
