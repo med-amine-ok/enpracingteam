@@ -38,8 +38,9 @@ test("Samia, head of Operations, adds a member, who is e-mailed and signs in wit
   await expect(recruit.getByRole("heading", { name: "Bonjour Recrue" })).toBeVisible();
 });
 
-// Decision D-025: the Board and the Team Manager edit the members and create the projects, naming their manager.
-test("Omar, the Team Manager, makes Yacine a project manager, then creates the MATE ROV project he leads", async ({
+// The Team Manager adds people inside their own team only, and creates the Parts of its Programs
+// (backend/apps/members/authorization.py): the club's departments and the other teams are for the club administrators.
+test("Omar, the Team Manager, gives Yacine a second department, then creates a Part of the EV he leads", async ({
   browser,
 }) => {
   const omar = await (await browser.newContext({ storageState: sessionFile("omar") })).newPage();
@@ -48,24 +49,39 @@ test("Omar, the Team Manager, makes Yacine a project manager, then creates the M
   await omar.getByRole("link", { name: "Modifier" }).click();
   await expect(omar.getByRole("heading", { level: 1, name: "Modifier Yacine Demo" })).toBeVisible();
 
-  // A member manages a project only with a role that allows it: Omar gives Yacine "Project Manager".
   const assign = omar.getByRole("form", { name: "Ajouter une affectation" });
-  await assign.getByLabel("Unité").selectOption({ label: "Project Department" });
-  await assign.getByLabel("Rôle").selectOption({ label: "Project Manager" });
+  const units = assign.getByLabel("Unité");
+  await expect(units.getByRole("option", { name: "Formula Student Team" })).toHaveCount(1);
+  await expect(units.getByRole("option", { name: "Project Department" })).toHaveCount(0);
+  await expect(units.getByRole("option", { name: "MATE ROV Team" })).toHaveCount(0);
+  await units.selectOption({ label: "Chassis & Ergonomics" });
+  await assign.getByLabel("Rôle").selectOption({ label: "Chassis & Ergonomics Engineer" });
   await assign.getByRole("button", { name: "Ajouter l'affectation" }).click();
   const memberships = omar.getByRole("list", { name: "Affectations et postes" });
-  await expect(memberships.getByText("Project Manager", { exact: true })).toBeVisible();
+  await expect(memberships.getByText("Chassis & Ergonomics Engineer", { exact: true })).toBeVisible();
 
-  // The new project: technical standalone project in the MATE ROV team, led by Yacine.
+  // The new project, step by step: a Part takes the unit and the season of its Program.
+  const name = "Banc moteur E2E";
   await omar.goto("/fr/projects");
   await omar.getByRole("link", { name: "Nouveau projet" }).click();
-  const form = omar.getByRole("form", { name: "Nouveau projet" });
-  await form.getByLabel("Nom du projet").fill("MATE ROV E2E");
-  await form.getByLabel("Type de projet").selectOption("technical");
-  await form.getByLabel("Unité responsable").selectOption({ label: "MATE ROV Team" });
-  await expect(form.getByLabel("Unité responsable").locator("option:checked")).toHaveText("MATE ROV Team");
-  await form.getByLabel("Chef de projet").selectOption({ label: "Yacine Demo" });
-  await form.getByRole("button", { name: "Créer le projet" }).click();
-  await expect(omar.getByRole("heading", { level: 1, name: "MATE ROV E2E" })).toBeVisible();
+  await expect(omar.getByRole("button", { name: "Nouveau projet club" })).toHaveCount(0);
+  await omar.getByRole("button", { name: "Nouveau projet technique" }).click();
+  const step = (title: string) => omar.getByRole("heading", { level: 2, name: title, exact: true });
+  const next = omar.getByRole("button", { name: "Enregistrer et continuer" });
+  await expect(step("Informations")).toBeVisible();
+  await omar.getByLabel("Nom du projet").fill(name);
+  await omar.getByLabel("Programme technique parent").selectOption({ label: "[DEMO] EV 2027 (Formula Student Team)" });
+  for (const title of ["Structure", "Départements", "Sous-systèmes", "Rôles", "Membres & Affectations"]) {
+    await next.click();
+    await expect(step(title)).toBeVisible();
+  }
+  await omar.getByLabel(/^Chef de projet/).selectOption({ label: "Yacine Demo" });
+  await next.click();
+  await expect(omar.getByText("Tout est prêt, vous pouvez créer le projet.")).toBeVisible();
+  await omar.getByRole("button", { name: "Créer et lancer le projet" }).click();
+  await expect(omar.getByText(`Le projet « ${name} » a été créé avec succès.`)).toBeVisible();
+  await omar.getByRole("link", { name: "Ouvrir le projet" }).click();
+  await expect(omar.getByRole("heading", { level: 1, name })).toBeVisible();
   await expect(omar.getByText("Chef de projet : Yacine Demo")).toBeVisible();
+  await expect(omar.getByText(/\[DEMO\] EV 2027/).first()).toBeVisible();
 });

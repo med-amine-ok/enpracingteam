@@ -5,8 +5,8 @@ test.use({ storageState: sessionFile("lina") });
 
 test("lists the members and searches as you type", async ({ page }) => {
   await page.goto("/fr/directory");
-  await expect(page.getByText("12 membres", { exact: true })).toBeVisible(); // 9 of seed_demo + Samia, Nadia, Omar (e2e_reset)
-  await expect(page.getByRole("heading", { level: 2 })).toHaveCount(12);
+  await expect(page.getByText("13 membres", { exact: true })).toBeVisible(); // 9 of seed_demo + Samia, Nadia, Omar, Leila (e2e_reset)
+  await expect(page.getByRole("heading", { level: 2 })).toHaveCount(13);
 
   await page.getByLabel("Rechercher").fill("powertrain");
   await expect(page.getByText("1 membre", { exact: true })).toBeVisible();
@@ -40,7 +40,7 @@ test("is right to left in Arabic, with Arabic plurals", async ({ page }) => {
   await page.goto("/ar/directory");
   await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
   await expect(page.getByRole("heading", { name: "دليل الأعضاء", level: 1 })).toBeVisible();
-  await expect(page.getByText("12 عضوًا", { exact: true })).toBeVisible(); // many: 11 to 99
+  await expect(page.getByText("13 عضوًا", { exact: true })).toBeVisible(); // many: 11 to 99
   await page.getByLabel("الوحدة").selectOption({ label: "Formula Student Team" });
   await page.getByLabel("الوحدة الفرعية").selectOption({ label: "Electronics" });
   await expect(page.getByText("عضوان", { exact: true })).toBeVisible();

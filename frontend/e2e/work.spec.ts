@@ -42,7 +42,9 @@ test.describe("Work management operational workflow (/work)", () => {
     await lina.goto("/fr/projects");
     await expect(lina.getByRole("link", { name: "Ordres de travail", exact: true })).toBeVisible();
     await expect(lina.getByRole("link", { name: /^(Tâches|Mes tâches)/ })).toHaveCount(0);
-    await lina.getByRole("link", { name: /\[DEMO\] EV 2027/ }).click();
+    // By its title: a Part of it (welcome.spec.ts) names it too.
+    const title = lina.getByRole("heading", { name: "[DEMO] EV 2027", exact: true });
+    await lina.getByRole("link").filter({ has: title }).click();
     await expect(lina.getByRole("tab", { name: "Ordres de travail" })).toHaveAttribute("aria-selected", "true");
     await lina.getByRole("link", { name: "Petit travail" }).click();
     await expect(lina).toHaveURL(/\/fr\/work\/orders\/small-job\?project=\d+$/);

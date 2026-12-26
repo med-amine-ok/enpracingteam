@@ -88,7 +88,7 @@ test("a part asked by Rayan is approved by Lina then Samia, ordered and received
 });
 
 test("Mehdi orders two parts together, receives part of one, then everything still to come", async ({ browser }) => {
-  // Samia, head of Operations, asks for her department: she approves both steps at once.
+  // Samia, head of Operations, asks for her department: she approves as its head, never as Operations.
   const samia = await pageOf(browser, "samia");
   await samia.goto("/fr/purchasing/requests/new");
   await samia.getByLabel("Projet", { exact: true }).selectOption({ label: "Aucun : achat pour une unité" });
@@ -97,7 +97,18 @@ test("Mehdi orders two parts together, receives part of one, then everything sti
   await samia.getByLabel("Catégorie").selectOption("operations");
   await samia.getByLabel("Quantité").fill("3");
   await samia.getByRole("button", { name: "Envoyer la demande" }).click();
-  await expect(samia.getByText("Validée : en attente de la commande par les Opérations.")).toBeVisible();
+  await expect(
+    samia.getByText("Validée par le chef : en attente de la validation du chef des Opérations."),
+  ).toBeVisible();
+  await expect(samia.getByRole("button", { name: "Valider", exact: true })).toHaveCount(0);
+
+  // Leila, the president, is asked instead: Samia is the only head of Operations.
+  const leila = await pageOf(browser, "leila");
+  await leila.goto("/fr/notifications");
+  await leila.getByRole("link", { name: new RegExp(`À valider par les Opérations : 3 × « ${TERMINALS} »`) }).click();
+  await leila.getByRole("button", { name: "Valider", exact: true }).click();
+  await leila.getByRole("button", { name: "Confirmer la validation" }).click();
+  await expect(leila.getByText("Validée : en attente de la commande par les Opérations.")).toBeVisible();
 
   // Mehdi orders it with the steering rod ends of the demo, in one order at the same supplier.
   const mehdi = await pageOf(browser, "mehdi");

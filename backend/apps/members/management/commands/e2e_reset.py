@@ -5,7 +5,9 @@ lifecycle steps) and the fictitious demo people of seed_demo only: no real membe
 same content every time. Plus, here only, two fictitious people whose roles belong to real members in
 the development database (seed_demo gives no leadership role): a head of Operations (Samia Demo), for
 the second approval of the purchases, a treasurer (Nadia Demo), for the finance module, and a Team Manager
-(Omar Demo), who sees the whole team's dashboard and ranking (decision D-025: the Board and the Team Manager). frontend/playwright.config.ts runs it before starting the API:
+(Omar Demo), who sees the whole team's dashboard and ranking (decision D-025: the Board and the Team Manager), and a
+president (Leila Demo), a club administrator: she approves what the head of Operations asks for (nobody approves their
+own purchase). frontend/playwright.config.ts runs it before starting the API:
 
     DB_NAME=enp_racing_team_erp_e2e REDIS_URL=redis://localhost:6379/1 python manage.py e2e_reset
 
@@ -46,6 +48,7 @@ EXTRA_PEOPLE = [
     ("samia", "Samia", "Opérations et partenariats", "operations-lead", OPERATIONS_UNIT),
     ("nadia", "Nadia", "Trésorerie", TREASURER_ROLE, BUREAU_UNIT),
     ("omar", "Omar", "Team Manager", "team-manager", "fs-team"),
+    ("leila", "Leila", "Présidence", "president", BUREAU_UNIT),
 ]
 
 

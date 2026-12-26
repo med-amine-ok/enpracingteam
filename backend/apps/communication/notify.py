@@ -643,7 +643,8 @@ def purchase_approvers(purchase):
         if purchase.subsystem is not None and purchase.subsystem.project.project_manager is not None:
             people.append(purchase.subsystem.project.project_manager)
     else:
-        people = operations_members(heads_only=True)
+        # Never the head of Operations for their own request (SEC-H09): another one, else the club admins.
+        people = [head for head in operations_members(heads_only=True) if head.pk != purchase.requested_by_id]
     return people or club_admins()
 
 

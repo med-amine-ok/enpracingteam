@@ -12,13 +12,13 @@ test("shows the units as a tree, with the members of each one", async ({ page })
   await page.goto("/fr/org-chart");
   await expect(page.getByRole("heading", { name: "Organigramme", level: 1 })).toBeVisible();
 
-  // The whole team: the 9 people of seed_demo, and Samia, Nadia and Omar (e2e_reset).
-  await expect(unitCard(page, "ENP Racing Team").getByText("12 membres").first()).toBeVisible();
+  // The whole team: the 9 people of seed_demo, and Samia, Nadia, Omar and Leila (e2e_reset).
+  await expect(unitCard(page, "ENP Racing Team").getByText("13 membres").first()).toBeVisible();
   // The Formula Student departments are inside the Formula Student team.
   await expect(unitCard(page, "Formula Student Team").getByRole("heading", { name: "Electronics" })).toBeVisible();
 
   const electronics = unitCard(page, "Electronics");
-  await expect(electronics.getByText("Département Formula Student")).toBeVisible();
+  await expect(electronics.getByText("Département de projet technique")).toBeVisible();
   await expect(electronics.getByText("2 membres")).toBeVisible();
   await expect(electronics.getByText(DEMO.lina.name)).toHaveCount(0);
 
@@ -63,7 +63,7 @@ test("is right to left in Arabic, with Arabic plurals", async ({ page }) => {
   await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
   await expect(page.getByRole("heading", { name: "الهيكل التنظيمي", level: 1 })).toBeVisible();
   const electronics = unitCard(page, "Electronics");
-  await expect(electronics.getByText("قسم Formula Student")).toBeVisible();
+  await expect(electronics.getByText("قسم مشروع تقني")).toBeVisible();
   await expect(electronics.getByText("عضوان")).toBeVisible();
   await expect(electronics.getByRole("button", { name: "عرض الأعضاء (2)" })).toBeVisible();
 });
