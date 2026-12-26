@@ -1740,6 +1740,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/finance/plan/seasons/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the seasons with a procurement budget plan
+         * @description GET  /api/finance/plan/seasons/ — the seasons whose plan the viewer sees, and those an admin may start.
+         *     POST /api/finance/plan/seasons/ — start the plan of a season, empty or copied from another (club admins).
+         */
+        get: operations["finance_plan_seasons_list"];
+        put?: never;
+        /**
+         * Start the procurement budget plan of a season, empty or copied from another (club admins)
+         * @description GET  /api/finance/plan/seasons/ — the seasons whose plan the viewer sees, and those an admin may start.
+         *     POST /api/finance/plan/seasons/ — start the plan of a season, empty or copied from another (club admins).
+         */
+        post: operations["finance_plan_seasons_start"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/finance/plan/summary/": {
         parameters: {
             query?: never;
@@ -1748,7 +1774,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Live computed 2027 procurement budget summary (FS, ROV + contingency, secured ratio)
+         * Live computed procurement budget summary of a season (FS, ROV + contingency, secured ratio)
          * @description GET /api/finance/plan/summary/ — live computed totals scoped to the viewer's blocks.
          */
         get: operations["finance_plan_summary_retrieve"];
@@ -6571,6 +6597,7 @@ export interface components {
         };
         BudgetBlock: {
             readonly id: number;
+            readonly season: number;
             readonly code: string;
             name: string;
             subtitle?: string;
@@ -6743,6 +6770,7 @@ export interface components {
         };
         BudgetPlanBlockDetailResponse: {
             readonly id: number;
+            readonly season: number;
             readonly code: string;
             name: string;
             subtitle?: string;
@@ -6833,7 +6861,47 @@ export interface components {
             /** Format: binary */
             file: string;
         };
+        BudgetPlanSeason: {
+            id: number;
+            label: string;
+            is_current: boolean;
+            /** @description A season before the current one: its plan is read-only. */
+            is_past: boolean;
+        };
+        BudgetPlanSeasonList: {
+            results: components["schemas"]["BudgetPlanSeasonRow"][];
+            /** @description The viewer starts the plans of the seasons (club admins). */
+            can_start: boolean;
+            to_start: components["schemas"]["BudgetPlanStartable"][];
+        };
+        BudgetPlanSeasonRow: {
+            id: number;
+            label: string;
+            is_current: boolean;
+            /** @description A season before the current one: its plan is read-only. */
+            is_past: boolean;
+            /** @description Lines of the plan, among the blocks the viewer sees. */
+            item_count: number;
+        };
+        BudgetPlanStartRequest: {
+            /** @description Null: the season after the current one. */
+            season: number | null;
+            /** @description Null: an empty plan. */
+            copy_from?: number | null;
+            fs_project?: number | null;
+            rov_project?: number | null;
+        };
+        /** @description A season whose plan can be started. `id` is null for the next season, created with its plan. */
+        BudgetPlanStartable: {
+            id: number | null;
+            label: string;
+            /** @description Project suggested for the Formula Student block. */
+            fs_project: number | null;
+            /** @description Project suggested for the MATE ROV block. */
+            rov_project: number | null;
+        };
         BudgetPlanSummary: {
+            season: components["schemas"]["BudgetPlanSeason"] | null;
             currency: string;
             can_edit?: boolean;
             item_count: number;
@@ -16628,7 +16696,10 @@ export interface operations {
     };
     finance_plan_blocks_list: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Season id (default: the current season). */
+                season?: number;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -16647,7 +16718,10 @@ export interface operations {
     };
     finance_plan_blocks_retrieve: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Season id (default: the current season). */
+                season?: number;
+            };
             header?: never;
             path: {
                 code: string;
@@ -16668,7 +16742,10 @@ export interface operations {
     };
     finance_plan_blocks_partial_update: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Season id (default: the current season). */
+                season?: number;
+            };
             header?: never;
             path: {
                 code: string;
@@ -16714,6 +16791,8 @@ export interface operations {
                 project?: string;
                 /** @description Search in name, category, description, supplier, or raw status. */
                 search?: string;
+                /** @description Season id (default: the current season). */
+                season?: number;
                 /** @description Filter by sponsorship status. */
                 status?: "estimate" | "secured" | "secured_file" | "to_build" | "to_confirm" | "to_fund" | "unsecured";
                 /** @description Filter by ROV sub-block. */
@@ -16737,7 +16816,10 @@ export interface operations {
     };
     finance_plan_items_create: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Season id (default: the current season). */
+                season?: number;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -16924,9 +17006,56 @@ export interface operations {
             };
         };
     };
-    finance_plan_summary_retrieve: {
+    finance_plan_seasons_list: {
         parameters: {
             query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BudgetPlanSeasonList"];
+                };
+            };
+        };
+    };
+    finance_plan_seasons_start: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BudgetPlanStartRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["BudgetPlanStartRequest"];
+                "multipart/form-data": components["schemas"]["BudgetPlanStartRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BudgetPlanSummary"];
+                };
+            };
+        };
+    };
+    finance_plan_summary_retrieve: {
+        parameters: {
+            query?: {
+                /** @description Season id (default: the current season). */
+                season?: number;
+            };
             header?: never;
             path?: never;
             cookie?: never;

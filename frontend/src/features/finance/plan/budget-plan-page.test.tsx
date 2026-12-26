@@ -15,14 +15,17 @@ import {
   deletePlanItemPhoto,
   fetchPlanBlocks,
   fetchPlanItems,
+  fetchPlanSeasons,
   fetchPlanSummary,
   resolvePlanPhotoSrc,
+  startPlan,
   updatePlanBlock,
   updatePlanItem,
   uploadPlanItemPhoto,
   type BudgetBlock,
   type BudgetItem,
   type BudgetPlanItemListResponse,
+  type BudgetPlanSeasonList,
   type BudgetPlanSummary,
 } from "./api";
 import { BudgetPlanPage } from "./budget-plan-page";
@@ -42,6 +45,8 @@ vi.mock("@/features/purchasing/api", async (importOriginal) => ({
 }));
 vi.mock("./api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./api")>()),
+  fetchPlanSeasons: vi.fn(),
+  startPlan: vi.fn(),
   fetchPlanSummary: vi.fn(),
   fetchPlanBlocks: vi.fn(),
   fetchPlanItems: vi.fn(),
@@ -68,6 +73,7 @@ const FINANCE_SUMMARY: FinanceSummary = {
 
 const FS_BLOCK: BudgetBlock = {
   id: 1,
+  season: 2,
   code: "fs_ic_ev",
   name: "Formula Student IC & EV",
   subtitle: "Budget détaillé 2027",
@@ -103,6 +109,7 @@ const ROV_BLOCK: BudgetBlock = {
 
 function makeSummary(canEdit = false): BudgetPlanSummary {
   return {
+    season: { id: 2, label: "2026-2027", is_current: true, is_past: false },
     currency: "DZD",
     can_edit: canEdit,
     item_count: 2,
@@ -268,8 +275,29 @@ function makeListResponse(items: BudgetItem[], canEdit = false): BudgetPlanItemL
   };
 }
 
+const CURRENT = { id: 2, label: "2026-2027", is_current: true, is_past: false };
+const PAST = { id: 1, label: "2025-2026", is_current: false, is_past: true };
+
+function seasonList(overrides: Partial<BudgetPlanSeasonList> = {}): BudgetPlanSeasonList {
+  return {
+    results: [
+      { ...CURRENT, item_count: 2 },
+      { ...PAST, item_count: 107 },
+    ],
+    can_start: false,
+    to_start: [],
+    ...overrides,
+  };
+}
+
+/** What the server answers for a season without a plan. */
+function emptySummary(): BudgetPlanSummary {
+  return { ...makeSummary(false), item_count: 0, blocks: [], blocks_by_code: {} };
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.mocked(fetchPlanSeasons).mockResolvedValue(seasonList());
   vi.mocked(fetchMe).mockResolvedValue(me({ capabilities: { ...me().capabilities, can_access_finance: true } }));
   vi.mocked(fetchFinanceSummary).mockResolvedValue(FINANCE_SUMMARY);
   vi.mocked(fetchProjects).mockResolvedValue([
@@ -388,6 +416,7 @@ describe("BudgetPlanPage", () => {
           quantity: "3",
           unit_price: "15000",
         }),
+        2,
       ),
     );
 
@@ -408,10 +437,11 @@ describe("BudgetPlanPage", () => {
     await user.type(rateInput, "20");
     await user.click(screen.getByRole("button", { name: "Enregistrer" }));
     await waitFor(() =>
-      expect(updatePlanBlock).toHaveBeenCalledWith("mate_rov", {
-        contingency_rate: "0.2000",
-        contingency_status: "unsecured",
-      }),
+      expect(updatePlanBlock).toHaveBeenCalledWith(
+        "mate_rov",
+        { contingency_rate: "0.2000", contingency_status: "unsecured" },
+        2,
+      ),
     );
 
     // Delete item with inline confirmation
@@ -419,6 +449,106 @@ describe("BudgetPlanPage", () => {
     await user.click(within(row).getByRole("button", { name: "Supprimer Propulseurs T200" }));
     await user.click(within(row).getByRole("button", { name: "Confirmer" }));
     await waitFor(() => expect(deletePlanItem).toHaveBeenCalledWith(11));
+  });
+
+  it("opens on the current season and shows a past one read-only", async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<BudgetPlanPage />);
+    const list = await screen.findByRole("combobox", { name: "Saison" });
+    await waitFor(() => expect(list).toHaveDisplayValue("2026-2027 (en cours)"));
+    expect(fetchPlanItems).toHaveBeenLastCalledWith({});
+    expect(screen.queryByText("Saison passée : lecture seule")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Préparer une saison" })).not.toBeInTheDocument();
+
+    await user.selectOptions(await screen.findByRole("combobox", { name: "Bloc" }), "mate_rov");
+    vi.mocked(fetchPlanSummary).mockResolvedValue({ ...withBlocksMap(makeSummary(false)), season: PAST });
+    await user.selectOptions(list, "2025-2026");
+    await waitFor(() => expect(fetchPlanItems).toHaveBeenLastCalledWith({ season: 1 })); // the filters start again
+    expect(fetchPlanSummary).toHaveBeenLastCalledWith(1);
+    expect(fetchPlanBlocks).toHaveBeenLastCalledWith(1);
+    expect(screen.getByText("Saison passée : lecture seule")).toBeInTheDocument();
+  });
+
+  it("lets an admin start the plan of a season as a copy, with the suggested projects", async () => {
+    const user = userEvent.setup();
+    vi.mocked(fetchPlanSummary).mockResolvedValue(emptySummary());
+    vi.mocked(fetchPlanItems).mockResolvedValue({ ...makeListResponse([]), summary: emptySummary() });
+    vi.mocked(fetchPlanSeasons).mockResolvedValue(
+      seasonList({
+        results: [
+          { ...CURRENT, item_count: 0 },
+          { ...PAST, item_count: 107 },
+        ],
+        can_start: true,
+        to_start: [
+          { id: 2, label: "2026-2027", fs_project: 1, rov_project: 2 },
+          { id: null, label: "2027-2028", fs_project: null, rov_project: null },
+        ],
+      }),
+    );
+    vi.mocked(startPlan).mockResolvedValue(withBlocksMap(makeSummary(true)));
+    renderWithProviders(<BudgetPlanPage />);
+
+    expect(await screen.findByText("Pas encore de plan pour 2026-2027")).toBeInTheDocument();
+    expect(screen.queryByRole("searchbox", { name: "Rechercher" })).not.toBeInTheDocument();
+    await user.click(await screen.findByRole("button", { name: "Commencer le plan" }));
+    const source = screen.getByRole("combobox", { name: "Partir de" });
+    expect(source).toHaveDisplayValue("Un plan vide");
+    await user.selectOptions(source, "Une copie de 2025-2026 (107 lignes)");
+    await waitFor(() =>
+      expect(screen.getByRole("combobox", { name: "Projet du bloc Formula Student" })).toHaveDisplayValue(
+        "Formula Student 2027",
+      ),
+    );
+    await user.click(screen.getByRole("button", { name: "Créer le plan" }));
+    await waitFor(() =>
+      expect(startPlan).toHaveBeenCalledWith({ season: 2, copy_from: 1, fs_project: 1, rov_project: 2 }),
+    );
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Créer le plan" })).not.toBeInTheDocument());
+  });
+
+  it("prepares the next season without a project yet", async () => {
+    const user = userEvent.setup();
+    vi.mocked(fetchPlanSeasons).mockResolvedValue(
+      seasonList({
+        can_start: true,
+        to_start: [{ id: null, label: "2027-2028", fs_project: null, rov_project: null }],
+      }),
+    );
+    vi.mocked(startPlan).mockRejectedValue(new ApiError(400, "Refusé"));
+    renderWithProviders(<BudgetPlanPage />);
+    await user.click(await screen.findByRole("button", { name: "Préparer une saison" }));
+    expect(screen.getByRole("combobox", { name: "Saison à préparer" })).toHaveDisplayValue("2027-2028");
+    await user.click(screen.getByRole("button", { name: "Créer le plan" }));
+    await waitFor(() =>
+      expect(startPlan).toHaveBeenCalledWith({ season: null, copy_from: null, fs_project: null, rov_project: null }),
+    );
+    expect(await screen.findByRole("alert")).toHaveTextContent("Refusé");
+  });
+
+  it("tells the others that an admin must start the plan", async () => {
+    vi.mocked(fetchPlanSummary).mockResolvedValue(emptySummary());
+    vi.mocked(fetchPlanItems).mockResolvedValue({ ...makeListResponse([]), summary: emptySummary() });
+    renderWithProviders(<BudgetPlanPage />);
+    expect(
+      await screen.findByText("Un admin du club doit d'abord commencer le plan de cette saison."),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Commencer le plan" })).not.toBeInTheDocument();
+  });
+
+  it("lets an admin link a block to a project", async () => {
+    const user = userEvent.setup();
+    const editable = withBlocksMap(makeSummary(true));
+    vi.mocked(fetchPlanSummary).mockResolvedValue(editable);
+    vi.mocked(fetchPlanItems).mockResolvedValue(makeListResponse([FS_ITEM], true));
+    vi.mocked(fetchPlanSeasons).mockResolvedValue(seasonList({ can_start: true }));
+    vi.mocked(updatePlanBlock).mockResolvedValue({ ...FS_BLOCK, summary: editable });
+    renderWithProviders(<BudgetPlanPage />);
+    await user.click((await screen.findAllByRole("button", { name: "Changer de projet" }))[0]);
+    const list = await screen.findByRole("combobox", { name: /^Projet du bloc/ });
+    await waitFor(() => expect(list).toBeEnabled());
+    await user.selectOptions(list, "MATE ROV 2027");
+    await waitFor(() => expect(updatePlanBlock).toHaveBeenCalledWith("fs_ic_ev", { project: 2 }, 2));
   });
 
   it("shows error state with retry and empty filtered state", async () => {

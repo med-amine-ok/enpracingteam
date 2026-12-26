@@ -17,10 +17,13 @@ from apps.finance.models import (
     BudgetSubBlock,
 )
 from apps.finance.services.budget_service import BudgetPhotoService
+from apps.finance.services.plan_seasons import is_past, next_season_year
 from apps.finance.services.status_normalizer import (
     STATUS_LABELS,
     normalize_sponsorship_status,
 )
+from apps.projects.models import Project
+from apps.task_management.models import Season
 
 
 class BudgetBlockSerializer(serializers.ModelSerializer):
@@ -33,6 +36,7 @@ class BudgetBlockSerializer(serializers.ModelSerializer):
         model = BudgetBlock
         fields = [
             "id",
+            "season",
             "code",
             "name",
             "subtitle",
@@ -50,7 +54,7 @@ class BudgetBlockSerializer(serializers.ModelSerializer):
             "created_at",
             "updated_at",
         ]
-        read_only_fields = ["id", "code", "project_code", "contingency_status_label", "created_at", "updated_at"]
+        read_only_fields = ["id", "season", "code", "project_code", "contingency_status_label", "created_at", "updated_at"]
 
     def validate_contingency_rate(self, value: Decimal) -> Decimal:
         if value < Decimal("0") or value > Decimal("1"):
@@ -131,6 +135,13 @@ class BudgetItemSerializer(serializers.ModelSerializer):
             "created_at",
             "updated_at",
         ]
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # A block code is unique in a season only: `block` is looked for in the season of the request.
+        season = self.context.get("season")
+        if season is not None and "block" in self.fields:
+            self.fields["block"].queryset = BudgetBlock.objects.filter(season=season).select_related("season", "project")
 
     def get_sub_block_label(self, obj: BudgetItem) -> str:
         return str(obj.get_sub_block_display()) if obj.sub_block else ""
@@ -327,7 +338,57 @@ class BudgetProjectBreakdownSerializer(serializers.Serializer):
     secured_amount = serializers.CharField()
 
 
+class BudgetPlanSeasonSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    label = serializers.CharField()
+    is_current = serializers.BooleanField()
+    is_past = serializers.BooleanField(help_text="A season before the current one: its plan is read-only.")
+
+
+class BudgetPlanSeasonRowSerializer(BudgetPlanSeasonSerializer):
+    item_count = serializers.IntegerField(help_text="Lines of the plan, among the blocks the viewer sees.")
+
+
+class BudgetPlanStartableSerializer(serializers.Serializer):
+    """A season whose plan can be started. `id` is null for the next season, created with its plan."""
+
+    id = serializers.IntegerField(allow_null=True)
+    label = serializers.CharField()
+    fs_project = serializers.IntegerField(allow_null=True, help_text="Project suggested for the Formula Student block.")
+    rov_project = serializers.IntegerField(allow_null=True, help_text="Project suggested for the MATE ROV block.")
+
+
+class BudgetPlanSeasonListSerializer(serializers.Serializer):
+    results = BudgetPlanSeasonRowSerializer(many=True)
+    can_start = serializers.BooleanField(help_text="The viewer starts the plans of the seasons (club admins).")
+    to_start = BudgetPlanStartableSerializer(many=True)
+
+
+class BudgetPlanStartSerializer(serializers.Serializer):
+    season = serializers.PrimaryKeyRelatedField(
+        queryset=Season.objects.all(), allow_null=True, help_text="Null: the season after the current one."
+    )
+    copy_from = serializers.PrimaryKeyRelatedField(
+        queryset=Season.objects.all(), allow_null=True, required=False, help_text="Null: an empty plan."
+    )
+    fs_project = serializers.PrimaryKeyRelatedField(queryset=Project.objects.all(), allow_null=True, required=False)
+    rov_project = serializers.PrimaryKeyRelatedField(queryset=Project.objects.all(), allow_null=True, required=False)
+
+    def validate(self, attrs):
+        season, source = attrs["season"], attrs.get("copy_from")
+        if season is None and next_season_year() is None:
+            raise serializers.ValidationError({"season": "The next season already exists: choose it."})
+        if season is not None and is_past(season):
+            raise serializers.ValidationError({"season": "The plan of a past season cannot be started."})
+        if source is not None and source == season:
+            raise serializers.ValidationError({"copy_from": "Choose another season to copy."})
+        if source is not None and not BudgetItem.objects.filter(block__season=source).exists():
+            raise serializers.ValidationError({"copy_from": "The plan of this season has no line to copy."})
+        return attrs
+
+
 class BudgetPlanSummarySerializer(serializers.Serializer):
+    season = BudgetPlanSeasonSerializer(allow_null=True)
     currency = serializers.CharField()
     can_edit = serializers.BooleanField(required=False)
     item_count = serializers.IntegerField()

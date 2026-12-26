@@ -4,6 +4,7 @@
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
+  CalendarPlus,
   ClipboardList,
   ImageIcon,
   Layers,
@@ -29,6 +30,7 @@ import { TextField } from "@/components/ui/text-field";
 import { Figures, FinanceTabs, useMoney } from "@/features/finance/finance-parts";
 import { useFinanceSummary } from "@/features/finance/queries";
 import { useMe } from "@/features/auth/use-me";
+import { useProjects } from "@/features/work/queries";
 import { ApiError } from "@/lib/api/errors";
 import { errorText } from "@/lib/error-text";
 import {
@@ -48,7 +50,9 @@ import {
   type BudgetSubBlock,
 } from "./api";
 import { BudgetItemForm } from "./budget-item-form";
-import { refreshPlan, usePlanBlocks, usePlanItems, usePlanSummary } from "./queries";
+import { refreshPlan, usePlanBlocks, usePlanItems, usePlanSeasons, usePlanSummary } from "./queries";
+import { SeasonBar } from "./season-bar";
+import { StartPlanForm } from "./start-plan-form";
 
 function statusTone(status: string): "success" | "warning" | "danger" | "neutral" | "info" {
   if (status === "secured" || status === "secured_file") {
@@ -64,7 +68,8 @@ function statusTone(status: string): "success" | "warning" | "danger" | "neutral
 }
 
 /**
- * 2027 Procurement Budget Planner (Formula Student IC & EV + MATE ROV + 15% contingency).
+ * Procurement Budget Planner (Formula Student IC & EV + MATE ROV + contingency): one plan per season, opened on the
+ * current one. The plans of the past seasons are read-only.
  * The admins edit it, Operations read it, a project manager edits the blocks of their team (backend: finance/permissions.py).
  */
 export function BudgetPlanPage() {
@@ -76,8 +81,11 @@ export function BudgetPlanPage() {
   const me = useMe();
   const canAccessPlan = Boolean(me.data?.capabilities?.can_access_finance);
   const financeSummary = useFinanceSummary();
-  const planSummaryQuery = usePlanSummary(canAccessPlan);
-  const blocksQuery = usePlanBlocks(canAccessPlan);
+  /** The season chosen in the list; the current one until then. */
+  const [season, setSeason] = useState<number | undefined>(undefined);
+  const seasonsQuery = usePlanSeasons(canAccessPlan);
+  const planSummaryQuery = usePlanSummary(season, canAccessPlan);
+  const blocksQuery = usePlanBlocks(season, canAccessPlan);
 
   const [blockFilter, setBlockFilter] = useState("");
   const [subBlockFilter, setSubBlockFilter] = useState<BudgetSubBlock | "">("");
@@ -86,11 +94,13 @@ export function BudgetPlanPage() {
   const [search, setSearch] = useState("");
   const deferredSearch = useDeferredValue(search).trim();
 
+  const [starting, setStarting] = useState(false);
   const [adding, setAdding] = useState(false);
   const [editingItem, setEditingItem] = useState<BudgetItem | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
 
   const filters: BudgetPlanItemFilters = {
+    ...(season ? { season } : {}),
     ...(blockFilter ? { block: blockFilter } : {}),
     ...(subBlockFilter ? { sub_block: subBlockFilter } : {}),
     ...(priorityFilter ? { priority: priorityFilter } : {}),
@@ -101,6 +111,11 @@ export function BudgetPlanPage() {
 
   const summary: BudgetPlanSummary | undefined = itemsQuery.data?.summary ?? planSummaryQuery.data;
   const canEdit = summary?.can_edit ?? false;
+  const shownSeason = summary?.season;
+  const seasons = seasonsQuery.data;
+  const canStart = Boolean(seasons?.can_start && seasons.to_start.length > 0);
+  /** The season has no plan yet, or none of its blocks is the viewer's. */
+  const noPlan = summary?.blocks.length === 0;
   const blocks = blocksQuery.data?.results ?? [];
   const isForbidden =
     (me.isFetched && !canAccessPlan) ||
@@ -113,6 +128,18 @@ export function BudgetPlanPage() {
       await refreshPlan(queryClient);
     },
   });
+
+  function showSeason(next: number | undefined) {
+    setSeason(next);
+    setBlockFilter("");
+    setSubBlockFilter("");
+    setPriorityFilter("");
+    setStatusFilter("");
+    setSearch("");
+    setAdding(false);
+    setEditingItem(null);
+    setConfirmDeleteId(null);
+  }
 
   const rovBlockSummary = summary?.blocks_by_code?.mate_rov;
   const showContingencyRow =
@@ -140,6 +167,34 @@ export function BudgetPlanPage() {
       </PageHeader>
       <FinanceTabs current="plan" summary={financeSummary.data} />
 
+      {seasons && !isForbidden ? (
+        <SeasonBar
+          seasons={seasons.results}
+          season={season ?? shownSeason?.id}
+          onSeason={showSeason}
+          action={
+            canStart && !starting && !noPlan ? (
+              <Button variant="secondary" onClick={() => setStarting(true)}>
+                <CalendarPlus className="size-4" aria-hidden="true" />
+                {t("season.prepare")}
+              </Button>
+            ) : null
+          }
+        />
+      ) : null}
+
+      {seasons && canStart && starting ? (
+        <StartPlanForm
+          seasons={seasons}
+          initial={shownSeason?.id}
+          onClose={() => setStarting(false)}
+          onStarted={(started) => {
+            setStarting(false);
+            showSeason(started);
+          }}
+        />
+      ) : null}
+
       {isForbidden ? (
         <Alert tone="info">{errorText(new ApiError(403, ""), tErrors)}</Alert>
       ) : planSummaryQuery.isError ? (
@@ -149,10 +204,25 @@ export function BudgetPlanPage() {
             {t("retry")}
           </Button>
         </div>
+      ) : noPlan ? (
+        starting ? null : (
+          <EmptyState
+            icon={<CalendarPlus />}
+            title={t("season.noPlan", { season: shownSeason?.label ?? "" })}
+            text={t(canStart ? "season.noPlanAdmin" : "season.noPlanOther")}
+            action={canStart ? <Button onClick={() => setStarting(true)}>{t("season.start")}</Button> : undefined}
+          />
+        )
       ) : summary ? (
         <>
           <KpiStrip summary={summary} />
-          <BlockCards summary={summary} blocks={blocks} canEdit={canEdit} />
+          <BlockCards
+            key={shownSeason?.id}
+            summary={summary}
+            blocks={blocks}
+            canEdit={canEdit}
+            canLink={canEdit && Boolean(seasons?.can_start)}
+          />
         </>
       ) : (
         <div className="grid gap-4 sm:grid-cols-4" aria-hidden="true">
@@ -162,8 +232,9 @@ export function BudgetPlanPage() {
         </div>
       )}
 
-      {canEdit && (adding || editingItem) ? (
+      {canEdit && shownSeason && (adding || editingItem) ? (
         <BudgetItemForm
+          season={shownSeason.id}
           blocks={blocks}
           item={editingItem ?? undefined}
           defaultBlock={blockFilter || undefined}
@@ -174,7 +245,7 @@ export function BudgetPlanPage() {
         />
       ) : null}
 
-      <section className="space-y-4">
+      <section className="space-y-4" hidden={noPlan || isForbidden}>
         <FilterBar
           label={t("filters.label")}
           active={[blockFilter, subBlockFilter, priorityFilter, statusFilter].filter(Boolean).length}
@@ -264,7 +335,7 @@ export function BudgetPlanPage() {
         ) : itemsQuery.data.results.length === 0 && !showContingencyRow ? (
           <EmptyState
             icon={<ClipboardList />}
-            title={Object.keys(filters).length > 0 ? t("emptyFiltered") : t("empty")}
+            title={Object.keys(filters).some((key) => key !== "season") ? t("emptyFiltered") : t("empty")}
           />
         ) : (
           <div className="space-y-2">
@@ -361,10 +432,13 @@ function BlockCards({
   summary,
   blocks,
   canEdit,
+  canLink,
 }: {
   summary: BudgetPlanSummary;
   blocks: BudgetBlock[];
   canEdit: boolean;
+  /** Chooses the project of a block, whose manager then fills it (club admins). */
+  canLink: boolean;
 }) {
   const blocksByCode = new Map(blocks.map((b) => [b.code, b]));
   return (
@@ -374,7 +448,9 @@ function BlockCards({
           key={blockSummary.code}
           blockSummary={blockSummary}
           blockModel={blocksByCode.get(blockSummary.code)}
+          season={summary.season?.id ?? 0}
           canEdit={canEdit}
+          canLink={canLink}
         />
       ))}
     </div>
@@ -384,11 +460,15 @@ function BlockCards({
 function BlockCard({
   blockSummary,
   blockModel,
+  season,
   canEdit,
+  canLink,
 }: {
   blockSummary: BudgetBlockSummary;
   blockModel?: BudgetBlock;
+  season: number;
   canEdit: boolean;
+  canLink: boolean;
 }) {
   const t = useTranslations("FinancePlan");
   const tErrors = useTranslations("Errors");
@@ -405,10 +485,11 @@ function BlockCard({
   const saveBlock = useMutation({
     mutationFn: () => {
       const rateDecimal = (Number(ratePercent) / 100).toFixed(4);
-      return updatePlanBlock(blockSummary.code, {
-        contingency_rate: rateDecimal,
-        contingency_status: contingencyStatus,
-      });
+      return updatePlanBlock(
+        blockSummary.code,
+        { contingency_rate: rateDecimal, contingency_status: contingencyStatus },
+        season,
+      );
     },
     onSuccess: async () => {
       setConfiguring(false);
@@ -434,6 +515,7 @@ function BlockCard({
             ) : null}
           </div>
           {blockSummary.subtitle ? <p className="text-xs text-muted">{blockSummary.subtitle}</p> : null}
+          {canLink ? <BlockProject block={blockSummary} season={season} /> : null}
         </div>
         <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
           <p className="font-display text-2xl leading-none font-bold whitespace-nowrap text-navy tabular-nums">
@@ -526,6 +608,55 @@ function BlockCard({
         </div>
       ) : null}
     </article>
+  );
+}
+
+/** Links the block to a project: its manager then sees the block and fills it. */
+function BlockProject({ block, season }: { block: BudgetBlockSummary; season: number }) {
+  const t = useTranslations("FinancePlan");
+  const tErrors = useTranslations("Errors");
+  const queryClient = useQueryClient();
+  const [open, setOpen] = useState(false);
+  const projects = useProjects();
+  const link = useMutation({
+    mutationFn: (project: number | null) => updatePlanBlock(block.code, { project }, season),
+    onSuccess: async () => {
+      setOpen(false);
+      await refreshPlan(queryClient);
+    },
+  });
+  if (!open) {
+    return (
+      <Button size="sm" variant="ghost" className="-ms-3" onClick={() => setOpen(true)}>
+        {block.project_id ? t("blocks.changeProject") : t("blocks.linkProject")}
+      </Button>
+    );
+  }
+  return (
+    <div className="space-y-2 pt-1">
+      {link.isError ? <Alert tone="error">{errorText(link.error, tErrors)}</Alert> : null}
+      <div className="flex flex-wrap items-end gap-2">
+        <div className="min-w-0 flex-1 basis-56">
+          <SelectField
+            label={t("blocks.projectOf", { block: block.name })}
+            value={block.project_id ?? ""}
+            disabled={link.isPending || !projects.data}
+            onChange={(event) => link.mutate(event.target.value ? Number(event.target.value) : null)}
+          >
+            <option value="">{t("form.noProject")}</option>
+            {(projects.data ?? []).map((project) => (
+              <option key={project.id} value={project.id}>
+                {project.name}
+              </option>
+            ))}
+          </SelectField>
+        </div>
+        <Button size="sm" variant="ghost" onClick={() => setOpen(false)}>
+          {t("form.cancel")}
+        </Button>
+      </div>
+      <p className="text-xs text-muted">{t("season.projectHint")}</p>
+    </div>
   );
 }
 

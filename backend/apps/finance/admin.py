@@ -23,10 +23,10 @@ class SponsorshipAdmin(admin.ModelAdmin):
 
 @admin.register(BudgetBlock)
 class BudgetBlockAdmin(admin.ModelAdmin):
-    list_display = ("code", "name", "project", "position", "contingency_rate", "contingency_status")
-    list_filter = ("contingency_status",)
+    list_display = ("season", "code", "name", "project", "position", "contingency_rate", "contingency_status")
+    list_filter = ("season", "contingency_status")
     search_fields = ("code", "name", "subtitle")
-    list_select_related = ("project",)
+    list_select_related = ("season", "project")
 
 
 @admin.register(BudgetItem)
@@ -45,7 +45,7 @@ class BudgetItemAdmin(admin.ModelAdmin):
         "priority",
         "status",
     )
-    list_filter = ("block", "project", "sub_block", "priority", "status")
+    list_filter = ("block__season", "block", "project", "sub_block", "priority", "status")
     search_fields = ("name", "category", "supplier", "description")
     readonly_fields = ("total_cost", "created_at", "updated_at")
     list_select_related = ("block", "project", "supplier_ref")

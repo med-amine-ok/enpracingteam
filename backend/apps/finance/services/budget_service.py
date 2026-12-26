@@ -26,6 +26,7 @@ from apps.finance.models import (
     BudgetSubBlock,
     SECURED_BUDGET_STATUSES,
 )
+from apps.task_management.models import Season
 
 ZERO = Decimal("0.00")
 TWO_DP = Decimal("0.01")
@@ -74,12 +75,12 @@ def _is_secured_status(status: str) -> bool:
 
 
 class BudgetCalculationService:
-    """Live server-side rollup engine replicating every total in the 2027 budget sheet."""
+    """Live server-side rollup engine replicating every total of the team's budget sheet, for one season's plan."""
 
     @staticmethod
-    def compute_summary(allowed_block_ids: set[int] | None = None) -> dict:
-        blocks_qs = BudgetBlock.objects.select_related("project").order_by("position", "id")
-        items_qs = BudgetItem.objects.select_related("block", "project").order_by(
+    def compute_summary(season: Season | None, allowed_block_ids: set[int] | None = None) -> dict:
+        blocks_qs = BudgetBlock.objects.filter(season=season).select_related("project").order_by("position", "id")
+        items_qs = BudgetItem.objects.filter(block__season=season).select_related("block", "project").order_by(
             "block__position", "position", "id"
         )
         if allowed_block_ids is not None:

@@ -5,6 +5,7 @@ SEC-C08 Hardening, with the rights decided on 26/12/2026 (apps/finance/access.py
   - Every block: the club admins (who edit them) and the members of Operations & Partnerships (read-only).
   - Scoped viewers/editors: the project managers and the Team Leads, strictly isolated to the `BudgetBlock`s
     of their projects or of their technical team (`fs_ic_ev` vs `mate_rov` isolation).
+  - The plans of the seasons before the current one are read-only for everybody.
 """
 from __future__ import annotations
 
@@ -13,7 +14,8 @@ from django.utils.translation import gettext_lazy as _
 from rest_framework.permissions import SAFE_METHODS, BasePermission
 
 from apps.finance.access import FinanceAccess, finance_access_for
-from apps.finance.models import BudgetBlock, BudgetItem
+from apps.finance.models import BudgetBlock
+from apps.finance.services.plan_seasons import is_past
 from apps.members.authorization import AccessContext, access_context_for
 from apps.projects.models import Project, ProjectStatus
 
@@ -82,6 +84,8 @@ def can_view_plan_block(request, block: BudgetBlock) -> bool:
 
 
 def can_edit_plan_block(request, block: BudgetBlock) -> bool:
+    if is_past(block.season):
+        return False
     if _is_global_plan_editor(request):
         return True
     ctx = _ctx(request)
@@ -120,6 +124,17 @@ def is_finance_plan_editor(user_or_request) -> bool:
         Q(project__org_unit_id__in=units)
         | Q(project__project_manager=ctx.user, project__status__in=OPEN_PROJECTS)
     ).exists()
+
+
+def can_edit_plan(request, season) -> bool:
+    """Whether the caller can edit at least one block of the season's plan."""
+    blocks = BudgetBlock.objects.filter(season=season).select_related("season", "project__parent_project")
+    return any(can_edit_plan_block(request, block) for block in blocks)
+
+
+def can_start_plans(request) -> bool:
+    """Who starts the plan of a season: the club admins."""
+    return _is_global_plan_editor(request)
 
 
 def can_access_finance_plan(request) -> bool:

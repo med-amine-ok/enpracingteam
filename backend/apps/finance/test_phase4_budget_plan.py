@@ -39,6 +39,8 @@ class Phase4BudgetPlannerAndBridgesTests(APITestCase):
     @classmethod
     def setUpTestData(cls):
         call_command("seed_all", stdout=StringIO())
+        # Nothing imports a workbook on its own: the tests put the made-up one in the current season.
+        call_command("seed_budget", "--season", "2026-2027", stdout=StringIO())
 
         cls.admin = Member.objects.create_user(
             email="p4-admin@enp.test",
@@ -99,7 +101,7 @@ class Phase4BudgetPlannerAndBridgesTests(APITestCase):
     # ------------------------------------------------------------------
 
     def test_seed_budget_matches_2027_excel_to_exact_da_and_is_idempotent(self):
-        all_ok, rows = BudgetXlsxImporter.verify_against_xlsx()
+        all_ok, rows = BudgetXlsxImporter.verify_against_xlsx(Season.objects.get(is_active=True))
         self.assertTrue(all_ok, f"Excel parity mismatch: {rows}")
         self.assertEqual(len(rows), 10)
 
@@ -113,7 +115,7 @@ class Phase4BudgetPlannerAndBridgesTests(APITestCase):
         self.assertGreater(initial_count, 80)
 
         # Idempotent re-run keeps exact row count and passes --verify
-        call_command("seed_budget", "--verify", stdout=StringIO())
+        call_command("seed_budget", "--season", "2026-2027", "--verify", stdout=StringIO())
         call_command("seed_all", "--verify", stdout=StringIO())
         self.assertEqual(BudgetItem.objects.count(), initial_count)
 

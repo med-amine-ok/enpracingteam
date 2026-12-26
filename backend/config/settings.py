@@ -457,8 +457,8 @@ STATIC_ROOT = env("STATIC_ROOT", default=str(BASE_DIR / "staticfiles"))
 MEDIA_ROOT = env("MEDIA_ROOT", default=str(BASE_DIR / "media"))
 DOCUMENT_MAX_UPLOAD_MB = env.int("DOCUMENT_MAX_UPLOAD_MB", default=50)
 BUDGET_DEFAULT_ROV_CONTINGENCY_RATE = Decimal(env("BUDGET_DEFAULT_ROV_CONTINGENCY_RATE", default="0.15"))
-# The team's detailed budget workbook, read by seed_budget. It holds real figures: never committed. When it is
-# absent, the seed starts the budget planner empty.
+# The team's detailed budget workbook, read by `seed_budget --season <season>` only.
+# It holds real figures: never committed.
 BUDGET_XLSX_PATH = env("BUDGET_XLSX_PATH", default="") or str(
     BASE_DIR.parent
     / "documentation"

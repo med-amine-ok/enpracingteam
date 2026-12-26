@@ -35,6 +35,8 @@ import {
 import { refreshPlan } from "./queries";
 
 type BudgetItemFormProps = {
+  /** The season of the plan a new line goes to. */
+  season: number;
   blocks: BudgetBlock[];
   item?: BudgetItem;
   defaultBlock?: string;
@@ -42,7 +44,7 @@ type BudgetItemFormProps = {
 };
 
 /** Create or edit a procurement budget item (editors only). The server computes the authoritative total_cost. */
-export function BudgetItemForm({ blocks, item, defaultBlock, onClose }: BudgetItemFormProps) {
+export function BudgetItemForm({ season, blocks, item, defaultBlock, onClose }: BudgetItemFormProps) {
   const t = useTranslations("FinancePlan");
   const tErrors = useTranslations("Errors");
   const money = useMoney();
@@ -81,7 +83,7 @@ export function BudgetItemForm({ blocks, item, defaultBlock, onClose }: BudgetIt
   const previewTotal = Math.max(0, qNum * uNum + dNum);
 
   const save = useMutation({
-    mutationFn: (body: BudgetItemWrite) => (item ? updatePlanItem(item.id, body) : createPlanItem(body)),
+    mutationFn: (body: BudgetItemWrite) => (item ? updatePlanItem(item.id, body) : createPlanItem(body, season)),
     onSuccess: async () => {
       await refreshPlan(queryClient);
       onClose();

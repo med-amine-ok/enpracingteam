@@ -3958,7 +3958,7 @@
   },
   "FinancePlan": {
     "title": "خطة ميزانية المشتريات",
-    "intro": "التقدير المفصل لمشتريات 2027 لـ Formula Student IC & EV و MATE ROV مع احتياطي الطوارئ ونسبة التمويل المؤمّن.",
+    "intro": "التقدير المفصل لمشتريات كل موسم لـ Formula Student IC & EV و MATE ROV مع احتياطي الطوارئ ونسبة التمويل المؤمّن.",
     "addItem": "إضافة بند",
     "retry": "إعادة المحاولة",
     "empty": "لا توجد بنود ميزانية بعد.",
@@ -3980,12 +3980,16 @@
       "contingencyLine": "الطوارئ ({rate}%): {amount}",
       "configureContingency": "ضبط الطوارئ",
       "contingencyRateLabel": "نسبة الطوارئ (%)",
-      "contingencyStatusLabel": "حالة الطوارئ"
+      "contingencyStatusLabel": "حالة الطوارئ",
+      "changeProject": "تغيير المشروع",
+      "linkProject": "ربط بمشروع",
+      "projectOf": "مشروع كتلة {block}"
     },
     "subBlock": {
       "rov": "ROV (المركبة + كهرباء 48 فولت + المحطة)",
       "flotteur": "العوامة العمودية (MATE Floats)",
-      "excellence": "التميّز (قطع غيار، نموذج أولي، طباعة ثلاثية)"
+      "excellence": "التميّز (قطع غيار، نموذج أولي، طباعة ثلاثية)",
+      "contingency": "الطوارئ"
     },
     "status": {
       "secured_file": "مؤمّن (ملف مرفق)",
@@ -4059,6 +4063,26 @@
       "uploading": "جاري الرفع…",
       "remove": "حذف الصورة المخزنة",
       "tooLarge": "تتجاوز الصورة الحد الأقصى 5 ميغابايت."
+    },
+    "season": {
+      "label": "الموسم",
+      "current": "{season} (الحالي)",
+      "readOnly": "موسم سابق: للقراءة فقط",
+      "prepare": "تحضير موسم",
+      "start": "بدء الخطة",
+      "noPlan": "لا توجد خطة لموسم {season} بعد",
+      "noPlanAdmin": "ابدأ بخطة فارغة، أو انسخ بنود موسم آخر.",
+      "noPlanOther": "يجب أن يبدأ أحد مسؤولي النادي خطة هذا الموسم أولاً.",
+      "which": "الموسم المراد تحضيره",
+      "from": "البدء من",
+      "empty": "خطة فارغة",
+      "copy": "نسخة من {season} ({count, plural, one {بند واحد} two {بندان} few {{shown} بنود} many {{shown} بندًا} other {{shown} بند}})",
+      "fsProject": "مشروع كتلة Formula Student",
+      "rovProject": "مشروع كتلة MATE ROV",
+      "projectLater": "يُحدَّد لاحقًا",
+      "projectHint": "يمكن لمدير المشروع المختار رؤية الكتلة وتعبئتها.",
+      "copyHint": "تشمل النسخة المواد والكميات والأسعار. ويعود كل شيء إلى «غير مؤمّن».",
+      "create": "إنشاء الخطة"
     }
   },
   "Bom": {

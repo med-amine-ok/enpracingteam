@@ -3,7 +3,7 @@
 Verifies on a fresh isolated test database that:
 1. `seed_all` runs cleanly from an empty database (all 11 canonical Project B seeds) and passes `seed_all --verify`.
 2. Re-running `seed_all` is 100% idempotent (zero duplicate org units, roles, members, projects, subsystems, budget items, or BOM lines).
-3. `seed_budget --verify` passes with exact Excel DA parity.
+3. `seed_budget --season <season> --verify` passes with exact Excel DA parity.
 4. `seed_demo` and `seed_work_demo` coexist cleanly alongside canonical `seed_all` data without key/code collisions,
    and `--clear` removes only demo data while leaving `seed_all --verify` 100% green.
 """
@@ -60,7 +60,7 @@ class Phase8SeedCoexistenceTests(TestCase):
         self.assertEqual(snapshot, after_rerun, "Re-running seed_all must be 100% idempotent")
 
         # 3. Exact Excel budget parity check + read-only seed_all --verify.
-        call_command("seed_budget", verify=True, stdout=StringIO())
+        call_command("seed_budget", season="2026-2027", verify=True, stdout=StringIO())
         call_command("seed_all", verify=True, stdout=StringIO())
 
         # 4. Demo data (seed_demo + seed_work_demo) coexists cleanly with canonical data without colliding.

@@ -1,6 +1,6 @@
 """
-Idempotent XLSX importer and Excel-parity verifier for the ENP Racing Team 2027
-Detailed Budget workbook ("BOM IC + EV").
+Idempotent XLSX importer and Excel-parity verifier for the ENP Racing Team Detailed Budget workbook
+("BOM IC + EV"), into the plan of the season named by the caller. Nothing calls it on its own.
 
 Reads the sheet twice with openpyxl:
   - `data_only=False`: extracts `=IMAGE("url")` formulas, contingency rate formula,
@@ -29,6 +29,7 @@ from apps.finance.models import (
 from apps.finance.services.budget_service import BudgetCalculationService
 from apps.finance.services.status_normalizer import normalize_sponsorship_status
 from apps.projects.models import Project
+from apps.task_management.models import Season
 
 SHEET_NAME = "BOM IC + EV"
 IMAGE_URL_RE = re.compile(r'IMAGE\("([^"]+)"\)')
@@ -144,24 +145,11 @@ def _block_specs(projects_by_code: dict[str, Project]) -> dict[str, dict]:
 
 
 class BudgetXlsxImporter:
-    """Idempotent reader/seeder for the ENP Racing Team 2027 budget spreadsheet."""
-
-    @staticmethod
-    @transaction.atomic
-    def create_empty_blocks() -> int:
-        """
-        Without the workbook: create the missing budget blocks, with no item, so that the planner can be
-        filled by hand (the API has no way to create a block). Existing blocks and items are not touched.
-        Returns the number of blocks created.
-        """
-        return sum(
-            BudgetBlock.objects.get_or_create(code=code, defaults=defaults)[1]
-            for code, defaults in _block_specs(_projects_by_code()).items()
-        )
+    """Idempotent reader/seeder for the ENP Racing Team budget spreadsheet."""
 
     @classmethod
     @transaction.atomic
-    def import_from_xlsx(cls, xlsx_path: str | Path | None = None) -> ImportReport:
+    def import_from_xlsx(cls, season: Season, xlsx_path: str | Path | None = None) -> ImportReport:
         path = Path(xlsx_path) if xlsx_path else default_xlsx_path()
         if not path.exists():
             raise FileNotFoundError(f"Budget XLSX not found: {path}")
@@ -248,7 +236,7 @@ class BudgetXlsxImporter:
 
         blocks: dict[str, BudgetBlock] = {}
         for code, defaults in block_specs.items():
-            blk, created = BudgetBlock.objects.update_or_create(code=code, defaults=defaults)
+            blk, created = BudgetBlock.objects.update_or_create(season=season, code=code, defaults=defaults)
             blocks[code] = blk
             if created:
                 report.blocks_created += 1
@@ -347,7 +335,7 @@ class BudgetXlsxImporter:
         return report
 
     @staticmethod
-    def verify_against_xlsx(xlsx_path: str | Path | None = None) -> tuple[bool, list[dict]]:
+    def verify_against_xlsx(season: Season, xlsx_path: str | Path | None = None) -> tuple[bool, list[dict]]:
         """
         Compare live backend computed summary against Excel cached values (`data_only=True`):
         H70, H113, H116-H119, H124, H125, H126, H127.
@@ -355,7 +343,7 @@ class BudgetXlsxImporter:
         path = Path(xlsx_path) if xlsx_path else default_xlsx_path()
         wb_v = openpyxl.load_workbook(path, data_only=True)
         ws_v = wb_v[SHEET_NAME]
-        summary = BudgetCalculationService.compute_summary()
+        summary = BudgetCalculationService.compute_summary(season)
 
         def _dec(val) -> Decimal:
             return Decimal(str(val))

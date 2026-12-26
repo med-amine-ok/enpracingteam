@@ -3958,7 +3958,7 @@
   },
   "FinancePlan": {
     "title": "Procurement budget plan",
-    "intro": "2027 detailed procurement forecast for Formula Student IC & EV and MATE ROV, with live contingency and sponsorship coverage.",
+    "intro": "Detailed procurement forecast of each season for Formula Student IC & EV and MATE ROV, with live contingency and sponsorship coverage.",
     "addItem": "Add budget item",
     "retry": "Try again",
     "empty": "No budget items yet.",
@@ -3980,12 +3980,16 @@
       "contingencyLine": "Contingency ({rate}%): {amount}",
       "configureContingency": "Configure contingency",
       "contingencyRateLabel": "Contingency rate (%)",
-      "contingencyStatusLabel": "Contingency status"
+      "contingencyStatusLabel": "Contingency status",
+      "changeProject": "Change project",
+      "linkProject": "Link to a project",
+      "projectOf": "Project of the {block} block"
     },
     "subBlock": {
       "rov": "ROV (vehicle + 48V electrical + station)",
       "flotteur": "Vertical profiling float (MATE Floats)",
-      "excellence": "Excellence (spares, prototype, 3D printing)"
+      "excellence": "Excellence (spares, prototype, 3D printing)",
+      "contingency": "Contingency"
     },
     "status": {
       "secured_file": "Secured (file provided)",
@@ -4059,6 +4063,26 @@
       "uploading": "Uploading…",
       "remove": "Remove stored photo",
       "tooLarge": "Image exceeds the 5 MB limit."
+    },
+    "season": {
+      "label": "Season",
+      "current": "{season} (current)",
+      "readOnly": "Past season: read-only",
+      "prepare": "Prepare a season",
+      "start": "Start the plan",
+      "noPlan": "No plan for {season} yet",
+      "noPlanAdmin": "Start with an empty plan, or copy the lines of another season.",
+      "noPlanOther": "A club admin must start this season's plan first.",
+      "which": "Season to prepare",
+      "from": "Start from",
+      "empty": "An empty plan",
+      "copy": "A copy of {season} ({count, plural, one {{shown} line} other {{shown} lines}})",
+      "fsProject": "Project of the Formula Student block",
+      "rovProject": "Project of the MATE ROV block",
+      "projectLater": "Choose later",
+      "projectHint": "The manager of the chosen project can see and fill the block.",
+      "copyHint": "The copy takes the items, quantities and prices. Everything goes back to “Unsecured”.",
+      "create": "Create the plan"
     }
   },
   "Bom": {

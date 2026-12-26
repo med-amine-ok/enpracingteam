@@ -7,6 +7,7 @@ from .api.plan_views import (
     BudgetPlanItemDetailView,
     BudgetPlanItemListCreateView,
     BudgetPlanItemPhotoView,
+    BudgetPlanSeasonsView,
     BudgetPlanSummaryView,
 )
 from .views import BudgetViewSet, ExpenseViewSet, FinanceSummaryView, SponsorshipViewSet
@@ -18,8 +19,9 @@ router.register("finance/sponsorships", SponsorshipViewSet, basename="sponsorshi
 
 urlpatterns = [
     path("finance/summary/", FinanceSummaryView.as_view(), name="finance-summary"),
-    # Procurement Budget Planner (2027 detailed workbook — zero collision with accounting routes)
+    # Procurement Budget Planner (one plan per season, ?season=<id> — zero collision with accounting routes)
     path("finance/plan/summary/", BudgetPlanSummaryView.as_view(), name="finance-plan-summary"),
+    path("finance/plan/seasons/", BudgetPlanSeasonsView.as_view(), name="finance-plan-seasons"),
     path("finance/plan/blocks/", BudgetPlanBlockListView.as_view(), name="finance-plan-blocks"),
     path(
         "finance/plan/blocks/<slug:code>/",

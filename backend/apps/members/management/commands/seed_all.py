@@ -281,28 +281,20 @@ class Command(BaseCommand):
                 "Expected active MAIN assignment for 'chikhar-hani-sofiane' on 'ev-hv-wiring-harness'"
             )
 
-        # 9. Canonical 2027 Detailed Budget blocks and project links. Their items come from the team's
-        # workbook, which is never committed: without it, an empty budget is the expected result.
-        from apps.finance.models import BudgetBlock, BudgetBlockCode, BudgetItem
-        from apps.finance.services.xlsx_importer import default_xlsx_path
+        # 9. The blocks of the current season's budget plan. Their lines are typed in on the site (or copied from
+        # another season there): an empty plan is the expected result.
+        from apps.finance.models import BudgetBlockCode
+        from apps.finance.services.plan_seasons import current_season
 
-        has_workbook = default_xlsx_path().is_file()
-        for bcode, expected_proj_code in (
-            (BudgetBlockCode.FS_IC_EV, "fs-2027"),
-            (BudgetBlockCode.MATE_ROV, "rov-2027"),
-        ):
-            blk = BudgetBlock.objects.select_related("project").filter(code=bcode).first()
-            if blk is None:
-                problems.append(f"Canonical BudgetBlock '{bcode}' is not seeded")
-            elif blk.project is None or blk.project.code != expected_proj_code:
-                problems.append(
-                    f"BudgetBlock '{bcode}' must link to project '{expected_proj_code}'"
-                )
-            elif has_workbook and not BudgetItem.objects.filter(block=blk).exists():
-                problems.append(f"BudgetBlock '{bcode}' has 0 seeded BudgetItem rows")
+        season = current_season()
+        seeded_blocks = set(season.budget_blocks.values_list("code", flat=True)) if season is not None else set()
+        for bcode in BudgetBlockCode.values:
+            if bcode not in seeded_blocks:
+                problems.append(f"BudgetBlock '{bcode}' of the current season is not seeded")
 
         # 10. Canonical BOM templates, starter rates, and project r1 BOMs. The IC BOM comes from a PDF of
-        # documentation/ (absent from the production image), the parts of the two others from the workbook.
+        # documentation/ (absent from the production image), the parts of the two others from the budget plan of
+        # their season, when it has lines.
         from apps.bom.management.commands.seed_project_boms import DEFAULT_IC_PDF_PATH
         from apps.bom.models import BomDocument, BomLine, BomRateCatalogItem, BomTemplate
 
@@ -313,8 +305,8 @@ class Command(BaseCommand):
             problems.append("Expected at least 12 global starter BomRateCatalogItem rows")
         for proj_code, bom_code, has_source in (
             ("ic-2027", "ic-2027-bom", DEFAULT_IC_PDF_PATH.is_file()),
-            ("ev-2027", "ev-2027-bom", has_workbook),
-            ("rov-2027", "rov-2027-bom", has_workbook),
+            ("ev-2027", "ev-2027-bom", False),
+            ("rov-2027", "rov-2027-bom", False),
         ):
             doc = BomDocument.objects.filter(
                 project__code=proj_code, code=bom_code, revision_number=1

@@ -25,9 +25,9 @@ Comprehensive Enterprise Resource Planning (ERP) platform and REST API built wit
 > - **Members** (`Member`): All active and alumni team members (with university emails, phone numbers, and profile links).
 > - **Memberships** (`Membership`): Official team assignments, executive bureau memberships, and primary affiliations.
 >
-> The **budget planner** also needs the team's budget workbook. It holds real figures, so it is not in Git: without it,
-> `seed_all` says so and starts the planner empty (and the EV and ROV BOMs without parts). To import it, put it in
-> `documentation/` under its usual name, or give its path in `BUDGET_XLSX_PATH` (`.env`), and run `seed_all` again.
+> The **budget plan** (one per season) starts empty, and so do the EV and ROV BOMs: its lines are typed in on the site, or
+> copied there from another season. A budget workbook (real figures, never in Git) is imported only on request, into the
+> season you name: `python manage.py seed_budget --season 2025-2026 --xlsx <file>`.
 >
 > **What is NOT seeded:**
 > All other ERP modules (**Inventory**, **Finance**, **Purchasing**, **Work orders**, **Equipment**, **Documents**, **Telemetry**, **Subsystems**) have their database schemas and Django Admin panels configured, but **contain NO seeded data** (they will appear empty in the admin panel until you add records).

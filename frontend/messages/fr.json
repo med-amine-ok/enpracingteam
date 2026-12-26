@@ -3958,7 +3958,7 @@
   },
   "FinancePlan": {
     "title": "Plan budgétaire achats",
-    "intro": "Prévisionnel détaillé 2027 pour Formula Student IC & EV et MATE ROV, avec imprévus et taux de sécurisation en direct.",
+    "intro": "Prévisionnel détaillé de chaque saison pour Formula Student IC & EV et MATE ROV, avec imprévus et taux de sécurisation en direct.",
     "addItem": "Ajouter une ligne",
     "retry": "Réessayer",
     "empty": "Aucune ligne budgétaire pour le moment.",
@@ -3980,12 +3980,16 @@
       "contingencyLine": "Imprévus ({rate}%) : {amount}",
       "configureContingency": "Configurer les imprévus",
       "contingencyRateLabel": "Taux d'imprévus (%)",
-      "contingencyStatusLabel": "Statut des imprévus"
+      "contingencyStatusLabel": "Statut des imprévus",
+      "changeProject": "Changer de projet",
+      "linkProject": "Relier à un projet",
+      "projectOf": "Projet du bloc {block}"
     },
     "subBlock": {
       "rov": "ROV (véhicule + élec 48V + station)",
       "flotteur": "Flotteur de profilage vertical (MATE Floats)",
-      "excellence": "Excellence (spares, proto, impression 3D)"
+      "excellence": "Excellence (spares, proto, impression 3D)",
+      "contingency": "Imprévus"
     },
     "status": {
       "secured_file": "Sécurisé (fichier fourni)",
@@ -4059,6 +4063,26 @@
       "uploading": "Téléversement…",
       "remove": "Retirer la photo locale",
       "tooLarge": "L'image dépasse la limite de 5 Mo."
+    },
+    "season": {
+      "label": "Saison",
+      "current": "{season} (en cours)",
+      "readOnly": "Saison passée : lecture seule",
+      "prepare": "Préparer une saison",
+      "start": "Commencer le plan",
+      "noPlan": "Pas encore de plan pour {season}",
+      "noPlanAdmin": "Commencez avec un plan vide, ou copiez les lignes d'une autre saison.",
+      "noPlanOther": "Un admin du club doit d'abord commencer le plan de cette saison.",
+      "which": "Saison à préparer",
+      "from": "Partir de",
+      "empty": "Un plan vide",
+      "copy": "Une copie de {season} ({count, plural, one {{shown} ligne} other {{shown} lignes}})",
+      "fsProject": "Projet du bloc Formula Student",
+      "rovProject": "Projet du bloc MATE ROV",
+      "projectLater": "À choisir plus tard",
+      "projectHint": "Le chef du projet choisi pourra voir et remplir le bloc.",
+      "copyHint": "La copie reprend les articles, les quantités et les prix. Tout repasse à « Non sécurisé ».",
+      "create": "Créer le plan"
     }
   },
   "Bom": {

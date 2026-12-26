@@ -1,20 +1,26 @@
 "use client";
 
 import { useQuery, type QueryClient } from "@tanstack/react-query";
-import { fetchPlanBlocks, fetchPlanItems, fetchPlanSummary, type BudgetPlanItemFilters } from "./api";
+import { fetchPlanBlocks, fetchPlanItems, fetchPlanSeasons, fetchPlanSummary, type BudgetPlanItemFilters } from "./api";
 
 export const planKeys = {
-  summary: ["finance-plan-summary"] as const,
-  blocks: ["finance-plan-blocks"] as const,
+  seasons: ["finance-plan-seasons"] as const,
+  summary: (season?: number) => ["finance-plan-summary", season ?? "current"] as const,
+  blocks: (season?: number) => ["finance-plan-blocks", season ?? "current"] as const,
   items: (filters: BudgetPlanItemFilters = {}) => ["finance-plan-items", filters] as const,
 };
 
-export function usePlanSummary(enabled = true) {
-  return useQuery({ queryKey: planKeys.summary, queryFn: fetchPlanSummary, enabled });
+export function usePlanSeasons(enabled = true) {
+  return useQuery({ queryKey: planKeys.seasons, queryFn: fetchPlanSeasons, enabled });
 }
 
-export function usePlanBlocks(enabled = true) {
-  return useQuery({ queryKey: planKeys.blocks, queryFn: fetchPlanBlocks, enabled });
+/** `season`: a season id; without it, the current season. */
+export function usePlanSummary(season?: number, enabled = true) {
+  return useQuery({ queryKey: planKeys.summary(season), queryFn: () => fetchPlanSummary(season), enabled });
+}
+
+export function usePlanBlocks(season?: number, enabled = true) {
+  return useQuery({ queryKey: planKeys.blocks(season), queryFn: () => fetchPlanBlocks(season), enabled });
 }
 
 export function usePlanItems(filters: BudgetPlanItemFilters = {}, enabled = true) {
@@ -23,7 +29,7 @@ export function usePlanItems(filters: BudgetPlanItemFilters = {}, enabled = true
 
 export function refreshPlan(queryClient: QueryClient) {
   return Promise.all(
-    ["finance-plan-summary", "finance-plan-blocks", "finance-plan-items"].map((key) =>
+    ["finance-plan-seasons", "finance-plan-summary", "finance-plan-blocks", "finance-plan-items"].map((key) =>
       queryClient.invalidateQueries({ queryKey: [key] }),
     ),
   );

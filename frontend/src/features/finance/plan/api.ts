@@ -12,6 +12,9 @@ export type BudgetItem = Schemas["BudgetItem"];
 export type BudgetItemWrite = Schemas["BudgetItemRequest"];
 export type BudgetItemChange = Schemas["PatchedBudgetItemRequest"];
 export type BudgetBlockChange = Schemas["PatchedBudgetBlockRequest"];
+export type BudgetPlanSeasonList = Schemas["BudgetPlanSeasonList"];
+export type BudgetPlanSeasonRow = Schemas["BudgetPlanSeasonRow"];
+export type BudgetPlanStart = Schemas["BudgetPlanStartRequest"];
 export type BudgetPlanSummary = Schemas["BudgetPlanSummary"];
 export type BudgetPlanBlockListResponse = Schemas["BudgetPlanBlockListResponse"];
 export type BudgetPlanBlockDetailResponse = Schemas["BudgetPlanBlockDetailResponse"];
@@ -58,16 +61,31 @@ export function resolvePlanPhotoSrc(photo: string | null | undefined): string | 
   return photo;
 }
 
-export async function fetchPlanSummary() {
-  return dataOf(await call(() => api.GET("/api/finance/plan/summary/")));
+/** The seasons with a plan, and those an admin may start. There is one plan per season. */
+export async function fetchPlanSeasons() {
+  return dataOf(await call(() => api.GET("/api/finance/plan/seasons/")));
 }
 
-export async function fetchPlanBlocks() {
-  return dataOf(await call(() => api.GET("/api/finance/plan/blocks/")));
+/** Starts the plan of a season, empty or copied from another one (club admins). */
+export async function startPlan(body: BudgetPlanStart) {
+  return dataOf(await call(() => api.POST("/api/finance/plan/seasons/", { body })));
 }
 
-export async function updatePlanBlock(code: string, body: BudgetBlockChange) {
-  return dataOf(await call(() => api.PATCH("/api/finance/plan/blocks/{code}/", { params: { path: { code } }, body })));
+/** `season`: a season id; without it, the current season. */
+export async function fetchPlanSummary(season?: number) {
+  return dataOf(await call(() => api.GET("/api/finance/plan/summary/", { params: { query: { season } } })));
+}
+
+export async function fetchPlanBlocks(season?: number) {
+  return dataOf(await call(() => api.GET("/api/finance/plan/blocks/", { params: { query: { season } } })));
+}
+
+export async function updatePlanBlock(code: string, body: BudgetBlockChange, season: number) {
+  return dataOf(
+    await call(() =>
+      api.PATCH("/api/finance/plan/blocks/{code}/", { params: { path: { code }, query: { season } }, body }),
+    ),
+  );
 }
 
 /**
@@ -98,8 +116,8 @@ export async function fetchPlanItems(filters: BudgetPlanItemFilters = {}): Promi
   return { ...last, results, count: results.length, next: null, previous: null };
 }
 
-export async function createPlanItem(body: BudgetItemWrite) {
-  return dataOf(await call(() => api.POST("/api/finance/plan/items/", { body })));
+export async function createPlanItem(body: BudgetItemWrite, season: number) {
+  return dataOf(await call(() => api.POST("/api/finance/plan/items/", { params: { query: { season } }, body })));
 }
 
 export async function updatePlanItem(id: number, body: BudgetItemChange) {

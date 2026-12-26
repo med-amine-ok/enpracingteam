@@ -2,8 +2,8 @@
 Idempotent management command that seeds draft r1 BOM documents linked directly to their
 corresponding projects:
   - ic-2027  -> ic-2027-bom  (Formula Student IC 2027, fs_cost_bom_v1, EUR — from BillOfMaterials-r1.pdf)
-  - ev-2027  -> ev-2027-bom  (Formula Student EV 2027, fs_cost_bom_v1, DZD — from 2027 Budget XLSX EV + Commun IC+EV items)
-  - rov-2027 -> rov-2027-bom (MATE ROV Pioneer 2027, generic_bom_v1, DZD — from 2027 Budget XLSX MATE ROV items)
+  - ev-2027  -> ev-2027-bom  (Formula Student EV 2027, fs_cost_bom_v1, DZD — from the EV + Commun IC+EV lines of the season's budget plan)
+  - rov-2027 -> rov-2027-bom (MATE ROV Pioneer 2027, generic_bom_v1, DZD — from the MATE ROV lines of the season's budget plan)
 
 Safe to re-run: never duplicates documents, sections, assemblies, or lines.
 """
@@ -31,7 +31,6 @@ from apps.bom.models import (
 from apps.bom.services.calculation_service import BomCalculationService
 from apps.bom.services.pdf_import_service import FsBomPdfImportService
 from apps.finance.models import BudgetBlockCode, BudgetItem, BudgetSponsorshipStatus, BudgetSubBlock
-from apps.finance.services.xlsx_importer import BudgetXlsxImporter, default_xlsx_path
 from apps.members.models import Member
 from apps.projects.models import Project
 
@@ -139,20 +138,11 @@ class Command(BaseCommand):
             default=str(DEFAULT_IC_PDF_PATH),
             help="Path to Formula Student IC BillOfMaterials-r1.pdf.",
         )
-        parser.add_argument(
-            "--xlsx",
-            help="Path to 2027 Detailed Budget XLSX, used to populate EV and ROV draft BOMs "
-            "(default: settings.BUDGET_XLSX_PATH; when absent, these BOMs start without parts).",
-        )
 
     def handle(self, *args, **options):
-        # Ensure templates & budget items exist first
+        # Ensure templates exist first
         if not BomTemplate.objects.filter(code="fs_cost_bom_v1").exists():
             call_command("seed_bom_templates")
-        if not BudgetItem.objects.exists():
-            xlsx_path = Path(options["xlsx"] or default_xlsx_path())
-            if xlsx_path.is_file():
-                BudgetXlsxImporter.import_from_xlsx(xlsx_path)
 
         # 1. Formula Student IC 2027 BOM (linked to ic-2027) from BillOfMaterials-r1.pdf
         ic_project = Project.objects.filter(code="ic-2027").first()
@@ -182,7 +172,7 @@ class Command(BaseCommand):
                 self.style.WARNING("  [ic-2027] Skipped IC PDF import (missing project or PDF).")
             )
 
-        # 2. Formula Student EV 2027 BOM (linked to ev-2027) from 2027 Budget XLSX (EV + Commun IC+EV)
+        # 2. Formula Student EV 2027 BOM (linked to ev-2027) from the budget plan of its season (EV + Commun IC+EV)
         ev_project = Project.objects.filter(code="ev-2027").first()
         if ev_project:
             ev_bom, ev_created, ev_skipped = self._seed_ev_bom(ev_project)
@@ -194,7 +184,7 @@ class Command(BaseCommand):
                 )
             )
 
-        # 3. MATE ROV Pioneer 2027 BOM (linked to rov-2027) from 2027 Budget XLSX (MATE ROV block)
+        # 3. MATE ROV Pioneer 2027 BOM (linked to rov-2027) from the budget plan of its season (MATE ROV block)
         rov_project = Project.objects.filter(code="rov-2027").first()
         if rov_project:
             rov_bom, rov_created, rov_skipped = self._seed_rov_bom(rov_project)
@@ -250,7 +240,7 @@ class Command(BaseCommand):
 
         # Gather all EV-specific items + shared Commun IC+EV items (exclude IC-only rows)
         ev_items = list(
-            BudgetItem.objects.filter(block__code=BudgetBlockCode.FS_IC_EV)
+            BudgetItem.objects.filter(block__season=ev_project.season, block__code=BudgetBlockCode.FS_IC_EV)
             .select_related("project")
             .exclude(project__code="ic-2027")
             .order_by("position", "id")
@@ -349,9 +339,9 @@ class Command(BaseCommand):
             sections_by_sub[sub_key] = sec
 
         rov_items = list(
-            BudgetItem.objects.filter(block__code=BudgetBlockCode.MATE_ROV).order_by(
-                "position", "id"
-            )
+            BudgetItem.objects.filter(
+                block__season=rov_project.season, block__code=BudgetBlockCode.MATE_ROV
+            ).order_by("position", "id")
         )
 
         grouped: dict[tuple[str, str], list[BudgetItem]] = defaultdict(list)

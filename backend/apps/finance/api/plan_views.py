@@ -2,6 +2,8 @@
 
 Mounted cleanly under /api/finance/plan/ to avoid any route collision with Project A's
 accounting module (/api/finance/{summary,budgets,expenses,sponsorships}/*).
+
+There is one plan per season: `?season=<id>` chooses it, the current season by default.
 """
 from __future__ import annotations
 
@@ -12,9 +14,9 @@ from django.shortcuts import get_object_or_404
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import status
+from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.pagination import PageNumberPagination
 from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
-from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -28,10 +30,13 @@ from apps.finance.api.plan_serializers import (
     BudgetPlanItemWithSummarySerializer,
     BudgetPlanPhotoResponseSerializer,
     BudgetPlanPhotoUploadRequestSerializer,
+    BudgetPlanSeasonListSerializer,
+    BudgetPlanStartSerializer,
     BudgetPlanSummarySerializer,
 )
 from apps.finance.models import (
     BudgetBlock,
+    BudgetBlockCode,
     BudgetItem,
     BudgetPriority,
     BudgetSponsorshipStatus,
@@ -41,15 +46,19 @@ from apps.finance.permissions import (
     IsFinancePlanAccess,
     IsFinancePlanEditorOrReadOnly,
     allowed_plan_block_ids,
+    can_edit_plan,
     can_edit_plan_block,
+    can_start_plans,
     can_view_plan_block,
-    is_finance_plan_editor,
 )
-from rest_framework.exceptions import PermissionDenied
+from apps.finance.services import plan_seasons
 from apps.finance.services.budget_service import (
     BudgetCalculationService,
     BudgetPhotoService,
 )
+from apps.task_management.models import Season
+
+SEASON_PARAMETER = OpenApiParameter("season", int, description="Season id (default: the current season).")
 
 
 class BudgetPlanItemPagination(PageNumberPagination):
@@ -58,11 +67,104 @@ class BudgetPlanItemPagination(PageNumberPagination):
     max_page_size = 500
 
 
-def _summary_for_request(request) -> dict:
-    allowed = allowed_plan_block_ids(request)
-    summary = BudgetCalculationService.compute_summary(allowed_block_ids=allowed)
-    summary["can_edit"] = is_finance_plan_editor(request)
+def _season_of(request) -> Season | None:
+    """The season asked for with `?season=`, else the current one."""
+    value = request.query_params.get("season")
+    if not value:
+        return plan_seasons.current_season()
+    if not value.isdigit():
+        raise ValidationError({"season": "A season id is expected."})
+    return get_object_or_404(Season, pk=value)
+
+
+def _season_data(season: Season) -> dict:
+    return {
+        "id": season.pk,
+        "label": season.label,
+        "is_current": season.is_active,
+        "is_past": plan_seasons.is_past(season),
+    }
+
+
+def _summary_for_request(request, season: Season | None) -> dict:
+    summary = BudgetCalculationService.compute_summary(season, allowed_block_ids=allowed_plan_block_ids(request))
+    summary["season"] = _season_data(season) if season is not None else None
+    summary["can_edit"] = can_edit_plan(request, season)
     return summary
+
+
+class BudgetPlanSeasonsView(APIView):
+    """
+    GET  /api/finance/plan/seasons/ — the seasons whose plan the viewer sees, and those an admin may start.
+    POST /api/finance/plan/seasons/ — start the plan of a season, empty or copied from another (club admins).
+    """
+
+    permission_classes = [IsFinancePlanAccess]
+
+    def _payload(self, request) -> dict:
+        allowed = allowed_plan_block_ids(request)
+        blocks = BudgetBlock.objects.all() if allowed is None else BudgetBlock.objects.filter(pk__in=allowed)
+        current = plan_seasons.current_season()
+        seen = Season.objects.filter(
+            Q(pk__in=blocks.values("season_id")) | Q(pk=current.pk if current is not None else None)
+        )
+        can_start = can_start_plans(request)
+        to_start = []
+        if can_start:
+            for season in plan_seasons.seasons_to_start():
+                to_start.append((season.pk, season.label, plan_seasons.suggested_projects(season)))
+            year = plan_seasons.next_season_year()
+            if year is not None:
+                to_start.append((None, plan_seasons.season_label(year), plan_seasons.suggested_projects(None)))
+        return {
+            "results": [
+                {**_season_data(season), "item_count": season.line_count}
+                for season in plan_seasons.with_line_counts(seen, allowed).order_by("-year", "-id")
+            ],
+            "can_start": can_start,
+            "to_start": [
+                {
+                    "id": pk,
+                    "label": label,
+                    "fs_project": projects[BudgetBlockCode.FS_IC_EV],
+                    "rov_project": projects[BudgetBlockCode.MATE_ROV],
+                }
+                for pk, label, projects in to_start
+            ],
+        }
+
+    @extend_schema(
+        operation_id="finance_plan_seasons_list",
+        summary="List the seasons with a procurement budget plan",
+        responses=BudgetPlanSeasonListSerializer,
+    )
+    def get(self, request):
+        return Response(self._payload(request))
+
+    @extend_schema(
+        operation_id="finance_plan_seasons_start",
+        summary="Start the procurement budget plan of a season, empty or copied from another (club admins)",
+        request=BudgetPlanStartSerializer,
+        responses={201: BudgetPlanSummarySerializer},
+    )
+    def post(self, request):
+        if not can_start_plans(request):
+            raise PermissionDenied("Only the club admins start the budget plan of a season.")
+        ser = BudgetPlanStartSerializer(data=request.data)
+        ser.is_valid(raise_exception=True)
+        data = ser.validated_data
+        try:
+            season = plan_seasons.start_plan(
+                data["season"],
+                copy_from=data.get("copy_from"),
+                projects={
+                    BudgetBlockCode.FS_IC_EV.value: data.get("fs_project"),
+                    BudgetBlockCode.MATE_ROV.value: data.get("rov_project"),
+                },
+            )
+        except plan_seasons.PlanNotEmpty:
+            raise ValidationError({"season": "The plan of this season already has lines."}) from None
+        return Response(_summary_for_request(request, season), status=status.HTTP_201_CREATED)
 
 
 class BudgetPlanSummaryView(APIView):
@@ -71,11 +173,12 @@ class BudgetPlanSummaryView(APIView):
     permission_classes = [IsFinancePlanAccess]
 
     @extend_schema(
-        summary="Live computed 2027 procurement budget summary (FS, ROV + contingency, secured ratio)",
+        summary="Live computed procurement budget summary of a season (FS, ROV + contingency, secured ratio)",
+        parameters=[SEASON_PARAMETER],
         responses=BudgetPlanSummarySerializer,
     )
     def get(self, request):
-        return Response(_summary_for_request(request))
+        return Response(_summary_for_request(request, _season_of(request)))
 
 
 class BudgetPlanBlockListView(APIView):
@@ -86,17 +189,19 @@ class BudgetPlanBlockListView(APIView):
     @extend_schema(
         operation_id="finance_plan_blocks_list",
         summary="List procurement budget blocks and contingency configuration",
+        parameters=[SEASON_PARAMETER],
         responses=BudgetPlanBlockListResponseSerializer,
     )
     def get(self, request):
-        blocks = BudgetBlock.objects.select_related("project").order_by("position", "id")
+        season = _season_of(request)
+        blocks = BudgetBlock.objects.filter(season=season).select_related("project").order_by("position", "id")
         allowed = allowed_plan_block_ids(request)
         if allowed is not None:
             blocks = blocks.filter(pk__in=allowed)
         return Response(
             {
                 "results": BudgetBlockSerializer(blocks, many=True).data,
-                "summary": _summary_for_request(request),
+                "summary": _summary_for_request(request, season),
             }
         )
 
@@ -108,30 +213,32 @@ class BudgetPlanBlockDetailView(APIView):
 
     @extend_schema(
         summary="Retrieve a procurement budget block with live summary",
+        parameters=[SEASON_PARAMETER],
         responses=BudgetPlanBlockDetailResponseSerializer,
     )
     def get(self, request, code: str):
-        block = get_object_or_404(BudgetBlock.objects.select_related("project"), code=code)
+        block = get_object_or_404(BudgetBlock.objects.select_related("season", "project"), season=_season_of(request), code=code)
         if not can_view_plan_block(request, block):
             raise PermissionDenied("You do not have permission to view this procurement budget block.")
         data = dict(BudgetBlockSerializer(block).data)
-        data["summary"] = _summary_for_request(request)
+        data["summary"] = _summary_for_request(request, block.season)
         return Response(data)
 
     @extend_schema(
         summary="Update a procurement budget block (e.g. ROV contingency rate or status)",
+        parameters=[SEASON_PARAMETER],
         request=BudgetBlockSerializer,
         responses=BudgetPlanBlockDetailResponseSerializer,
     )
     def patch(self, request, code: str):
-        block = get_object_or_404(BudgetBlock.objects.select_related("project"), code=code)
+        block = get_object_or_404(BudgetBlock.objects.select_related("season", "project"), season=_season_of(request), code=code)
         if not can_edit_plan_block(request, block):
             raise PermissionDenied("You do not have permission to modify this procurement budget block.")
         ser = BudgetBlockSerializer(block, data=request.data, partial=True)
         ser.is_valid(raise_exception=True)
         ser.save()
         data = dict(ser.data)
-        data["summary"] = _summary_for_request(request)
+        data["summary"] = _summary_for_request(request, block.season)
         return Response(data)
 
 
@@ -148,6 +255,7 @@ class BudgetPlanItemListCreateView(APIView):
         operation_id="finance_plan_items_list",
         summary="List procurement budget items with filters and live summary",
         parameters=[
+            SEASON_PARAMETER,
             OpenApiParameter("block", str, description="Filter by block code (e.g. fs_ic_ev, mate_rov)."),
             OpenApiParameter("project", str, description="Filter by project ID or code."),
             OpenApiParameter("include_shared", bool, description="Include parent program items when filtering a child project."),
@@ -163,7 +271,8 @@ class BudgetPlanItemListCreateView(APIView):
         responses=BudgetPlanItemListResponseSerializer,
     )
     def get(self, request):
-        qs = BudgetItem.objects.select_related("block", "project", "supplier_ref").order_by(
+        season = _season_of(request)
+        qs = BudgetItem.objects.filter(block__season=season).select_related("block", "project", "supplier_ref").order_by(
             "block__position", "position", "id"
         )
         allowed = allowed_plan_block_ids(request)
@@ -222,16 +331,18 @@ class BudgetPlanItemListCreateView(APIView):
         page = paginator.paginate_queryset(qs, request, view=self)
         ser = BudgetItemSerializer(page, many=True, context={"request": request})
         resp = paginator.get_paginated_response(ser.data)
-        resp.data["summary"] = _summary_for_request(request)
+        resp.data["summary"] = _summary_for_request(request, season)
         return resp
 
     @extend_schema(
         summary="Create a procurement budget item (computes total_cost server-side)",
+        parameters=[SEASON_PARAMETER],
         request=BudgetItemSerializer,
         responses={201: BudgetPlanItemWithSummarySerializer},
     )
     def post(self, request):
-        ser = BudgetItemSerializer(data=request.data, context={"request": request})
+        season = _season_of(request)
+        ser = BudgetItemSerializer(data=request.data, context={"request": request, "season": season})
         ser.is_valid(raise_exception=True)
         target_block = ser.validated_data["block"]
         if not can_edit_plan_block(request, target_block):
@@ -239,7 +350,7 @@ class BudgetPlanItemListCreateView(APIView):
         item = ser.save()
         item = BudgetItem.objects.select_related("block", "project", "supplier_ref").get(pk=item.pk)
         out = dict(BudgetItemSerializer(item, context={"request": request}).data)
-        out["summary"] = _summary_for_request(request)
+        out["summary"] = _summary_for_request(request, season)
         return Response(out, status=status.HTTP_201_CREATED)
 
 
@@ -256,7 +367,7 @@ class BudgetPlanItemDetailView(APIView):
 
     def _get_item(self, pk: int) -> BudgetItem:
         return get_object_or_404(
-            BudgetItem.objects.select_related("block__project", "project", "supplier_ref"),
+            BudgetItem.objects.select_related("block__season", "block__project", "project", "supplier_ref"),
             pk=pk,
         )
 
@@ -269,7 +380,7 @@ class BudgetPlanItemDetailView(APIView):
         if not can_view_plan_block(request, item.block):
             raise PermissionDenied("You do not have permission to view this procurement budget item.")
         out = dict(BudgetItemSerializer(item, context={"request": request}).data)
-        out["summary"] = _summary_for_request(request)
+        out["summary"] = _summary_for_request(request, item.block.season)
         return Response(out)
 
     @extend_schema(
@@ -282,7 +393,7 @@ class BudgetPlanItemDetailView(APIView):
         if not can_edit_plan_block(request, item.block):
             raise PermissionDenied("You do not have permission to modify this procurement budget item.")
         ser = BudgetItemSerializer(
-            item, data=request.data, partial=True, context={"request": request}
+            item, data=request.data, partial=True, context={"request": request, "season": item.block.season}
         )
         ser.is_valid(raise_exception=True)
         new_block = ser.validated_data.get("block", item.block)
@@ -291,7 +402,7 @@ class BudgetPlanItemDetailView(APIView):
         item = ser.save()
         item = self._get_item(item.pk)
         out = dict(BudgetItemSerializer(item, context={"request": request}).data)
-        out["summary"] = _summary_for_request(request)
+        out["summary"] = _summary_for_request(request, item.block.season)
         return Response(out)
 
     @extend_schema(
@@ -304,7 +415,7 @@ class BudgetPlanItemDetailView(APIView):
         if not can_edit_plan_block(request, item.block):
             raise PermissionDenied("You do not have permission to modify this procurement budget item.")
         ser = BudgetItemSerializer(
-            item, data=request.data, partial=False, context={"request": request}
+            item, data=request.data, partial=False, context={"request": request, "season": item.block.season}
         )
         ser.is_valid(raise_exception=True)
         new_block = ser.validated_data.get("block", item.block)
@@ -313,7 +424,7 @@ class BudgetPlanItemDetailView(APIView):
         item = ser.save()
         item = self._get_item(item.pk)
         out = dict(BudgetItemSerializer(item, context={"request": request}).data)
-        out["summary"] = _summary_for_request(request)
+        out["summary"] = _summary_for_request(request, item.block.season)
         return Response(out)
 
     @extend_schema(
@@ -324,13 +435,13 @@ class BudgetPlanItemDetailView(APIView):
         item = self._get_item(pk)
         if not can_edit_plan_block(request, item.block):
             raise PermissionDenied("You do not have permission to delete this procurement budget item.")
-        deleted_id = item.pk
+        deleted_id, season = item.pk, item.block.season
         BudgetPhotoService.delete_photo(item)
         item.delete()
         return Response(
             {
                 "deleted_id": deleted_id,
-                "summary": _summary_for_request(request),
+                "summary": _summary_for_request(request, season),
             },
             status=status.HTTP_200_OK,
         )
@@ -351,7 +462,7 @@ class BudgetPlanItemPhotoView(APIView):
         responses={(200, "image/*"): OpenApiTypes.BINARY},
     )
     def get(self, request, pk: int):
-        item = get_object_or_404(BudgetItem.objects.select_related("block__project"), pk=pk)
+        item = get_object_or_404(BudgetItem.objects.select_related("block__season", "block__project"), pk=pk)
         if not can_view_plan_block(request, item.block):
             raise PermissionDenied("You do not have permission to view this procurement budget item.")
         opened = BudgetPhotoService.open_stored_photo(item)
@@ -369,7 +480,7 @@ class BudgetPlanItemPhotoView(APIView):
         responses=BudgetPlanPhotoResponseSerializer,
     )
     def post(self, request, pk: int):
-        item = get_object_or_404(BudgetItem.objects.select_related("block__project"), pk=pk)
+        item = get_object_or_404(BudgetItem.objects.select_related("block__season", "block__project"), pk=pk)
         if not can_edit_plan_block(request, item.block):
             raise PermissionDenied("You do not have permission to modify this procurement budget item.")
         uploaded = request.FILES.get("file") or request.FILES.get("photo")
@@ -396,7 +507,7 @@ class BudgetPlanItemPhotoView(APIView):
         responses={200: BudgetPlanPhotoResponseSerializer},
     )
     def delete(self, request, pk: int):
-        item = get_object_or_404(BudgetItem.objects.select_related("block__project"), pk=pk)
+        item = get_object_or_404(BudgetItem.objects.select_related("block__season", "block__project"), pk=pk)
         if not can_edit_plan_block(request, item.block):
             raise PermissionDenied("You do not have permission to modify this procurement budget item.")
         item = BudgetPhotoService.delete_photo(item)

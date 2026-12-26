@@ -200,9 +200,15 @@ SECURED_BUDGET_STATUSES = frozenset(
 
 
 class BudgetBlock(models.Model):
-    """Top-level procurement budget block (e.g. Formula Student IC+EV vs MATE ROV Pioneer)."""
+    """Top-level block of a season's procurement budget plan (e.g. Formula Student IC+EV vs MATE ROV Pioneer)."""
 
-    code = models.SlugField(_("code"), max_length=50, unique=True)
+    season = models.ForeignKey(
+        "task_management.Season",
+        on_delete=models.PROTECT,
+        related_name="budget_blocks",
+        verbose_name=_("season"),
+    )
+    code = models.SlugField(_("code"), max_length=50)
     name = models.CharField(_("name"), max_length=200)
     subtitle = models.CharField(_("subtitle"), max_length=255, blank=True, default="")
     project = models.ForeignKey(
@@ -250,6 +256,7 @@ class BudgetBlock(models.Model):
         verbose_name_plural = _("budget blocks")
         ordering = ["position", "id"]
         constraints = [
+            models.UniqueConstraint(fields=["season", "code"], name="uq_budget_block_season_code"),
             models.CheckConstraint(
                 condition=Q(contingency_rate__gte=0) & Q(contingency_rate__lte=1),
                 name="ck_budget_block_contingency_rate",

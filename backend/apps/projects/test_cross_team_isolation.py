@@ -36,6 +36,7 @@ class CrossTeamIsolationTests(APITestCase):
     @classmethod
     def setUpTestData(cls):
         call_command("seed_all", stdout=StringIO())
+        call_command("seed_budget", "--season", "2026-2027", stdout=StringIO())
 
         cls.root = OrgUnit.objects.get(code="enp-racing-team")
         cls.board = OrgUnit.objects.get(code="board")

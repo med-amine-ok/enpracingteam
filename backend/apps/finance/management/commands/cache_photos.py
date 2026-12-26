@@ -66,7 +66,7 @@ class Command(BaseCommand):
         qs = BudgetItem.objects.filter(photo_url__isnull=False).exclude(photo_url="")
         if not force:
             qs = qs.filter(Q(photo_path__isnull=True) | Q(photo_path=""))
-        qs = qs.order_by("block__position", "position", "id")
+        qs = qs.order_by("block__season_id", "block__position", "position", "id")
         if limit > 0:
             qs = qs[:limit]
 
