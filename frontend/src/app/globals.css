@@ -199,10 +199,10 @@ html[lang="ar"] {
   scrollbar-color: rgb(255 255 255 / 0.15) transparent;
 }
 
-/* The racing backdrop of the pages: a speed pattern in a corner and a red line, barely visible. */
+/* The racing backdrop of the pages: a speed pattern in a corner and a red line, barely visible. It lies behind
+ * the page, in the stacking context of the frame (app-shell.tsx). */
 .racing-canvas {
   position: relative;
-  isolation: isolate;
 }
 
 .racing-canvas::before {

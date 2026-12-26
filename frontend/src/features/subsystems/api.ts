@@ -16,6 +16,7 @@ export type SubsystemStepProgressItem = Schemas["SubsystemStepProgressItem"];
 export type SubsystemStepsConfigResponse = Schemas["SubsystemStepsConfigResponse"];
 export type SubsystemStatusHistory = Schemas["SubsystemStatusHistory"];
 export type MemberSubsystem = Schemas["MemberSubsystem"];
+export type MemberSummary = Schemas["MemberSummary"];
 export type MemberSubsystemHistoryResponse = Schemas["MemberSubsystemHistoryResponse"];
 export type SubsystemCreate = Schemas["SubsystemCreateRequest"];
 export type SubsystemUpdate = Schemas["PatchedSubsystemUpdateRequest"];

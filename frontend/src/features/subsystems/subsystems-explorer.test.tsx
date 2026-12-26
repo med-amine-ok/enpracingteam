@@ -122,6 +122,44 @@ describe("SubsystemsExplorer", () => {
     await waitFor(() => expect(fetchMySubsystems).toHaveBeenCalledWith(false));
   });
 
+  it("closes and opens a branch of the tree from the keyboard, and a search opens it again", async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<SubsystemsExplorer />, { locale: "en" });
+
+    const toggle = await screen.findByRole("button", { name: "Subsystems of HV System" });
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    toggle.focus();
+    await user.keyboard("{Enter}");
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("link", { name: "HV Wiring Harness" })).not.toBeInTheDocument();
+
+    await user.type(screen.getByLabelText("Search"), "harness");
+    expect(screen.getByRole("link", { name: "HV Wiring Harness" })).toBeInTheDocument();
+  });
+
+  it("says the validated steps in words and names the engineers", async () => {
+    vi.mocked(fetchSubsystemsList).mockResolvedValue([
+      subsystem(11, "HV Wiring Harness", {
+        completed_steps: 9,
+        total_steps: 21,
+        progress_pct: 42.9,
+        active_members_count: 2,
+        members: [
+          { member: { id: 5, first_name: "Lina", last_name: "Demo" }, member_level: "main" },
+          { member: { id: 6, first_name: "Rayan", last_name: "Demo" }, member_level: "junior" },
+        ],
+      }),
+    ]);
+    const user = userEvent.setup();
+    renderWithProviders(<SubsystemsExplorer />, { locale: "en" });
+
+    await user.click(await screen.findByRole("tab", { name: "All subsystems" }));
+    expect(await screen.findByRole("img", { name: "9/21 steps complete" })).toBeInTheDocument();
+    expect(screen.getByText("9/21")).toBeInTheDocument();
+    expect(screen.getByText("43%")).toBeInTheDocument();
+    expect(screen.getByText("Lina Demo, Rayan Demo")).toBeInTheDocument();
+  });
+
   it("hides creation and cloning controls for regular members", async () => {
     vi.mocked(fetchMe).mockResolvedValue(me());
     renderWithProviders(<SubsystemsExplorer />, { locale: "en" });

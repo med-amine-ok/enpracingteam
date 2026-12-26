@@ -3745,6 +3745,24 @@
     }
   },
   "Subsystems": {
+    "eyebrow": "Exécution",
+    "searchLabel": "Rechercher",
+    "toggleChildren": "Sous-systèmes de {name}",
+    "columns": {
+      "name": "Sous-système",
+      "department": "Département",
+      "steps": "Étapes validées",
+      "progress": "Avancement",
+      "engineers": "Ingénieurs"
+    },
+    "linkedLabel": "Éléments liés",
+    "projectLabel": "Projet",
+    "parentLabel": "Sous-système parent",
+    "codeLabel": "Code",
+    "reasonLabel": "Raison",
+    "noteLabel": "Note",
+    "catalogLabel": "Étape du catalogue",
+    "customStepLabel": "Nouvelle étape personnalisée",
     "title": "Sous-systèmes",
     "intro": "Hiérarchie technique, cycles de vie personnalisables, historique des statuts et ingénieurs affectés sur tous les projets.",
     "views": "Vues des sous-systèmes",

@@ -1,20 +1,27 @@
 "use client";
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { ChevronRight, Copy, Cpu, GitFork, Layers, Plus, Search, Users } from "lucide-react";
+import { ChevronRight, Copy, Cpu, List, Network, Plus, Search, UserRound } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, LinesPlaceholder } from "@/components/ui/card";
-import { tabBarClassName, tabClassName } from "@/components/ui/page-tabs";
+import { DataTable, type Column } from "@/components/ui/data-table";
+import { EmptyState } from "@/components/ui/empty-state";
+import { FilterBar } from "@/components/ui/filter-bar";
+import { PageHeader } from "@/components/ui/page-header";
+import { PageShell } from "@/components/ui/page-shell";
+import { Segmented } from "@/components/ui/segmented";
+import { SelectField } from "@/components/ui/select-field";
+import { TextArea } from "@/components/ui/text-area";
+import { TextField } from "@/components/ui/text-field";
 import { useMe } from "@/features/auth/use-me";
 import { useOrgUnits } from "@/features/members/use-members";
-import { SubsystemStatusBadge } from "@/features/work/badges";
-import { ProgressBar } from "@/features/work/lifecycle-steps";
 import { useProjects } from "@/features/work/queries";
-import { Link } from "@/i18n/navigation";
+import { DepartmentName } from "@/features/workflow/rows";
 import { errorText } from "@/lib/error-text";
+import { cn } from "@/lib/utils";
 import {
   SUBSYSTEM_STATUSES,
   createSubsystem,
@@ -24,12 +31,14 @@ import {
 } from "./api";
 import { CloneBlueprintModal } from "./clone-blueprint-modal";
 import { refreshSubsystems, useMySubsystems, useSubsystemsList, useSubsystemTree } from "./queries";
+import { SubsystemName, useProgressColumns } from "./subsystem-parts";
 
 type ExplorerTab = "tree" | "flat" | "mine";
 
 export function SubsystemsExplorer() {
   const t = useTranslations("Subsystems");
   const tWork = useTranslations("Work");
+  const tWorkflow = useTranslations("Workflow");
   const tErrors = useTranslations("Errors");
   const me = useMe();
   const projects = useProjects();
@@ -42,6 +51,8 @@ export function SubsystemsExplorer() {
   const [statusFilter, setStatusFilter] = useState<string>("");
   const [search, setSearch] = useState("");
   const [includeCompleteMine, setIncludeCompleteMine] = useState(false);
+  /** The parents of the tree whose children are hidden. */
+  const [closed, setClosed] = useState<Set<number>>(new Set());
 
   const [createOpen, setCreateOpen] = useState(false);
   const [cloneOpen, setCloneOpen] = useState(false);
@@ -77,19 +88,12 @@ export function SubsystemsExplorer() {
   const adminTeamIds = new Set(caps?.technical_team_admin_org_ids ?? []);
   const creatableUnits = isSysAdmin
     ? techUnits
-    : techUnits.filter(
-        (u) => ledDeptIds.has(u.id) || (u.parent != null && adminTeamIds.has(u.parent)),
-      );
-  const creatableTeamIds = new Set(
-    creatableUnits.map((u) => u.parent).filter((pid): pid is number => pid != null),
-  );
+    : techUnits.filter((u) => ledDeptIds.has(u.id) || (u.parent != null && adminTeamIds.has(u.parent)));
+  const creatableTeamIds = new Set(creatableUnits.map((u) => u.parent).filter((pid): pid is number => pid != null));
   const creatableProjects = isSysAdmin
     ? techProjects
     : techProjects.filter(
-        (p) =>
-          p.permissions.edit ||
-          adminTeamIds.has(p.org_unit.id) ||
-          creatableTeamIds.has(p.org_unit.id),
+        (p) => p.permissions.edit || adminTeamIds.has(p.org_unit.id) || creatableTeamIds.has(p.org_unit.id),
       );
 
   // Inline create form state
@@ -144,62 +148,52 @@ export function SubsystemsExplorer() {
     return matchesNode(node);
   });
 
+  /** Changing a filter opens the whole tree again: what it finds is never inside a closed branch. */
+  function filter(change: () => void) {
+    change();
+    setClosed(new Set());
+  }
+
   return (
-    <div className="mx-auto max-w-7xl space-y-6">
-      <header className="flex flex-wrap items-start justify-between gap-4">
-        <div className="space-y-1">
-          <h1 className="flex items-center gap-2 font-display text-2xl font-bold tracking-wide text-navy uppercase">
-            <Cpu className="size-6 text-racing" aria-hidden="true" />
-            {t("title")}
-          </h1>
-          <p className="max-w-2xl text-sm text-muted">{t("intro")}</p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {canClone ? (
-            <Button type="button" variant="secondary" size="sm" onClick={() => setCloneOpen(true)}>
-              <Copy className="size-4" aria-hidden="true" />
-              {t("cloneButton")}
-            </Button>
-          ) : null}
-          {canCreate ? (
-            <Button type="button" size="sm" onClick={() => setCreateOpen((v) => !v)}>
-              <Plus className="size-4" aria-hidden="true" />
-              {t("newSubsystem")}
-            </Button>
-          ) : null}
-        </div>
-      </header>
+    <PageShell>
+      <PageHeader eyebrow={t("eyebrow")} title={t("title")} description={t("intro")}>
+        {canClone || canCreate ? (
+          <div className="flex flex-wrap items-center gap-2">
+            {canClone ? (
+              <Button variant="secondary" onClick={() => setCloneOpen(true)}>
+                <Copy className="size-4" aria-hidden="true" />
+                {t("cloneButton")}
+              </Button>
+            ) : null}
+            {canCreate ? (
+              <Button aria-expanded={createOpen} onClick={() => setCreateOpen((v) => !v)}>
+                <Plus className="size-4" aria-hidden="true" />
+                {t("newSubsystem")}
+              </Button>
+            ) : null}
+          </div>
+        ) : null}
+      </PageHeader>
 
       {banner ? <Alert tone="success">{banner}</Alert> : null}
 
       {createOpen ? (
-        <Card className="space-y-4 p-5">
-          <div className="flex items-center justify-between">
-            <h2 className="text-base font-semibold text-ink">{t("createTitle")}</h2>
-            <Button type="button" variant="secondary" size="sm" onClick={() => setCreateOpen(false)}>
-              {t("cancel")}
-            </Button>
-          </div>
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            <label className="block space-y-1 text-sm">
-              <span className="font-medium text-ink">{t("fieldName")}</span>
-              <input
-                type="text"
+        <Card title={t("createTitle")}>
+          <div className="space-y-4">
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              <TextField
+                label={t("fieldName")}
                 value={newName}
                 onChange={(e) => setNewName(e.target.value)}
                 placeholder={t("fieldNamePlaceholder")}
-                className="h-10 w-full rounded-lg border border-line bg-surface px-3 text-sm text-ink focus:border-navy focus:outline-none"
               />
-            </label>
-            <label className="block space-y-1 text-sm">
-              <span className="font-medium text-ink">{t("fieldProject")}</span>
-              <select
+              <SelectField
+                label={t("fieldProject")}
                 value={newProjectId}
                 onChange={(e) => {
                   setNewProjectId(e.target.value);
                   setNewParentId("");
                 }}
-                className="h-10 w-full rounded-lg border border-line bg-surface px-3 text-sm text-ink focus:border-navy focus:outline-none"
               >
                 <option value="">{t("selectProject")}</option>
                 {creatableProjects.map((p) => (
@@ -207,17 +201,14 @@ export function SubsystemsExplorer() {
                     {p.name}
                   </option>
                 ))}
-              </select>
-            </label>
-            <label className="block space-y-1 text-sm">
-              <span className="font-medium text-ink">{t("fieldDepartment")}</span>
-              <select
+              </SelectField>
+              <SelectField
+                label={t("fieldDepartment")}
                 value={newUnitId}
                 onChange={(e) => {
                   setNewUnitId(e.target.value);
                   setNewParentId("");
                 }}
-                className="h-10 w-full rounded-lg border border-line bg-surface px-3 text-sm text-ink focus:border-navy focus:outline-none"
               >
                 <option value="">{t("selectDepartment")}</option>
                 {creatableUnits.map((u) => (
@@ -225,15 +216,12 @@ export function SubsystemsExplorer() {
                     {u.name}
                   </option>
                 ))}
-              </select>
-            </label>
-            <label className="block space-y-1 text-sm">
-              <span className="font-medium text-ink">{t("fieldParent")}</span>
-              <select
+              </SelectField>
+              <SelectField
+                label={t("fieldParent")}
                 value={newParentId}
                 onChange={(e) => setNewParentId(e.target.value)}
                 disabled={!newProjectId || !newUnitId}
-                className="h-10 w-full rounded-lg border border-line bg-surface px-3 text-sm text-ink focus:border-navy focus:outline-none disabled:opacity-60"
               >
                 <option value="">{t("noParent")}</option>
                 {(parentCandidates.data ?? []).map((s) => (
@@ -241,143 +229,126 @@ export function SubsystemsExplorer() {
                     {s.name}
                   </option>
                 ))}
-              </select>
-            </label>
-            <label className="block space-y-1 text-sm">
-              <span className="font-medium text-ink">{t("fieldStatus")}</span>
-              <select
+              </SelectField>
+              <SelectField
+                label={t("fieldStatus")}
                 value={newStatus}
                 onChange={(e) => setNewStatus(e.target.value as SubsystemStatus)}
-                className="h-10 w-full rounded-lg border border-line bg-surface px-3 text-sm text-ink focus:border-navy focus:outline-none"
               >
                 {SUBSYSTEM_STATUSES.map((s) => (
                   <option key={s} value={s}>
                     {tWork(`subsystemStatus.${s}`)}
                   </option>
                 ))}
-              </select>
-            </label>
-            <label className="block space-y-1 text-sm">
-              <span className="font-medium text-ink">{t("fieldCode")}</span>
-              <input
-                type="text"
+              </SelectField>
+              <TextField
+                label={t("fieldCode")}
+                valueDir="ltr"
                 value={newCode}
                 onChange={(e) => setNewCode(e.target.value)}
                 placeholder="ev-hv-inverter"
-                className="h-10 w-full rounded-lg border border-line bg-surface px-3 text-sm text-ink focus:border-navy focus:outline-none"
               />
-            </label>
-          </div>
-          <label className="block space-y-1 text-sm">
-            <span className="font-medium text-ink">{t("fieldDescription")}</span>
-            <textarea
+            </div>
+            <TextArea
+              label={t("fieldDescription")}
               rows={2}
               value={newDesc}
               onChange={(e) => setNewDesc(e.target.value)}
-              className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink focus:border-navy focus:outline-none"
             />
-          </label>
-          {createMut.isError ? <Alert tone="error">{errorText(createMut.error, tErrors)}</Alert> : null}
-          <div className="flex justify-end gap-2">
-            <Button
-              type="button"
-              disabled={!newName.trim() || !newProjectId || !newUnitId}
-              loading={createMut.isPending}
-              onClick={() => createMut.mutate()}
-            >
-              {t("createSubmit")}
-            </Button>
+            {createMut.isError ? <Alert tone="error">{errorText(createMut.error, tErrors)}</Alert> : null}
+            <div className="flex flex-wrap justify-end gap-2">
+              <Button variant="secondary" onClick={() => setCreateOpen(false)}>
+                {t("cancel")}
+              </Button>
+              <Button
+                disabled={!newName.trim() || !newProjectId || !newUnitId}
+                loading={createMut.isPending}
+                onClick={() => createMut.mutate()}
+              >
+                {t("createSubmit")}
+              </Button>
+            </div>
           </div>
         </Card>
       ) : null}
 
-      <div role="tablist" aria-label={t("views")} className={tabBarClassName}>
-        {(
-          [
-            { key: "tree", label: t("tabTree") },
-            { key: "flat", label: t("tabFlat") },
-            { key: "mine", label: t("tabMine") },
-          ] as const
-        ).map(({ key, label }) => (
-          <button
-            key={key}
-            type="button"
-            role="tab"
-            aria-selected={tab === key}
-            onClick={() => setTab(key)}
-            className={tabClassName(tab === key)}
+      <div className="space-y-3">
+        <Segmented
+          tabs
+          label={t("views")}
+          value={tab}
+          onChange={setTab}
+          options={[
+            { value: "tree", label: t("tabTree"), icon: <Network /> },
+            { value: "flat", label: t("tabFlat"), icon: <List /> },
+            { value: "mine", label: t("tabMine"), icon: <UserRound /> },
+          ]}
+          className="h-11"
+        />
+        {tab !== "mine" ? (
+          <FilterBar
+            label={tWorkflow("filters")}
+            active={[projectFilter, unitFilter, statusFilter].filter(Boolean).length}
+            search={
+              <TextField
+                label={t("searchLabel")}
+                type="search"
+                icon={<Search />}
+                value={search}
+                onChange={(e) => filter(() => setSearch(e.target.value))}
+                placeholder={t("searchPlaceholder")}
+              />
+            }
           >
-            {label}
-          </button>
-        ))}
-      </div>
-
-      {tab !== "mine" ? (
-        <div className="grid gap-3 rounded-xl border border-line bg-surface p-4 sm:grid-cols-2 lg:grid-cols-4">
-          <select
-            aria-label={t("filterProject")}
-            value={projectFilter}
-            onChange={(e) => setProjectFilter(e.target.value)}
-            className="h-9 rounded-lg border border-line bg-surface px-3 text-sm text-ink focus:border-navy focus:outline-none"
-          >
-            <option value="">{t("allProjects")}</option>
-            {techProjects.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </select>
-          <select
-            aria-label={t("filterDepartment")}
-            value={unitFilter}
-            onChange={(e) => setUnitFilter(e.target.value)}
-            className="h-9 rounded-lg border border-line bg-surface px-3 text-sm text-ink focus:border-navy focus:outline-none"
-          >
-            <option value="">{t("allDepartments")}</option>
-            {techUnits.map((u) => (
-              <option key={u.id} value={u.id}>
-                {u.name}
-              </option>
-            ))}
-          </select>
-          <select
-            aria-label={t("filterStatus")}
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-            className="h-9 rounded-lg border border-line bg-surface px-3 text-sm text-ink focus:border-navy focus:outline-none"
-          >
-            <option value="">{t("allStatuses")}</option>
-            {SUBSYSTEM_STATUSES.map((s) => (
-              <option key={s} value={s}>
-                {tWork(`subsystemStatus.${s}`)}
-              </option>
-            ))}
-          </select>
-          <div className="relative">
-            <Search
-              className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted"
-              aria-hidden="true"
-            />
+            <SelectField
+              label={t("filterProject")}
+              value={projectFilter}
+              onChange={(e) => filter(() => setProjectFilter(e.target.value))}
+            >
+              <option value="">{t("allProjects")}</option>
+              {techProjects.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </SelectField>
+            <SelectField
+              label={t("filterDepartment")}
+              value={unitFilter}
+              onChange={(e) => filter(() => setUnitFilter(e.target.value))}
+            >
+              <option value="">{t("allDepartments")}</option>
+              {techUnits.map((u) => (
+                <option key={u.id} value={u.id}>
+                  {u.name}
+                </option>
+              ))}
+            </SelectField>
+            <SelectField
+              label={t("filterStatus")}
+              value={statusFilter}
+              onChange={(e) => filter(() => setStatusFilter(e.target.value))}
+            >
+              <option value="">{t("allStatuses")}</option>
+              {SUBSYSTEM_STATUSES.map((s) => (
+                <option key={s} value={s}>
+                  {tWork(`subsystemStatus.${s}`)}
+                </option>
+              ))}
+            </SelectField>
+          </FilterBar>
+        ) : (
+          <label className="flex w-fit items-center gap-2 text-sm text-ink">
             <input
-              type="search"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder={t("searchPlaceholder")}
-              className="h-9 w-full rounded-lg border border-line bg-surface ps-9 pe-3 text-sm text-ink focus:border-navy focus:outline-none"
+              type="checkbox"
+              checked={includeCompleteMine}
+              onChange={(e) => setIncludeCompleteMine(e.target.checked)}
+              className="size-4 accent-navy"
             />
-          </div>
-        </div>
-      ) : (
-        <label className="inline-flex items-center gap-2 text-sm text-muted">
-          <input
-            type="checkbox"
-            checked={includeCompleteMine}
-            onChange={(e) => setIncludeCompleteMine(e.target.checked)}
-            className="rounded border-line"
-          />
-          <span>{t("includeCompleted")}</span>
-        </label>
-      )}
+            <span>{t("includeCompleted")}</span>
+          </label>
+        )}
+      </div>
 
       {tab === "tree" ? (
         treeQuery.isError ? (
@@ -385,13 +356,21 @@ export function SubsystemsExplorer() {
         ) : !treeQuery.data ? (
           <LinesPlaceholder lines={6} />
         ) : filteredTree.length === 0 ? (
-          <Card className="p-8 text-center text-sm text-muted">{t("empty")}</Card>
+          <EmptyState icon={<Cpu />} title={t("empty")} />
         ) : (
-          <div className="space-y-3">
-            {filteredTree.map((node) => (
-              <TreeNodeCard key={node.id} node={node} depth={0} />
-            ))}
-          </div>
+          <SubsystemTree
+            nodes={filteredTree}
+            closed={closed}
+            onToggle={(id) =>
+              setClosed((before) => {
+                const next = new Set(before);
+                if (!next.delete(id)) {
+                  next.add(id);
+                }
+                return next;
+              })
+            }
+          />
         )
       ) : null}
 
@@ -401,13 +380,9 @@ export function SubsystemsExplorer() {
         ) : !listQuery.data ? (
           <LinesPlaceholder lines={6} />
         ) : listQuery.data.length === 0 ? (
-          <Card className="p-8 text-center text-sm text-muted">{t("empty")}</Card>
+          <EmptyState icon={<Cpu />} title={t("empty")} />
         ) : (
-          <div className="grid gap-3 md:grid-cols-2">
-            {listQuery.data.map((sub) => (
-              <FlatSubsystemCard key={sub.id} subsystem={sub} />
-            ))}
-          </div>
+          <SubsystemList label={t("tabFlat")} subsystems={listQuery.data} />
         )
       ) : null}
 
@@ -417,13 +392,9 @@ export function SubsystemsExplorer() {
         ) : !mineQuery.data ? (
           <LinesPlaceholder lines={4} />
         ) : mineQuery.data.length === 0 ? (
-          <Card className="p-8 text-center text-sm text-muted">{t("emptyMine")}</Card>
+          <EmptyState icon={<Cpu />} title={t("emptyMine")} />
         ) : (
-          <div className="grid gap-3 md:grid-cols-2">
-            {mineQuery.data.map((sub) => (
-              <FlatSubsystemCard key={sub.id} subsystem={sub} />
-            ))}
-          </div>
+          <SubsystemList label={t("tabMine")} subsystems={mineQuery.data} />
         )
       ) : null}
 
@@ -433,133 +404,118 @@ export function SubsystemsExplorer() {
         onClose={() => setCloneOpen(false)}
         onCloned={(count) => setBanner(t("clonedBanner", { count: String(count) }))}
       />
-    </div>
+    </PageShell>
   );
 }
 
-function TreeNodeCard({ node, depth }: { node: SubsystemTreeNode; depth: number }) {
+type TreeRow = { node: SubsystemTreeNode; depth: number; parent?: string };
+
+/** The branches as rows, each parent followed by its children unless it is closed. */
+function rowsOf(nodes: SubsystemTreeNode[], closed: Set<number>, depth = 0, parent?: string): TreeRow[] {
+  return nodes.flatMap((node) => [
+    { node, depth, parent },
+    ...(closed.has(node.id) ? [] : rowsOf(node.children, closed, depth + 1, node.name)),
+  ]);
+}
+
+function SubsystemTree({
+  nodes,
+  closed,
+  onToggle,
+}: {
+  nodes: SubsystemTreeNode[];
+  closed: Set<number>;
+  onToggle: (id: number) => void;
+}) {
   const t = useTranslations("Subsystems");
-  return (
-    <div className={depth > 0 ? "ms-5 border-s-2 border-line/70 ps-4" : ""}>
-      <Link
-        href={`/subsystems/${node.id}`}
-        className="group block rounded-xl border border-line bg-surface p-4 shadow-card transition-colors hover:border-navy/50"
-      >
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="min-w-0 space-y-1">
-            <div className="flex flex-wrap items-center gap-2">
-              {depth > 0 ? <GitFork className="size-3.5 text-muted" aria-hidden="true" /> : null}
-              <h2 className="text-base font-semibold text-ink group-hover:text-navy">{node.name}</h2>
-              {node.code ? (
-                <span className="rounded bg-canvas px-1.5 py-0.5 font-mono text-2xs text-muted">{node.code}</span>
-              ) : null}
-            </div>
-            <p className="text-xs text-muted">
-              {node.project_name} · {node.org_unit_name}
-            </p>
-            {node.description ? <p className="line-clamp-2 text-xs text-muted">{node.description}</p> : null}
-          </div>
-          <div className="flex items-center gap-2">
-            <SubsystemStatusBadge status={node.status} />
-            <ChevronRight
-              className="size-4 text-muted transition-transform group-hover:translate-x-0.5 rtl:rotate-180"
+  const progress = useProgressColumns<SubsystemTreeNode>();
+  const columns: Column<TreeRow>[] = [
+    {
+      key: "name",
+      header: t("columns.name"),
+      className: "@3xl:min-w-56",
+      cell: ({ node, depth, parent }) => (
+        <div className="flex w-full min-w-0 items-center gap-1.5">
+          {depth > 0 ? (
+            <span
+              className="mb-3 h-6 w-4 shrink-0 border-s border-b border-subtle"
+              style={{ marginInlineStart: `${0.875 + (depth - 1) * 2.25}rem` }}
               aria-hidden="true"
             />
-          </div>
-        </div>
-        <div className="mt-3 flex flex-wrap items-center gap-4 text-xs text-muted">
-          <div className="min-w-44 flex-1 space-y-1">
-            <div className="flex items-center justify-between">
-              <span>
-                {t("stepsSummary", {
-                  done: String(node.completed_steps),
-                  total: String(node.total_steps),
-                })}
-              </span>
-              <span className="font-semibold text-ink">{Math.round(node.progress_pct)}%</span>
-            </div>
-            <ProgressBar
-              done={node.completed_steps}
-              total={node.total_steps}
-              label={t("progressLabel", { name: node.name })}
-            />
-          </div>
-          <span className="inline-flex items-center gap-1">
-            <Users className="size-3.5" aria-hidden="true" />
-            {t("membersCount", { count: node.active_members_count, shown: String(node.active_members_count) })}
-          </span>
-          {node.children.length > 0 ? (
-            <span className="inline-flex items-center gap-1">
-              <Layers className="size-3.5" aria-hidden="true" />
-              {t("childrenCount", { count: node.children.length, shown: String(node.children.length) })}
-            </span>
           ) : null}
+          {node.children.length > 0 ? (
+            // Above the link that covers the row.
+            <button
+              type="button"
+              aria-expanded={!closed.has(node.id)}
+              aria-label={t("toggleChildren", { name: node.name })}
+              onClick={() => onToggle(node.id)}
+              className="relative z-10 -ms-1.5 grid size-8 shrink-0 place-items-center rounded text-navy transition-colors hover:bg-line"
+            >
+              <ChevronRight
+                className={cn("size-4 transition-transform", closed.has(node.id) ? "rtl:rotate-180" : "rotate-90")}
+                aria-hidden="true"
+              />
+            </button>
+          ) : null}
+          <SubsystemName
+            subsystem={node}
+            parent={parent}
+            facts={[
+              <bdi key="project">{node.project_name}</bdi>,
+              node.children.length > 0
+                ? t("childrenCount", { count: node.children.length, shown: String(node.children.length) })
+                : null,
+            ]}
+          />
         </div>
-      </Link>
-      {node.children.length > 0 ? (
-        <div className="mt-2 space-y-2">
-          {node.children.map((child) => (
-            <TreeNodeCard key={child.id} node={child} depth={depth + 1} />
-          ))}
-        </div>
-      ) : null}
-    </div>
+      ),
+    },
+    {
+      key: "department",
+      header: t("columns.department"),
+      cell: ({ node }) => <DepartmentName id={node.org_unit_id} name={node.org_unit_name} />,
+    },
+    ...progress.map((column) => ({ ...column, cell: (row: TreeRow) => column.cell(row.node) })),
+  ];
+  return (
+    <DataTable label={t("tabTree")} columns={columns} rows={rowsOf(nodes, closed)} rowKey={({ node }) => node.id} />
   );
 }
 
-function FlatSubsystemCard({ subsystem }: { subsystem: Subsystem }) {
+function SubsystemList({ label, subsystems }: { label: string; subsystems: Subsystem[] }) {
   const t = useTranslations("Subsystems");
-  return (
-    <Link
-      href={`/subsystems/${subsystem.id}`}
-      className="group flex flex-col justify-between gap-3 rounded-xl border border-line bg-surface p-4 shadow-card transition-colors hover:border-navy/50"
-    >
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0 space-y-1">
-          {subsystem.parent_subsystem_name ? (
-            <p className="text-2xs text-muted">{subsystem.parent_subsystem_name} ›</p>
-          ) : null}
-          <h2 className="truncate text-base font-semibold text-ink group-hover:text-navy">{subsystem.name}</h2>
-          <p className="text-xs text-muted">
-            {subsystem.project.name} · {subsystem.org_unit.name}
-          </p>
-        </div>
-        <SubsystemStatusBadge status={subsystem.status} />
-      </div>
-      <div className="space-y-1.5">
-        <div className="flex items-center justify-between text-xs text-muted">
-          <span>
-            {t("stepsSummary", {
-              done: String(subsystem.completed_steps),
-              total: String(subsystem.total_steps),
-            })}
-          </span>
-          <span className="font-semibold text-ink">{Math.round(subsystem.progress_pct)}%</span>
-        </div>
-        <ProgressBar
-          done={subsystem.completed_steps}
-          total={subsystem.total_steps}
-          label={t("progressLabel", { name: subsystem.name })}
+  const progress = useProgressColumns<Subsystem>((row) => row.members.map(({ member }) => member));
+  const columns: Column<Subsystem>[] = [
+    {
+      key: "name",
+      header: t("columns.name"),
+      className: "@3xl:min-w-56",
+      cell: (row) => (
+        <SubsystemName
+          subsystem={row}
+          facts={[
+            <bdi key="project">{row.project.name}</bdi>,
+            row.parent_subsystem_name ? (
+              <span key="parent">
+                <span className="sr-only">{t("parentLabel")} : </span>
+                <span aria-hidden="true">↳ </span>
+                <bdi>{row.parent_subsystem_name}</bdi>
+              </span>
+            ) : null,
+            row.children_count > 0
+              ? t("childrenCount", { count: row.children_count, shown: String(row.children_count) })
+              : null,
+          ]}
         />
-        <div className="flex items-center justify-between pt-1 text-xs text-muted">
-          <span className="inline-flex items-center gap-1">
-            <Users className="size-3.5" aria-hidden="true" />
-            {t("membersCount", {
-              count: subsystem.active_members_count,
-              shown: String(subsystem.active_members_count),
-            })}
-          </span>
-          {subsystem.children_count > 0 ? (
-            <span className="inline-flex items-center gap-1">
-              <Layers className="size-3.5" aria-hidden="true" />
-              {t("childrenCount", {
-                count: subsystem.children_count,
-                shown: String(subsystem.children_count),
-              })}
-            </span>
-          ) : null}
-        </div>
-      </div>
-    </Link>
-  );
+      ),
+    },
+    {
+      key: "department",
+      header: t("columns.department"),
+      cell: (row) => <DepartmentName id={row.org_unit.id} name={row.org_unit.name} />,
+    },
+    ...progress,
+  ];
+  return <DataTable label={label} columns={columns} rows={subsystems} rowKey={(row) => row.id} />;
 }

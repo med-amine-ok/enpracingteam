@@ -215,7 +215,8 @@ export function AppShell({ children }: { children: ReactNode }) {
           <div className="absolute inset-y-0 start-0 w-72 max-w-[85vw] shadow-2xl">{sidebar(false)}</div>
         </div>
       ) : null}
-      <div className="flex min-w-0 flex-col">
+      {/* One stacking context for the bar and the page: the windows of a page open above the bar. */}
+      <div className="isolate flex min-w-0 flex-col">
         <header className="print-hidden sticky top-0 z-30 flex h-15 items-center gap-3 border-b border-line bg-surface/95 px-4 backdrop-blur-md sm:px-7">
           <button
             type="button"

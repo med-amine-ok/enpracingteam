@@ -173,7 +173,7 @@ describe("SubsystemDetailView", () => {
 
     expect(await screen.findByRole("heading", { level: 1, name: "HV Wiring Harness" })).toBeInTheDocument();
     expect(screen.getByText("Lifecycle step completed")).toBeInTheDocument();
-    expect(screen.getByText("Hani Sofiane Chikhar")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Hani Sofiane Chikhar" })).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "2. CAD design" }));
     await waitFor(() => expect(toggleSubsystemStep).toHaveBeenCalledWith(11, 2, { is_complete: true }));

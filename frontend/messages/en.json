@@ -3745,6 +3745,24 @@
     }
   },
   "Subsystems": {
+    "eyebrow": "Execution",
+    "searchLabel": "Search",
+    "toggleChildren": "Subsystems of {name}",
+    "columns": {
+      "name": "Subsystem",
+      "department": "Department",
+      "steps": "Steps complete",
+      "progress": "Progress",
+      "engineers": "Engineers"
+    },
+    "linkedLabel": "Linked items",
+    "projectLabel": "Project",
+    "parentLabel": "Parent subsystem",
+    "codeLabel": "Code",
+    "reasonLabel": "Reason",
+    "noteLabel": "Note",
+    "catalogLabel": "Catalogue step",
+    "customStepLabel": "New custom step",
     "title": "Subsystems",
     "intro": "Technical hierarchy, custom engineering lifecycles, status audit trail, and assigned engineers across all projects.",
     "views": "Subsystem views",
