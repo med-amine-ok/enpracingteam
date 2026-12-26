@@ -7,20 +7,22 @@ import { useMemo, useState, type FormEvent } from "react";
 import { Alert } from "@/components/ui/alert";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
+import { Card, LinesPlaceholder } from "@/components/ui/card";
+import { PageShell } from "@/components/ui/page-shell";
 import { SelectField } from "@/components/ui/select-field";
 import { TextField } from "@/components/ui/text-field";
+import { TextArea } from "@/components/ui/text-area";
 import { useWorkMe } from "@/features/workflow/queries";
 import { errorText } from "@/lib/error-text";
 import { QUALITY_DATA_STATUSES, saveQualityInput, type QualityDataStatus, type QualityInputRow } from "./api";
 import { refreshScoring, useQualityInputs, useValidationIssues } from "./queries";
 import {
-  PanelPlaceholder,
+  Fact,
+  NothingHere,
   QueryFailure,
   ScoringGate,
   ScoringHeader,
   SeasonSelect,
-  TextArea,
   memberName,
   severityLabel,
   useDecimal,
@@ -72,21 +74,17 @@ function ScoringData() {
     return <QueryFailure error={issues.error} />;
   }
   return (
-    <div className="mx-auto max-w-6xl space-y-6">
+    <PageShell>
       <ScoringHeader current="data" title={t("data.title")} description={t("data.intro")} />
-      <div className="w-64">
+      <div className="w-full sm:w-64">
         <SeasonSelect value={chosen} onChange={setChosen} />
       </div>
-      <Card title={t("data.issuesTitle")}>
-        {!issues.data ? (
-          <p className="text-sm text-muted">{t("loading")}</p>
-        ) : (
-          <ValidationIssueList issues={issues.data} />
-        )}
+      <Card flush title={t("data.issuesTitle")}>
+        {!issues.data ? <NothingHere>{t("loading")}</NothingHere> : <ValidationIssueList issues={issues.data} />}
       </Card>
-      <Card title={t("data.inputsTitle")} description={t("data.inputsIntro")}>
-        <div className="mb-4 flex flex-wrap items-end gap-3">
-          <div className="w-56">
+      <Card flush title={t("data.inputsTitle")} description={t("data.inputsIntro")}>
+        <div className="flex flex-wrap items-end gap-3 border-b border-line px-4 py-3 sm:px-5">
+          <div className="w-full sm:w-56">
             <SelectField
               label={t("data.status")}
               value={status}
@@ -100,7 +98,7 @@ function ScoringData() {
               ))}
             </SelectField>
           </div>
-          <div className="w-64">
+          <div className="w-full sm:w-64">
             <TextField
               label={t("data.search")}
               type="search"
@@ -113,18 +111,20 @@ function ScoringData() {
         {inputs.isError ? (
           <QueryFailure error={inputs.error} />
         ) : !inputs.data ? (
-          <PanelPlaceholder />
+          <div className="p-4 sm:p-5">
+            <LinesPlaceholder lines={5} />
+          </div>
         ) : rows.length === 0 ? (
-          <p className="text-sm text-muted">{t("data.empty")}</p>
+          <NothingHere>{t("data.empty")}</NothingHere>
         ) : (
-          <ul className="space-y-3">
+          <ul className="divide-y divide-line">
             {rows.map((row) => (
               <QualityRow key={row.deliverable.id} row={row} />
             ))}
           </ul>
         )}
       </Card>
-    </div>
+    </PageShell>
   );
 }
 
@@ -136,10 +136,10 @@ function QualityRow({ row }: { row: QualityInputRow }) {
   // The backend takes a mark once the Deliverable is validated.
   const canEdit = row.deliverable.status === "validated";
   return (
-    <li className="rounded-lg border border-line p-4" data-testid="quality-row">
+    <li className="px-4 py-4 sm:px-5" data-testid="quality-row">
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className="font-medium text-ink">
+        <div className="min-w-0 flex-1 basis-56">
+          <p className="font-semibold break-words text-navy">
             <bdi>
               {row.deliverable.code ? `${row.deliverable.code} — ${row.deliverable.title}` : row.deliverable.title}
             </bdi>
@@ -159,43 +159,33 @@ function QualityRow({ row }: { row: QualityInputRow }) {
           ) : null}
         </div>
       </div>
-      <dl className="mt-3 grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2 lg:grid-cols-4">
-        <div>
-          <dt className="text-xs text-muted">{t("member.rawQuality")}</dt>
-          <dd className="text-ink">
-            {row.raw_quality == null ? "—" : t("member.outOfFive", { value: decimal(row.raw_quality, 1) })}
-          </dd>
-        </div>
-        <div>
-          <dt className="text-xs text-muted">{t("member.firstSubmission")}</dt>
-          <dd className="text-ink">{when.dateTime(row.first_complete_submission_at)}</dd>
-        </div>
-        <div>
-          <dt className="text-xs text-muted">{t("data.members")}</dt>
-          <dd className="text-ink">
-            <bdi>{row.members.map(memberName).join(", ") || "—"}</bdi>
-          </dd>
-        </div>
-        <div>
-          <dt className="text-xs text-muted">{t("data.lastModified")}</dt>
-          <dd className="text-ink">
-            {when.dateTime(row.last_modified_at)}
-            {row.entered_by ? (
-              <span className="block text-xs text-muted">
-                <bdi>{memberName(row.entered_by)}</bdi>
-              </span>
-            ) : null}
-          </dd>
-        </div>
+      <dl className="mt-3 grid grid-cols-2 gap-x-6 gap-y-3 text-sm lg:grid-cols-4">
+        <Fact label={t("member.rawQuality")}>
+          {row.raw_quality == null ? "—" : t("member.outOfFive", { value: decimal(row.raw_quality, 1) })}
+        </Fact>
+        <Fact label={t("member.firstSubmission")}>{when.dateTime(row.first_complete_submission_at)}</Fact>
+        <Fact label={t("data.members")}>
+          <bdi>{row.members.map(memberName).join(", ") || "—"}</bdi>
+        </Fact>
+        <Fact label={t("data.lastModified")}>
+          {when.dateTime(row.last_modified_at)}
+          {row.entered_by ? (
+            <span className="block text-xs text-muted">
+              <bdi>{memberName(row.entered_by)}</bdi>
+            </span>
+          ) : null}
+        </Fact>
       </dl>
       {row.note ? (
-        <p className="mt-2 text-sm text-muted" dir="auto">
+        <p className="mt-3 text-sm break-words whitespace-pre-line text-muted rtl:text-right" dir="auto">
           {t("data.noteLine", { note: row.note })}
         </p>
       ) : null}
       {row.rounds.length ? (
         <details className="mt-2 text-sm">
-          <summary className="cursor-pointer text-navy">{t("data.submissions", { count: row.rounds.length })}</summary>
+          <summary className="w-fit cursor-pointer font-semibold text-navy hover:text-racing">
+            {t("data.submissions", { count: row.rounds.length })}
+          </summary>
           <ul className="mt-2 space-y-1 text-xs text-muted">
             {row.rounds.map((round) => (
               <li key={round.number}>
@@ -242,7 +232,7 @@ function QualityForm({ row, onClose }: { row: QualityInputRow; onClose: () => vo
   const ready = Boolean(reason.trim());
   return (
     <form
-      className="mt-3 space-y-3 rounded-lg border border-line bg-canvas p-3"
+      className="mt-4 space-y-3 rounded-md border border-line bg-canvas p-3 sm:p-4"
       aria-label={t("data.edit")}
       onSubmit={(event: FormEvent) => {
         event.preventDefault();
@@ -275,8 +265,14 @@ function QualityForm({ row, onClose }: { row: QualityInputRow; onClose: () => vo
           ))}
         </SelectField>
       </div>
-      <TextArea label={t("data.note")} value={note} onChange={setNote} />
-      <TextArea label={t("reason")} value={reason} onChange={setReason} required />
+      <TextArea label={t("data.note")} value={note} rows={2} onChange={(event) => setNote(event.target.value)} />
+      <TextArea
+        label={t("reason")}
+        value={reason}
+        rows={2}
+        onChange={(event) => setReason(event.target.value)}
+        required
+      />
       {save.isError ? <Alert tone="error">{errorText(save.error, tErrors)}</Alert> : null}
       <div className="flex flex-wrap gap-2">
         <Button size="sm" type="submit" loading={save.isPending} disabled={!ready}>

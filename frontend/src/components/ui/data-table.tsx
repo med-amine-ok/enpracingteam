@@ -20,7 +20,7 @@ type DataTableProps<Row> = {
   rows: Row[];
   rowKey: (row: Row) => string | number;
   /** A row that must stand out (a proposal…). */
-  rowProps?: (row: Row) => { className?: string; "data-proposal"?: boolean };
+  rowProps?: (row: Row) => { className?: string; "data-proposal"?: boolean; "data-testid"?: string };
   className?: string;
 };
 

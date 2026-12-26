@@ -82,7 +82,7 @@ export function WorkFinder() {
           setWords(event.target.value);
           find.reset();
         }}
-        className="h-9 w-44 rounded-md border border-line bg-canvas ps-8 pe-2 text-sm text-ink placeholder:text-muted focus:border-navy focus:bg-surface focus:outline-none aria-invalid:border-racing xl:w-52 2xl:w-64"
+        className="h-9 w-44 rounded-md border border-line bg-canvas ps-8 pe-2 text-sm text-ink placeholder:text-muted focus:border-navy focus:bg-surface focus:outline-none aria-invalid:border-racing min-[1360px]:w-52 2xl:w-64"
       />
       {notFound || find.isError ? (
         <p

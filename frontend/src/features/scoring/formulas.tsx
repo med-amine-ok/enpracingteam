@@ -1,15 +1,19 @@
 "use client";
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Plus } from "lucide-react";
+import { FlaskConical, Plus } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useState, type FormEvent } from "react";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { EmptyState } from "@/components/ui/empty-state";
+import { PageShell } from "@/components/ui/page-shell";
+import { TextArea } from "@/components/ui/text-area";
 import { TextField } from "@/components/ui/text-field";
 import { errorText } from "@/lib/error-text";
+import { cn } from "@/lib/utils";
 import {
   FORMULA_CONSTANTS,
   FORMULA_GROUPS,
@@ -24,7 +28,6 @@ import {
   QueryFailure,
   ScoringGate,
   ScoringHeader,
-  TextArea,
   memberName,
   useDecimal,
   useScoringRights,
@@ -53,7 +56,7 @@ function Formulas() {
   }
   const current = versions.data?.find((version) => version.is_current);
   return (
-    <div className="mx-auto max-w-6xl space-y-6">
+    <PageShell>
       <ScoringHeader current="formulas" title={t("formulas.title")} description={t("formulas.intro")}>
         {rights.config && !creating && versions.data ? (
           <Button onClick={() => setCreating(true)}>
@@ -69,13 +72,11 @@ function Formulas() {
       {!versions.data ? (
         <PanelPlaceholder />
       ) : versions.data.length === 0 ? (
-        <Card>
-          <p className="text-sm text-muted">{t("formulas.empty")}</p>
-        </Card>
+        <EmptyState icon={<FlaskConical />} title={t("formulas.empty")} />
       ) : (
         versions.data.map((version) => <VersionCard key={version.id} version={version} config={rights.config} />)
       )}
-    </div>
+    </PageShell>
   );
 }
 
@@ -85,38 +86,41 @@ function VersionCard({ version, config }: { version: FormulaVersion; config: boo
   const when = useWhen();
   return (
     <section
-      className="space-y-4 rounded-lg border border-line bg-surface p-5 shadow-card"
+      className={cn(
+        "relative space-y-5 overflow-hidden rounded-lg border border-line bg-surface p-4 shadow-card sm:p-5",
+        version.is_current && "before:absolute before:inset-x-0 before:top-0 before:h-[3px] before:bg-green",
+      )}
       aria-label={version.code}
       data-testid="formula-version"
     >
       <header className="flex flex-wrap items-start justify-between gap-3">
-        <div className="space-y-1">
-          <h2 className="flex flex-wrap items-center gap-2 font-display text-lg font-bold text-navy">
-            <bdi>{version.code}</bdi>
+        <div className="min-w-0 flex-1 basis-64 space-y-1">
+          <div className="flex flex-wrap items-center gap-3">
+            <h2 className="heading text-2xl leading-tight font-bold text-navy normal-case!">
+              <bdi>{version.code}</bdi>
+            </h2>
             {version.is_current ? <Badge tone="success">{t("formulas.current")}</Badge> : null}
-          </h2>
+          </div>
           <p className="text-xs text-muted">
             {t("formulas.createdBy", { name: memberName(version.created_by), date: when.dateTime(version.created_at) })}
           </p>
           {version.description ? (
-            <p className="text-sm text-ink" dir="auto">
+            <p className="max-w-3xl text-sm break-words whitespace-pre-line text-ink rtl:text-right" dir="auto">
               {version.description}
             </p>
           ) : null}
         </div>
         {config && !version.is_current ? <SetCurrent version={version} /> : null}
       </header>
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-x-8 gap-y-5 sm:grid-cols-2 lg:grid-cols-4">
         {GROUP_KEYS.map((group) => (
           <div key={group}>
-            <h3 className="mb-1.5 text-xs font-semibold tracking-widest text-muted uppercase">
-              {t(`formulas.group.${group}`)}
-            </h3>
-            <dl className="space-y-1 text-sm">
+            <h3 className="eyebrow mb-1.5">{t(`formulas.group.${group}`)}</h3>
+            <dl className="divide-y divide-line text-sm">
               {FORMULA_GROUPS[group].map((key) => (
-                <div key={key} className="flex justify-between gap-3">
+                <div key={key} className="flex items-baseline justify-between gap-3 py-1.5">
                   <dt className="text-muted">{t(`formulas.constant.${key}`)}</dt>
-                  <dd className="font-medium text-ink tabular-nums">{decimal(version[key])}</dd>
+                  <dd className="font-display text-base font-bold text-navy tabular-nums">{decimal(version[key])}</dd>
                 </div>
               ))}
             </dl>
@@ -153,7 +157,7 @@ function SetCurrent({ version }: { version: FormulaVersion }) {
     <form
       role="dialog"
       aria-label={t("formulas.setCurrentTitle", { code: version.code })}
-      className="w-80 space-y-3 rounded-lg border border-line bg-canvas p-3"
+      className="w-full space-y-3 rounded-md border border-line bg-canvas p-3 sm:w-80"
       onSubmit={(event: FormEvent) => {
         event.preventDefault();
         if (reason.trim() && !mutation.isPending) {
@@ -162,7 +166,13 @@ function SetCurrent({ version }: { version: FormulaVersion }) {
       }}
     >
       <p className="text-sm text-ink">{t("formulas.setCurrentConfirm", { code: version.code })}</p>
-      <TextArea label={t("reason")} value={reason} onChange={setReason} required />
+      <TextArea
+        label={t("reason")}
+        value={reason}
+        rows={2}
+        onChange={(event) => setReason(event.target.value)}
+        required
+      />
       {mutation.isError ? <Alert tone="error">{errorText(mutation.error, tErrors)}</Alert> : null}
       <div className="flex flex-wrap gap-2">
         <Button size="sm" type="submit" loading={mutation.isPending} disabled={!reason.trim()}>
@@ -230,13 +240,18 @@ function NewVersionForm({ from, onClose }: { from: FormulaVersion | undefined; o
             value={code}
             onChange={(event) => setCode(event.target.value)}
           />
-          <TextArea label={t("formulas.description")} value={description} onChange={setDescription} />
+          <TextArea
+            label={t("formulas.description")}
+            value={description}
+            rows={2}
+            onChange={(event) => setDescription(event.target.value)}
+          />
         </div>
         {GROUP_KEYS.map((group) => (
-          <fieldset key={group} className="space-y-2">
-            <legend className="text-sm font-semibold text-navy">{t(`formulas.group.${group}`)}</legend>
+          <fieldset key={group} className="space-y-3 border-t border-line pt-4">
+            <legend className="eyebrow float-start w-full pb-1">{t(`formulas.group.${group}`)}</legend>
             {group === "rubric" ? <p className="text-xs text-muted">{t("formulas.rubricHint")}</p> : null}
-            <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
+            <div className="clear-both grid grid-cols-2 items-end gap-3 sm:grid-cols-3 lg:grid-cols-6">
               {FORMULA_GROUPS[group].map((key) => (
                 <TextField
                   key={key}
@@ -255,16 +270,22 @@ function NewVersionForm({ from, onClose }: { from: FormulaVersion | undefined; o
             </div>
           </fieldset>
         ))}
-        <label className="flex items-start gap-2 text-sm text-ink">
+        <label className="flex items-start gap-2.5 text-sm text-ink">
           <input
             type="checkbox"
-            className="mt-1"
+            className="mt-0.5 size-4 shrink-0 accent-navy"
             checked={makeCurrent}
             onChange={(event) => setMakeCurrent(event.target.checked)}
           />
           {t("formulas.makeCurrent")}
         </label>
-        <TextArea label={t("reason")} value={reason} onChange={setReason} required />
+        <TextArea
+          label={t("reason")}
+          value={reason}
+          rows={2}
+          onChange={(event) => setReason(event.target.value)}
+          required
+        />
         <div className="flex flex-wrap gap-3">
           <Button type="submit" loading={create.isPending} disabled={!ready}>
             {t("formulas.create")}

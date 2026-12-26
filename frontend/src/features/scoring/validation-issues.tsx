@@ -3,7 +3,7 @@
 import { useTranslations } from "next-intl";
 import { Badge } from "@/components/ui/badge";
 import type { ValidationIssue } from "./api";
-import { useDecimal } from "./scoring-parts";
+import { NothingHere, useDecimal } from "./scoring-parts";
 
 function issueKey(issue: ValidationIssue, index: number) {
   if (issue.kind === "weights") {
@@ -20,21 +20,21 @@ export function ValidationIssueList({ issues }: { issues: ValidationIssue[] }) {
   const t = useTranslations("Scoring");
   const decimal = useDecimal();
   if (issues.length === 0) {
-    return <p className="text-sm text-muted">{t("issues.none")}</p>;
+    return <NothingHere>{t("issues.none")}</NothingHere>;
   }
   return (
     <ul className="divide-y divide-line">
       {issues.map((issue, index) => (
-        <li key={issueKey(issue, index)} className="flex flex-wrap items-start gap-x-3 gap-y-1 py-2.5 text-sm">
-          <Badge tone={issue.kind === "no_cutoff" || issue.kind === "weights" ? "danger" : "warning"}>
-            {t(`issues.kind.${issue.kind}`)}
-          </Badge>
-          <div className="min-w-0 flex-1">
+        <li
+          key={issueKey(issue, index)}
+          className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 px-4 py-3 text-sm sm:px-5"
+        >
+          <div className="min-w-0 flex-1 basis-56">
             {issue.kind === "no_cutoff" ? (
               <p className="text-ink">{t("issues.noCutoff")}</p>
             ) : (
               <>
-                <p className="font-medium text-ink">
+                <p className="font-semibold break-words text-navy">
                   <bdi>{issue.code ? `${issue.code} — ${issue.title}` : issue.title}</bdi>
                 </p>
                 <p className="text-xs text-muted">
@@ -47,6 +47,9 @@ export function ValidationIssueList({ issues }: { issues: ValidationIssue[] }) {
               </>
             )}
           </div>
+          <Badge tone={issue.kind === "no_cutoff" || issue.kind === "weights" ? "danger" : "warning"}>
+            {t(`issues.kind.${issue.kind}`)}
+          </Badge>
         </li>
       ))}
     </ul>

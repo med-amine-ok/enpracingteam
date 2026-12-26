@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import { useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { PageShell } from "@/components/ui/page-shell";
 import { SelectField } from "@/components/ui/select-field";
 import { TextField } from "@/components/ui/text-field";
 import { AUDIT_ACTIONS, AUDIT_ENTITY_TYPES, type AuditFilters } from "./api";
@@ -36,10 +37,10 @@ function ScoringAudit() {
     return <QueryFailure error={audit.error} />;
   }
   return (
-    <div className="mx-auto max-w-5xl space-y-6">
+    <PageShell>
       <ScoringHeader current="audit" title={t("audit.title")} description={t("audit.intro")} />
       <form
-        className="flex flex-wrap items-end gap-3"
+        className="grid items-end gap-3 rounded-lg border border-line bg-surface p-4 shadow-card sm:grid-cols-2 sm:p-5 lg:flex lg:flex-wrap"
         aria-label={t("audit.filters")}
         onSubmit={(event: FormEvent) => {
           event.preventDefault();
@@ -52,7 +53,7 @@ function ScoringAudit() {
           });
         }}
       >
-        <div className="w-52">
+        <div className="lg:w-52">
           <SelectField
             label={t("audit.actionLabel")}
             value={draft.action}
@@ -66,7 +67,7 @@ function ScoringAudit() {
             ))}
           </SelectField>
         </div>
-        <div className="w-52">
+        <div className="lg:w-52">
           <SelectField
             label={t("audit.entityLabel")}
             value={draft.entity_type}
@@ -80,7 +81,7 @@ function ScoringAudit() {
             ))}
           </SelectField>
         </div>
-        <div className="w-32">
+        <div className="lg:w-32">
           <TextField
             label={t("audit.entityId")}
             type="number"
@@ -90,7 +91,7 @@ function ScoringAudit() {
             onChange={(event) => set("entity_id")(event.target.value)}
           />
         </div>
-        <div className="w-60">
+        <div className="lg:min-w-52 lg:flex-1">
           <TextField
             label={t("audit.search")}
             type="search"
@@ -99,7 +100,7 @@ function ScoringAudit() {
             onChange={(event) => set("search")(event.target.value)}
           />
         </div>
-        <Button type="submit" variant="secondary">
+        <Button type="submit" variant="secondary" className="max-lg:justify-self-start">
           <Filter className="size-4" aria-hidden="true" />
           {t("audit.apply")}
         </Button>
@@ -107,10 +108,10 @@ function ScoringAudit() {
       {!audit.data ? (
         <PanelPlaceholder />
       ) : (
-        <Card title={t("audit.timeline", { count: audit.data.length })}>
+        <Card flush title={t("audit.timeline", { count: audit.data.length })}>
           <AuditTimeline entries={audit.data} />
         </Card>
       )}
-    </div>
+    </PageShell>
   );
 }

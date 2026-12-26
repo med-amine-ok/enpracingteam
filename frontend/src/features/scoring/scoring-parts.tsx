@@ -2,12 +2,13 @@
 
 import { ArrowLeft, Calculator, Clock, FileClock, FlaskConical, LayoutDashboard, ListChecks } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
-import { useId, useSyncExternalStore, type ReactNode } from "react";
+import { useSyncExternalStore, type ReactNode } from "react";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
 import { buttonClassName } from "@/components/ui/button";
 import { Card, LinesPlaceholder } from "@/components/ui/card";
 import { LoadError } from "@/components/ui/load-error";
 import { PageHeader } from "@/components/ui/page-header";
+import { PageShell } from "@/components/ui/page-shell";
 import { PageTabs, type PageTab } from "@/components/ui/page-tabs";
 import { SelectField } from "@/components/ui/select-field";
 import { useSeasons, useWorkMe } from "@/features/workflow/queries";
@@ -43,9 +44,6 @@ export function hasScoringTier(
   return Boolean(scoring.admin);
 }
 
-export const textareaClass =
-  "w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink shadow-xs focus:border-navy focus:ring-3 focus:ring-navy/10 focus:outline-none";
-
 /** The title of a scoring page and the workspace's tabs under it (guide §3.4). */
 export function ScoringHeader({
   current,
@@ -65,7 +63,7 @@ export function ScoringHeader({
   const visible = scoring ? TABS.filter(({ tier }) => hasScoringTier(scoring, tier)) : TABS;
   const tabs = visible.map(({ key, href, icon }) => ({ key, href, icon, label: t(`tabs.${key}`) }));
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       <PageHeader eyebrow={t("eyebrow")} title={title ?? t(`tabs.${current}`)} description={description}>
         {children}
       </PageHeader>
@@ -98,13 +96,7 @@ export function QueryFailure({ error }: { error: unknown }) {
 /** Renders the page only when the viewer holds the required isolated Ranking role (Policy D-3); anybody else gets 404. */
 const noSubscription = () => () => {};
 
-export function ScoringGate({
-  children,
-  require = "admin",
-}: {
-  children: ReactNode;
-  require?: ScoringTier;
-}) {
+export function ScoringGate({ children, require = "admin" }: { children: ReactNode; require?: ScoringTier }) {
   const me = useWorkMe();
   // The server never knows the viewer: until the page is mounted, both draw the same placeholder (no hydration
   // mismatch when the viewer's rights are already in the browser's cache).
@@ -118,11 +110,11 @@ export function ScoringGate({
   }
   if (!mounted || !me.data) {
     return (
-      <div className="mx-auto max-w-6xl" aria-hidden="true">
+      <PageShell>
         <Card>
           <LinesPlaceholder lines={5} />
         </Card>
-      </div>
+      </PageShell>
     );
   }
   if (!hasScoringTier(me.data.scoring, require)) {
@@ -230,53 +222,36 @@ export function LevelBadge({ level }: { level: string }) {
   return <Badge tone={LEVEL_TONES[level] ?? "neutral"}>{known ? t(`level.${level}`) : level}</Badge>;
 }
 
-/** A labelled multi-line field. */
-export function TextArea({
-  label,
-  value,
-  onChange,
-  required,
-  rows = 2,
-}: {
-  label: string;
-  value: string;
-  onChange: (value: string) => void;
-  required?: boolean;
-  rows?: number;
-}) {
-  const id = useId();
+/** A list of a few short columns: it stays a table on a phone too (longer ones use DataTable). */
+export function TableFrame({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="space-y-1.5">
-      <label htmlFor={id} className="block text-xs font-semibold tracking-widest text-muted uppercase">
-        {label}
-      </label>
-      <textarea
-        id={id}
-        rows={rows}
-        required={required}
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        className={textareaClass}
-      />
-    </div>
-  );
-}
-
-/** A table that scrolls sideways on a phone. */
-export function TableFrame({ children, minWidth = "40rem" }: { children: ReactNode; minWidth?: string }) {
-  return (
-    <div className="-mx-5 overflow-x-auto sm:mx-0">
-      <table className="w-full text-sm" style={{ minWidth }}>
+    <div className="overflow-x-auto">
+      <table aria-label={label} className="w-full border-collapse text-sm">
         {children}
       </table>
     </div>
   );
 }
 
-export const th = "px-3 py-2 text-start text-xs font-medium text-muted";
-export const thEnd = "px-3 py-2 text-end text-xs font-medium text-muted";
-export const td = "px-3 py-2 align-top";
-export const tdEnd = "px-3 py-2 text-end align-top tabular-nums";
+const cell = "px-2 first:ps-4 last:pe-4 sm:px-3 sm:first:ps-5 sm:last:pe-5";
+export const th = `h-10 border-b border-line bg-canvas text-start text-xs font-semibold text-muted ${cell}`;
+export const thEnd = `h-10 border-b border-line bg-canvas text-end text-xs font-semibold text-muted ${cell}`;
+export const td = `py-3 ${cell}`;
+export const tdEnd = `py-3 text-end font-display text-base font-bold tabular-nums ${cell}`;
+
+/** What to say in place of a list, inside a card whose lines run from edge to edge. */
+export function NothingHere({ children }: { children: ReactNode }) {
+  return <p className="px-4 py-4 text-sm text-muted sm:px-5">{children}</p>;
+}
+
+export function Fact({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="min-w-0">
+      <dt className="text-xs text-muted">{label}</dt>
+      <dd className="mt-0.5 font-medium break-words text-ink">{children}</dd>
+    </div>
+  );
+}
 
 const SEVERITIES = ["minor", "moderate", "major", "critical"] as const;
 

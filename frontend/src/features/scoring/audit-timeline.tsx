@@ -1,10 +1,10 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { Badge } from "@/components/ui/badge";
 import { Link } from "@/i18n/navigation";
+import { cn } from "@/lib/utils";
 import { AUDIT_ACTIONS, AUDIT_ENTITY_TYPES, type AuditEntry } from "./api";
-import { memberName, useWhen } from "./scoring-parts";
+import { memberName, NothingHere, useWhen } from "./scoring-parts";
 
 function asRecord(value: unknown): Record<string, unknown> {
   if (value && typeof value === "object" && !Array.isArray(value)) {
@@ -48,30 +48,32 @@ function Changes({ before, after }: { before: unknown; after: unknown }) {
     return null;
   }
   return (
-    <table className="mt-2 w-full text-xs">
-      <thead>
-        <tr className="text-muted">
-          <th className="py-1 pe-3 text-start font-medium">{t("audit.field")}</th>
-          <th className="py-1 pe-3 text-start font-medium">{t("audit.before")}</th>
-          <th className="py-1 text-start font-medium">{t("audit.after")}</th>
-        </tr>
-      </thead>
-      <tbody>
-        {keys.map((key) => (
-          <tr key={key} className="border-t border-line">
-            <td className="py-1 pe-3 font-mono text-muted" dir="ltr">
-              {key}
-            </td>
-            <td className="py-1 pe-3 break-all" dir="auto">
-              {show(old[key])}
-            </td>
-            <td className="py-1 break-all" dir="auto">
-              {show(now[key])}
-            </td>
+    <div className="mt-2 overflow-x-auto rounded-md border border-line bg-canvas px-3 py-1.5">
+      <table className="w-full max-w-3xl text-xs">
+        <thead>
+          <tr className="text-muted">
+            <th className="w-1/3 py-1 pe-3 text-start font-semibold">{t("audit.field")}</th>
+            <th className="w-1/3 py-1 pe-3 text-start font-semibold">{t("audit.before")}</th>
+            <th className="py-1 text-start font-semibold">{t("audit.after")}</th>
           </tr>
-        ))}
-      </tbody>
-    </table>
+        </thead>
+        <tbody>
+          {keys.map((key) => (
+            <tr key={key} className="border-t border-line">
+              <td className="py-1 pe-3 break-all text-muted rtl:text-right" dir="ltr">
+                {key}
+              </td>
+              <td className="py-1 pe-3 break-all" dir="auto">
+                {show(old[key])}
+              </td>
+              <td className="py-1 break-all" dir="auto">
+                {show(now[key])}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
 
@@ -81,32 +83,33 @@ export function AuditTimeline({ entries, compact = false }: { entries: AuditEntr
   const when = useWhen();
   const labels = useAuditLabels();
   if (entries.length === 0) {
-    return <p className="text-sm text-muted">{t("audit.empty")}</p>;
+    return <NothingHere>{t("audit.empty")}</NothingHere>;
   }
   return (
-    <ol className="space-y-4 border-s border-line ps-4">
+    <ol className="divide-y divide-line">
       {entries.map((entry) => (
-        <li key={entry.id} className="relative">
-          <span className="absolute -start-[1.4rem] top-1.5 size-2.5 rounded-full bg-racing" aria-hidden="true" />
-          <div className="flex flex-wrap items-center gap-2 text-sm">
-            <Badge tone="info">{labels.action(entry.action)}</Badge>
-            <span className="text-muted">
+        <li key={entry.id} className="space-y-1 px-4 py-3.5 text-sm sm:px-5">
+          <p className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5">
+            <span className={cn("font-semibold", entry.action === "calculation_failed" ? "text-racing" : "text-navy")}>
+              {labels.action(entry.action)}
+            </span>
+            <span className="text-xs text-muted">
               {labels.entity(entry.entity_type)}{" "}
               {entry.entity_type === "calculation_run" ? (
-                <Link href={`/scoring/runs/${entry.entity_id}`} className="text-navy hover:underline">
+                <Link href={`/scoring/runs/${entry.entity_id}`} className="font-semibold text-navy hover:text-racing">
                   #{entry.entity_id}
                 </Link>
               ) : (
                 `#${entry.entity_id}`
               )}
             </span>
-          </div>
-          <p className="mt-1 text-xs text-muted">
+          </p>
+          <p className="text-xs text-muted">
             <bdi>{memberName(entry.actor)}</bdi> ·{" "}
             <time dateTime={entry.occurred_at}>{when.dateTime(entry.occurred_at)}</time>
           </p>
           {entry.reason ? (
-            <p className="mt-1 text-sm text-ink">
+            <p className="break-words text-ink">
               {t("audit.reason")} <bdi>{entry.reason}</bdi>
             </p>
           ) : null}

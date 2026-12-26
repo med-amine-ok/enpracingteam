@@ -1,25 +1,20 @@
 "use client";
 
-import {
-  Building2,
-  Calculator,
-  CircleAlert,
-  ClipboardCheck,
-  FlaskConical,
-  Megaphone,
-  PackageCheck,
-  UsersRound,
-} from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useMemo, useState } from "react";
-import { Card } from "@/components/ui/card";
-import { KpiCard } from "@/components/ui/kpi-card";
+import { useMemo, useState, type ReactNode } from "react";
+import { Card, LinesPlaceholder } from "@/components/ui/card";
+import { PageShell } from "@/components/ui/page-shell";
 import { SelectField } from "@/components/ui/select-field";
+import { StatStrip } from "@/components/ui/stat-strip";
 import { useOrgUnits } from "@/features/members/use-members";
 import { Link } from "@/i18n/navigation";
+import { cn } from "@/lib/utils";
+import type { DepartmentScoringDashboard, ScoringDashboard } from "./api";
 import { AuditTimeline } from "./audit-timeline";
 import { useDepartmentScoringDashboard, useScoringConfig, useScoringDashboard } from "./queries";
 import {
+  NothingHere,
   PanelPlaceholder,
   QueryFailure,
   RunStatusBadge,
@@ -68,10 +63,10 @@ function Dashboard() {
     return <QueryFailure error={dashboard.error} />;
   }
   return (
-    <div className="mx-auto max-w-6xl space-y-6">
+    <PageShell>
       <ScoringHeader current="dashboard" title={t("dashboard.title")} description={t("dashboard.intro")} />
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <div className="w-64">
+        <div className="w-full sm:w-64">
           <SeasonSelect value={season} onChange={setSeason} />
         </div>
         {data ? (
@@ -87,88 +82,67 @@ function Dashboard() {
         <PanelPlaceholder lines={6} />
       ) : (
         <>
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <KpiCard label={t("dashboard.deliverables")} value={data.deliverables} icon={<PackageCheck />} />
-            <KpiCard label={t("dashboard.validated")} value={data.validated} icon={<ClipboardCheck />} />
-            <KpiCard
-              label={t("dashboard.qualityComplete")}
-              value={data.quality_complete}
-              hint={t("dashboard.ofValidated", { count: data.validated })}
-              icon={<ClipboardCheck />}
-              href="/scoring/data"
-            />
-            <KpiCard label={t("dashboard.departments")} value={data.departments} icon={<Building2 />} />
-            <KpiCard
-              label={t("dashboard.members")}
-              value={data.members}
-              hint={t("dashboard.membersHint")}
-              icon={<UsersRound />}
-            />
-            <KpiCard
-              label={t("dashboard.latestRun")}
-              value={data.latest_run ? `#${data.latest_run.id}` : "—"}
-              hint={
-                data.latest_run ? (
-                  <span className="flex flex-wrap items-center gap-1.5">
-                    {when.dateTime(data.latest_run.completed_at ?? data.latest_run.triggered_at)} ·{" "}
-                    <bdi>{data.latest_run.formula_version}</bdi>
-                    <RunStatusBadge status={data.latest_run.status} />
-                  </span>
-                ) : (
-                  t("dashboard.noRun")
-                )
-              }
-              icon={<Calculator />}
-              href={data.latest_run ? `/scoring/runs/${data.latest_run.id}` : "/scoring/runs"}
-            />
-            <KpiCard
-              label={t("dashboard.publication")}
-              value={data.published_run ? t("published") : t("notPublished")}
-              hint={
-                data.published_run
-                  ? t("dashboard.publishedRun", {
-                      id: data.published_run.id,
-                      date: when.dateTime(data.published_run.published_at),
-                    })
-                  : undefined
-              }
-              icon={<Megaphone />}
-              href={data.published_run ? `/scoring/runs/${data.published_run.id}` : undefined}
-            />
-            <KpiCard
-              label={t("dashboard.issues")}
-              value={data.issues.length}
-              icon={<CircleAlert />}
-              accent={data.issues.length ? undefined : "var(--color-success)"}
-              href="/scoring/data"
-            />
-          </div>
-          <div className="grid gap-6 lg:grid-cols-5">
-            <div className="space-y-6 lg:col-span-3">
+          <Steps data={data} />
+          <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+            <div className="space-y-5">
               <Card
+                flush
                 title={t("dashboard.issuesTitle")}
                 description={t("dashboard.issuesIntro")}
-                action={
-                  <Link href="/scoring/data" className="text-sm text-navy hover:underline">
-                    {t("dashboard.openData")}
-                  </Link>
-                }
+                action={<CardLink href="/scoring/data">{t("dashboard.openData")}</CardLink>}
               >
                 <ValidationIssueList issues={data.issues} />
               </Card>
+              {departments.length > 0 ? (
+                <Card
+                  flush
+                  title={t("dashboard.departmentLeaderboard")}
+                  description={t("dashboard.departmentLeaderboardIntro")}
+                >
+                  <div className="px-4 py-4 sm:px-5">
+                    <div className="w-full sm:w-72">
+                      <SelectField
+                        label={t("department")}
+                        value={departmentId ?? ""}
+                        onChange={(event) => setDepartmentId(event.target.value ? Number(event.target.value) : null)}
+                      >
+                        <option value="">{t("dashboard.selectDepartment")}</option>
+                        {departments.map((dept) => (
+                          <option key={dept.id} value={dept.id}>
+                            {dept.name}
+                          </option>
+                        ))}
+                      </SelectField>
+                    </div>
+                  </div>
+                  {departmentId && deptDashboard.isError ? (
+                    <div className="px-4 pb-4 sm:px-5">
+                      <QueryFailure error={deptDashboard.error} />
+                    </div>
+                  ) : departmentId && !deptDashboard.data ? (
+                    <div className="px-4 pb-5 sm:px-5">
+                      <LinesPlaceholder lines={3} />
+                    </div>
+                  ) : departmentId && deptDashboard.data ? (
+                    <DepartmentScores data={deptDashboard.data} />
+                  ) : null}
+                </Card>
+              ) : null}
             </div>
-            <div className="space-y-6 lg:col-span-2">
-              <Card title={t("dashboard.formulaTitle")}>
-                <p className="flex items-center gap-2 text-sm">
-                  <FlaskConical className="size-4 text-muted" aria-hidden="true" />
-                  {data.current_formula ? (
-                    <bdi className="font-semibold text-ink">{data.current_formula}</bdi>
-                  ) : (
-                    <span className="text-muted">{t("dashboard.noFormula")}</span>
-                  )}
-                </p>
+            <div className="space-y-5">
+              <Card
+                title={t("dashboard.formulaTitle")}
+                action={<CardLink href="/scoring/formulas">{t("dashboard.openFormulas")}</CardLink>}
+              >
+                {data.current_formula ? (
+                  <bdi className="heading block text-3xl leading-none font-bold text-navy normal-case!">
+                    {data.current_formula}
+                  </bdi>
+                ) : (
+                  <p className="text-sm text-muted">{t("dashboard.noFormula")}</p>
+                )}
                 {activeConfig.data ? (
-                  <p className="mt-1.5 text-xs text-muted">
+                  <p className="mt-2 text-sm text-muted">
                     {t("dashboard.activeConfigHint", {
                       early: decimal(activeConfig.data.tf_early, 2),
                       onTime: decimal(activeConfig.data.tf_on_time, 2),
@@ -176,95 +150,218 @@ function Dashboard() {
                     })}
                   </p>
                 ) : null}
-                <Link href="/scoring/formulas" className="mt-2 inline-block text-sm text-navy hover:underline">
-                  {t("dashboard.openFormulas")}
-                </Link>
               </Card>
               <Card
+                flush
                 title={t("dashboard.recentTitle")}
-                action={
-                  <Link href="/scoring/audit" className="text-sm text-navy hover:underline">
-                    {t("dashboard.openAudit")}
-                  </Link>
-                }
+                action={<CardLink href="/scoring/audit">{t("dashboard.openAudit")}</CardLink>}
               >
                 <AuditTimeline entries={data.recent} compact />
               </Card>
             </div>
           </div>
-          {departments.length > 0 ? (
-            <Card
-              title={t("dashboard.departmentLeaderboard")}
-              description={t("dashboard.departmentLeaderboardIntro")}
-            >
-              <div className="mb-4 w-64">
-                <SelectField
-                  label={t("department")}
-                  value={departmentId ?? ""}
-                  onChange={(event) => setDepartmentId(event.target.value ? Number(event.target.value) : null)}
-                >
-                  <option value="">{t("dashboard.selectDepartment")}</option>
-                  {departments.map((dept) => (
-                    <option key={dept.id} value={dept.id}>
-                      {dept.name}
-                    </option>
-                  ))}
-                </SelectField>
-              </div>
-              {departmentId && deptDashboard.isError ? (
-                <QueryFailure error={deptDashboard.error} />
-              ) : departmentId && !deptDashboard.data ? (
-                <PanelPlaceholder lines={3} />
-              ) : departmentId && deptDashboard.data ? (
-                <div className="space-y-4">
-                  <div className="grid gap-3 sm:grid-cols-3">
-                    <KpiCard
-                      label={t("dashboard.departmentTotal")}
-                      value={decimal(deptDashboard.data.total_points, 3)}
-                    />
-                    <KpiCard
-                      label={t("dashboard.departmentDeliverables")}
-                      value={deptDashboard.data.deliverables_scored}
-                    />
-                    <KpiCard label={t("dashboard.departmentMembers")} value={deptDashboard.data.member_count} />
-                  </div>
-                  {deptDashboard.data.members.length === 0 ? (
-                    <p className="text-sm text-muted">{t("dashboard.departmentEmpty")}</p>
-                  ) : (
-                    <TableFrame minWidth="32rem">
-                      <thead>
-                        <tr className="border-b border-line">
-                          <th className={th}>{t("rankings.rank")}</th>
-                          <th className={th}>{t("rankings.member")}</th>
-                          <th className={thEnd}>{t("rankings.deliverables")}</th>
-                          <th className={thEnd}>{t("rankings.total")}</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-line">
-                        {deptDashboard.data.members.map((row) => (
-                          <tr key={row.member_id} data-testid="dept-ranking-row">
-                            <td className={td}>#{row.rank}</td>
-                            <td className={td}>
-                              <Link
-                                href={`/scoring/members/${row.member_id}`}
-                                className="font-medium text-navy hover:underline"
-                              >
-                                <bdi>{row.name}</bdi>
-                              </Link>
-                            </td>
-                            <td className={tdEnd}>{row.deliverables}</td>
-                            <td className={tdEnd}>{decimal(row.total, 3)}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </TableFrame>
-                  )}
-                </div>
-              ) : null}
-            </Card>
-          ) : null}
         </>
       )}
-    </div>
+    </PageShell>
+  );
+}
+
+function CardLink({ href, children }: { href: string; children: ReactNode }) {
+  return (
+    <Link
+      href={href}
+      className="inline-flex items-center gap-1.5 text-sm font-semibold text-muted transition-colors hover:text-racing"
+    >
+      {children}
+      <ArrowRight className="size-4 rtl:rotate-180" aria-hidden="true" />
+    </Link>
+  );
+}
+
+const STEP_BARS = {
+  good: "bg-green",
+  attention: "bg-amber",
+  late: "bg-racing",
+  running: "bg-progress",
+  none: "bg-steel",
+};
+
+/** The season's scoring from start to end: its data, the last calculation, the publication. */
+function Steps({ data }: { data: ScoringDashboard }) {
+  const t = useTranslations("Scoring");
+  const when = useWhen();
+  const run = data.latest_run;
+  const published = data.published_run;
+  return (
+    <ol className="grid gap-px overflow-hidden rounded-lg border border-line bg-line shadow-card lg:grid-cols-3">
+      <Step number={1} title={t("tabs.data")} href="/scoring/data" state={data.issues.length ? "attention" : "good"}>
+        <StepLine label={t("dashboard.issues")} attention={data.issues.length > 0}>
+          {data.issues.length}
+        </StepLine>
+        <StepLine label={t("dashboard.deliverables")}>{data.deliverables}</StepLine>
+        <StepLine label={t("dashboard.departments")}>{data.departments}</StepLine>
+        <StepLine label={t("dashboard.validated")}>{data.validated}</StepLine>
+        <StepLine label={t("dashboard.qualityComplete")} hint={t("dashboard.ofValidated", { count: data.validated })}>
+          {data.quality_complete}
+        </StepLine>
+      </Step>
+      <Step
+        number={2}
+        title={t("tabs.runs")}
+        href={run ? `/scoring/runs/${run.id}` : "/scoring/runs"}
+        state={!run ? "none" : run.status === "failed" ? "late" : run.status === "completed" ? "good" : "running"}
+      >
+        <StepLine
+          label={t("dashboard.latestRun")}
+          hint={
+            run ? (
+              <span className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
+                {when.dateTime(run.completed_at ?? run.triggered_at)} · <bdi>{run.formula_version}</bdi>
+                <RunStatusBadge status={run.status} />
+              </span>
+            ) : (
+              t("dashboard.noRun")
+            )
+          }
+        >
+          {run ? `#${run.id}` : "—"}
+        </StepLine>
+        <StepLine label={t("dashboard.members")} hint={t("dashboard.membersHint")}>
+          {data.members}
+        </StepLine>
+      </Step>
+      <Step
+        number={3}
+        title={t("dashboard.publication")}
+        href={published ? `/scoring/runs/${published.id}` : undefined}
+        state={published ? "good" : "none"}
+      >
+        <li className="py-3">
+          <p className="font-display text-2xl leading-tight font-bold text-navy">
+            {published ? t("published") : t("notPublished")}
+          </p>
+          {published ? (
+            <p className="mt-0.5 text-xs text-muted">
+              {t("dashboard.publishedRun", { id: published.id, date: when.dateTime(published.published_at) })}
+            </p>
+          ) : null}
+        </li>
+      </Step>
+    </ol>
+  );
+}
+
+function Step({
+  number,
+  title,
+  href,
+  state,
+  children,
+}: {
+  number: number;
+  title: string;
+  href?: string;
+  state: keyof typeof STEP_BARS;
+  children: ReactNode;
+}) {
+  return (
+    <li className="relative bg-surface px-4 pt-5 pb-2 sm:px-5">
+      <span className={cn("absolute inset-x-0 top-0 h-1", STEP_BARS[state])} aria-hidden="true" />
+      <h2 className="heading flex items-baseline gap-3 border-b border-line pb-3 text-lg leading-tight font-bold tracking-wide text-navy">
+        <span className="text-2xl leading-none text-subtle" aria-hidden="true">
+          {number}
+        </span>
+        {href ? (
+          <Link
+            href={href}
+            className="inline-flex flex-1 items-center justify-between gap-2 transition-colors hover:text-racing"
+          >
+            {title}
+            <ArrowRight className="size-4 text-muted rtl:rotate-180" aria-hidden="true" />
+          </Link>
+        ) : (
+          title
+        )}
+      </h2>
+      <ul className="divide-y divide-line">{children}</ul>
+    </li>
+  );
+}
+
+function StepLine({
+  label,
+  hint,
+  attention,
+  children,
+}: {
+  label: string;
+  hint?: ReactNode;
+  attention?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <li className="flex items-center justify-between gap-4 py-2.5 text-sm">
+      <div className="min-w-0">
+        <p className="text-ink">{label}</p>
+        {hint ? <div className="mt-0.5 text-xs text-muted">{hint}</div> : null}
+      </div>
+      <span
+        className={cn(
+          "shrink-0 font-display text-2xl leading-none font-bold tabular-nums",
+          attention ? "rounded bg-warning-soft px-2 py-1 text-warning" : "text-navy",
+        )}
+      >
+        {children}
+      </span>
+    </li>
+  );
+}
+
+function DepartmentScores({ data }: { data: DepartmentScoringDashboard }) {
+  const t = useTranslations("Scoring");
+  const decimal = useDecimal();
+  return (
+    <>
+      <StatStrip
+        label={data.department.name}
+        className="rounded-none border-x-0 shadow-none"
+        stats={[
+          { key: "total", label: t("dashboard.departmentTotal"), value: decimal(data.total_points, 3) },
+          { key: "deliverables", label: t("dashboard.departmentDeliverables"), value: data.deliverables_scored },
+          { key: "members", label: t("dashboard.departmentMembers"), value: data.member_count },
+        ]}
+      />
+      {data.members.length === 0 ? (
+        <NothingHere>{t("dashboard.departmentEmpty")}</NothingHere>
+      ) : (
+        <TableFrame label={t("dashboard.departmentLeaderboard")}>
+          <thead>
+            <tr>
+              <th className={th}>{t("rankings.rank")}</th>
+              <th className={th}>{t("rankings.member")}</th>
+              <th className={thEnd}>{t("rankings.deliverables")}</th>
+              <th className={thEnd}>{t("rankings.total")}</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-line">
+            {data.members.map((row) => (
+              <tr key={row.member_id} data-testid="dept-ranking-row">
+                <td className={td}>#{row.rank}</td>
+                <td className={td}>
+                  <Link
+                    href={`/scoring/members/${row.member_id}`}
+                    className="font-semibold text-navy hover:text-racing"
+                  >
+                    <bdi>{row.name}</bdi>
+                  </Link>
+                </td>
+                <td className={tdEnd}>{row.deliverables}</td>
+                <td className={tdEnd}>{decimal(row.total, 3)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </TableFrame>
+      )}
+    </>
   );
 }

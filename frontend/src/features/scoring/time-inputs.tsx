@@ -1,13 +1,17 @@
 "use client";
 
+import { Clock } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useMemo, useState } from "react";
 import { Badge } from "@/components/ui/badge";
-import { Card } from "@/components/ui/card";
+import { DataTable, type Column } from "@/components/ui/data-table";
+import { EmptyState } from "@/components/ui/empty-state";
+import { PageShell } from "@/components/ui/page-shell";
 import { SelectField } from "@/components/ui/select-field";
 import { useOrgUnits } from "@/features/members/use-members";
 import { useWorkMe } from "@/features/workflow/queries";
 import { Link } from "@/i18n/navigation";
+import type { TimeInput } from "./api";
 import { useTimeInputs } from "./queries";
 import {
   PanelPlaceholder,
@@ -15,11 +19,6 @@ import {
   ScoringGate,
   ScoringHeader,
   SeasonSelect,
-  TableFrame,
-  td,
-  tdEnd,
-  th,
-  thEnd,
   useDecimal,
   useWhen,
 } from "./scoring-parts";
@@ -37,8 +36,6 @@ function TimeInputs() {
   const t = useTranslations("Scoring");
   const me = useWorkMe();
   const units = useOrgUnits();
-  const decimal = useDecimal();
-  const when = useWhen();
   const [chosenSeason, setChosenSeason] = useState<number | null>(null);
   const [department, setDepartment] = useState<number | null>(null);
   const season = chosenSeason ?? me.data?.current_season?.id ?? null;
@@ -58,14 +55,14 @@ function TimeInputs() {
   }
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6">
+    <PageShell>
       <ScoringHeader current="timeInputs" title={t("timeInputs.title")} description={t("timeInputs.intro")} />
-      <div className="flex flex-wrap items-end gap-4">
-        <div className="w-60">
+      <div className="flex flex-wrap items-end gap-3">
+        <div className="w-full sm:w-60">
           <SeasonSelect value={chosenSeason} onChange={setChosenSeason} />
         </div>
         {departments.length > 0 ? (
-          <div className="w-60">
+          <div className="w-full sm:w-60">
             <SelectField
               label={t("department")}
               value={department ?? ""}
@@ -81,74 +78,92 @@ function TimeInputs() {
           </div>
         ) : null}
       </div>
-      {!timeInputs.data ? (
-        <PanelPlaceholder lines={5} />
-      ) : (
-        <Card title={t("timeInputs.title")}>
-          {timeInputs.data.length === 0 ? (
-            <p className="text-sm text-muted">{t("timeInputs.empty")}</p>
-          ) : (
-            <TableFrame minWidth="64rem">
-              <thead>
-                <tr className="border-b border-line">
-                  <th className={th}>{t("timeInputs.deliverable")}</th>
-                  <th className={th}>{t("timeInputs.department")}</th>
-                  <th className={th}>{t("timeInputs.originalDeadline")}</th>
-                  <th className={th}>{t("timeInputs.effectiveDeadline")}</th>
-                  <th className={thEnd}>{t("timeInputs.reliefDays")}</th>
-                  <th className={th}>{t("timeInputs.firstSubmission")}</th>
-                  <th className={thEnd}>{t("timeInputs.delayRatio")}</th>
-                  <th className={thEnd}>{t("timeInputs.timeFactor")}</th>
-                  <th className={th}>{t("timeInputs.formulaVersion")}</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-line">
-                {timeInputs.data.map((row) => (
-                  <tr key={row.id} data-testid="time-input-row">
-                    <td className={td}>
-                      <Link
-                        href={`/work/deliverables/${row.deliverable}`}
-                        className="font-medium text-navy hover:underline"
-                      >
-                        <bdi>
-                          {row.deliverable_code
-                            ? `${row.deliverable_code} — ${row.deliverable_title}`
-                            : row.deliverable_title}
-                        </bdi>
-                      </Link>
-                      {row.snapshot != null ? (
-                        <span className="mt-0.5 block text-xs text-muted">
-                          {t("timeInputs.snapshotLinked", { id: row.snapshot })}
-                        </span>
-                      ) : null}
-                    </td>
-                    <td className={td}>
-                      <bdi>{row.department_name}</bdi>
-                    </td>
-                    <td className={td}>{when.date(row.original_deadline)}</td>
-                    <td className={td}>{when.date(row.effective_deadline)}</td>
-                    <td className={tdEnd}>{row.total_relief_days ?? 0}</td>
-                    <td className={td}>{when.dateTime(row.first_submission_at)}</td>
-                    <td className={tdEnd}>{decimal(row.delay_ratio, 4)}</td>
-                    <td className={tdEnd}>
-                      {row.time_factor != null ? (
-                        <Badge tone={Number(row.time_factor) >= 1 ? "success" : "warning"}>
-                          {decimal(row.time_factor, 3)}
-                        </Badge>
-                      ) : (
-                        "—"
-                      )}
-                    </td>
-                    <td className={td}>
-                      <bdi>{row.formula_version ?? "—"}</bdi>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </TableFrame>
-          )}
-        </Card>
-      )}
-    </div>
+      {!timeInputs.data ? <PanelPlaceholder lines={5} /> : <TimeInputsTable rows={timeInputs.data} />}
+    </PageShell>
+  );
+}
+
+function TimeInputsTable({ rows }: { rows: TimeInput[] }) {
+  const t = useTranslations("Scoring");
+  const decimal = useDecimal();
+  const when = useWhen();
+  const columns: Column<TimeInput>[] = [
+    {
+      key: "deliverable",
+      header: t("timeInputs.deliverable"),
+      cell: (row) => (
+        <span className="min-w-0">
+          <Link
+            href={`/work/deliverables/${row.deliverable}`}
+            className="font-semibold break-words text-navy hover:text-racing"
+          >
+            <bdi>
+              {row.deliverable_code ? `${row.deliverable_code} — ${row.deliverable_title}` : row.deliverable_title}
+            </bdi>
+          </Link>
+          <span className="mt-0.5 block text-xs text-muted">
+            <bdi>{row.department_name}</bdi>
+            {row.snapshot != null ? <> · {t("timeInputs.snapshotLinked", { id: row.snapshot })}</> : null}
+          </span>
+        </span>
+      ),
+    },
+    {
+      key: "original",
+      header: t("timeInputs.originalDeadline"),
+      className: "@3xl:whitespace-nowrap",
+      cell: (row) => when.date(row.original_deadline),
+    },
+    {
+      key: "relief",
+      header: t("timeInputs.reliefDays"),
+      numeric: true,
+      cell: (row) => row.total_relief_days ?? 0,
+    },
+    {
+      key: "effective",
+      header: t("timeInputs.effectiveDeadline"),
+      className: "@3xl:whitespace-nowrap",
+      cell: (row) => when.date(row.effective_deadline),
+    },
+    {
+      key: "submission",
+      header: t("timeInputs.firstSubmission"),
+      cell: (row) => when.dateTime(row.first_submission_at),
+    },
+    {
+      key: "ratio",
+      header: t("timeInputs.delayRatio"),
+      numeric: true,
+      cell: (row) => decimal(row.delay_ratio, 4),
+    },
+    {
+      key: "factor",
+      header: t("timeInputs.timeFactor"),
+      numeric: true,
+      cell: (row) =>
+        row.time_factor != null ? (
+          <Badge tone={Number(row.time_factor) >= 1 ? "success" : "warning"}>{decimal(row.time_factor, 3)}</Badge>
+        ) : (
+          "—"
+        ),
+    },
+    {
+      key: "formula",
+      header: t("timeInputs.formulaVersion"),
+      cell: (row) => <bdi>{row.formula_version ?? "—"}</bdi>,
+    },
+  ];
+  if (rows.length === 0) {
+    return <EmptyState icon={<Clock />} title={t("timeInputs.empty")} />;
+  }
+  return (
+    <DataTable
+      label={t("timeInputs.title")}
+      columns={columns}
+      rows={rows}
+      rowKey={(row) => row.id}
+      rowProps={() => ({ "data-testid": "time-input-row" })}
+    />
   );
 }
