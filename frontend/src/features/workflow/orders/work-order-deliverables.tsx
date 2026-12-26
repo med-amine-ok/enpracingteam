@@ -11,24 +11,25 @@ import { LoadError } from "@/components/ui/load-error";
 import { SelectField } from "@/components/ui/select-field";
 import { TextField } from "@/components/ui/text-field";
 import { useSubsystemsList, useSubsystemStepsConfig } from "@/features/subsystems/queries";
-import { Link } from "@/i18n/navigation";
 import { errorText } from "@/lib/error-text";
 import { cn } from "@/lib/utils";
 import { createDeliverable, setWeights, type Deliverable, type WorkOrderDetail } from "../api";
-import { DeliverableStates, ProgressMeter, ProposalBadge } from "../badges";
 import { refreshWorkflow, useDeliverables } from "../queries";
-import { MemberPicker, TextArea, isLocked, isProposal, proposalOutline, useDay } from "./shared";
+import { DeliverableRow } from "../rows";
+import { MemberPicker, TextArea, isLocked, proposalOutline } from "./shared";
 
 /** The Work Order's Deliverables, the Head's point allocation and the way to add (or propose) one. */
 export function WorkOrderDeliverables({ order }: { order: WorkOrderDetail }) {
   const t = useTranslations("WorkOrders");
   // Every Deliverable of the Work Order, with the proposals the viewer may see (theirs; all of them for the Head).
   const deliverables = useDeliverables({ work_order: order.id, proposals: "include" });
+  const shareNote = useShareNote();
   const [adding, setAdding] = useState(false);
   const mode = order.rights.plan ? "official" : order.rights.propose_deliverable ? "proposal" : null;
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <Card
+        flush
         title={t("tab.deliverables")}
         action={
           mode && !adding ? (
@@ -40,15 +41,17 @@ export function WorkOrderDeliverables({ order }: { order: WorkOrderDetail }) {
         }
       >
         {deliverables.error ? (
-          <LoadError error={deliverables.error} />
+          <LoadError error={deliverables.error} className="m-4" />
         ) : !deliverables.data ? (
-          <LinesPlaceholder lines={3} />
+          <div className="p-4 sm:p-5">
+            <LinesPlaceholder lines={3} />
+          </div>
         ) : deliverables.data.length === 0 ? (
-          <p className="text-sm text-muted">{t("noDeliverables")}</p>
+          <p className="p-4 text-sm text-muted sm:p-5">{t("noDeliverables")}</p>
         ) : (
-          <ul className="space-y-2">
+          <ul className="divide-y divide-line">
             {deliverables.data.map((item) => (
-              <DeliverableRow key={item.id} item={item} />
+              <DeliverableRow key={item.id} item={item} withOrder={false} note={shareNote(item)} />
             ))}
           </ul>
         )}
@@ -59,53 +62,21 @@ export function WorkOrderDeliverables({ order }: { order: WorkOrderDetail }) {
   );
 }
 
-function DeliverableRow({ item }: { item: Deliverable }) {
+/** The weight and the points of a Deliverable, which come only to the Head (guide §2.1). */
+function useShareNote() {
   const t = useTranslations("WorkOrders");
-  const day = useDay();
   const format = useFormatter();
   const decimal = (value: string, digits: number) =>
     format.number(Number(value), { maximumFractionDigits: digits, numberingSystem: "latn" });
-  const deadline = item.effective_deadline ?? item.original_deadline;
-  return (
-    <li
-      className={cn(
-        "flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-line px-4 py-3",
-        isProposal(item.proposal_status) && cn("border-transparent", proposalOutline),
-      )}
-    >
-      <div className="min-w-48 flex-1 space-y-1">
-        <Link href={`/work/deliverables/${item.id}`} className="font-medium text-ink hover:text-racing">
-          {item.code ? (
-            <span className="me-2 font-mono text-xs text-muted" dir="ltr">
-              {item.code}
-            </span>
-          ) : null}
-          <bdi dir="auto">{item.title}</bdi>
-        </Link>
-        <div className="flex flex-wrap items-center gap-1.5">
-          <ProposalBadge status={item.proposal_status || null} />
-          {!isProposal(item.proposal_status) && item.status ? (
-            <DeliverableStates
-              status={item.status}
-              depState={item.dep_state ?? "no_blocking_dependencies"}
-              executionState={item.execution_state ?? "normal"}
-            />
-          ) : null}
-        </div>
-      </div>
-      <ProgressMeter value={item.progress} label={t("progressOf", { title: item.title })} className="w-40" />
-      <span className="text-xs text-muted tabular-nums">
-        {deadline ? t("deadlineOn", { date: day(deadline) }) : t("noDeadline")}
-      </span>
-      {/* Weight and points come only to the Head (guide §2.1). */}
-      {item.weight != null ? (
-        <span className="text-xs text-muted tabular-nums">
-          {t("weightValue", { weight: decimal(item.weight, 3) })}
-          {item.allocated_points != null ? ` · ${t("pointsValue", { points: decimal(item.allocated_points, 2) })}` : ""}
-        </span>
-      ) : null}
-    </li>
-  );
+  return (item: Deliverable) => {
+    if (item.weight == null) {
+      return undefined;
+    }
+    const weight = t("weightValue", { weight: decimal(item.weight, 3) });
+    return item.allocated_points != null
+      ? `${weight} · ${t("pointsValue", { points: decimal(item.allocated_points, 2) })}`
+      : weight;
+  };
 }
 
 const WEIGHT = /^\d{1,3}([.,]\d{1,3})?$/;
@@ -207,7 +178,7 @@ export function WeightEditor({ order }: { order: WorkOrderDetail }) {
           ) : null}
           <table className="w-full text-sm">
             <thead>
-              <tr className="text-2xs font-semibold tracking-widest text-muted uppercase">
+              <tr className="text-xs font-semibold text-muted">
                 <th className="py-2 text-start">{t("deliverable")}</th>
                 <th className="w-32 py-2 text-end">{t("weight")}</th>
                 <th className="w-32 py-2 text-end">{t("allocatedPoints")}</th>
@@ -233,7 +204,7 @@ export function WeightEditor({ order }: { order: WorkOrderDetail }) {
                       aria-invalid={thousandths(weights[line.id] ?? "") === null || undefined}
                       value={weights[line.id] ?? ""}
                       onChange={(event) => setEdits({ ...edits, [line.id]: event.target.value })}
-                      className="h-9 w-24 rounded-lg border border-line bg-surface px-2 text-end text-sm tabular-nums aria-invalid:border-racing"
+                      className="h-9 w-24 rounded-md border border-line bg-surface px-2 text-end text-sm tabular-nums aria-invalid:border-racing"
                     />
                     <span className="ms-1 text-muted">%</span>
                   </td>

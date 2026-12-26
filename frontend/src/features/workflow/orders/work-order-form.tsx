@@ -8,6 +8,7 @@ import { Alert } from "@/components/ui/alert";
 import { BackLink } from "@/components/ui/back-link";
 import { Button } from "@/components/ui/button";
 import { Card, LinesPlaceholder } from "@/components/ui/card";
+import { PageShell } from "@/components/ui/page-shell";
 import { SelectField } from "@/components/ui/select-field";
 import { TextField } from "@/components/ui/text-field";
 import { useMembers } from "@/features/members/use-members";
@@ -236,10 +237,10 @@ export function NewWorkOrder() {
   }
 
   return (
-    <div className="space-y-6">
+    <PageShell>
       <BackLink href="/work/orders">{t("backToList")}</BackLink>
       <WorkflowHeader current="workOrders" title={t("newTitle")} description={t("newIntro")} />
-      <Card className="mx-auto max-w-3xl">
+      <Card className="max-w-3xl">
         <form onSubmit={submit} className="space-y-5">
           {save.isError ? <Alert tone="error">{errorText(save.error, tErrors)}</Alert> : null}
           <div className="grid gap-4 sm:grid-cols-2">
@@ -303,7 +304,7 @@ export function NewWorkOrder() {
           </div>
         </form>
       </Card>
-    </div>
+    </PageShell>
   );
 }
 

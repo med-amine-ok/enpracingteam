@@ -18,18 +18,19 @@ import type {
 
 const WORK_ORDER_TONES: Record<WorkOrderStatus, BadgeTone> = {
   draft: "neutral",
-  active: "success",
+  active: "info",
   in_progress: "info",
-  completed: "strong",
+  completed: "success",
   cancelled: "neutral",
 };
 
+// Red is for what is late or blocked: a revision asked for is something to look at.
 const DELIVERABLE_TONES: Record<DeliverableStatus, BadgeTone> = {
   draft: "neutral",
   ready: "info",
   in_progress: "info",
-  submitted: "warning",
-  revision_requested: "danger",
+  submitted: "info",
+  revision_requested: "warning",
   validated: "success",
   cancelled: "neutral",
 };

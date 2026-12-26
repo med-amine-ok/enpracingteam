@@ -5,24 +5,16 @@ import { useFormatter, useTranslations } from "next-intl";
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { normalizeText } from "@/features/members/search";
 import { useMembers, useOrgUnits } from "@/features/members/use-members";
-import { cn } from "@/lib/utils";
 import type { Member, WorkOrderStatus } from "../api";
+import { TextArea, labelClass } from "../fields";
+import { isProposal, proposalOutline } from "../rows";
+import { Fact } from "../summary-card";
 
-export const textareaClass =
-  "w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink shadow-xs focus:border-navy focus:ring-3 focus:ring-navy/10 focus:outline-none disabled:opacity-60";
-
-const labelClass = "block text-xs font-semibold tracking-widest text-muted uppercase";
+export { Fact, TextArea, isProposal, proposalOutline };
 
 /** Once it is no longer a draft, a change of its budget or weights needs a reason (spec §7.2). */
 export function isLocked(status: WorkOrderStatus | undefined) {
   return !!status && status !== "draft";
-}
-
-/** The proposal look (guide §11.2): never shown like official work. */
-export const proposalOutline = "outline-2 -outline-offset-2 outline-dashed outline-warning/60";
-
-export function isProposal(status: string | null | undefined) {
-  return !!status && status !== "approved";
 }
 
 export function memberName(member: Pick<Member, "first_name" | "last_name"> | null | undefined) {
@@ -40,45 +32,6 @@ export function useDay() {
           numberingSystem: "latn",
         })
       : "";
-}
-
-/** A labelled text area; the text is the member's own, in whatever direction they wrote it. */
-export function TextArea({
-  label,
-  value,
-  onChange,
-  rows = 3,
-  required,
-  hint,
-  disabled,
-}: {
-  label: string;
-  value: string;
-  onChange: (value: string) => void;
-  rows?: number;
-  required?: boolean;
-  hint?: string;
-  disabled?: boolean;
-}) {
-  const id = useId();
-  return (
-    <div className="space-y-1.5">
-      <label htmlFor={id} className={labelClass}>
-        {label}
-      </label>
-      <textarea
-        id={id}
-        dir="auto"
-        rows={rows}
-        required={required}
-        disabled={disabled}
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        className={textareaClass}
-      />
-      {hint ? <p className="text-xs text-muted">{hint}</p> : null}
-    </div>
-  );
 }
 
 /** The units a Work Order may belong to: the departments and poles (not the board nor the team itself). */
@@ -128,14 +81,15 @@ export function MemberPicker({
         placeholder={t("memberSearch")}
         value={query}
         onChange={(event) => setQuery(event.target.value)}
-        className="h-9 w-full rounded-lg border border-line bg-surface px-3 text-sm text-ink shadow-xs focus:border-navy focus:outline-none"
+        className="h-10 w-full rounded-md border border-line bg-surface px-3 text-sm text-ink shadow-xs transition placeholder:text-muted/70 focus:border-navy focus:ring-3 focus:ring-navy/10 focus:outline-none"
       />
-      <ul className="max-h-48 space-y-1 overflow-y-auto rounded-lg border border-line p-2" aria-labelledby={groupId}>
+      <ul className="max-h-48 space-y-1 overflow-y-auto rounded-md border border-line p-2" aria-labelledby={groupId}>
         {shown.map((member) => (
           <li key={member.id}>
             <label className="flex items-center gap-2 text-sm text-ink">
               <input
                 type="checkbox"
+                className="size-4 accent-navy"
                 checked={value.includes(member.id)}
                 onChange={(event) =>
                   onChange(
@@ -171,16 +125,16 @@ export function Modal({ title, onClose, children }: { title: string; onClose: ()
     return () => document.removeEventListener("keydown", onKey);
   }, [onClose]);
   return (
-    <div className="fixed inset-0 z-50 grid place-items-center bg-navy/40 p-4">
+    <div className="fixed inset-0 z-50 grid place-items-center bg-navy-950/60 p-4">
       <div
         ref={box}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className="max-h-[90vh] w-full max-w-lg space-y-4 overflow-y-auto rounded-lg bg-surface p-5 shadow-card"
+        className="max-h-[90vh] w-full max-w-lg space-y-4 overflow-y-auto rounded-lg bg-surface p-5 shadow-card sm:p-6"
       >
         <div className="flex items-start justify-between gap-3">
-          <h2 id={titleId} className="font-display text-lg font-bold tracking-wide text-navy uppercase">
+          <h2 id={titleId} className="heading text-xl leading-tight font-bold tracking-wide text-navy">
             {title}
           </h2>
           <button
@@ -195,16 +149,6 @@ export function Modal({ title, onClose, children }: { title: string; onClose: ()
         </div>
         {children}
       </div>
-    </div>
-  );
-}
-
-/** A small label and its value, in the summary grids. */
-export function Fact({ label, children, className }: { label: string; children: ReactNode; className?: string }) {
-  return (
-    <div className={cn("space-y-1", className)}>
-      <dt className="text-2xs font-semibold tracking-widest text-muted uppercase">{label}</dt>
-      <dd className="text-sm text-ink">{children}</dd>
     </div>
   );
 }

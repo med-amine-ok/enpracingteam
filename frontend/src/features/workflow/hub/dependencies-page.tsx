@@ -8,7 +8,9 @@ import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, LinesPlaceholder } from "@/components/ui/card";
+import { FilterBar } from "@/components/ui/filter-bar";
 import { LoadError } from "@/components/ui/load-error";
+import { PageShell } from "@/components/ui/page-shell";
 import { Segmented } from "@/components/ui/segmented";
 import { SelectField } from "@/components/ui/select-field";
 import { useOrgUnits } from "@/features/members/use-members";
@@ -24,6 +26,7 @@ import {
 } from "../api";
 import { DeliverableStatusBadge } from "../badges";
 import { refreshWorkflow, useDependencies, workflowKeys } from "../queries";
+import { DepartmentName, codeAndTitle } from "../rows";
 import { WorkflowHeader } from "../workflow-header";
 import { ActionPanel, Detail, Empty, TextArea, personName, useDates } from "./parts";
 
@@ -53,6 +56,7 @@ export function useDepartments() {
 /** The dependency links between Deliverables (front guide §9), and the proposals the viewer may decide. */
 export function DependenciesPage() {
   const t = useTranslations("WorkHub");
+  const tWorkflow = useTranslations("Workflow");
   const departments = useDepartments();
   const [state, setState] = useState<StateFilter>("all");
   const [department, setDepartment] = useState("");
@@ -67,61 +71,68 @@ export function DependenciesPage() {
   const names = useMemo(() => new Map(departments.map((unit) => [unit.id, unit.name])), [departments]);
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6">
+    <PageShell>
       <WorkflowHeader current="dependencies" description={t("dependencies.intro")} />
       <ProposalsToDecide />
-      <Card title={t("dependencies.links")}>
-        <div className="mb-5 flex flex-wrap items-end gap-4">
-          <Segmented
-            label={t("dependencies.stateFilter")}
-            value={state}
-            onChange={setState}
-            options={[
-              { value: "all", label: t("all") },
-              { value: "waiting", label: t("dependencies.waiting") },
-              { value: "released", label: t("dependencies.released") },
-            ]}
-          />
-          <div className="w-56">
-            <SelectField
-              label={t("department")}
-              value={department}
-              onChange={(event) => setDepartment(event.target.value)}
-            >
-              <option value="">{t("allDepartments")}</option>
-              {departments.map((unit) => (
-                <option key={unit.id} value={unit.id}>
-                  {unit.name}
-                </option>
-              ))}
-            </SelectField>
-          </div>
-          <label htmlFor={cancelledId} className="flex h-11 items-center gap-2 text-sm text-ink">
-            <input
-              id={cancelledId}
-              type="checkbox"
-              checked={cancelled}
-              onChange={(event) => setCancelled(event.target.checked)}
-              className="size-4 accent-navy"
-            />
-            {t("dependencies.includeCancelled")}
-          </label>
+      <FilterBar
+        label={tWorkflow("filters")}
+        active={Number(state !== "all") + Number(!!department) + Number(cancelled)}
+      >
+        <Segmented
+          label={t("dependencies.stateFilter")}
+          value={state}
+          onChange={setState}
+          options={[
+            { value: "all", label: t("all") },
+            { value: "waiting", label: t("dependencies.waiting") },
+            { value: "released", label: t("dependencies.released") },
+          ]}
+        />
+        <div className="w-56">
+          <SelectField
+            label={t("department")}
+            value={department}
+            onChange={(event) => setDepartment(event.target.value)}
+          >
+            <option value="">{t("allDepartments")}</option>
+            {departments.map((unit) => (
+              <option key={unit.id} value={unit.id}>
+                {unit.name}
+              </option>
+            ))}
+          </SelectField>
         </div>
+        <label htmlFor={cancelledId} className="flex h-11 items-center gap-2 text-sm text-ink">
+          <input
+            id={cancelledId}
+            type="checkbox"
+            checked={cancelled}
+            onChange={(event) => setCancelled(event.target.checked)}
+            className="size-4 accent-navy"
+          />
+          {t("dependencies.includeCancelled")}
+        </label>
+      </FilterBar>
+      <Card flush title={t("dependencies.links")}>
         {links.isError ? (
-          <LoadError error={links.error} />
+          <div className="p-4 sm:p-5">
+            <LoadError error={links.error} />
+          </div>
         ) : !links.data ? (
-          <LinesPlaceholder lines={4} />
+          <div className="p-4 sm:p-5">
+            <LinesPlaceholder lines={4} />
+          </div>
         ) : links.data.length === 0 ? (
-          <Empty>{t("dependencies.empty")}</Empty>
+          <Empty inset>{t("dependencies.empty")}</Empty>
         ) : (
-          <ul className="space-y-4">
+          <ul className="divide-y divide-line">
             {links.data.map((link) => (
               <LinkCard key={link.id} link={link} departments={names} />
             ))}
           </ul>
         )}
       </Card>
-    </div>
+    </PageShell>
   );
 }
 
@@ -139,7 +150,7 @@ function Ends({
   return (
     <div className="grid items-center gap-3 sm:grid-cols-[1fr_auto_1fr]">
       <End end={prerequisite} label={t("dependencies.prerequisite")} departments={departments} />
-      <ArrowRight className="mx-auto size-5 text-muted rtl:rotate-180" aria-hidden="true" />
+      <ArrowRight className="mx-auto size-5 text-muted max-sm:rotate-90 sm:rtl:rotate-180" aria-hidden="true" />
       <End end={dependent} label={t("dependencies.dependent")} departments={departments} />
     </div>
   );
@@ -148,15 +159,19 @@ function Ends({
 function End({ end, label, departments }: { end: LinkEnd; label: string; departments: Map<number, string> }) {
   const department = departments.get(end.work_order.department);
   return (
-    <div className="min-w-0 space-y-1 rounded-lg border border-line bg-canvas p-3">
-      <p className="text-2xs font-bold tracking-widest text-muted uppercase">{label}</p>
-      <Link href={`/work/deliverables/${end.id}`} dir="auto" className="block font-semibold text-ink hover:text-racing">
-        {[end.code, end.title].filter(Boolean).join(" · ")}
+    <div className="min-w-0 space-y-1 rounded-md border border-line bg-canvas px-4 py-3">
+      <p className="eyebrow">{label}</p>
+      <Link
+        href={`/work/deliverables/${end.id}`}
+        dir="auto"
+        className="block text-sm font-semibold text-navy hover:text-racing"
+      >
+        {codeAndTitle(end)}
       </Link>
       <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
         {end.status ? <DeliverableStatusBadge status={end.status} /> : null}
         {end.work_order.code ? <span dir="auto">{end.work_order.code}</span> : null}
-        {department ? <span dir="auto">{department}</span> : null}
+        {department ? <DepartmentName id={end.work_order.department} name={department} /> : null}
       </div>
     </div>
   );
@@ -203,7 +218,7 @@ function LinkCard({ link, departments }: { link: DependencyLink; departments: Ma
   };
 
   return (
-    <li className="space-y-3 rounded-lg border border-line p-4">
+    <li className="space-y-4 p-4 sm:p-5">
       <div className="flex flex-wrap items-center gap-1.5">
         <Badge tone="info">{tWorkflow(`dependencyType.${link.link_type}`)}</Badge>
         <Badge tone={STATE_TONES[link.state]}>{tWorkflow(`linkState.${link.state}`)}</Badge>
@@ -213,7 +228,7 @@ function LinkCard({ link, departments }: { link: DependencyLink; departments: Ma
         {link.manually_released ? <Badge tone="strong">{t("dependencies.manuallyReleased")}</Badge> : null}
       </div>
       <Ends prerequisite={link.prerequisite} dependent={link.dependent} departments={departments} />
-      <dl className="grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-3">
+      <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
         <Detail label={t("dependencies.condition")}>{conditionText}</Detail>
         <Detail label={t("dependencies.created")}>
           {t("byOn", { name: personName(link.created_by) || tWorkflow("system"), date: moment(link.created_at) })}
@@ -309,8 +324,8 @@ function ProposalsToDecide() {
     return null;
   }
   return (
-    <Card title={t("dependencies.proposals")} description={t("dependencies.proposalsIntro")}>
-      <ul className="space-y-4">
+    <Card flush title={t("dependencies.proposals")} description={t("dependencies.proposalsIntro")}>
+      <ul className="space-y-3 p-4">
         {toDecide.map((proposal) => (
           <ProposalCard key={proposal.id} proposal={proposal} departments={names} />
         ))}
@@ -340,7 +355,7 @@ function ProposalCard({ proposal, departments }: { proposal: DependencyProposal;
     setMode(next);
   };
   return (
-    <li className="space-y-3 rounded-lg border border-dashed border-line p-4">
+    <li className="space-y-4 rounded-md border border-dashed border-warning/60 p-4">
       <div className="flex flex-wrap items-center gap-1.5">
         <Badge tone="warning">{tWorkflow("proposal")}</Badge>
         {proposal.proposed_link_type ? (
@@ -355,7 +370,7 @@ function ProposalCard({ proposal, departments }: { proposal: DependencyProposal;
         dependent={proposal.proposed_dependent}
         departments={departments}
       />
-      <dl className="grid gap-3 text-sm sm:grid-cols-2">
+      <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
         <Detail label={t("dependencies.proposedBy")}>
           {t("byOn", { name: personName(proposal.proposed_by), date: moment(proposal.created_at) })}
         </Detail>

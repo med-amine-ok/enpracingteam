@@ -6,7 +6,6 @@ import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { ProgressMeter } from "../badges";
 import { updateDeliverableProgress, type DeliverableDetail } from "../api";
 import { MutationError, TextArea, useDates, useWorkMutation } from "./shared";
 
@@ -46,9 +45,9 @@ export function ProgressSlider({ deliverable }: { deliverable: DeliverableDetail
   return (
     <Card title={t("progressTitle")} description={t("progressIntro")}>
       <div className="space-y-4">
-        <div className="space-y-1">
+        <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
           <p
-            className="font-display text-4xl leading-none font-bold text-navy tabular-nums"
+            className="font-display text-3xl leading-none font-bold text-navy tabular-nums"
             data-testid="saved-progress"
           >
             {saved} %
@@ -59,18 +58,14 @@ export function ProgressSlider({ deliverable }: { deliverable: DeliverableDetail
               : t("progressNeverUpdated")}
           </p>
         </div>
-        <ProgressMeter value={saved} label={t("progressTitle")} className="w-full" />
         {editable ? (
-          <form onSubmit={submit} className="space-y-4 rounded-lg border border-line bg-canvas p-4" noValidate>
+          <form onSubmit={submit} className="space-y-4 rounded-md border border-line bg-canvas p-4" noValidate>
             <div className="space-y-1.5">
-              <label
-                htmlFor={id}
-                className="flex items-center justify-between gap-2 text-2xs font-semibold tracking-widest text-muted uppercase"
-              >
+              <label htmlFor={id} className="flex items-center justify-between gap-2 text-sm font-semibold text-ink">
                 {t("progressLabel")}
                 <span className="flex items-center gap-2">
                   {dirty ? <Badge tone="warning">{t("unsaved")}</Badge> : null}
-                  <span className="font-display text-sm text-racing tabular-nums">{value} %</span>
+                  <span className="font-display text-lg leading-none font-bold text-navy tabular-nums">{value} %</span>
                 </span>
               </label>
               <input

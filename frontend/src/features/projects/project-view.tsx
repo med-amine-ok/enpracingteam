@@ -464,14 +464,12 @@ function ProjectWork({ project }: { project: ProjectDetail }) {
         <Alert tone="error">{errorText(overview.error, tErrors)}</Alert>
       ) : !overview.data ? (
         <LinesPlaceholder lines={4} />
-      ) : (
+      ) : overview.data.work_orders.length === 0 ? (
         <Card>
-          {overview.data.work_orders.length === 0 ? (
-            <p className="text-sm text-muted">{t("noWorkOrders")}</p>
-          ) : (
-            <WorkOrdersTable orders={overview.data.work_orders} withBudget={false} />
-          )}
+          <p className="text-sm text-muted">{t("noWorkOrders")}</p>
         </Card>
+      ) : (
+        <WorkOrdersTable orders={overview.data.work_orders} withBudget={false} />
       )}
     </div>
   );

@@ -385,6 +385,13 @@ describe("the review form", () => {
     expect(body).not.toHaveProperty("raw_quality");
   }, 15_000);
 
+  it("comes after what was sent, so that the evidence is read before deciding", async () => {
+    show(detail({ status: "submitted", submissions: [submission(21, 1)] }, { review: true }));
+    const evidence = await screen.findByRole("link", { name: /CAO/ });
+    const decision = screen.getByText("Décision");
+    expect(evidence.compareDocumentPosition(decision) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it("shows no review form to a member", async () => {
     show(detail({ status: "submitted", submissions: [submission(21, 1)] }, { review: false }));
     await screen.findByText(/en attente de la revue/);

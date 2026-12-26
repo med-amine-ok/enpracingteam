@@ -2468,6 +2468,7 @@
     "cancel": "Annuler"
   },
   "Workflow": {
+    "filters": "Filtres",
     "title": "Travaux",
     "subtitle": "Ordres de travail, livrables et jalons : quoi faire, pour quand, et ce qui bloque.",
     "tabsLabel": "Pages du module Travaux",
@@ -3464,19 +3465,14 @@
         "waiting": "En attente d’un prérequis",
         "revision": "Révisions demandées",
         "blockers": "Blocages ouverts",
-        "validated": "Livrables validés",
-        "myWork": "Mon travail"
+        "validated": "Livrables validés"
       },
       "today": "Mon travail du jour",
-      "todayIntro": "Vos livrables ouverts, par échéance.",
       "todayEmpty": "Aucun livrable ouvert ne vous est affecté.",
-      "deadline": "Échéance : {date}",
-      "noDeadline": "Pas d’échéance",
       "upcoming": "Échéances à venir",
       "upcomingEmpty": "Aucune échéance à venir.",
       "recent": "Activité récente",
       "recentEmpty": "Aucune activité récente sur votre travail.",
-      "quick": "Actions rapides",
       "proposeOrder": "Proposer un ordre de travail",
       "reportBlocker": "Signaler un blocage",
       "openMyWork": "Ouvrir mon travail",
@@ -3598,6 +3594,7 @@
       "knownSinceConfirm": "Connu depuis (à confirmer ou corriger)"
     },
     "reports": {
+      "figures": "Chiffres de la saison",
       "intro": "L’avancement opérationnel par saison, projet, département et ordre de travail.",
       "season": "Saison",
       "noSeason": "Aucune saison.",

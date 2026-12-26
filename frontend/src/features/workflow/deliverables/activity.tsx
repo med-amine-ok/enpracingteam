@@ -39,7 +39,11 @@ export function ActivityTimeline({ deliverable }: { deliverable: number }) {
       {activity.isError ? <LoadError error={activity.error} /> : null}
       {activity.data && activity.data.length === 0 ? <p className="text-sm text-muted">{t("activityNone")}</p> : null}
       {activity.data && activity.data.length > 0 ? (
-        <ol className="space-y-3 border-s-2 border-line ps-3">
+        <ol
+          className="max-h-96 space-y-3 overflow-y-auto border-s-2 border-line ps-3"
+          tabIndex={0}
+          aria-label={t("activityTitle")}
+        >
           {activity.data.map((row) => (
             <ActivityRow key={row.id} row={row} />
           ))}

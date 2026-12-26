@@ -48,7 +48,7 @@ const STATE_TONES = {
 function DependencyRow({ link }: { link: DependencyLink }) {
   const tFlow = useTranslations("Workflow");
   const end = (item: DependencyLink["prerequisite"]) => (
-    <Link href={`/work/deliverables/${item.id}`} className="font-medium text-ink hover:text-racing">
+    <Link href={`/work/deliverables/${item.id}`} className="font-semibold text-navy hover:text-racing">
       {item.code ? (
         <span className="me-1.5 font-mono text-xs text-muted" dir="ltr">
           {item.code}
@@ -58,7 +58,7 @@ function DependencyRow({ link }: { link: DependencyLink }) {
     </Link>
   );
   return (
-    <li className="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-lg border border-line px-4 py-3 text-sm">
+    <li className="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-md border border-line px-4 py-3 text-sm">
       {end(link.prerequisite)}
       <ArrowRight className="size-4 text-muted rtl:rotate-180" aria-hidden="true" />
       {end(link.dependent)}
@@ -81,7 +81,7 @@ export function WorkOrderActivity({ order }: { order: WorkOrderDetail }) {
   const activity = useWorkOrderActivity(order.id);
   const history = useWorkOrderHistory(order.id);
   return (
-    <div className="space-y-6">
+    <div className="grid items-start gap-5 lg:grid-cols-2">
       <Card title={t("statusHistory")}>
         {history.error ? (
           <LoadError error={history.error} />
@@ -127,7 +127,10 @@ export function WorkOrderActivity({ order }: { order: WorkOrderDetail }) {
           <ol className="space-y-3 border-s border-line ps-4">
             {activity.data.map((event) => (
               <li key={event.id} className="relative space-y-0.5 text-sm">
-                <span className="absolute -start-[1.3rem] top-1.5 size-2 rounded-full bg-racing" aria-hidden="true" />
+                <span
+                  className="absolute -start-[1.3rem] top-1.5 size-2 rounded-full bg-steel-dim"
+                  aria-hidden="true"
+                />
                 <p className="text-ink">
                   {t("activityLine", {
                     actor: memberName(event.actor) || tFlow("system"),

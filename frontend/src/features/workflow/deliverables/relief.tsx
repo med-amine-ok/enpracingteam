@@ -207,7 +207,7 @@ function ClaimItem({ deliverable, claim }: { deliverable: DeliverableDetail; cla
     setMode(next);
   }
   return (
-    <li className="space-y-3 rounded-lg border border-line p-3">
+    <li className="space-y-3 rounded-md border border-line p-3">
       <div className="flex flex-wrap items-center gap-2">
         <ReliefStatusBadge status={claim.status} />
         {source ? (

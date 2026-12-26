@@ -8,11 +8,9 @@ import { Button } from "@/components/ui/button";
 import { errorText } from "@/lib/error-text";
 import { cn } from "@/lib/utils";
 import { searchWork, type Deliverable, type Member } from "../api";
+import { TextArea, labelClass } from "../fields";
 
-export const textareaClass =
-  "w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink shadow-xs focus:border-navy focus:ring-3 focus:ring-navy/10 focus:outline-none disabled:opacity-60";
-
-export const labelClass = "block text-xs font-semibold tracking-widest text-muted uppercase";
+export { TextArea, labelClass };
 
 /** "Lina Demo", or an empty string for nobody. */
 export function personName(member: Member | null | undefined) {
@@ -43,48 +41,12 @@ export function useDates() {
   };
 }
 
-/** A labelled text area. */
-export function TextArea({
-  label,
-  value,
-  onChange,
-  required,
-  rows = 2,
-  disabled,
-}: {
-  label: string;
-  value: string;
-  onChange: (value: string) => void;
-  required?: boolean;
-  rows?: number;
-  disabled?: boolean;
-}) {
-  const id = useId();
-  return (
-    <div className="space-y-1.5">
-      <label htmlFor={id} className={labelClass}>
-        {label}
-      </label>
-      <textarea
-        id={id}
-        dir="auto"
-        rows={rows}
-        required={required}
-        disabled={disabled}
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        className={textareaClass}
-      />
-    </div>
-  );
-}
-
 /** A term and its value in a <dl>. */
 export function Detail({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="space-y-0.5">
       <dt className="text-xs text-muted">{label}</dt>
-      <dd dir="auto" className="text-ink">
+      <dd dir="auto" className="text-sm font-medium break-words text-ink">
         {children}
       </dd>
     </div>
@@ -121,7 +83,7 @@ export function ActionPanel({
   }
   return (
     <form onSubmit={submit} className="space-y-3 rounded-lg border border-line bg-canvas p-4" aria-label={title}>
-      <p className="text-sm font-semibold text-navy">{title}</p>
+      <p className="heading text-base leading-tight font-bold tracking-wide text-navy">{title}</p>
       {children}
       {error ? <Alert tone="error">{errorText(error, tErrors)}</Alert> : null}
       <div className="flex flex-wrap gap-2">
@@ -211,7 +173,7 @@ export function WorkTargetPicker({
         value={words}
         placeholder={t("blockers.targetPlaceholder")}
         onChange={(event) => setWords(event.target.value)}
-        className="h-11 w-full rounded-lg border border-line bg-surface px-3 text-sm text-ink shadow-xs focus:border-navy focus:ring-3 focus:ring-navy/10 focus:outline-none"
+        className="h-11 w-full rounded-md border border-line bg-surface px-3 text-sm text-ink shadow-xs transition placeholder:text-muted/70 focus:border-navy focus:ring-3 focus:ring-navy/10 focus:outline-none"
       />
       {words.trim().length >= 2 && search.data && options.length === 0 ? (
         <p className="text-xs text-muted">{t("search.empty")}</p>
@@ -223,7 +185,7 @@ export function WorkTargetPicker({
               <button
                 type="button"
                 onClick={() => onChange(option)}
-                className={cn("flex w-full items-center gap-2 px-3 py-2 text-start text-sm hover:bg-canvas")}
+                className="flex w-full items-center gap-2 px-3 py-2 text-start text-sm hover:bg-canvas"
               >
                 <span className="text-xs text-muted">{tWorkflow(`entity.${option.kind}`)}</span>
                 <span dir="auto" className="text-ink">
@@ -238,7 +200,7 @@ export function WorkTargetPicker({
   );
 }
 
-/** "Nothing to show" in a section. */
-export function Empty({ children }: { children: ReactNode }) {
-  return <p className="text-sm text-muted">{children}</p>;
+/** "Nothing to show" in a section. `inset`: in a card whose list runs from edge to edge. */
+export function Empty({ inset, children }: { inset?: boolean; children: ReactNode }) {
+  return <p className={cn("text-sm text-muted", inset && "p-4 sm:p-5")}>{children}</p>;
 }

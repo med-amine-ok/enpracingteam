@@ -19,7 +19,16 @@ import {
   type DeliverableDetail,
 } from "../api";
 import { useAssignmentHistory } from "../queries";
-import { ConfirmDialog, MutationError, Panel, PanelButtons, TextArea, memberName, useDates, useWorkMutation } from "./shared";
+import {
+  ConfirmDialog,
+  MutationError,
+  Panel,
+  PanelButtons,
+  TextArea,
+  memberName,
+  useDates,
+  useWorkMutation,
+} from "./shared";
 
 const ROLES: AssignmentRole[] = ["member", "lead"];
 
@@ -58,12 +67,7 @@ export function Assignments({ deliverable }: { deliverable: DeliverableDetail })
           ))}
         </ul>
         <div className="pt-1">
-          <Button
-            variant="ghost"
-            size="sm"
-            aria-expanded={showHistory}
-            onClick={() => setShowHistory((open) => !open)}
-          >
+          <Button variant="ghost" size="sm" aria-expanded={showHistory} onClick={() => setShowHistory((open) => !open)}>
             <History className="size-4" aria-hidden="true" />
             {showHistory ? t("hideAssignmentHistory") : t("assignmentHistory")}
           </Button>

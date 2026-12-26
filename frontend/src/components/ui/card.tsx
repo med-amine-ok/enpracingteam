@@ -19,26 +19,24 @@ export function Card({ title, description, action, badge, flush, className, chil
     <section
       className={cn(
         "rounded-lg border border-line bg-surface shadow-card",
-        flush ? "overflow-hidden" : "p-5 sm:p-6",
+        flush ? "overflow-hidden" : "p-4 sm:p-5",
         className,
       )}
     >
       {title ? (
-        <header
-          className={cn(
-            "flex justify-between gap-3",
-            flush ? "min-h-12 flex-wrap items-center border-b border-line px-4 py-2.5 sm:px-5" : "mb-4 items-start",
-          )}
-        >
-          <div className={cn(badge ? "flex flex-wrap items-center gap-x-3 gap-y-1" : "space-y-1")}>
-            <h2 className="heading flex items-center gap-2.5 text-lg leading-tight font-bold tracking-wide text-navy">
-              <span className="heading-mark" aria-hidden="true" />
-              {title}
-            </h2>
-            {badge}
-            {description ? <p className="text-sm text-muted">{description}</p> : null}
+        <header className={cn(flush ? "border-b border-line px-4 py-2.5 sm:px-5" : "mb-4")}>
+          {/* A long button goes under a short title, rather than being folded beside it. */}
+          <div className={cn("flex flex-wrap items-center justify-between gap-x-3 gap-y-2", flush && "min-h-7")}>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <h2 className="heading flex items-center gap-2.5 text-lg leading-tight font-bold tracking-wide text-navy">
+                <span className="heading-mark" aria-hidden="true" />
+                {title}
+              </h2>
+              {badge}
+            </div>
+            {action}
           </div>
-          {action}
+          {description ? <p className="mt-1 text-sm text-muted">{description}</p> : null}
         </header>
       ) : null}
       {children}

@@ -82,6 +82,22 @@ describe("DataTable", () => {
     expect(quantity).toHaveAttribute("data-label", "Quantité");
     expect(open).not.toHaveAttribute("data-label");
   });
+
+  it("marks the rows that must stand out", () => {
+    renderWithProviders(
+      <DataTable
+        label="Ordres"
+        rows={[1, 2]}
+        rowKey={(row) => row}
+        rowProps={(row) => (row === 2 ? { className: "outline-dashed", "data-proposal": true } : {})}
+        columns={[{ key: "name", header: "Nom", cell: (row) => `Ordre ${row}` }]}
+      />,
+    );
+    const [, official, proposal] = screen.getAllByRole("row");
+    expect(official).not.toHaveAttribute("data-proposal");
+    expect(proposal).toHaveAttribute("data-proposal", "true");
+    expect(proposal).toHaveClass("outline-dashed");
+  });
 });
 
 describe("FilterBar", () => {

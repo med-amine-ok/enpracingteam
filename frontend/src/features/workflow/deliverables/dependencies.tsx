@@ -74,7 +74,7 @@ export function Dependencies({ deliverable }: { deliverable: DeliverableDetail }
           <DependencyForm deliverable={deliverable} mode={mode} onClose={() => setAdding(false)} />
         ) : null}
         <section className="space-y-2">
-          <h3 className="text-xs font-semibold tracking-widest text-muted uppercase">{t("prerequisites")}</h3>
+          <h3 className="text-xs font-semibold text-muted">{t("prerequisites")}</h3>
           {prerequisites.length === 0 ? <p className="text-sm text-muted">{t("prerequisitesNone")}</p> : null}
           <ul className="space-y-2">
             {prerequisites.map((link) => (
@@ -88,7 +88,7 @@ export function Dependencies({ deliverable }: { deliverable: DeliverableDetail }
           </ul>
         </section>
         <section className="space-y-2">
-          <h3 className="text-xs font-semibold tracking-widest text-muted uppercase">{t("dependents")}</h3>
+          <h3 className="text-xs font-semibold text-muted">{t("dependents")}</h3>
           {dependents.length === 0 ? <p className="text-sm text-muted">{t("dependentsNone")}</p> : null}
           <ul className="space-y-2">
             {dependents.map((link) => (
@@ -106,15 +106,7 @@ export function Dependencies({ deliverable }: { deliverable: DeliverableDetail }
   );
 }
 
-function LinkItem({
-  link,
-  other,
-  canPropose,
-}: {
-  link: DependencyLink;
-  other: LinkEnd;
-  canPropose: boolean;
-}) {
+function LinkItem({ link, other, canPropose }: { link: DependencyLink; other: LinkEnd; canPropose: boolean }) {
   const t = useTranslations("Deliverables");
   const tWorkflow = useTranslations("Workflow");
   const { moment } = useDates();
@@ -160,9 +152,12 @@ function LinkItem({
     setMode(next);
   }
   return (
-    <li className="space-y-2 rounded-lg border border-line p-3">
+    <li className="space-y-2 rounded-md border border-line p-3">
       <div className="flex flex-wrap items-center gap-2">
-        <Link href={`/work/deliverables/${other.id}`} className="min-w-0 text-sm font-medium text-navy hover:underline">
+        <Link
+          href={`/work/deliverables/${other.id}`}
+          className="min-w-0 text-sm font-medium text-navy hover:text-racing"
+        >
           <bdi dir="auto">{endName(other)}</bdi>
         </Link>
         {other.status ? <DeliverableStatusBadge status={other.status} /> : null}
@@ -358,7 +353,11 @@ function ManualReleaseAuditList({ linkId }: { linkId: number }) {
         <li key={entry.id}>
           <span className="font-medium text-ink">{memberName(entry.released_by) || t("someone")}</span> ·{" "}
           <span className="tabular-nums">{moment(entry.released_at)}</span>
-          {entry.reason ? <p dir="auto" className="italic">{entry.reason}</p> : null}
+          {entry.reason ? (
+            <p dir="auto" className="italic">
+              {entry.reason}
+            </p>
+          ) : null}
         </li>
       ))}
     </ul>

@@ -2,7 +2,6 @@
 
 import {
   AlertTriangle,
-  ArrowRight,
   Bell,
   Bot,
   Boxes,
@@ -34,6 +33,7 @@ import { DateTile } from "@/components/ui/date-tile";
 import { PageShell } from "@/components/ui/page-shell";
 import { ProgressBar } from "@/components/ui/progress-bar";
 import { LoadError } from "@/components/ui/load-error";
+import { MoreLink } from "@/components/ui/more-link";
 import { StatStrip } from "@/components/ui/stat-strip";
 import { useMe } from "@/features/auth/use-me";
 import { useMemberLivery } from "@/features/members/use-member-livery";
@@ -255,19 +255,6 @@ function Hero({ progress }: { progress: number | null }) {
         </div>
       </div>
     </CarStage>
-  );
-}
-
-/** "See them all", at the end of a card's title. */
-function MoreLink({ href, children }: { href: string; children: ReactNode }) {
-  return (
-    <Link
-      href={href}
-      className="inline-flex shrink-0 items-center gap-1.5 text-sm font-semibold text-muted transition-colors hover:text-racing"
-    >
-      {children}
-      <ArrowRight className="size-3.5 rtl:rotate-180" aria-hidden="true" />
-    </Link>
   );
 }
 

@@ -2468,6 +2468,7 @@
     "cancel": "Cancel"
   },
   "Workflow": {
+    "filters": "Filters",
     "title": "Work",
     "subtitle": "Work Orders, Deliverables and Milestones: what to do, by when, and what holds it up.",
     "tabsLabel": "Work module pages",
@@ -3464,19 +3465,14 @@
         "waiting": "Waiting for a prerequisite",
         "revision": "Revisions requested",
         "blockers": "Open blockers",
-        "validated": "Validated Deliverables",
-        "myWork": "My work"
+        "validated": "Validated Deliverables"
       },
       "today": "My work today",
-      "todayIntro": "Your open Deliverables, by deadline.",
       "todayEmpty": "No open Deliverable is assigned to you.",
-      "deadline": "Deadline: {date}",
-      "noDeadline": "No deadline",
       "upcoming": "Upcoming deadlines",
       "upcomingEmpty": "No upcoming deadline.",
       "recent": "Recent activity",
       "recentEmpty": "No recent activity on your work.",
-      "quick": "Quick actions",
       "proposeOrder": "Propose a Work Order",
       "reportBlocker": "Report a blocker",
       "openMyWork": "Open my work",
@@ -3598,6 +3594,7 @@
       "knownSinceConfirm": "Known since (confirm or correct)"
     },
     "reports": {
+      "figures": "The season in figures",
       "intro": "Operational progress by season, project, department and Work Order.",
       "season": "Season",
       "noSeason": "No season.",

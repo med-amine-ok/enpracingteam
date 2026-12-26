@@ -10,13 +10,16 @@ import { BackLink } from "@/components/ui/back-link";
 import { Button } from "@/components/ui/button";
 import { Card, LinesPlaceholder } from "@/components/ui/card";
 import { LoadError } from "@/components/ui/load-error";
+import { PageShell } from "@/components/ui/page-shell";
 import { tabBarClassName, tabClassName } from "@/components/ui/page-tabs";
 import { errorText } from "@/lib/error-text";
 import { cn } from "@/lib/utils";
 import { Link } from "@/i18n/navigation";
 import { workOrderAction, type WorkOrderDetail } from "../api";
-import { ExecutionStateBadge, ProgressMeter, ProposalBadge, WorkOrderStatusBadge } from "../badges";
+import { ExecutionStateBadge, ProposalBadge, WorkOrderStatusBadge } from "../badges";
 import { refreshWorkflow, useWorkOrder } from "../queries";
+import { DepartmentName } from "../rows";
+import { SummaryCard } from "../summary-card";
 import { WorkflowHeader } from "../workflow-header";
 import { ProposalDecision } from "./proposal-decision";
 import { ApproveSmallJobDialog } from "./small-job-form";
@@ -39,24 +42,26 @@ export function WorkOrderView() {
 
   if (order.isError) {
     return (
-      <div className="space-y-6">
+      <PageShell>
         <BackLink href="/work/orders">{t("backToList")}</BackLink>
         <LoadError error={order.error} />
-      </div>
+      </PageShell>
     );
   }
   if (!order.data) {
     return (
-      <Card>
-        <LinesPlaceholder lines={5} />
-      </Card>
+      <PageShell>
+        <Card>
+          <LinesPlaceholder lines={5} />
+        </Card>
+      </PageShell>
     );
   }
   const data = order.data;
   return (
-    <div className="space-y-6">
+    <PageShell>
       <BackLink href="/work/orders">{t("backToList")}</BackLink>
-      <WorkflowHeader current="workOrders" title={<bdi dir="auto">{data.title}</bdi>}>
+      <WorkflowHeader current="workOrders" code={data.code} title={<bdi>{data.title}</bdi>}>
         <WorkOrderActions order={data} onEdit={data.rights.edit && !editing ? () => setEditing(true) : undefined} />
       </WorkflowHeader>
       <WorkOrderSummary order={data} />
@@ -85,7 +90,7 @@ export function WorkOrderView() {
         {tab === "dependencies" ? <WorkOrderDependencies order={data} /> : null}
         {tab === "activity" ? <WorkOrderActivity order={data} /> : null}
       </div>
-    </div>
+    </PageShell>
   );
 }
 
@@ -94,16 +99,9 @@ function WorkOrderSummary({ order }: { order: WorkOrderDetail }) {
   const tFlow = useTranslations("Workflow");
   const day = useDay();
   return (
-    <Card className={cn(isProposal(order.proposal_status) && proposalOutline)}>
-      <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Fact label={t("code")}>
-          <span className="font-mono tabular-nums" dir="ltr">
-            {order.code ?? "—"}
-          </span>
-        </Fact>
-        <Fact label={t("project")}>{order.project?.name ?? t("noProject")}</Fact>
-        <Fact label={t("department")}>{order.department?.name}</Fact>
-        {order.subsystem ? <Fact label={t("subsystem")}>{order.subsystem.name}</Fact> : null}
+    <SummaryCard
+      className={cn(isProposal(order.proposal_status) && proposalOutline)}
+      states={
         <Fact label={t("status")}>
           <span className="flex flex-wrap gap-1.5">
             {order.status ? <WorkOrderStatusBadge status={order.status} /> : null}
@@ -113,40 +111,48 @@ function WorkOrderSummary({ order }: { order: WorkOrderDetail }) {
             ) : null}
           </span>
         </Fact>
-        <Fact label={tFlow("progress")}>
-          <ProgressMeter value={order.progress} label={t("progressOf", { title: order.title })} />
+      }
+      progress={order.progress ?? null}
+      progressLabel={t("progressOf", { title: order.title })}
+      noProgress={tFlow("planningProgress")}
+    >
+      <Fact label={t("project")}>
+        <bdi>{order.project?.name ?? t("noProject")}</bdi>
+      </Fact>
+      <Fact label={t("department")}>
+        {order.department ? <DepartmentName id={order.department.id} name={order.department.name} /> : null}
+      </Fact>
+      {order.subsystem ? <Fact label={t("subsystem")}>{order.subsystem.name}</Fact> : null}
+      <Fact label={t("nextDeadline")}>{day(order.next_deadline) || "—"}</Fact>
+      <Fact label={t("activeDeliverables")}>
+        <span className="tabular-nums">{order.deliverable_count}</span>
+      </Fact>
+      {/* The budget only for whoever receives it (guide §2.1): no trace of it otherwise. */}
+      {"budget_tier" in order ? (
+        <Fact label={t("budget")}>
+          {order.budget_tier != null ? t("budgetValue", { tier: order.budget_tier }) : t("budgetUnset")}
         </Fact>
-        <Fact label={t("activeDeliverables")}>
-          <span className="tabular-nums">{order.deliverable_count}</span>
+      ) : null}
+      {order.priority ? <Fact label={t("priority")}>{tFlow(`priority.${order.priority}`)}</Fact> : null}
+      {order.coordinator ? (
+        <Fact label={t("coordinator")}>
+          <bdi>{memberName(order.coordinator)}</bdi>
         </Fact>
-        {/* The budget only for whoever receives it (guide §2.1): no trace of it otherwise. */}
-        {"budget_tier" in order ? (
-          <Fact label={t("budget")}>
-            {order.budget_tier != null ? t("budgetValue", { tier: order.budget_tier }) : t("budgetUnset")}
-          </Fact>
-        ) : null}
-        <Fact label={t("nextDeadline")}>{day(order.next_deadline) || "—"}</Fact>
-        {order.priority ? <Fact label={t("priority")}>{tFlow(`priority.${order.priority}`)}</Fact> : null}
-        {order.coordinator ? (
-          <Fact label={t("coordinator")}>
-            <bdi>{memberName(order.coordinator)}</bdi>
-          </Fact>
-        ) : null}
-        <Fact label={t("createdBy")}>
-          {t("createdByValue", {
-            name: memberName(order.created_by ?? order.proposed_by) || tFlow("system"),
-            date: day(order.created_at),
-          })}
+      ) : null}
+      <Fact label={t("createdBy")}>
+        {t("createdByValue", {
+          name: memberName(order.created_by ?? order.proposed_by) || tFlow("system"),
+          date: day(order.created_at),
+        })}
+      </Fact>
+      {order.meeting ? (
+        <Fact label={t("fromMeeting")}>
+          <Link href={`/meetings/${order.meeting.id}`} className="font-medium text-navy hover:underline">
+            <bdi dir="auto">{order.meeting.title}</bdi>
+          </Link>
         </Fact>
-        {order.meeting ? (
-          <Fact label={t("fromMeeting")}>
-            <Link href={`/meetings/${order.meeting.id}`} className="font-medium text-navy hover:underline">
-              <bdi dir="auto">{order.meeting.title}</bdi>
-            </Link>
-          </Fact>
-        ) : null}
-      </dl>
-    </Card>
+      ) : null}
+    </SummaryCard>
   );
 }
 

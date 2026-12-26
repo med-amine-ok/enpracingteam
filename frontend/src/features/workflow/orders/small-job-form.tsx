@@ -9,6 +9,7 @@ import { BackLink } from "@/components/ui/back-link";
 import { Button } from "@/components/ui/button";
 import { Card, LinesPlaceholder } from "@/components/ui/card";
 import { LoadError } from "@/components/ui/load-error";
+import { PageShell } from "@/components/ui/page-shell";
 import { SelectField } from "@/components/ui/select-field";
 import { TextField } from "@/components/ui/text-field";
 import { useMembers } from "@/features/members/use-members";
@@ -298,10 +299,10 @@ export function NewSmallJob() {
   const router = useRouter();
   const params = useSearchParams();
   return (
-    <div className="space-y-6">
+    <PageShell>
       <BackLink href="/work/orders">{t("backToList")}</BackLink>
       <WorkflowHeader current="workOrders" title={t("smallJobTitle")} description={t("smallJobIntro")} />
-      <Card className="mx-auto max-w-3xl">
+      <Card className="max-w-3xl">
         <SmallJobForm
           initial={{ project: params.get("project") ?? "" }}
           save={createSmallJob}
@@ -309,7 +310,7 @@ export function NewSmallJob() {
           onCancel={() => router.back()}
         />
       </Card>
-    </div>
+    </PageShell>
   );
 }
 

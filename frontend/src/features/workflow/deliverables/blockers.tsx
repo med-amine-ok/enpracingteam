@@ -68,7 +68,7 @@ function BlockerItem({ deliverable, blocker }: { deliverable: DeliverableDetail;
   const involvements = blocker.involvements ?? [];
   const resolutionNote = blocker.resolution?.resolution_note || blocker.resolution_note;
   return (
-    <li className="space-y-2 rounded-lg border border-line p-3">
+    <li className="space-y-2 rounded-md border border-line p-3">
       <div className="flex flex-wrap items-center gap-2">
         <SeverityBadge severity={blocker.severity} />
         {blocker.status ? <BlockerStatusBadge status={blocker.status} /> : null}
@@ -119,9 +119,7 @@ function BlockerItem({ deliverable, blocker }: { deliverable: DeliverableDetail;
       {involvements.length > 0 || blocker.rights.manage_involvement ? (
         <div className="space-y-1.5 border-t border-line/60 pt-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-2xs font-semibold tracking-wider text-muted uppercase">
-              {t("blockerInvolvements")}
-            </span>
+            <span className="text-xs font-semibold text-muted">{t("blockerInvolvements")}</span>
             {blocker.rights.manage_involvement && !addingMember ? (
               <Button variant="ghost" size="sm" onClick={() => setAddingMember(true)}>
                 <UserPlus className="size-3.5" aria-hidden="true" />
@@ -156,9 +154,7 @@ function BlockerItem({ deliverable, blocker }: { deliverable: DeliverableDetail;
             </ul>
           ) : null}
           <MutationError error={removeInv.error} />
-          {addingMember ? (
-            <AddInvolvementForm blocker={blocker} onClose={() => setAddingMember(false)} />
-          ) : null}
+          {addingMember ? <AddInvolvementForm blocker={blocker} onClose={() => setAddingMember(false)} /> : null}
         </div>
       ) : null}
     </li>

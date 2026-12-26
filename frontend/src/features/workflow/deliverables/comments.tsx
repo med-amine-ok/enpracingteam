@@ -1,14 +1,14 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useId, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { Avatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Card, LinesPlaceholder } from "@/components/ui/card";
 import { LoadError } from "@/components/ui/load-error";
 import { addComment, deleteComment, type DeliverableComment, type DeliverableDetail } from "../api";
 import { useDeliverableComments } from "../queries";
-import { MutationError, labelClass, memberName, textareaClass, useDates, useWorkMutation } from "./shared";
+import { MutationError, TextArea, memberName, useDates, useWorkMutation } from "./shared";
 
 const MAX_LENGTH = 5000;
 
@@ -16,7 +16,6 @@ const MAX_LENGTH = 5000;
 export function Comments({ deliverable }: { deliverable: DeliverableDetail }) {
   const t = useTranslations("Deliverables");
   const comments = useDeliverableComments(deliverable.id);
-  const fieldId = useId();
   const [content, setContent] = useState("");
   const post = useWorkMutation(
     () => addComment(deliverable.id, content.trim()),
@@ -44,18 +43,7 @@ export function Comments({ deliverable }: { deliverable: DeliverableDetail }) {
           </ul>
         ) : null}
         <form onSubmit={submit} className="space-y-3">
-          <label htmlFor={fieldId} className={labelClass}>
-            {t("commentAdd")}
-          </label>
-          <textarea
-            id={fieldId}
-            dir="auto"
-            rows={3}
-            maxLength={MAX_LENGTH}
-            value={content}
-            onChange={(event) => setContent(event.target.value)}
-            className={textareaClass}
-          />
+          <TextArea label={t("commentAdd")} maxLength={MAX_LENGTH} value={content} onChange={setContent} />
           <MutationError error={post.error} />
           <Button type="submit" size="sm" loading={post.isPending} disabled={!content.trim()}>
             {t("commentPost")}

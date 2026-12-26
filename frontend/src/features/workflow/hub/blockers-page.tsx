@@ -9,7 +9,9 @@ import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, LinesPlaceholder } from "@/components/ui/card";
+import { FilterBar } from "@/components/ui/filter-bar";
 import { LoadError } from "@/components/ui/load-error";
+import { PageShell } from "@/components/ui/page-shell";
 import { Segmented } from "@/components/ui/segmented";
 import { SelectField } from "@/components/ui/select-field";
 import { TextField } from "@/components/ui/text-field";
@@ -36,6 +38,7 @@ import {
 } from "../api";
 import { BlockerStatusBadge, ImpactBadge, SeverityBadge } from "../badges";
 import { refreshWorkflow, useBlockers, useWorkMe, workflowKeys } from "../queries";
+import { codeAndTitle } from "../rows";
 import { WorkflowHeader } from "../workflow-header";
 import { ActionPanel, Detail, Empty, TextArea, WorkTargetPicker, personName, useDates, type WorkTarget } from "./parts";
 
@@ -62,7 +65,7 @@ export function BlockersPage() {
   const blockers = useBlockers(filters);
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6">
+    <PageShell>
       <WorkflowHeader current="blockers" description={t("blockers.intro")}>
         {!reporting ? (
           <Button onClick={() => setReporting(true)}>
@@ -72,43 +75,47 @@ export function BlockersPage() {
         ) : null}
       </WorkflowHeader>
       {reporting ? <ReportForm onClose={() => setReporting(false)} /> : null}
-      <Card title={t("blockers.list")}>
-        <div className="mb-5 flex flex-wrap items-center gap-4">
-          <Segmented
-            label={t("blockers.statusFilter")}
-            value={status}
-            onChange={setStatus}
-            options={STATUSES.map((value) => ({
-              value,
-              label: value === "all" ? t("all") : tWorkflow(`blockerStatus.${value}`),
-            }))}
+      <FilterBar label={tWorkflow("filters")} active={Number(status !== "all") + Number(mine)}>
+        <Segmented
+          label={t("blockers.statusFilter")}
+          value={status}
+          onChange={setStatus}
+          options={STATUSES.map((value) => ({
+            value,
+            label: value === "all" ? t("all") : tWorkflow(`blockerStatus.${value}`),
+          }))}
+        />
+        <label htmlFor={mineId} className="flex min-h-10 items-center gap-2 text-sm text-ink">
+          <input
+            id={mineId}
+            type="checkbox"
+            checked={mine}
+            onChange={(event) => setMine(event.target.checked)}
+            className="size-4 accent-navy"
           />
-          <label htmlFor={mineId} className="flex items-center gap-2 text-sm text-ink">
-            <input
-              id={mineId}
-              type="checkbox"
-              checked={mine}
-              onChange={(event) => setMine(event.target.checked)}
-              className="size-4 accent-navy"
-            />
-            {t("blockers.mine")}
-          </label>
-        </div>
+          {t("blockers.mine")}
+        </label>
+      </FilterBar>
+      <Card flush title={t("blockers.list")}>
         {blockers.isError ? (
-          <LoadError error={blockers.error} />
+          <div className="p-4 sm:p-5">
+            <LoadError error={blockers.error} />
+          </div>
         ) : !blockers.data ? (
-          <LinesPlaceholder lines={4} />
+          <div className="p-4 sm:p-5">
+            <LinesPlaceholder lines={4} />
+          </div>
         ) : blockers.data.length === 0 ? (
-          <Empty>{t("blockers.empty")}</Empty>
+          <Empty inset>{t("blockers.empty")}</Empty>
         ) : (
-          <ul className="space-y-4">
+          <ul className="divide-y divide-line">
             {blockers.data.map((blocker) => (
               <BlockerCard key={blocker.id} blocker={blocker} />
             ))}
           </ul>
         )}
       </Card>
-    </div>
+    </PageShell>
   );
 }
 
@@ -290,28 +297,33 @@ function BlockerCard({ blocker }: { blocker: Blocker }) {
   const anyAction = rights.edit || rights.resolve || rights.cancel || rights.validate_impact;
 
   return (
-    <li className="space-y-3 rounded-lg border border-line p-4">
-      <div className="flex flex-wrap items-center gap-1.5">
-        <BlockerStatusBadge status={blocker.status ?? "open"} />
-        <SeverityBadge severity={blocker.severity} />
-        {blocker.impact ? <ImpactBadge impact={blocker.impact} /> : null}
-        {blocker.origin ? <Badge tone="neutral">{tWorkflow(`origin.${blocker.origin}`)}</Badge> : null}
-        {blocker.previous ? <Badge tone="info">{t("blockers.recurring")}</Badge> : null}
+    <li className="space-y-4 p-4 sm:p-5">
+      <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-2">
+        <div className="min-w-0 flex-1 basis-72 space-y-1">
+          <p dir="auto" className="font-semibold break-words whitespace-pre-line text-navy">
+            {blocker.description}
+          </p>
+          {target ? (
+            <p className="text-sm text-muted">
+              {tWorkflow(`entity.${target.kind}`)} :{" "}
+              <Link
+                href={target.kind === "deliverable" ? `/work/deliverables/${target.id}` : `/work/orders/${target.id}`}
+                className="font-medium text-ink underline decoration-line underline-offset-4 hover:text-racing"
+              >
+                <bdi>{codeAndTitle(target)}</bdi>
+              </Link>
+            </p>
+          ) : null}
+        </div>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <BlockerStatusBadge status={blocker.status ?? "open"} />
+          <SeverityBadge severity={blocker.severity} />
+          {blocker.impact ? <ImpactBadge impact={blocker.impact} /> : null}
+          {blocker.origin ? <Badge tone="neutral">{tWorkflow(`origin.${blocker.origin}`)}</Badge> : null}
+          {blocker.previous ? <Badge tone="info">{t("blockers.recurring")}</Badge> : null}
+        </div>
       </div>
-      <p dir="auto" className="text-sm whitespace-pre-line text-ink">
-        {blocker.description}
-      </p>
-      <dl className="grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-3">
-        {target ? (
-          <Detail label={tWorkflow(`entity.${target.kind}`)}>
-            <Link
-              href={target.kind === "deliverable" ? `/work/deliverables/${target.id}` : `/work/orders/${target.id}`}
-              className="hover:text-racing"
-            >
-              {[target.code, target.title].filter(Boolean).join(" · ")}
-            </Link>
-          </Detail>
-        ) : null}
+      <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
         {blocker.required_action ? (
           <Detail label={t("blockers.requiredAction")}>{blocker.required_action}</Detail>
         ) : null}

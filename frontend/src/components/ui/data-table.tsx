@@ -19,19 +19,21 @@ type DataTableProps<Row> = {
   columns: Column<Row>[];
   rows: Row[];
   rowKey: (row: Row) => string | number;
+  /** A row that must stand out (a proposal…). */
+  rowProps?: (row: Row) => { className?: string; "data-proposal"?: boolean };
   className?: string;
 };
 
 /**
- * A list with columns. On a phone, each row becomes a small card (its first column on top, then "name: value"
- * lines), so that nothing scrolls sideways. The roles are written out: a browser forgets that a table is one
- * when its display changes.
+ * A list with columns. In a narrow place (a phone, a small window beside the menu), each row becomes a small card:
+ * its first column on top, then "name: value" lines, so that nothing scrolls sideways. The roles are written out:
+ * a browser forgets that a table is one when its display changes.
  */
-export function DataTable<Row>({ label, columns, rows, rowKey, className }: DataTableProps<Row>) {
+export function DataTable<Row>({ label, columns, rows, rowKey, rowProps, className }: DataTableProps<Row>) {
   return (
-    <div className={cn("overflow-hidden rounded-lg border border-line bg-surface shadow-card", className)}>
-      <table role="table" aria-label={label} className="w-full border-collapse text-sm max-md:block">
-        <thead role="rowgroup" className="max-md:sr-only">
+    <div className={cn("@container overflow-x-auto rounded-lg border border-line bg-surface shadow-card", className)}>
+      <table role="table" aria-label={label} className="w-full border-collapse text-sm @max-3xl:block">
+        <thead role="rowgroup" className="@max-3xl:sr-only">
           <tr role="row">
             {columns.map((column) => (
               <th
@@ -48,12 +50,17 @@ export function DataTable<Row>({ label, columns, rows, rowKey, className }: Data
             ))}
           </tr>
         </thead>
-        <tbody role="rowgroup" className="divide-y divide-line max-md:block">
+        <tbody role="rowgroup" className="divide-y divide-line @max-3xl:block">
           {rows.map((row) => (
             <tr
               key={rowKey(row)}
               role="row"
-              className="relative transition-colors hover:bg-canvas max-md:block max-md:px-4 max-md:py-3"
+              {...rowProps?.(row)}
+              className={cn(
+                "relative transition-colors hover:bg-canvas",
+                "@max-3xl:grid @max-3xl:gap-x-10 @max-3xl:px-4 @max-3xl:py-3 @max-3xl:@xl:grid-cols-2",
+                rowProps?.(row).className,
+              )}
             >
               {columns.map((column, index) => (
                 <td
@@ -61,10 +68,11 @@ export function DataTable<Row>({ label, columns, rows, rowKey, className }: Data
                   role="cell"
                   data-label={index === 0 || column.hiddenHeader ? undefined : column.header}
                   className={cn(
-                    "md:h-14 md:px-3 md:py-2 md:first:ps-5 md:last:pe-5",
-                    "max-md:flex max-md:items-center max-md:justify-between max-md:gap-4 max-md:py-1",
-                    "max-md:data-label:before:shrink-0 max-md:data-label:before:font-sans max-md:data-label:before:text-xs max-md:data-label:before:font-normal max-md:data-label:before:text-muted max-md:data-label:before:content-[attr(data-label)]",
-                    column.numeric && "font-display text-base font-bold tabular-nums md:text-end",
+                    "@3xl:h-14 @3xl:px-3 @3xl:py-2 @3xl:first:ps-5 @3xl:last:pe-5",
+                    "@max-3xl:flex @max-3xl:items-center @max-3xl:justify-between @max-3xl:gap-4 @max-3xl:py-1",
+                    "@max-3xl:data-label:before:shrink-0 @max-3xl:data-label:before:font-sans @max-3xl:data-label:before:text-xs @max-3xl:data-label:before:font-normal @max-3xl:data-label:before:text-muted @max-3xl:data-label:before:content-[attr(data-label)]",
+                    index === 0 && "@max-3xl:col-span-full",
+                    column.numeric && "font-display text-base font-bold tabular-nums @3xl:text-end",
                     column.className,
                   )}
                 >

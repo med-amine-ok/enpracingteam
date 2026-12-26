@@ -9,6 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button, buttonClassName } from "@/components/ui/button";
 import { Card, LinesPlaceholder } from "@/components/ui/card";
 import { LoadError } from "@/components/ui/load-error";
+import { PageShell } from "@/components/ui/page-shell";
 import { TextField } from "@/components/ui/text-field";
 import { Link } from "@/i18n/navigation";
 import { errorText } from "@/lib/error-text";
@@ -24,6 +25,7 @@ import {
 } from "../api";
 import { ProposalBadge } from "../badges";
 import { refreshWorkflow, useDeliverable, useProposals } from "../queries";
+import { DepartmentName } from "../rows";
 import { WorkflowHeader } from "../workflow-header";
 import { ProposalDecision } from "./proposal-decision";
 import { MemberPicker, Modal, TextArea, memberName, proposalOutline, useDay } from "./shared";
@@ -40,7 +42,7 @@ export function ProposalsInbox() {
     : 0;
   const mine = data ? data.mine.work_orders.length + data.mine.deliverables.length + data.mine.dependencies.length : 0;
   return (
-    <div className="space-y-6">
+    <PageShell>
       <WorkflowHeader current="proposals" description={t("inboxIntro")}>
         <Link href="/work/orders/new" className={buttonClassName()}>
           <Plus className="size-4" aria-hidden="true" />
@@ -101,7 +103,7 @@ export function ProposalsInbox() {
           </Card>
         </>
       )}
-    </div>
+    </PageShell>
   );
 }
 
@@ -111,7 +113,7 @@ function Group({ title, count, children }: { title: string; count: number; child
   }
   return (
     <section className="space-y-2">
-      <h3 className="text-xs font-semibold tracking-widest text-muted uppercase">
+      <h3 className="text-sm font-semibold text-muted">
         {title} <span className="tabular-nums">({count})</span>
       </h3>
       <ul className="space-y-3">{children}</ul>
@@ -122,7 +124,7 @@ function Group({ title, count, children }: { title: string; count: number; child
 /** A proposal: dashed, never like official work (guide §11.2). */
 function ProposalCard({ children, official }: { children: ReactNode; official?: boolean }) {
   return (
-    <li className={cn("space-y-3 rounded-lg p-4", official ? "border border-line" : proposalOutline)}>{children}</li>
+    <li className={cn("space-y-3 rounded-md p-4", official ? "border border-line" : proposalOutline)}>{children}</li>
   );
 }
 
@@ -139,16 +141,16 @@ function WorkOrderProposal({ item, decides }: { item: WorkOrder; decides?: boole
   return (
     <ProposalCard official={status === "approved"}>
       <div className="flex flex-wrap items-center gap-2">
-        <Link href={`/work/orders/${item.id}`} className="font-medium text-ink hover:text-racing">
+        <Link href={`/work/orders/${item.id}`} className="font-semibold text-navy hover:text-racing">
           <bdi dir="auto">{item.title}</bdi>
         </Link>
         <ProposalBadge status={status} />
         {item.is_small_job_proposal ? <Badge tone="info">{t("smallJob")}</Badge> : null}
-        <span className="text-xs text-muted">
-          {item.department?.name}
-          {item.project ? ` · ${item.project.name}` : ""}
-        </span>
       </div>
+      <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted">
+        {item.department ? <DepartmentName id={item.department.id} name={item.department.name} /> : null}
+        {item.project ? <bdi>{item.project.name}</bdi> : null}
+      </p>
       <Byline name={memberName(item.proposed_by)} date={day(item.created_at)} />
       {decides ? (
         <ProposalDecision
@@ -171,7 +173,7 @@ function DeliverableProposal({ item, decides }: { item: Deliverable; decides?: b
   return (
     <ProposalCard official={status === "approved"}>
       <div className="flex flex-wrap items-center gap-2">
-        <Link href={`/work/deliverables/${item.id}`} className="font-medium text-ink hover:text-racing">
+        <Link href={`/work/deliverables/${item.id}`} className="font-semibold text-navy hover:text-racing">
           <bdi dir="auto">{item.title}</bdi>
         </Link>
         <ProposalBadge status={status} />
@@ -314,7 +316,7 @@ function DependencyProposalItem({ item }: { item: DependencyProposal }) {
   const day = useDay();
   const status = item.status ?? null;
   const end = (value: DependencyProposal["proposed_prerequisite"]) => (
-    <Link href={`/work/deliverables/${value.id}`} className="font-medium text-ink hover:text-racing">
+    <Link href={`/work/deliverables/${value.id}`} className="font-semibold text-navy hover:text-racing">
       {value.code ? (
         <span className="me-1.5 font-mono text-xs text-muted" dir="ltr">
           {value.code}
