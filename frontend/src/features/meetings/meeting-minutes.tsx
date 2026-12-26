@@ -317,7 +317,7 @@ function ActionRow({ meeting, item }: { meeting: MeetingDetail; item: MeetingAct
   });
   const error = tick.error;
   // What a council decides about a member stays in its session (the API refuses it to everyone).
-  const mayConvert = run && meeting.kind !== "council" && !item.task && !item.work_order;
+  const mayConvert = run && meeting.kind !== "council" && !item.work_order;
   const name = item.responsible ? `${item.responsible.first_name} ${item.responsible.last_name}` : t("nobody");
 
   return (
@@ -346,11 +346,6 @@ function ActionRow({ meeting, item }: { meeting: MeetingDetail; item: MeetingAct
                 })}`
               : ""}
           </p>
-          {item.task ? (
-            <Link href={`/tasks/${item.task.id}`} className="text-xs font-medium text-navy hover:underline">
-              {t("taskLink", { title: item.task.title })}
-            </Link>
-          ) : null}
           {item.work_order ? <SmallJobState job={item.work_order} /> : null}
         </div>
         {mayConvert ? (

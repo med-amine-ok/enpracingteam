@@ -21,7 +21,7 @@ from apps.subsystems.models import (
     SubsystemStatusSource,
     SubsystemStepProgress,
 )
-from apps.tasks.models import Task
+from apps.task_management.tests.fixtures import official_deliverable
 
 
 class Phase3SubsystemsTestCase(APITestCase):
@@ -294,13 +294,13 @@ class Phase3SubsystemsTestCase(APITestCase):
         self.assertEqual(del_blocked.status_code, 400)
         self.assertIn("child subsystem", str(del_blocked.json()))
 
-        # Safe delete blocks deleting L3 if a task references it
-        task = Task.objects.create(project=self.ev_proj, subsystem_id=l3, title="Blocker task")
-        del_task_blocked = self.client.delete(f"/api/subsystems/{l3}/")
-        self.assertEqual(del_task_blocked.status_code, 400)
-        self.assertIn("task", str(del_task_blocked.json()))
+        # Safe delete blocks deleting L3 if a deliverable references it
+        item = official_deliverable(self.ev_proj, Subsystem.objects.get(pk=l3).org_unit, "Blocking work", subsystem_id=l3)
+        del_blocked = self.client.delete(f"/api/subsystems/{l3}/")
+        self.assertEqual(del_blocked.status_code, 400)
+        self.assertIn("deliverable", str(del_blocked.json()))
 
-        task.delete()
+        item.delete()
         self.assertEqual(self.client.delete(f"/api/subsystems/{l3}/").status_code, 204)
 
     # ------------------------------------------------------------------

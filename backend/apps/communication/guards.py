@@ -2,7 +2,7 @@
 Ranking confidentiality guards for operational notifications and e-mails (Option B Hardening).
 
 Member-facing operational messages (Work Orders, Deliverables, BOM workflow,
-tasks, meetings, deadline reminders, overdue warnings) must NEVER expose ranking
+meetings, deadline reminders, overdue warnings) must NEVER expose ranking
 or FCSS scoring terminology in English, French, or Arabic.
 """
 from __future__ import annotations
@@ -48,9 +48,6 @@ RANKING_GUARDED_KINDS: frozenset[str] = frozenset(
         Kind.DELIVERABLE_REMINDER,
         Kind.DELIVERABLE_LATE,
         Kind.WORK_EVENT,
-        Kind.TASK_SUBMITTED,
-        Kind.TASK_VALIDATED,
-        Kind.TASK_REVISION,
         Kind.MEETING_SCHEDULED,
         Kind.MEETING_UPDATED,
         Kind.MEETING_REMINDER,

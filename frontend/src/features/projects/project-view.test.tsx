@@ -40,7 +40,6 @@ const ev: ProjectDetail = {
     subsystems_count: 1,
   }),
   description: "Demo data: fictitious project.",
-  task_departments: [],
   related_club_projects: [],
   team: [
     {
@@ -134,32 +133,11 @@ describe("ProjectView", () => {
     expect(updateProject).toHaveBeenCalledWith(1, { status: "on_hold" });
   });
 
-  it("lets its manager set the prefix of its task references", async () => {
-    vi.mocked(updateProject).mockResolvedValue({ ...ev, key: "EV27" });
-    const user = userEvent.setup();
-    renderWithProviders(<ProjectView />);
-    const field = await screen.findByLabelText("Préfixe des références");
-    // Without a prefix, the references use P and the project's number, as the API does.
-    expect(field).toHaveAttribute("placeholder", "P1");
-    expect(
-      screen.getByText("2 à 10 majuscules ou chiffres ; les anciennes tâches sont numérotées P1-001, …"),
-    ).toBeInTheDocument();
-    await user.type(field, "ev27");
-    expect(
-      screen.getByText("2 à 10 majuscules ou chiffres ; les anciennes tâches sont numérotées EV27-001, …"),
-    ).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Enregistrer" }));
-    expect(await screen.findByText("Préfixe enregistré.")).toBeInTheDocument();
-    expect(updateProject).toHaveBeenCalledWith(1, { key: "EV27" });
-  });
-
   it("offers only what the member may do", async () => {
     vi.mocked(fetchProject).mockResolvedValue({
       ...ev,
       permissions: {
         edit: false,
-        create_task: false,
-        estimate_tasks: false,
         clone_blueprint: false,
         can_designate_pm: false,
       },
@@ -167,7 +145,6 @@ describe("ProjectView", () => {
     renderWithProviders(<ProjectView />);
     await screen.findByRole("heading", { level: 1 });
     expect(screen.queryByLabelText("Statut")).not.toBeInTheDocument();
-    expect(screen.queryByLabelText("Préfixe des références")).not.toBeInTheDocument();
   });
 
   it("ticks a step of a subsystem's lifecycle", async () => {

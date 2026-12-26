@@ -3,7 +3,7 @@ import { isPublicPage, safeNextPath } from "./session-hint";
 
 describe("safeNextPath", () => {
   it("keeps a page of this site", () => {
-    expect(safeNextPath("/tasks")).toBe("/tasks");
+    expect(safeNextPath("/work")).toBe("/work");
     expect(safeNextPath("/projects/3?tab=parts")).toBe("/projects/3?tab=parts");
   });
 
@@ -12,7 +12,7 @@ describe("safeNextPath", () => {
     ["/\\evil.example", "backslash trick read as another site by browsers"],
     ["https://evil.example", "full address of another site"],
     ["javascript:alert(1)", "script"],
-    ["tasks", "relative path"],
+    ["work", "relative path"],
     ["", "empty"],
     [null, "missing"],
   ])("sends %s to the home page (%s)", (value) => {
@@ -29,6 +29,6 @@ describe("isPublicPage", () => {
     expect(isPublicPage("/login")).toBe(true);
     expect(isPublicPage("/")).toBe(false);
     expect(isPublicPage("/loginx")).toBe(false);
-    expect(isPublicPage("/tasks")).toBe(false);
+    expect(isPublicPage("/work")).toBe(false);
   });
 });

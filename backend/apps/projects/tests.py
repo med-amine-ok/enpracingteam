@@ -18,7 +18,6 @@ from apps.purchasing.models import (
 from apps.subsystems.models import LifecycleStep, MemberSubsystem, Subsystem, SubsystemStepProgress
 from apps.task_management.models import DeliverableStatus, ExecutionState
 from apps.task_management.tests.fixtures import official_deliverable
-from apps.tasks.models import Task, TaskAssignee, TaskStatus
 
 DEMO_EMAIL_DOMAIN = "@example.invalid"
 
@@ -31,19 +30,15 @@ def demo_projects():
     return Project.objects.filter(code__startswith="demo-")
 
 
-def demo_tasks():
-    return Task.objects.filter(project__code__startswith="demo-")
-
-
 @override_settings(DEBUG=True)
 class SeedDemoTests(TestCase):
-    """seed_demo: realistic projects, subsystems and tasks to try the ERP, with fictitious people only."""
+    """seed_demo: realistic projects, subsystems, purchases and stock to try the ERP, with fictitious people only."""
 
     @classmethod
     def setUpTestData(cls):
         call_command("seed_all", stdout=StringIO())
 
-    def test_creates_projects_subsystems_and_tasks(self):
+    def test_creates_projects_and_subsystems(self):
         run_demo()
         self.assertEqual(
             set(demo_projects().values_list("project_type", flat=True)),
@@ -54,9 +49,6 @@ class SeedDemoTests(TestCase):
         self.assertTrue(
             SubsystemStepProgress.objects.filter(subsystem__in=demo_subsystems, is_complete=True).exists()
         )
-        self.assertGreaterEqual(demo_tasks().count(), 10)
-        self.assertEqual(set(demo_tasks().values_list("status", flat=True)), set(TaskStatus.values))
-        self.assertTrue(demo_tasks().filter(parent_task__isnull=False).exists())
 
     def test_follows_the_data_rules(self):
         run_demo()
@@ -65,9 +57,6 @@ class SeedDemoTests(TestCase):
             Subsystem.objects.filter(code__startswith="demo-")
             .exclude(org_unit__type=OrgUnitType.TECHNICAL_DEPARTMENT).exists()
         )
-        for task in demo_tasks():
-            task.full_clean()  # e.g. a subtask belongs to the same project as its parent
-            self.assertEqual(task.assignees.filter(is_primary=True).count(), 1, task)
 
     def test_uses_only_fictitious_people(self):
         real_ids = set(Member.objects.values_list("id", flat=True))
@@ -77,9 +66,7 @@ class SeedDemoTests(TestCase):
         self.assertFalse(people.exclude(email__endswith=DEMO_EMAIL_DOMAIN).exists())
 
         # Everyone the demo refers to is one of these fictitious people.
-        referenced = set(TaskAssignee.objects.filter(task__in=demo_tasks()).values_list("member_id", flat=True))
-        referenced |= set(demo_tasks().values_list("created_by_id", flat=True))
-        referenced |= set(demo_projects().values_list("project_manager_id", flat=True))
+        referenced = set(demo_projects().values_list("project_manager_id", flat=True))
         referenced |= set(
             MemberSubsystem.objects.filter(subsystem__code__startswith="demo-").values_list("member_id", flat=True)
         )
@@ -97,7 +84,7 @@ class SeedDemoTests(TestCase):
 
     def test_running_it_again_replaces_the_demo(self):
         def counts():
-            return (Project.objects.count(), Subsystem.objects.count(), Task.objects.count(),
+            return (Project.objects.count(), Subsystem.objects.count(),
                     Member.objects.count(), Membership.objects.count())
 
         run_demo()
@@ -139,7 +126,7 @@ class SeedDemoTests(TestCase):
             )
             self.assertEqual(item.quantity_available, total, item)
         self.assertTrue(StockItem.objects.filter(quantity_available__lte=F("min_threshold")).exists())
-        self.assertTrue(StockMovement.objects.filter(movement_type=StockMovementType.OUT, related_task__isnull=False).exists())
+        self.assertTrue(StockMovement.objects.filter(movement_type=StockMovementType.OUT).exists())
         # Fictitious suppliers only.
         self.assertTrue(Supplier.objects.exists())
         self.assertFalse(Supplier.objects.exclude(name__startswith="[DEMO] ").exists())
@@ -169,7 +156,6 @@ class SeedDemoTests(TestCase):
             name="Real project", project_type=ProjectType.TECHNICAL,
             org_unit=OrgUnit.objects.get(code="fs-team"), status=ProjectStatus.ACTIVE,
         )
-        real_task = Task.objects.create(project=real_project, title="Real task")
         members, memberships = Member.objects.count(), Membership.objects.count()
 
         run_demo()
@@ -179,7 +165,7 @@ class SeedDemoTests(TestCase):
         self.assertFalse(Subsystem.objects.filter(code__startswith="demo-").exists())
         self.assertFalse(Member.objects.filter(email__endswith=DEMO_EMAIL_DOMAIN).exists())
         self.assertEqual((Member.objects.count(), Membership.objects.count()), (members, memberships))
-        self.assertTrue(Task.objects.filter(pk=real_task.pk).exists())
+        self.assertTrue(Project.objects.filter(pk=real_project.pk).exists())
         self.assertTrue(LifecycleStep.objects.exists())  # reference data, not demo
 
     @override_settings(DEBUG=False)
@@ -246,27 +232,27 @@ class ProjectApiTests(APITestCase):
     def test_says_what_each_person_may_do(self):
         expected = {
             self.t.admin: {
-                "edit": True, "create_task": True, "estimate_tasks": True,
+                "edit": True,
                 "clone_blueprint": True, "can_designate_pm": True,
             },
             self.t.manager: {
-                "edit": True, "create_task": True, "estimate_tasks": True,
+                "edit": True,
                 "clone_blueprint": False, "can_designate_pm": False,
             },
             self.t.teammate: {
-                "edit": False, "create_task": True, "estimate_tasks": False,
+                "edit": False,
                 "clone_blueprint": False, "can_designate_pm": False,
             },
             self.t.engineer: {
-                "edit": False, "create_task": True, "estimate_tasks": False,
+                "edit": False,
                 "clone_blueprint": False, "can_designate_pm": False,
             },
             self.t.lead: {
-                "edit": False, "create_task": True, "estimate_tasks": False,
+                "edit": False,
                 "clone_blueprint": False, "can_designate_pm": False,
             },
             self.t.outsider: {
-                "edit": False, "create_task": False, "estimate_tasks": False,
+                "edit": False,
                 "clone_blueprint": False, "can_designate_pm": False,
             },
         }

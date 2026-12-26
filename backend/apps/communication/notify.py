@@ -1,17 +1,11 @@
 """
 Who is told about what (knowledge base: PROJECTS/ERP/notifications_design.md, decided on 19/10/2026):
 
-- a task assigned: the people added to it;
-- a comment: the task's author and the people assigned to it;
-- the steps of a task (PROJECTS/ERP/tasks_v2_design.md): submitted, its validators (the leaders of its
-  unit, else of the nearest unit above, and the project manager; never one assigned to it; the club
-  admins when there is none); validated or to rework, the people assigned to it; a blocker declared,
-  its validators; validated, rejected or resolved, the people assigned and who declared it;
+- the work orders, their deliverables, blockers and comments: apps/task_management/services/notify.py;
+- the deadlines of the deliverables: apps/communication/alerts.py (send_deliverable_alerts, once a day);
 - the steps before "Validation par le chef" all done: the leaders of the subsystem's unit (else of
   the nearest unit above), who must sign it; once signed: the people assigned to the subsystem and
   the project manager;
-- 3 days before a task's due date, then once it is past and the task is not done: the people linked
-  to the task (assigned, author, project manager) — see deadline_reminders(), run once a day;
 - a stock line reaching its threshold or going below (PROJECTS/ERP/stock_design.md): the stock
   managers (Operations, the workshop lead; the club admins when there is none);
 - a session (PROJECTS/ERP/meetings_design.md): scheduled, changed or cancelled, its invitees; the day
@@ -38,9 +32,8 @@ Who is told about what (knowledge base: PROJECTS/ERP/notifications_design.md, de
   else the admins); decided, its organiser and participants; from the 20th, each member without a validated
   volunteering in the month, once (volunteering_reminders, run once a day).
 
-Never the person who acted, only active accounts, without duplicates. Assignments, awaited
-validations, deadlines, purchases to approve or to order, low stock, budgets exceeded, tasks to validate
-or to rework and blockers to decide are e-mailed too (EMAILED). The views
+Never the person who acted, only active accounts, without duplicates. Awaited validations, deadlines,
+purchases to approve or to order, low stock and budgets exceeded are e-mailed too (EMAILED). The views
 call these functions after the change; Django signals would not know who acted.
 """
 
@@ -55,7 +48,6 @@ from apps.members.authorization import AccessContext
 from apps.members.models import Member, MemberRoleType, Membership, OrgUnitType
 from apps.purchasing.access import operations_staff
 from apps.purchasing.models import PurchaseAction, PurchaseStatus
-from apps.tasks.models import OPEN_STATUSES, BlockerStatus, Task, TaskAssignee
 
 from .emails import send_notification_email
 from .guards import RANKING_GUARDED_KINDS, assert_no_ranking_terms
@@ -71,9 +63,8 @@ RANKING_NOTIFICATION_KINDS = frozenset(
 )
 
 EMAILED = {
-    Kind.TASK_ASSIGNED, Kind.VALIDATION_REQUESTED, Kind.TASK_DUE_SOON, Kind.TASK_OVERDUE,
+    Kind.VALIDATION_REQUESTED,
     Kind.PURCHASE_APPROVAL_REQUESTED, Kind.PURCHASE_TO_ORDER, Kind.STOCK_LOW, Kind.BUDGET_EXCEEDED,
-    Kind.TASK_SUBMITTED, Kind.TASK_REVISION, Kind.BLOCKER_DECLARED,
     Kind.BOM_SUBMITTED, Kind.BOM_APPROVED, Kind.BOM_CHANGES_REQUESTED,
     Kind.DELIVERABLE_REMINDER, Kind.DELIVERABLE_LATE,
     Kind.MEETING_UPDATED, Kind.MEETING_REMINDER, Kind.ACTION_ASSIGNED,
@@ -82,7 +73,6 @@ EMAILED = {
     Kind.VOLUNTEERING_REMINDER,
 }
 EXCERPT_LENGTH = 140
-REMIND_DAYS_BEFORE = 3
 
 
 def _resolve_cc_emails(cc) -> list[str]:
@@ -171,88 +161,10 @@ def enqueue_email_for_notification(notification: Notification, *, cc=None, dedup
     )
 
 
-# --- Tasks ---
-
-
-def task_data(task):
-    return {"task": task.title, "project": task.project.name}
-
-
-def assignees(task):
-    # Read again: the view's task may hold the assignees as they were before the change.
-    return [row.member for row in TaskAssignee.objects.filter(task=task).select_related("member")]
-
-
-def linked_to(task):
-    """The people linked to a task: assigned to it, its author, the project manager."""
-    return assignees(task) + [task.created_by, task.project.project_manager]
-
-
-def task_assigned(task, members, actor):
-    primary = TaskAssignee.objects.filter(task=task, is_primary=True).values_list("member_id", flat=True).first()
-    notify(Kind.TASK_ASSIGNED, members, target=("task", task.pk), actor=actor, data={**task_data(task), "primary_id": primary})
-
-
 def excerpt(text):
     """The text on one line, cut at EXCERPT_LENGTH characters."""
     text = " ".join(text.split())
     return text if len(text) <= EXCERPT_LENGTH else text[: EXCERPT_LENGTH - 1].rstrip() + "…"
-
-
-def task_commented(task, comment, actor):
-    notify(
-        Kind.TASK_COMMENTED, assignees(task) + [task.created_by], target=("task", task.pk), actor=actor,
-        data={**task_data(task), "excerpt": excerpt(comment.content)},
-    )
-
-
-def task_validators(task):
-    """Who validates a task and decides its blockers: the leaders of its unit (its subsystem's, else its
-    project's; else of the nearest unit above) and the project manager, never one assigned to it; the
-    club admins when there is nobody else."""
-    unit = task.subsystem.org_unit if task.subsystem_id is not None else task.project.org_unit
-    assigned = {member.pk for member in assignees(task)}
-    people = [*unit_leaders(unit), task.project.project_manager]
-    people = [member for member in people if member is not None and member.pk not in assigned]
-    return people or club_admins()
-
-
-def task_submitted(task, actor):
-    notify(Kind.TASK_SUBMITTED, task_validators(task), target=("task", task.pk), actor=actor, data=task_data(task))
-
-
-def task_validated(task, actor):
-    # Option B: never leak quality_mark into assignee notifications.
-    notify(
-        Kind.TASK_VALIDATED, assignees(task), target=("task", task.pk), actor=actor,
-        data=task_data(task),
-    )
-
-
-def task_revision(task, actor, comment):
-    notify(
-        Kind.TASK_REVISION, assignees(task), target=("task", task.pk), actor=actor,
-        data={**task_data(task), "excerpt": excerpt(comment)},
-    )
-
-
-def blocker_data(blocker):
-    return {**task_data(blocker.task), "severity": blocker.severity, "excerpt": excerpt(blocker.description)}
-
-
-def blocker_declared(blocker, actor):
-    notify(
-        Kind.BLOCKER_DECLARED, task_validators(blocker.task), target=("task", blocker.task_id), actor=actor,
-        data=blocker_data(blocker),
-    )
-
-
-def blocker_updated(blocker, actor):
-    """Validated, rejected or resolved (`status`): the people assigned to the task and who declared it."""
-    notify(
-        Kind.BLOCKER_UPDATED, [*assignees(blocker.task), blocker.reported_by], target=("task", blocker.task_id),
-        actor=actor, data={**blocker_data(blocker), "status": blocker.status},
-    )
 
 
 # --- Sessions and attendance (knowledge base: PROJECTS/ERP/meetings_design.md) ---
@@ -683,36 +595,6 @@ def step_ticked(subsystem, step, steps, progress, actor):
             Kind.VALIDATION_REQUESTED, unit_leaders(subsystem.org_unit), target=target, actor=actor,
             data={**data, "step": validation.name},
         )
-
-
-# --- Deadlines (manage.py send_deadline_reminders, once a day) ---
-
-
-def deadline_reminders(today=None):
-    """Tells the people linked to each unfinished task, once per due date: from 3 days before it,
-    then once it is past. Returns how many notifications were created."""
-    today = today or timezone.localdate()
-    # Not submitted nor validated, and no validated blocker freezing the due date.
-    frozen = Task.objects.filter(blockers__status=BlockerStatus.VALIDATED).values("pk")
-    tasks = (
-        Task.objects.filter(status__in=OPEN_STATUSES)
-        .exclude(pk__in=frozen)
-        .filter(due_date__isnull=False, due_date__lte=today + timedelta(days=REMIND_DAYS_BEFORE))
-        .select_related("project__project_manager", "created_by")
-        .order_by("due_date", "pk")
-    )
-    created = 0
-    for task in tasks:
-        kind = Kind.TASK_OVERDUE if task.due_date < today else Kind.TASK_DUE_SOON
-        due = task.due_date.isoformat()
-        already = set(
-            Notification.objects.filter(
-                kind=kind, related_entity_type="task", related_entity_id=task.pk, data__due_date=due
-            ).values_list("member_id", flat=True)
-        )
-        people = [member for member in linked_to(task) if member is not None and member.pk not in already]
-        created += len(notify(kind, people, target=("task", task.pk), data={**task_data(task), "due_date": due}))
-    return created
 
 
 # --- Purchases (knowledge base: PROJECTS/ERP/purchasing_design.md) ---

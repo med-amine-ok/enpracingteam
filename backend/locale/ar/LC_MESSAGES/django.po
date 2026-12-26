@@ -15,14 +15,6 @@ msgstr ""
 "Plural-Forms: nplurals=6; plural=n==0 ? 0 : n==1 ? 1 : n==2 ? 2 : n%100>=3 "
 "&& n%100<=10 ? 3 : n%100>=11 && n%100<=99 ? 4 : 5;\n"
 
-#: .\apps\assistant\answering.py
-msgid ""
-"No document has been given to the assistant yet: the Executive Bureau adds "
-"the charter and the competition's documents in its Sources."
-msgstr ""
-"لم تُعطَ أي وثيقة للمساعد بعد: يضيف المكتب التنفيذي الميثاق ووثائق المسابقة في "
-"مصادره."
-
 #: .\apps\assistant\apps.py
 msgid "Team assistant"
 msgstr "مساعد الفريق"
@@ -57,7 +49,7 @@ msgstr "فشل"
 
 #: .\apps\assistant\models.py .\apps\communication\models.py
 #: .\apps\documents\models.py .\apps\engagement\models.py
-#: .\apps\meetings\models.py .\apps\tasks\models.py
+#: .\apps\meetings\models.py
 msgid "title"
 msgstr "العنوان"
 
@@ -92,7 +84,7 @@ msgstr "بالبايت."
 #: .\apps\equipment\models.py .\apps\finance\models.py
 #: .\apps\meetings\models.py .\apps\members\models.py .\apps\projects\models.py
 #: .\apps\purchasing\models.py .\apps\ranking\models.py
-#: .\apps\subsystems\models.py .\apps\tasks\models.py
+#: .\apps\subsystems\models.py
 msgid "status"
 msgstr "الحالة"
 
@@ -115,7 +107,7 @@ msgstr "تم الرفع بواسطة"
 #: .\apps\meetings\models.py .\apps\members\models.py .\apps\projects\models.py
 #: .\apps\purchasing\models.py .\apps\ranking\models.py
 #: .\apps\reporting\models.py .\apps\subsystems\models.py
-#: .\apps\tasks\models.py .\apps\telemetry\models.py
+#: .\apps\telemetry\models.py
 msgid "created at"
 msgstr "تاريخ الإنشاء"
 
@@ -163,7 +155,7 @@ msgstr "مقاطع المصادر"
 #: .\apps\discipline\models.py .\apps\engagement\models.py
 #: .\apps\equipment\models.py .\apps\meetings\models.py
 #: .\apps\members\models.py .\apps\projects\models.py .\apps\ranking\models.py
-#: .\apps\subsystems\models.py .\apps\tasks\models.py
+#: .\apps\subsystems\models.py
 msgid "member"
 msgstr "عضو"
 
@@ -173,7 +165,7 @@ msgstr "عضو"
 #: .\apps\inventory\models.py .\apps\meetings\models.py
 #: .\apps\members\models.py .\apps\projects\models.py
 #: .\apps\purchasing\models.py .\apps\ranking\models.py
-#: .\apps\subsystems\models.py .\apps\tasks\models.py
+#: .\apps\subsystems\models.py
 msgid "updated at"
 msgstr "تاريخ التعديل"
 
@@ -254,20 +246,6 @@ msgstr "التواصل"
 
 #: .\apps\communication\emails.py
 #, python-format
-msgid "%(actor)s assigned you the task “%(task)s” (project %(project)s)."
-msgstr "أُسندت إليك المهمة «%(task)s» (المشروع %(project)s) من طرف %(actor)s."
-
-#: .\apps\communication\emails.py
-msgid "You are its main assignee."
-msgstr "لك المسؤولية الرئيسية عنها."
-
-#: .\apps\communication\emails.py
-#, python-format
-msgid "Task assigned to you: %(task)s"
-msgstr "مهمة مُسندة إليك: %(task)s"
-
-#: .\apps\communication\emails.py
-#, python-format
 msgid "Validation awaited: %(subsystem)s"
 msgstr "مصادقة منتظرة: %(subsystem)s"
 
@@ -279,44 +257,6 @@ msgid ""
 msgstr ""
 "اكتملت مراحل النظام الفرعي «%(subsystem)s» (المشروع %(project)s) التي تسبق "
 "«%(step)s»، وهو بانتظار مصادقتكم."
-
-#: .\apps\communication\emails.py
-#, python-format
-msgid "🔴 Overdue: %(task)s"
-msgstr "🔴 متأخرة: %(task)s"
-
-#: .\apps\communication\emails.py
-#, python-format
-msgid ""
-"The task “%(task)s” (project %(project)s) was due on %(date)s and is still "
-"not done."
-msgstr ""
-"كان موعد تسليم المهمة «%(task)s» (المشروع %(project)s) يوم %(date)s، ولم "
-"تُنجز بعد."
-
-#: .\apps\communication\emails.py
-#, python-format
-msgid "Due in %(days)d day: %(task)s"
-msgid_plural "Due in %(days)d days: %(task)s"
-msgstr[0] "موعد التسليم بعد %(days)d يوم: %(task)s"
-msgstr[1] "موعد التسليم بعد %(days)d يوم: %(task)s"
-msgstr[2] "موعد التسليم بعد %(days)d يومين: %(task)s"
-msgstr[3] "موعد التسليم بعد %(days)d أيام: %(task)s"
-msgstr[4] "موعد التسليم بعد %(days)d يومًا: %(task)s"
-msgstr[5] "موعد التسليم بعد %(days)d يوم: %(task)s"
-
-#: .\apps\communication\emails.py
-#, python-format
-msgid "Due today: %(task)s"
-msgstr "موعد التسليم اليوم: %(task)s"
-
-#: .\apps\communication\emails.py
-#, python-format
-msgid ""
-"The task “%(task)s” (project %(project)s) is due on %(date)s and is not done "
-"yet."
-msgstr ""
-"موعد تسليم المهمة «%(task)s» (المشروع %(project)s) هو %(date)s، ولم تُنجز بعد."
 
 #: .\apps\communication\emails.py
 #, python-format
@@ -379,52 +319,6 @@ msgstr ""
 #: .\apps\communication\emails.py
 msgid "Someone"
 msgstr "شخص ما"
-
-#: .\apps\communication\emails.py
-#, python-format
-msgid "To validate: %(task)s"
-msgstr "للمصادقة: %(task)s"
-
-#: .\apps\communication\emails.py
-#, python-format
-msgid ""
-"%(actor)s submitted the task “%(task)s” (project %(project)s): it awaits "
-"your validation and its quality mark."
-msgstr ""
-"قدّم %(actor)s المهمة «%(task)s» (المشروع %(project)s): إنها بانتظار مصادقتك "
-"وتقييم جودتها."
-
-#: .\apps\communication\emails.py
-#, python-format
-msgid "To rework: %(task)s"
-msgstr "للمراجعة: %(task)s"
-
-#: .\apps\communication\emails.py
-#, python-format
-msgid ""
-"%(actor)s sent the task “%(task)s” (project %(project)s) back for revision: "
-"“%(excerpt)s”"
-msgstr ""
-"أعاد %(actor)s المهمة «%(task)s» (المشروع %(project)s) للمراجعة: "
-"«%(excerpt)s»"
-
-#: .\apps\communication\emails.py
-#, python-format
-msgid "Blocker on: %(task)s"
-msgstr "عائق في: %(task)s"
-
-#: .\apps\communication\emails.py
-#, python-format
-msgid ""
-"%(actor)s declared a blocker (%(severity)s) on the task “%(task)s” (project "
-"%(project)s): “%(excerpt)s”. It awaits your decision."
-msgstr ""
-"صرّح %(actor)s بعائق (%(severity)s) في المهمة «%(task)s» (المشروع "
-"%(project)s): «%(excerpt)s». إنه بانتظار قرارك."
-
-#: .\apps\communication\emails.py
-msgid "Your presence is mandatory: it counts in the presence score."
-msgstr "حضورك إلزامي: يُحتسب في نقطة الحضور."
 
 #: .\apps\communication\emails.py
 #, python-format
@@ -702,18 +596,6 @@ msgid "Task assigned"
 msgstr "مهمة مُسندة"
 
 #: .\apps\communication\models.py
-msgid "New comment"
-msgstr "تعليق جديد"
-
-#: .\apps\communication\models.py
-msgid "Task blocked"
-msgstr "مهمة متوقفة"
-
-#: .\apps\communication\models.py
-msgid "Task done"
-msgstr "مهمة منجزة"
-
-#: .\apps\communication\models.py
 msgid "Validation awaited"
 msgstr "مصادقة منتظرة"
 
@@ -721,7 +603,7 @@ msgstr "مصادقة منتظرة"
 msgid "Validation signed"
 msgstr "مصادقة موقّعة"
 
-#: .\apps\communication\models.py .\apps\tasks\followup.py
+#: .\apps\communication\models.py
 msgid "Due soon"
 msgstr "موعد قريب"
 
@@ -754,20 +636,12 @@ msgid "Task submitted"
 msgstr "مهمة مقدَّمة"
 
 #: .\apps\communication\models.py
-msgid "Task validated"
-msgstr "مهمة مصادَق عليها"
-
-#: .\apps\communication\models.py
 msgid "Task to rework"
 msgstr "مهمة للمراجعة"
 
 #: .\apps\communication\models.py
 msgid "Blocker declared"
 msgstr "عائق مصرَّح به"
-
-#: .\apps\communication\models.py
-msgid "Blocker update"
-msgstr "تحديث عائق"
 
 #: .\apps\communication\models.py
 msgid "Session scheduled"
@@ -874,7 +748,7 @@ msgid "Volunteering of the month"
 msgstr "تطوع الشهر"
 
 #: .\apps\communication\models.py .\apps\engagement\models.py
-#: .\apps\meetings\models.py .\apps\tasks\models.py
+#: .\apps\meetings\models.py
 msgid "kind"
 msgstr "النوع"
 
@@ -887,7 +761,6 @@ msgid "message"
 msgstr "الرسالة"
 
 #: .\apps\communication\models.py .\apps\ranking\models.py
-#: .\apps\tasks\models.py
 msgid "details"
 msgstr "التفاصيل"
 
@@ -1027,7 +900,7 @@ msgstr "السبب"
 msgid "facts"
 msgstr "الوقائع"
 
-#: .\apps\discipline\models.py .\apps\tasks\models.py
+#: .\apps\discipline\models.py
 msgid "reported by"
 msgstr "صرّح به"
 
@@ -1058,7 +931,6 @@ msgid "Cancelled"
 msgstr "ملغى"
 
 #: .\apps\discipline\models.py .\apps\documents\models.py
-#: .\apps\tasks\models.py
 msgid "number"
 msgstr "الرقم"
 
@@ -1075,7 +947,7 @@ msgid "what is expected to correct it"
 msgstr "المنتظر للتصحيح"
 
 #: .\apps\discipline\models.py .\apps\documents\models.py
-#: .\apps\projects\models.py .\apps\subsystems\models.py .\apps\tasks\models.py
+#: .\apps\projects\models.py .\apps\subsystems\models.py
 msgid "project"
 msgstr "مشروع"
 
@@ -1186,7 +1058,7 @@ msgstr "تاريخ القرار"
 
 #: .\apps\discipline\models.py .\apps\engagement\models.py
 #: .\apps\equipment\models.py .\apps\meetings\models.py
-#: .\apps\ranking\models.py .\apps\tasks\models.py
+#: .\apps\ranking\models.py
 msgid "decision note"
 msgstr "سبب القرار"
 
@@ -1201,12 +1073,6 @@ msgstr "حالات فصل"
 #: .\apps\discipline\views.py
 msgid "Only the member and those who follow them see their warnings."
 msgstr "لا يرى إنذارات العضو إلا هو ومن يتابعونه."
-
-#: .\apps\discipline\views.py
-msgid ""
-"Only the member's department heads, project managers and the Bureau report a "
-"breach."
-msgstr "لا يبلّغ عن إخلال إلا رؤساء قسم العضو ورؤساء مشاريعه والمكتب."
 
 #: .\apps\discipline\views.py
 msgid "Only the project manager or the Bureau decides what follows a report."
@@ -1232,16 +1098,8 @@ msgid "Only the Bureau cancels a warning."
 msgstr "لا يلغي الإنذار إلا المكتب."
 
 #: .\apps\discipline\views.py
-msgid "Only the Bureau proposes an immediate exclusion."
-msgstr "لا يقترح الفصل الفوري إلا المكتب."
-
-#: .\apps\discipline\views.py
 msgid "Not oneself."
 msgstr "ليس لنفسك."
-
-#: .\apps\discipline\views.py
-msgid "Only the Bureau confirms or abandons an exclusion."
-msgstr "لا يؤكد الفصل أو يتخلى عنه إلا المكتب."
 
 #: .\apps\discipline\workflow.py
 msgid "This report is already handled."
@@ -1327,7 +1185,7 @@ msgstr "الوثائق"
 msgid "CAD"
 msgstr "تصميم بالحاسوب (CAD)"
 
-#: .\apps\documents\models.py .\apps\tasks\models.py
+#: .\apps\documents\models.py
 msgid "Report"
 msgstr "تقرير"
 
@@ -1428,7 +1286,7 @@ msgstr "المشاريع السابقة"
 #: .\apps\documents\models.py .\apps\engagement\models.py
 #: .\apps\equipment\models.py .\apps\finance\models.py
 #: .\apps\meetings\models.py .\apps\members\models.py .\apps\projects\models.py
-#: .\apps\purchasing\models.py .\apps\ranking\models.py .\apps\tasks\models.py
+#: .\apps\purchasing\models.py .\apps\ranking\models.py
 msgid "description"
 msgstr "الوصف"
 
@@ -1444,7 +1302,7 @@ msgid "category"
 msgstr "الفئة"
 
 #: .\apps\documents\models.py .\apps\purchasing\models.py
-#: .\apps\subsystems\models.py .\apps\tasks\models.py
+#: .\apps\subsystems\models.py
 #: .\apps\telemetry\models.py
 msgid "subsystem"
 msgstr "نظام فرعي"
@@ -1481,7 +1339,7 @@ msgstr "ما الذي تغيّر"
 msgid "uploaded at"
 msgstr "تاريخ الرفع"
 
-#: .\apps\documents\models.py .\apps\tasks\models.py
+#: .\apps\documents\models.py
 msgid "submitted at"
 msgstr "تاريخ التقديم"
 
@@ -1529,11 +1387,11 @@ msgstr "النتيجة"
 msgid "what to do differently next time"
 msgstr "ما يجب فعله بشكل مختلف مستقبلًا"
 
-#: .\apps\documents\models.py .\apps\tasks\models.py
+#: .\apps\documents\models.py
 msgid "responsible unit"
 msgstr "الوحدة المسؤولة"
 
-#: .\apps\documents\models.py .\apps\tasks\models.py
+#: .\apps\documents\models.py
 msgid "author"
 msgstr "الكاتب"
 
@@ -1550,7 +1408,7 @@ msgid "The subsystem must belong to the document's project."
 msgstr "يجب أن ينتمي النظام الفرعي إلى مشروع الوثيقة."
 
 #: .\apps\documents\views.py .\apps\finance\views.py .\apps\inventory\views.py
-#: .\apps\meetings\views.py .\apps\purchasing\views.py .\apps\tasks\views.py
+#: .\apps\meetings\views.py .\apps\purchasing\views.py
 msgid "A number is expected."
 msgstr "يجب إدخال رقم."
 
@@ -1607,11 +1465,11 @@ msgstr "متخلّى عنه"
 msgid "how it is measured"
 msgstr "طريقة القياس"
 
-#: .\apps\engagement\models.py .\apps\meetings\models.py .\apps\tasks\models.py
+#: .\apps\engagement\models.py .\apps\meetings\models.py
 msgid "due date"
 msgstr "تاريخ الاستحقاق"
 
-#: .\apps\engagement\models.py .\apps\tasks\models.py
+#: .\apps\engagement\models.py
 msgid "progress (%)"
 msgstr "التقدم (%)"
 
@@ -1738,12 +1596,12 @@ msgctxt "volunteering status"
 msgid "Refused"
 msgstr "مرفوض"
 
-#: .\apps\engagement\models.py .\apps\meetings\models.py .\apps\tasks\models.py
+#: .\apps\engagement\models.py .\apps\meetings\models.py
 msgid "task"
 msgstr "مهمة"
 
 #: .\apps\engagement\models.py .\apps\purchasing\models.py
-#: .\apps\ranking\models.py .\apps\tasks\models.py
+#: .\apps\ranking\models.py
 msgid "date"
 msgstr "التاريخ"
 
@@ -1766,11 +1624,6 @@ msgstr "أنشطة تطوعية"
 #: .\apps\engagement\views.py .\apps\ranking\views.py
 msgid "A month is written YYYY-MM."
 msgstr "يُكتب الشهر بالشكل YYYY-MM."
-
-#: .\apps\engagement\views.py
-msgid ""
-"Only the member, their heads, the Team Manager and the Bureau see this sheet."
-msgstr "لا يرى هذا الملف إلا العضو ورؤساؤه ومدير الفريق والمكتب."
 
 #: .\apps\engagement\views.py
 msgid "Only the Bureau sees this list."
@@ -2453,10 +2306,6 @@ msgid "related purchase order"
 msgstr "أمر الشراء المرتبط"
 
 #: .\apps\inventory\models.py
-msgid "related task"
-msgstr "المهمة المرتبطة"
-
-#: .\apps\inventory\models.py
 msgid "moved by"
 msgstr "المنفِّذ"
 
@@ -2585,7 +2434,7 @@ msgstr "يوم تجارب، تحضير للمنافسة، فعالية: تُحت
 msgid "reason for cancelling"
 msgstr "سبب الإلغاء"
 
-#: .\apps\meetings\models.py .\apps\reporting\models.py .\apps\tasks\models.py
+#: .\apps\meetings\models.py .\apps\reporting\models.py
 msgid "created by"
 msgstr "المُنشئ"
 
@@ -2750,16 +2599,8 @@ msgid "You are not invited to this session."
 msgstr "لست مدعوًا إلى هذه الجلسة."
 
 #: .\apps\meetings\views.py
-msgid "Only the Executive Bureau schedules the sessions."
-msgstr "لا يبرمج الجلسات إلا المكتب التنفيذي."
-
-#: .\apps\meetings\views.py
 msgid "A session is made mandatory before it starts, never after."
 msgstr "تُجعل الجلسة إلزامية قبل بدايتها لا بعدها."
-
-#: .\apps\meetings\views.py
-msgid "Only the Executive Bureau changes the sessions."
-msgstr "لا يعدّل الجلسات إلا المكتب التنفيذي."
 
 #: .\apps\meetings\views.py
 msgid "A council's invitees are set by its warning."
@@ -2817,22 +2658,6 @@ msgstr "لا يكتب المحضر إلا من يدير الجلسة."
 msgid "Only its responsible and who runs the session tick an action."
 msgstr "لا يعلّم الإجراء إلا مسؤوله ومن يدير الجلسة."
 
-#: .\apps\tasks\views.py
-msgid "You cannot create tasks in this project."
-msgstr "لا يمكنك إنشاء مهام في هذا المشروع."
-
-#: .\apps\meetings\workflow.py
-msgid "This action is already a task."
-msgstr "هذا الإجراء مهمة بالفعل."
-
-#: .\apps\meetings\views.py
-msgid "The Team Manager decides the excuses."
-msgstr "يبتّ مدير الفريق في الأعذار."
-
-#: .\apps\meetings\views.py
-msgid "Another person decides your own excuse."
-msgstr "يبتّ شخص آخر في عذرك."
-
 #: .\apps\meetings\views.py
 msgid "You see your own presence only."
 msgstr "لا ترى إلا حضورك."
@@ -2840,10 +2665,6 @@ msgstr "لا ترى إلا حضورك."
 #: .\apps\meetings\views.py
 msgid "A date and time is expected."
 msgstr "يُنتظر تاريخ ووقت."
-
-#: .\apps\meetings\workflow.py
-msgid "An action of a council stays in its session: it becomes neither a work order nor a task."
-msgstr "يبقى إجراء المجلس داخل جلسته: لا يصبح أمر عمل ولا مهمة."
 
 #: .\apps\meetings\workflow.py
 msgid "Only the people invited to a council, and who runs it, are given its actions."
@@ -2998,10 +2819,6 @@ msgid "login codes"
 msgstr "رموز الدخول"
 
 #: .\apps\members\models.py
-msgid "Formula Student team"
-msgstr "فريق فورمولا ستيودنت"
-
-#: .\apps\members\models.py
 msgid "Admin"
 msgstr "مسؤول"
 
@@ -3102,10 +2919,6 @@ msgstr "قسم النادي"
 #: .\apps\members\models.py
 msgid "Club pole"
 msgstr "قطب النادي"
-
-#: .\apps\members\models.py
-msgid "Formula Student department"
-msgstr "قسم فورمولا ستيودنت"
 
 #: .\apps\members\models.py .\apps\projects\models.py
 #: .\apps\subsystems\models.py
@@ -3246,7 +3059,7 @@ msgid "member level"
 msgstr "المستوى"
 
 #: .\apps\members\models.py .\apps\projects\models.py
-#: .\apps\subsystems\models.py .\apps\tasks\models.py
+#: .\apps\subsystems\models.py
 msgid "start date"
 msgstr "تاريخ البداية"
 
@@ -3415,10 +3228,6 @@ msgstr "ملف العضو السابق خاص بالأعضاء السابقين 
 msgid "Only the club admins and the department heads add members."
 msgstr "لا يضيف الأعضاءَ إلا مسؤولو النادي ورؤساء الأقسام."
 
-#: .\apps\members\views.py
-msgid "Only the Board and the Team Manager change the members."
-msgstr "لا يعدّل الأعضاءَ إلا مجلس الإدارة ومدير الفريق."
-
 #: .\apps\projects\apps.py
 msgid "Projects"
 msgstr "المشاريع"
@@ -3447,18 +3256,6 @@ msgstr "متوقف مؤقتًا"
 msgctxt "project health"
 msgid "Completed"
 msgstr "منتهٍ"
-
-#: .\apps\projects\models.py
-msgid "Internal combustion (IC)"
-msgstr "محرك حراري (IC)"
-
-#: .\apps\projects\models.py
-msgid "Electric (EV)"
-msgstr "كهربائي (EV)"
-
-#: .\apps\projects\models.py
-msgid "Complementary competition"
-msgstr "مسابقة تكميلية"
 
 #: .\apps\projects\models.py
 msgid "Club project"
@@ -3501,16 +3298,8 @@ msgid "project members"
 msgstr "أعضاء المشاريع"
 
 #: .\apps\projects\permissions.py
-msgid "Only club admins can create projects."
-msgstr "يقتصر إنشاء المشاريع على مشرفي النادي."
-
-#: .\apps\projects\permissions.py
 msgid "You cannot change this project."
 msgstr "لا يمكنك تعديل هذا المشروع."
-
-#: .\apps\projects\serializers.py
-msgid "This member cannot be a project manager: none of their roles allows it."
-msgstr "لا يمكن لهذا العضو أن يكون مدير مشروع: لا يسمح بذلك أيٌّ من أدواره."
 
 #: .\apps\projects\serializers.py
 msgid "Give 2 to 10 capital letters or digits, e.g. EV27."
@@ -3523,10 +3312,6 @@ msgstr "الحرف P متبوعًا بأرقام محجوز للمشاريع ا�
 #: .\apps\projects\serializers.py
 msgid "Another project already has this key."
 msgstr "هذه البادئة مستخدمة في مشروع آخر."
-
-#: .\apps\projects\serializers.py
-msgid "This project's tasks are numbered with its key: an admin changes it."
-msgstr "مهام هذا المشروع مرقّمة بمفتاحه: لا يغيّره إلا مسؤول."
 
 #: .\apps\projects\serializers.py
 msgid "Only club admins can change the owning unit or the project manager."
@@ -3570,7 +3355,7 @@ msgctxt "purchase status"
 msgid "Cancelled"
 msgstr "تم الإلغاء"
 
-#: .\apps\purchasing\models.py .\apps\tasks\models.py
+#: .\apps\purchasing\models.py
 msgid "Supplier"
 msgstr "مورد"
 
@@ -3650,19 +3435,19 @@ msgstr "الجهد المنخفض"
 msgid "Operations"
 msgstr "العمليات"
 
-#: .\apps\purchasing\models.py .\apps\tasks\models.py
+#: .\apps\purchasing\models.py
 msgid "Other"
 msgstr "أخرى"
 
-#: .\apps\purchasing\models.py .\apps\tasks\models.py
+#: .\apps\purchasing\models.py
 msgid "Low"
 msgstr "منخفضة"
 
-#: .\apps\purchasing\models.py .\apps\tasks\models.py
+#: .\apps\purchasing\models.py
 msgid "Medium"
 msgstr "متوسطة"
 
-#: .\apps\purchasing\models.py .\apps\tasks\models.py
+#: .\apps\purchasing\models.py
 msgid "High"
 msgstr "عالية"
 
@@ -3791,7 +3576,7 @@ msgstr "القطع"
 msgid "requested by"
 msgstr "مقدم الطلب"
 
-#: .\apps\purchasing\models.py .\apps\tasks\models.py
+#: .\apps\purchasing\models.py
 msgid "priority"
 msgstr "الأولوية"
 
@@ -3815,7 +3600,7 @@ msgstr "طلبات الشراء"
 msgid "action"
 msgstr "الإجراء"
 
-#: .\apps\purchasing\models.py .\apps\tasks\models.py
+#: .\apps\purchasing\models.py
 msgid "comment"
 msgstr "التعليق"
 
@@ -4045,7 +3830,7 @@ msgctxt "contribution status"
 msgid "Rejected"
 msgstr "مرفوضة"
 
-#: .\apps\ranking\models.py .\apps\tasks\models.py
+#: .\apps\ranking\models.py
 msgid "points"
 msgstr "النقاط"
 
@@ -4241,34 +4026,6 @@ msgstr "هذا العضو ليس في الترتيب: لا انتماء جارٍ
 msgid "You are not in the ranking: no membership in progress."
 msgstr "لست في الترتيب: لا انتماء جارٍ."
 
-#: .\apps\ranking\views.py
-msgid ""
-"Only the department heads, the Board, the Team Manager and the Bureau's "
-"positions see a team's table."
-msgstr ""
-"لا يرى جدول الفريق إلا رؤساء الأقسام ومجلس الإدارة ومدير الفريق ومناصب "
-"المكتب."
-
-#: .\apps\ranking\views.py
-msgid "Only the Team Manager publishes the ranking."
-msgstr "لا ينشر الترتيب إلا مدير الفريق."
-
-#: .\apps\ranking\views.py
-msgid ""
-"Only the member, their department heads and the Team Manager see this score."
-msgstr "لا يرى هذه النقطة إلا العضو ورؤساء قسمه ومدير الفريق."
-
-#: .\apps\ranking\views.py
-msgid ""
-"Only the member's department heads and the Team Manager assess them, never "
-"themself."
-msgstr "لا يقيّم العضوَ إلا رؤساء قسمه ومدير الفريق، ولا يقيّم أحد نفسه."
-
-#: .\apps\ranking\views.py
-msgid ""
-"Only the member's department heads and the Team Manager decide their points."
-msgstr "لا يقرر في نقاط العضو إلا رؤساء قسمه ومدير الفريق."
-
 #: .\apps\ranking\workflow.py
 msgid "Give a mark or a reason for N/A, not both."
 msgstr "ضع علامة أو سببًا لـ«غير منطبق»، لا الاثنين معًا."
@@ -4289,7 +4046,7 @@ msgstr "يُنشر الشهر بعد انتهائه."
 msgid "Reporting"
 msgstr "التقارير"
 
-#: .\apps\reporting\exports.py .\apps\tasks\followup.py
+#: .\apps\reporting\exports.py
 msgid "On track"
 msgstr "على المسار"
 
@@ -4302,7 +4059,7 @@ msgctxt "team status"
 msgid "Critical"
 msgstr "حرج"
 
-#: .\apps\reporting\exports.py .\apps\tasks\followup.py
+#: .\apps\reporting\exports.py
 msgid "At risk"
 msgstr "معرض للخطر"
 
@@ -4330,22 +4087,22 @@ msgstr "أعضاء بلا أهداف جارية"
 msgid "Unresolved blockers"
 msgstr "عوائق غير محلولة"
 
-#: .\apps\reporting\exports.py .\apps\tasks\models.py
+#: .\apps\reporting\exports.py
 msgctxt "blocker severity"
 msgid "Low"
 msgstr "منخفضة"
 
-#: .\apps\reporting\exports.py .\apps\tasks\models.py
+#: .\apps\reporting\exports.py
 msgctxt "blocker severity"
 msgid "Medium"
 msgstr "متوسطة"
 
-#: .\apps\reporting\exports.py .\apps\tasks\models.py
+#: .\apps\reporting\exports.py
 msgctxt "blocker severity"
 msgid "High"
 msgstr "عالية"
 
-#: .\apps\reporting\exports.py .\apps\tasks\models.py
+#: .\apps\reporting\exports.py
 msgctxt "blocker severity"
 msgid "Critical"
 msgstr "حرجة"
@@ -4365,24 +4122,12 @@ msgid "Achievements"
 msgstr "الإنجازات"
 
 #: .\apps\reporting\exports.py
-msgid "Task"
-msgstr "المهمة"
-
-#: .\apps\reporting\exports.py
 msgid "Project"
 msgstr "المشروع"
 
 #: .\apps\reporting\exports.py
 msgid "Department"
 msgstr "القسم"
-
-#: .\apps\reporting\exports.py
-msgid "Points"
-msgstr "النقاط"
-
-#: .\apps\reporting\exports.py
-msgid "Quality"
-msgstr "الجودة"
 
 #: .\apps\reporting\exports.py
 msgid "People"
@@ -4441,10 +4186,6 @@ msgid "Departments"
 msgstr "الأقسام"
 
 #: .\apps\reporting\exports.py
-msgid "Points delivered"
-msgstr "النقاط المنجزة"
-
-#: .\apps\reporting\exports.py
 msgid "Presence"
 msgstr "الحضور"
 
@@ -4455,10 +4196,6 @@ msgstr "أداء الأقسام"
 #: .\apps\reporting\exports.py
 msgid "Attendance"
 msgstr "الحضور"
-
-#: .\apps\reporting\exports.py
-msgid "Attendance and task completion trends"
-msgstr "اتجاهات الحضور والإنجاز"
 
 #: .\apps\reporting\exports.py
 msgid "Week of"
@@ -4580,12 +4317,6 @@ msgstr ""
 "لوحة القيادة مخصصة لمجلس الإدارة ومدير الفريق ومناصب المكتب ومسؤولي الوحدات."
 
 #: .\apps\reporting\views.py
-msgid ""
-"The team's reports are for the Board, the Team Manager and the Bureau's "
-"positions."
-msgstr "تقارير الفريق مخصصة لمجلس الإدارة ومدير الفريق ومناصب المكتب."
-
-#: .\apps\reporting\views.py
 msgid "Choose pdf or xlsx."
 msgstr "اختر pdf أو xlsx."
 
@@ -4669,7 +4400,7 @@ msgstr "تخص المركبة الكهربائية (EV)"
 msgid "validated by a unit leader"
 msgstr "بمصادقة مسؤول الوحدة"
 
-#: .\apps\subsystems\models.py .\apps\tasks\models.py
+#: .\apps\subsystems\models.py
 msgid "lifecycle step"
 msgstr "مرحلة دورة الحياة"
 
@@ -4685,7 +4416,7 @@ msgstr "المرحلة منجزة"
 msgid "completed at"
 msgstr "تاريخ الإنجاز"
 
-#: .\apps\subsystems\models.py .\apps\tasks\models.py
+#: .\apps\subsystems\models.py
 msgid "validated by"
 msgstr "صادق عليها"
 
@@ -4705,7 +4436,7 @@ msgstr "التعيينات في الأنظمة الفرعية"
 msgid "You cannot change this subsystem."
 msgstr "لا يمكنك تعديل هذا النظام الفرعي."
 
-#: .\apps\subsystems\views.py .\apps\tasks\serializers.py
+#: .\apps\subsystems\views.py
 msgid "This step does not apply to this project."
 msgstr "هذه المرحلة لا تنطبق على هذا المشروع."
 
@@ -4722,509 +4453,56 @@ msgstr "لا يمكنك تحديث مراحل هذا النظام الفرعي."
 msgid "This step waits for the validation step “%(step)s”."
 msgstr "هذه المرحلة بانتظار مرحلة المصادقة «%(step)s»."
 
-#: .\apps\tasks\followup.py
-msgctxt "task health"
-msgid "Overdue"
-msgstr "متأخرة"
-
-#: .\apps\tasks\followup.py
-msgid "Delivered on time"
-msgstr "سُلّمت في الموعد"
-
-#: .\apps\tasks\followup.py
-msgid "Delivered late"
-msgstr "سُلّمت متأخرة"
-
-#: .\apps\tasks\followup.py
-msgid "Given by its people"
-msgstr "يحدّده المكلّفون بالمهمة"
-
-#: .\apps\tasks\followup.py
-msgid "From its subtasks"
-msgstr "محسوب من المهام الفرعية"
-
-#: .\apps\tasks\models.py
-msgctxt "task status"
-msgid "Planned"
-msgstr "مخطَّطة"
-
-#: .\apps\tasks\models.py
 msgid "In progress"
 msgstr "قيد الإنجاز"
 
-#: .\apps\tasks\models.py
-msgctxt "task status"
-msgid "Submitted"
-msgstr "مقدَّمة"
-
-#: .\apps\tasks\models.py
-msgctxt "task status"
-msgid "Needs revision"
-msgstr "للمراجعة"
-
-#: .\apps\tasks\models.py
-msgctxt "task status"
-msgid "Validated"
-msgstr "مصادَق عليها"
-
-#: .\apps\tasks\models.py
-msgid "Routine"
-msgstr "روتينية"
-
-#: .\apps\tasks\models.py
-msgctxt "task points"
-msgid "Important"
-msgstr "مهمة"
-
-#: .\apps\tasks\models.py
-msgctxt "task points"
-msgid "Complex"
-msgstr "معقدة"
-
-#: .\apps\tasks\models.py
-msgctxt "task points"
-msgid "Critical"
-msgstr "حرجة"
-
-#: .\apps\tasks\models.py
-msgctxt "task points"
-msgid "Project-critical"
-msgstr "حرجة للمشروع"
-
-#: .\apps\tasks\models.py
-msgid "Google Drive"
-msgstr "Google Drive"
-
-#: .\apps\tasks\models.py
 msgid "GitHub"
 msgstr "GitHub"
 
-#: .\apps\tasks\models.py
-msgid "CAD file"
-msgstr "ملف تصميم (CAD)"
-
-#: .\apps\tasks\models.py
-msgid "parent task"
-msgstr "المهمة الأم"
-
-#: .\apps\tasks\models.py
-msgid "current phase"
-msgstr "المرحلة الحالية"
-
-#: .\apps\tasks\models.py
-msgid "next step"
-msgstr "الخطوة التالية"
-
-#: .\apps\tasks\models.py
-msgid "initial due date"
-msgstr "الأجل الأصلي"
-
-#: .\apps\tasks\models.py
-msgid "expected deliverable"
-msgstr "المُخرَج المنتظر"
-
-#: .\apps\tasks\models.py
-msgid "success criteria"
-msgstr "معايير النجاح"
-
-#: .\apps\tasks\models.py
-msgid "actual deliverable"
-msgstr "المُخرَج المسلَّم"
-
-#: .\apps\tasks\models.py
 msgid "quality mark"
 msgstr "تقييم الجودة"
 
-#: .\apps\tasks\models.py
-msgid "started at"
-msgstr "تاريخ البدء"
-
-#: .\apps\tasks\models.py
-msgid "validated at"
-msgstr "تاريخ المصادقة"
-
-#: .\apps\tasks\models.py
-msgid "scored"
-msgstr "مُقيَّمة"
-
-#: .\apps\tasks\models.py
 msgid "tasks"
 msgstr "المهام"
 
-#: .\apps\tasks\models.py .\apps\tasks\serializers.py
-msgid "A subtask must belong to the same project as its parent task."
-msgstr "يجب أن تنتمي المهمة الفرعية إلى نفس مشروع مهمتها الأم."
-
-#: .\apps\tasks\models.py .\apps\tasks\serializers.py
-msgid "A task cannot be its own parent."
-msgstr "لا يمكن أن تكون المهمة أمًّا لنفسها."
-
-#: .\apps\tasks\models.py
-msgid "main assignee"
-msgstr "المكلَّف الرئيسي"
-
-#: .\apps\tasks\models.py
-msgid "task assignment"
-msgstr "تكليف"
-
-#: .\apps\tasks\models.py
-msgid "task assignments"
-msgstr "التكليفات"
-
-#: .\apps\tasks\models.py
-msgid "task comment"
-msgstr "تعليق"
-
-#: .\apps\tasks\models.py
-msgid "task comments"
-msgstr "التعليقات"
-
-#: .\apps\tasks\models.py
-msgid "URL"
-msgstr "الرابط"
-
-#: .\apps\tasks\models.py
 msgid "label"
 msgstr "التسمية"
 
-#: .\apps\tasks\models.py
-msgid "link type"
-msgstr "نوع الرابط"
-
-#: .\apps\tasks\models.py
-msgid "added by"
-msgstr "أضافه"
-
-#: .\apps\tasks\models.py
-msgid "task link"
-msgstr "رابط"
-
-#: .\apps\tasks\models.py
-msgid "task links"
-msgstr "الروابط"
-
-#: .\apps\tasks\models.py
 msgid "Technical"
 msgstr "تقني"
 
-#: .\apps\tasks\models.py
-msgid "Financial"
-msgstr "مالي"
-
-#: .\apps\tasks\models.py
-msgid "Organisation"
-msgstr "تنظيمي"
-
-#: .\apps\tasks\models.py
-msgctxt "blocker origin"
-msgid "Other"
-msgstr "آخر"
-
-#: .\apps\tasks\models.py
-msgctxt "blocker status"
-msgid "Declared"
-msgstr "مصرَّح به"
-
-#: .\apps\tasks\models.py
-msgctxt "blocker status"
-msgid "Validated"
-msgstr "مصادَق عليه"
-
-#: .\apps\tasks\models.py
-msgctxt "blocker status"
-msgid "Rejected"
-msgstr "مرفوض"
-
-#: .\apps\tasks\models.py
-msgctxt "blocker status"
-msgid "Resolved"
-msgstr "محلول"
-
-#: .\apps\tasks\models.py
 msgid "origin"
 msgstr "المصدر"
 
-#: .\apps\tasks\models.py
 msgid "severity"
 msgstr "الخطورة"
 
-#: .\apps\tasks\models.py
 msgid "dependency"
 msgstr "الارتباط"
 
-#: .\apps\tasks\models.py
 msgid "required action"
 msgstr "الإجراء المطلوب"
 
-#: .\apps\tasks\models.py
-msgid "responsible for solving it"
-msgstr "المسؤول عن حله"
-
-#: .\apps\tasks\models.py
 msgid "known since"
 msgstr "معروف منذ"
 
-#: .\apps\tasks\models.py
-msgid "declared late"
-msgstr "مصرَّح به متأخرًا"
-
-#: .\apps\tasks\models.py
-msgid "reported at"
-msgstr "تاريخ التصريح"
-
-#: .\apps\tasks\models.py
-msgid "validated or rejected by"
-msgstr "صادق عليه أو رفضه"
-
-#: .\apps\tasks\models.py
-msgid "validated or rejected at"
-msgstr "تاريخ المصادقة أو الرفض"
-
-#: .\apps\tasks\models.py
 msgid "resolved at"
 msgstr "تاريخ الحل"
 
-#: .\apps\tasks\models.py
 msgid "resolution"
 msgstr "الحل"
 
-#: .\apps\tasks\models.py
 msgid "blocker"
 msgstr "عائق"
 
-#: .\apps\tasks\models.py
 msgid "blockers"
 msgstr "عوائق"
 
-#: .\apps\tasks\models.py
-msgctxt "task event"
-msgid "Created"
-msgstr "أُنشئت"
-
-#: .\apps\tasks\models.py
-msgctxt "task event"
-msgid "Started"
-msgstr "بدأت"
-
-#: .\apps\tasks\models.py
-msgctxt "task event"
-msgid "Submitted"
-msgstr "قُدّمت"
-
-#: .\apps\tasks\models.py
-msgctxt "task event"
-msgid "Validated"
-msgstr "صودق عليها"
-
-#: .\apps\tasks\models.py
-msgctxt "task event"
-msgid "Sent back for revision"
-msgstr "أُعيدت للمراجعة"
-
-#: .\apps\tasks\models.py
-msgctxt "task event"
-msgid "Points and dates set"
-msgstr "حُدّدت النقاط والتواريخ"
-
-#: .\apps\tasks\models.py
-msgctxt "task event"
-msgid "Due date moved"
-msgstr "أُجّل الأجل"
-
-#: .\apps\tasks\models.py
-msgctxt "task event"
-msgid "Blocker declared"
-msgstr "صُرّح بعائق"
-
-#: .\apps\tasks\models.py
-msgctxt "task event"
-msgid "Blocker validated"
-msgstr "صودق على عائق"
-
-#: .\apps\tasks\models.py
-msgctxt "task event"
-msgid "Blocker rejected"
-msgstr "رُفض عائق"
-
-#: .\apps\tasks\models.py
-msgctxt "task event"
-msgid "Blocker resolved"
-msgstr "حُلّ عائق"
-
-#: .\apps\tasks\models.py
-msgctxt "task event"
-msgid "Commented"
-msgstr "عُلّق عليها"
-
-#: .\apps\tasks\models.py
-msgctxt "task event"
-msgid "Link added"
-msgstr "أُضيف رابط"
-
-#: .\apps\tasks\models.py
-msgctxt "task event"
-msgid "Progress updated"
-msgstr "تحديث التقدّم"
-
-#: .\apps\tasks\models.py
 msgid "actor"
 msgstr "الفاعل"
 
-#: .\apps\tasks\models.py
-msgid "task event"
-msgstr "حدث مهمة"
-
-#: .\apps\tasks\models.py
-msgid "task events"
-msgstr "أحداث مهام"
-
-#: .\apps\tasks\permissions.py
-msgid "You cannot delete this task."
-msgstr "لا يمكنك حذف هذه المهمة."
-
-#: .\apps\tasks\permissions.py
-msgid ""
-"As an assignee, you move this task forward through its steps: start, submit, "
-"blockers."
-msgstr ""
-"بصفتك مكلَّفًا بها، تتقدّم هذه المهمة عبر مراحلها: البدء، التقديم، العوائق."
-
-#: .\apps\tasks\permissions.py
-msgid "You cannot change this task."
-msgstr "لا يمكنك تعديل هذه المهمة."
-
-#: .\apps\tasks\serializers.py
-msgid "Enter a web address (http or https)."
-msgstr "أدخل عنوان ويب (http أو https)."
-
-#: .\apps\tasks\serializers.py
-msgid "A problem cannot be known in the future."
-msgstr "لا يمكن أن تُعرف مشكلة في المستقبل."
-
-#: .\apps\tasks\serializers.py
-msgid "Say why the blocker is rejected."
-msgstr "اذكر سبب رفض العائق."
-
-#: .\apps\tasks\serializers.py
-msgid ""
-"The status changes through the steps of the task: start, submit, validate."
-msgstr "تتغير الحالة عبر مراحل المهمة: البدء، التقديم، المصادقة."
-
-#: .\apps\tasks\serializers.py
-msgid "A task cannot move to another project."
-msgstr "لا يمكن نقل مهمة إلى مشروع آخر."
-
-#: .\apps\tasks\serializers.py
-msgid "A subtask cannot have subtasks of its own."
-msgstr "لا يمكن أن تكون للمهمة الفرعية مهام فرعية خاصة بها."
-
-#: .\apps\tasks\serializers.py
-msgid "A task with subtasks cannot become a subtask."
-msgstr "لا يمكن لمهمة لها مهام فرعية أن تصبح مهمة فرعية."
-
-#: .\apps\tasks\serializers.py
-msgid "The subsystem must belong to the task's project."
-msgstr "يجب أن ينتمي النظام الفرعي إلى مشروع المهمة."
-
-#: .\apps\tasks\serializers.py
-msgid "The due date cannot be before the start date."
-msgstr "لا يمكن أن يسبق الأجلُ تاريخَ البدء."
-
-#: .\apps\tasks\serializers.py
-msgid "The main assignee must be one of the assignees."
-msgstr "يجب أن يكون المكلَّف الرئيسي من بين المكلَّفين."
-
-#: .\apps\tasks\views.py
-msgid "Only a leader of the task sets its points and dates."
-msgstr "لا يحدد نقاط المهمة وتواريخها إلا أحد مسؤوليها."
-
-#: .\apps\tasks\views.py
-msgid "Locked since work started: only a validated blocker moves the due date."
-msgstr "مقفل منذ بدء العمل: لا يؤجّل الأجلَ إلا عائقٌ مصادَق عليه."
-
-#: .\apps\tasks\views.py
-msgid "Only the people of this task start it."
-msgstr "لا يبدأ هذه المهمة إلا أصحابها."
-
-#: .\apps\tasks\views.py
-msgid "This task has already started."
-msgstr "بدأت هذه المهمة بالفعل."
-
-#: .\apps\tasks\views.py
-msgid "Set the points, the start date and the due date first (a leader does)."
-msgstr "يجب أولًا تحديد النقاط وتاريخ البدء والأجل (يحددها مسؤول)."
-
-#: .\apps\tasks\views.py
-msgid "Who works on this task or manages it gives its progress."
-msgstr "يحدّد التقدّمَ المكلّفون بالمهمة أو المسؤولون عنها."
-
-#: .\apps\tasks\views.py
-msgid "This task is delivered: its progress no longer moves."
-msgstr "سُلّمت هذه المهمة: لم يعد تقدّمها يتغيّر."
-
-#: .\apps\tasks\views.py
-msgid "The progress of this task follows its subtasks."
-msgstr "يتبع تقدّم هذه المهمة مهامَّها الفرعية."
-
-#: .\apps\tasks\views.py
-msgid "Nothing changed: give a new progress, phase or next step."
-msgstr "لم يتغير شيء: أدخل تقدمًا أو مرحلة أو خطوة تالية جديدة."
-
-#: .\apps\tasks\views.py
-msgid "No task has this reference."
-msgstr "لا توجد مهمة بهذا المرجع."
-
-#: .\apps\tasks\views.py
-msgid "The people assigned to this task submit it."
-msgstr "يقدّم هذه المهمةَ المكلَّفون بها."
-
-#: .\apps\tasks\views.py
-msgid "This task is not in progress."
-msgstr "هذه المهمة ليست قيد الإنجاز."
-
-#: .\apps\tasks\views.py
-msgid "A task is submitted with its evidence: add a link."
-msgstr "تُقدَّم المهمة مع إثباتها: أضف رابطًا."
-
-#: .\apps\tasks\views.py
-msgid "A leader of the task validates it, never one assigned to it."
-msgstr "يصادق على المهمة أحد مسؤوليها، لا أحد المكلَّفين بها."
-
-#: .\apps\tasks\views.py
-msgid "This task is not submitted."
-msgstr "هذه المهمة غير مقدَّمة."
-
-#: .\apps\tasks\views.py
-msgid "Only the people of this task add links to it."
-msgstr "لا يضيف الروابط إلى هذه المهمة إلا أصحابها."
-
-#: .\apps\tasks\views.py
-msgid "Only the people of this task declare its blockers."
-msgstr "لا يصرّح بعوائق هذه المهمة إلا أصحابها."
-
-#: .\apps\tasks\views.py
-msgid "This task is validated: it has nothing left to block."
-msgstr "هذه المهمة مصادَق عليها: لم يبق ما يعيقها."
-
-#: .\apps\tasks\views.py
-msgid "A leader of the task decides its blockers."
-msgstr "يقرر أحد مسؤولي المهمة في عوائقها."
-
-#: .\apps\tasks\views.py
-msgid "This blocker is already decided."
-msgstr "تم البت في هذا العائق بالفعل."
-
-#: .\apps\tasks\views.py
-msgid "You cannot resolve this blocker."
-msgstr "لا يمكنك حل هذا العائق."
-
-#: .\apps\tasks\views.py
 msgid "This blocker is not open."
 msgstr "هذا العائق غير مفتوح."
-
-#: .\apps\tasks\views.py
-msgid "You cannot delete this comment."
-msgstr "لا يمكنك حذف هذا التعليق."
 
 #: .\apps\telemetry\apps.py
 msgid "Telemetry"
@@ -5286,15 +4564,6 @@ msgstr "نقطة قياس"
 msgid "data points"
 msgstr "نقاط القياس"
 
-msgid "Only an admin proposes the exclusion of a club admin."
-msgstr "لا يقترح إقصاء أحد مسؤولي النادي إلا مسؤول."
-
-msgid "Another member of the Bureau confirms the exclusion you proposed."
-msgstr "يؤكد عضو آخر في المكتب الإقصاء الذي اقترحته."
-
-msgid "Only an admin excludes a club admin."
-msgstr "لا يُقصي أحد مسؤولي النادي إلا مسؤول."
-
 msgid "Circuit / PCB design"
 msgstr "تصميم الدارات / PCB"
 
@@ -5355,12 +4624,6 @@ msgstr "لا يعيّن رئيسَ المشروع إلا مسؤولو الناد
 
 msgid "department"
 msgstr "القسم"
-
-msgid "You cannot give a task to this department."
-msgstr "لا يمكنك إسناد مهمة إلى هذا القسم."
-
-msgid "The assignees of a submitted or validated task are kept."
-msgstr "يُحتفظ بالمكلَّفين بمهمة مُسلَّمة أو مُصادَق عليها."
 
 msgid "Only the Board and the Team Manager delete members."
 msgstr "لا يحذف الأعضاءَ إلا مجلس الإدارة ومدير الفريق."
@@ -5641,12 +4904,12 @@ msgstr ""
 msgid "You can only open your own drafts."
 msgstr "يمكنك فتح مسوداتك فقط."
 
-#: apps/projects/services/wizard_service.py
+#: .\apps\projects\services\wizard_service.py
 #, python-format
 msgid "“%(unit)s” is led by its Team Lead: it has no head of department."
 msgstr "«%(unit)s» يقوده قائد الفريق: ليس له رئيس قسم."
 
-#: apps/projects/services/wizard_service.py
+#: .\apps\projects\services\wizard_service.py
 #, python-format
 msgid "The role “%(role)s” does not belong to “%(unit)s”."
 msgstr "الدور «%(role)s» لا ينتمي إلى «%(unit)s»."
@@ -5750,3 +5013,11 @@ msgstr "تعليق على مُخرَج"
 #: .\apps\task_management\models\deliverables.py
 msgid "deliverable comments"
 msgstr "تعليقات على المُخرَجات"
+
+#: .\apps\meetings\workflow.py
+msgid "An action of a council stays in its session: it never becomes a work order."
+msgstr "يبقى إجراء المجلس داخل جلسته: ولا يصبح أمر عمل أبدًا."
+
+#: .\apps\reporting\exports.py
+msgid "Attendance and completion trends"
+msgstr "تطور الحضور والإنجاز"

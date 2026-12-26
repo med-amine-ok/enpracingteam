@@ -55,10 +55,6 @@ class StockMovement(models.Model):
         "purchasing.PurchaseOrder", null=True, blank=True,
         on_delete=models.PROTECT, related_name="stock_movements", verbose_name=_("related purchase order"),
     )
-    related_task = models.ForeignKey(
-        "tasks.Task", null=True, blank=True,
-        on_delete=models.SET_NULL, related_name="stock_movements", verbose_name=_("related task"),
-    )
     deliverable = models.ForeignKey(
         "task_management.Deliverable",
         null=True,

@@ -52,11 +52,6 @@ export function WizardReviewTree({ tree }: { tree: WizardPreviewTree }) {
           {tree.project.project_type === "technical" && tree.project.hierarchy_role ? (
             <Badge tone="info">{tWork(`hierarchyRole.${tree.project.hierarchy_role}`)}</Badge>
           ) : null}
-          {tree.project.key ? (
-            <span className="font-mono text-xs font-bold text-racing" dir="ltr">
-              {tree.project.key}
-            </span>
-          ) : null}
         </div>
 
         <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted">

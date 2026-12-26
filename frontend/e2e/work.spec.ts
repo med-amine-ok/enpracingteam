@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 import { DEMO, FRONTEND_URL, sessionFile } from "./support/env";
 import { waitForEmail } from "./support/mailbox";
 
+const CABLE = "Câble silicone 2,5 mm² (bobine de 10 m)"; // a stock line of seed_demo
 const WO_TITLE = "Étude faisceau HV (E2E Phase 7)";
 
 test.describe("Work management operational workflow (/work)", () => {
@@ -34,6 +35,22 @@ test.describe("Work management operational workflow (/work)", () => {
     // Status history renders inside the Activity tab.
     await rayan.getByRole("tab", { name: "Activité" }).click();
     await expect(rayan.getByRole("heading", { name: "Historique des statuts" })).toBeVisible();
+  });
+
+  test("work orders are where the tasks were, and an old task address is not found", async ({ browser }) => {
+    const lina = await (await browser.newContext({ storageState: sessionFile("lina") })).newPage();
+    await lina.goto("/fr/projects");
+    await expect(lina.getByRole("link", { name: "Ordres de travail", exact: true })).toBeVisible();
+    await expect(lina.getByRole("link", { name: /^(Tâches|Mes tâches)/ })).toHaveCount(0);
+    await lina.getByRole("link", { name: /\[DEMO\] EV 2027/ }).click();
+    await expect(lina.getByRole("tab", { name: "Ordres de travail" })).toHaveAttribute("aria-selected", "true");
+    await lina.getByRole("link", { name: "Petit travail" }).click();
+    await expect(lina).toHaveURL(/\/fr\/work\/orders\/small-job\?project=\d+$/);
+
+    for (const address of ["/fr/tasks", "/fr/tasks/7", "/fr/tasks/new?project=1"]) {
+      await lina.goto(address);
+      await expect(lina.getByRole("heading", { name: "Page introuvable" })).toBeVisible();
+    }
   });
 
   test("member browses My Work, Dependencies, and Blockers hub cleanly", async ({ browser }) => {
@@ -82,6 +99,22 @@ test.describe("Work management operational workflow (/work)", () => {
     await expect(comment).toBeVisible();
     await omar.goto("/fr/notifications");
     await expect(omar.getByText(`Rayan Demo a commenté « ${title} » : « Quelles vis ? »`)).toBeVisible();
+
+    // A part taken from the stock for it is listed on its page.
+    const mehdi = await (await browser.newContext({ storageState: sessionFile("mehdi") })).newPage();
+    await mehdi.goto("/fr/stock");
+    await mehdi.getByRole("link", { name: CABLE }).click();
+    await mehdi.getByRole("button", { name: "Sortir des pièces" }).click();
+    await mehdi.getByLabel(/^Quantité \(disponible/).fill("1");
+    await mehdi.getByLabel("Remise à").selectOption({ label: DEMO.rayan.name });
+    await mehdi.getByLabel("Livrable (facultatif)").fill("Support de capteur");
+    await mehdi.getByRole("button", { name: title }).click();
+    await mehdi.getByRole("button", { name: "Enregistrer la sortie" }).click();
+    await expect(mehdi.getByRole("link", { name: title })).toBeVisible();
+    await rayan.reload();
+    const taken = rayan.getByRole("heading", { name: "Pièces sorties du stock" }).locator("xpath=ancestor::section[1]");
+    await expect(taken.getByRole("link", { name: CABLE })).toBeVisible();
+
     await comment.getByRole("button", { name: "Supprimer" }).click();
     await comment.getByRole("button", { name: "Confirmer la suppression" }).click();
     await expect(comment).toHaveCount(0);

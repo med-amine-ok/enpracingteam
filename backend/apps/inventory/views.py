@@ -22,7 +22,7 @@ RECENT_MOVEMENTS = 50
 LOW_FIRST = Case(When(quantity_available__lte=F("min_threshold"), then=Value(0)), default=Value(1),
                  output_field=IntegerField())
 MOVEMENT_RELATIONS = (
-    "moved_by", "handed_to", "related_task", "deliverable", "related_purchase_order", "stock_item__part"
+    "moved_by", "handed_to", "deliverable", "related_purchase_order", "stock_item__part"
 )
 
 
@@ -195,7 +195,6 @@ class StockItemViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewset
         summary="The stock journal: every movement, the latest first",
         parameters=[
             OpenApiParameter("item", int, description="Only the movements of this stock line."),
-            OpenApiParameter("task", int, description="Only the parts taken for this task."),
             OpenApiParameter("deliverable", int, description="Only the parts taken for this deliverable."),
             OpenApiParameter("type", enum=Type.values, description="Only this kind of movement."),
             OpenApiParameter("mine", bool, description="Only the movements the viewer recorded or received."),
@@ -210,8 +209,6 @@ class StockMovementViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
         params = self.request.query_params
         if (item := integer(params, "item")) is not None:
             journal = journal.filter(stock_item_id=item)
-        if (task := integer(params, "task")) is not None:
-            journal = journal.filter(related_task_id=task)
         if (deliverable := integer(params, "deliverable")) is not None:
             journal = journal.filter(deliverable_id=deliverable)
         if params.get("type"):

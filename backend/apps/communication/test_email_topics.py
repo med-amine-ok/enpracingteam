@@ -20,7 +20,7 @@ def member(name, muted=()):
 class EmailTopicTests(APITestCase):
     def notify(self, person, kind, data):
         notification = Notification.objects.create(
-            member=person, kind=kind, data=data, related_entity_type="task", related_entity_id=1
+            member=person, kind=kind, data=data, related_entity_type="project", related_entity_id=1
         )
         send_notification_email.call(notification.pk)
         return notification
@@ -30,7 +30,7 @@ class EmailTopicTests(APITestCase):
 
     def test_a_subject_turned_off_is_not_emailed_but_stays_in_the_erp(self):
         quiet = member("quiet", muted=[EmailTopic.TASKS])
-        self.notify(quiet, Kind.TASK_ASSIGNED, {"task": "Wire the BMS", "project": "EV Test"})
+        self.notify(quiet, Kind.DELIVERABLE_REMINDER, {"title": "Wire the BMS", "project": "EV Test", "days_left": 3})
         self.assertEqual(mail.outbox, [])
         self.assertTrue(Notification.objects.filter(member=quiet).exists())
         self.notify(quiet, Kind.STOCK_LOW, {"part": "Cells", "location": "", "quantity": 1, "threshold": 2})

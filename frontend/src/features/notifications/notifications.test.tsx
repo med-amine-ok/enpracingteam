@@ -31,8 +31,6 @@ vi.mock("@/i18n/navigation", () => ({
   ),
 }));
 
-const ABOUT_PACK = { task: "Modéliser le pack", project: "[DEMO] EV 2027" };
-
 function textOf(item: Notification, locale: "fr" | "ar" = "fr") {
   const { container } = renderWithProviders(<NotificationItem notification={item} />, { locale });
   return container;
@@ -43,45 +41,10 @@ describe("NotificationItem", () => {
     vi.mocked(fetchMe).mockResolvedValue(me()); // Lina, id 1
     vi.mocked(markRead)
       .mockReset()
-      .mockResolvedValue(notification(1, "task_done", { is_read: true }));
+      .mockResolvedValue(notification(1, "work_event", { is_read: true }));
   });
 
   it.each<[Notification["kind"], Record<string, unknown>, string]>([
-    ["task_assigned", ABOUT_PACK, "Rayan Demo vous a assigné « Modéliser le pack »."],
-    [
-      "task_commented",
-      { ...ABOUT_PACK, excerpt: "Les cellules arrivent lundi." },
-      "Rayan Demo a commenté « Modéliser le pack » : « Les cellules arrivent lundi. »",
-    ],
-    ["task_blocked", ABOUT_PACK, "Rayan Demo a marqué « Modéliser le pack » comme bloquée."],
-    ["task_done", ABOUT_PACK, "Rayan Demo a terminé « Modéliser le pack »."],
-    ["task_submitted", ABOUT_PACK, "Rayan Demo a soumis « Modéliser le pack » : elle attend votre validation."],
-    ["task_validated", { ...ABOUT_PACK, quality_mark: 4 }, "Rayan Demo a validé « Modéliser le pack » : qualité 4/5."],
-    [
-      "task_revision",
-      { ...ABOUT_PACK, excerpt: "Ajouter les fixations" },
-      "Rayan Demo a renvoyé « Modéliser le pack » à reprendre : « Ajouter les fixations »",
-    ],
-    [
-      "blocker_declared",
-      { ...ABOUT_PACK, severity: "high", excerpt: "Pas de sertisseuse" },
-      "Rayan Demo a déclaré un blocage (Haute) sur « Modéliser le pack » : « Pas de sertisseuse »",
-    ],
-    [
-      "blocker_updated",
-      { ...ABOUT_PACK, status: "validated" },
-      "Rayan Demo a validé le blocage de « Modéliser le pack » : l'échéance est gelée.",
-    ],
-    [
-      "blocker_updated",
-      { ...ABOUT_PACK, status: "rejected" },
-      "Rayan Demo a rejeté le blocage de « Modéliser le pack ».",
-    ],
-    [
-      "blocker_updated",
-      { ...ABOUT_PACK, status: "resolved" },
-      "Rayan Demo a résolu le blocage de « Modéliser le pack ».",
-    ],
     [
       "validation_requested",
       { subsystem: "HV Battery & BMS", project: "[DEMO] EV 2027", project_id: 1 },
@@ -91,12 +54,6 @@ describe("NotificationItem", () => {
       "validation_signed",
       { subsystem: "HV Battery & BMS", project: "[DEMO] EV 2027", project_id: 1 },
       "Rayan Demo a signé la validation de « HV Battery & BMS » : la suite peut commencer.",
-    ],
-    ["task_due_soon", { ...ABOUT_PACK, due_date: "2026-10-22" }, "« Modéliser le pack » est à rendre le 22 octobre."],
-    [
-      "task_overdue",
-      { ...ABOUT_PACK, due_date: "2026-10-22" },
-      "« Modéliser le pack » devait être terminée le 22 octobre.",
     ],
   ])("says what happened: %s", (kind, data, sentence) => {
     const container = textOf(notification(1, kind, { data }));
@@ -297,20 +254,16 @@ describe("NotificationItem", () => {
     expect(textOf(reminder)).toHaveTextContent("Aucun bénévolat validé pour vous en octobre 2026");
   });
 
-  it("tells the main assignee that they are", async () => {
-    const container = textOf(notification(1, "task_assigned", { data: { ...ABOUT_PACK, primary_id: 1 } }));
-    await waitFor(() => expect(container).toHaveTextContent("vous en êtes la personne principale"));
-  });
-
   it("shows a message written by hand as it is, and someone unknown as such", () => {
     expect(textOf(notification(1, "message", { message: "Réunion à 18 h.", target: null }))).toHaveTextContent(
       "Réunion à 18 h.",
     );
-    expect(textOf(notification(2, "task_done", { actor: null }))).toHaveTextContent("Quelqu'un a terminé");
+    expect(textOf(notification(2, "work_event", { actor: null }))).toHaveTextContent("Quelqu'un a commenté");
   });
 
   it("speaks Arabic, keeping French names in order", () => {
-    const container = textOf(notification(1, "task_commented", { data: { ...ABOUT_PACK, excerpt: "OK" } }), "ar");
+    const commented = { event: "deliverable_commented", title: "Modéliser le pack", excerpt: "OK" };
+    const container = textOf(notification(1, "work_event", { data: commented }), "ar");
     expect(container).toHaveTextContent("تعليق من Rayan Demo على «Modéliser le pack»: «OK»");
     expect(container.querySelectorAll("bdi").length).toBeGreaterThanOrEqual(2);
   });
@@ -403,8 +356,8 @@ describe("NotificationItem", () => {
     ).toHaveTextContent("(متبقي يومان). ما زال مسودة.");
   });
 
-  it("leads to its task or subsystem, and opening it marks it read", async () => {
-    expect(notificationHref(notification(1, "task_done"))).toBe("/tasks/7");
+  it("leads to its deliverable or subsystem, and opening it marks it read", async () => {
+    expect(notificationHref(notification(1, "work_event"))).toBe("/work/deliverables/7");
     expect(
       notificationHref(
         notification(2, "validation_requested", { target: { type: "subsystem", id: 3 }, data: { project_id: 1 } }),
@@ -412,9 +365,9 @@ describe("NotificationItem", () => {
     ).toBe("/projects/1?tab=subsystems");
     expect(notificationHref(notification(3, "message", { target: null }))).toBeNull();
 
-    renderWithProviders(<NotificationItem notification={notification(9, "task_done")} />);
+    renderWithProviders(<NotificationItem notification={notification(9, "work_event")} />);
     const link = screen.getByRole("link");
-    expect(link).toHaveAttribute("href", "/fr/tasks/7");
+    expect(link).toHaveAttribute("href", "/fr/work/deliverables/7");
     expect(link).toHaveTextContent("Non lue");
     await userEvent.setup().click(link);
     await waitFor(() => expect(markRead).toHaveBeenCalledWith(9));
@@ -428,13 +381,13 @@ describe("NotificationBell", () => {
     vi.mocked(fetchNotifications)
       .mockReset()
       .mockResolvedValue([
-        notification(3, "task_commented", { data: { ...ABOUT_PACK, excerpt: "OK" } }),
-        notification(2, "task_blocked"),
-        notification(1, "task_done", { is_read: true }),
+        notification(3, "work_event"),
+        notification(2, "work_event"),
+        notification(1, "work_event", { is_read: true }),
       ]);
     vi.mocked(markRead)
       .mockReset()
-      .mockResolvedValue(notification(3, "task_commented", { is_read: true }));
+      .mockResolvedValue(notification(3, "work_event", { is_read: true }));
     vi.mocked(markAllRead).mockReset().mockResolvedValue(3);
   });
 
@@ -494,8 +447,8 @@ describe("NotificationsPage", () => {
       .mockReset()
       .mockImplementation(async (unread) =>
         unread
-          ? [notification(2, "task_blocked")]
-          : [notification(2, "task_blocked"), notification(1, "task_done", { is_read: true })],
+          ? [notification(2, "work_event")]
+          : [notification(2, "work_event"), notification(1, "work_event", { is_read: true })],
       );
     vi.mocked(markAllRead).mockReset().mockResolvedValue(1);
   });

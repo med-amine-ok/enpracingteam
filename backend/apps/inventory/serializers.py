@@ -9,7 +9,6 @@ from apps.purchasing.models import Part
 from apps.purchasing.serializers import NewPartSerializer, PartSerializer
 from apps.task_management.models import Deliverable
 from apps.task_management.services import figures
-from apps.tasks.models import Task
 
 from .models import StockItem, StockMovement
 from .movements import is_low
@@ -35,13 +34,6 @@ class StockItemSerializer(serializers.ModelSerializer):
         return is_low(item.quantity_available, item.min_threshold)
 
 
-class TaskSummarySerializer(serializers.ModelSerializer):
-    class Meta:
-        model = Task
-        fields = ["id", "title"]
-        read_only_fields = fields
-
-
 class DeliverableSummarySerializer(serializers.ModelSerializer):
     class Meta:
         model = Deliverable
@@ -61,12 +53,10 @@ class StockLineSummarySerializer(serializers.ModelSerializer):
 
 
 class StockMovementSerializer(serializers.ModelSerializer):
-    """One movement: an entry, an exit (for a deliverable, handed to a member) or a count. `task`: exits of before
-    the work orders."""
+    """One movement: an entry, an exit (for a deliverable, handed to a member) or a count."""
 
     moved_by = MemberSummarySerializer(read_only=True)
     handed_to = MemberSummarySerializer(read_only=True, allow_null=True)
-    task = TaskSummarySerializer(source="related_task", read_only=True, allow_null=True)
     deliverable = DeliverableSummarySerializer(read_only=True, allow_null=True)
     purchase_request_id = serializers.IntegerField(
         source="related_purchase_order.purchase_request_id", read_only=True, allow_null=True,
@@ -78,7 +68,7 @@ class StockMovementSerializer(serializers.ModelSerializer):
     class Meta:
         model = StockMovement
         fields = [
-            "id", "stock_item", "movement_type", "quantity", "change", "moved_by", "moved_at", "handed_to", "task",
+            "id", "stock_item", "movement_type", "quantity", "change", "moved_by", "moved_at", "handed_to",
             "deliverable", "purchase_request_id", "notes", "created_at",
         ]
         read_only_fields = fields

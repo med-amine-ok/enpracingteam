@@ -15,7 +15,6 @@ from apps.task_management.models import (
 )
 from apps.task_management.services.progress import project_progress
 from apps.task_management.tests.fixtures import official_deliverable
-from apps.tasks.models import Task
 
 from .models import Project, ProjectHierarchyRole, ProjectStatus
 from .work_fixtures import build_team
@@ -71,9 +70,8 @@ class ProjectHealthTests(APITestCase):
         Deliverable.objects.filter(pk=item.pk).update(status=DeliverableStatus.VALIDATED)
         self.assertEqual(self.row(self.t.ev)["health"], "on_track")
 
-    def test_only_official_work_counts_and_the_tasks_do_not(self):
+    def test_only_official_work_counts(self):
         past = self.today - timedelta(days=2)
-        Task.objects.create(project=self.t.ev, title="An old task", due_date=past)
         cancelled = self.deliverable("Of a cancelled work order", original_deadline=past)
         WorkOrder.objects.filter(pk=cancelled.work_order_id).update(status=WorkOrderStatus.CANCELLED)
         self.deliverable("Only proposed", original_deadline=past, status=DeliverableStatus.DRAFT,

@@ -27,7 +27,6 @@ vi.mock("@/features/work/api", async (importOriginal) => ({
 
 const baseProject: ProjectDetail = {
   ...project(10, "Formula Student EV 2027", { can_manage_team: true, hierarchy_role: "part" }),
-  task_departments: [],
   related_club_projects: [],
   team: [
     {

@@ -16,11 +16,9 @@ from rest_framework.test import APITestCase
 from apps.members.models import Member, MemberRoleType, Membership, Role, RoleScope
 from apps.projects.work_fixtures import build_team, person
 from apps.subsystems.models import SubsystemStepProgress
-from apps.tasks.models import Blocker, Task, TaskAssignee, TaskLink, TaskStatus
+from apps.task_management.tests.fixtures import official_deliverable
 
 from .models import Notification, NotificationKind as Kind
-
-VOLUNTEERING_STEP = "apps.communication.management.commands.send_deadline_reminders.volunteering_reminders"
 
 
 def notified(kind):
@@ -30,8 +28,8 @@ def notified(kind):
 
 class NotificationEventsTests(APITestCase):
     """What the team is told about, and who (knowledge base: PROJECTS/ERP/notifications_design.md):
-    never the person who acted, only active accounts; e-mails for assignments and awaited
-    validations."""
+    never the person who acted, only active accounts; e-mails for awaited validations. The work orders have
+    their own tests (apps/task_management/tests/test_notifications.py)."""
 
     @classmethod
     def setUpTestData(cls):
@@ -44,77 +42,6 @@ class NotificationEventsTests(APITestCase):
             response = getattr(self.client, method)(path, body or {}, format="json")
         self.assertLess(response.status_code, 300, response.content)
         return response
-
-    def new_task(self, author, **people):
-        """A task of `author`, who then assigns these people to it."""
-        task = Task.objects.create(project=self.t.ev, title="Wire the BMS", created_by=author)
-        self.act(author, "patch", f"/api/tasks/{task.id}/", people)
-        return task
-
-    def test_people_assigned_are_told_but_not_who_assigned_them(self):
-        t = self.t
-        task = self.new_task(
-            t.manager, assignee_ids=[t.engineer.id, t.manager.id, t.teammate.id], primary_assignee_id=t.engineer.id
-        )
-        self.assertEqual(notified(Kind.TASK_ASSIGNED), ["Engineer", "Teammate"])
-        notification = Notification.objects.get(member=t.engineer)
-        self.assertEqual(notification.actor, t.manager)
-        self.assertEqual((notification.related_entity_type, notification.related_entity_id), ("task", task.id))
-        self.assertEqual(
-            notification.data, {"task": "Wire the BMS", "project": "EV Test", "primary_id": t.engineer.id}
-        )
-        # By e-mail too, with a link to the task.
-        self.assertEqual(sorted(message.to[0] for message in mail.outbox), [t.engineer.email, t.teammate.email])
-        self.assertIn("Wire the BMS", mail.outbox[0].subject)
-        self.assertIn(f"http://localhost:3000/fr/tasks/{task.id}", mail.outbox[0].body)
-        self.assertIn("Manager Test", mail.outbox[0].body)
-
-    def test_only_people_added_later_are_told(self):
-        task = self.new_task(self.t.manager, assignee_ids=[self.t.engineer.id])
-        self.act(self.t.manager, "patch", f"/api/tasks/{task.id}/", {"assignee_ids": [self.t.engineer.id, self.t.teammate.id]})
-        self.assertEqual(notified(Kind.TASK_ASSIGNED), ["Engineer", "Teammate"])  # the engineer once only
-
-    def test_comments_are_told_to_the_author_and_the_people_assigned(self):
-        task = self.new_task(self.t.manager, assignee_ids=[self.t.engineer.id])
-        mail.outbox = []
-        self.act(self.t.teammate, "post", f"/api/tasks/{task.id}/comments/", {"content": "Cells arrive on Monday. " * 10})
-        self.assertEqual(notified(Kind.TASK_COMMENTED), ["Engineer", "Manager"])
-        excerpt = Notification.objects.filter(kind=Kind.TASK_COMMENTED).first().data["excerpt"]
-        self.assertTrue(excerpt.startswith("Cells arrive on Monday."))
-        self.assertLessEqual(len(excerpt), 140)
-        self.assertTrue(excerpt.endswith("…"))
-        self.assertEqual(mail.outbox, [])  # in the ERP only
-
-    def test_a_submitted_task_and_a_blocker_ask_its_leaders_by_e_mail_and_a_revision_its_people(self):
-        t = self.t
-        task = Task.objects.create(
-            project=t.ev, subsystem=t.battery, title="Wire the BMS", status=TaskStatus.IN_PROGRESS,
-            created_by=t.engineer, scored=False,
-        )
-        TaskAssignee.objects.create(task=task, member=t.engineer, is_primary=True)
-        TaskLink.objects.create(task=task, url="https://example.com/proof", added_by=t.engineer)
-        self.act(t.engineer, "post", f"/api/tasks/{task.id}/submit/", {"actual_deliverable": "The harness"})
-        self.assertEqual(notified(Kind.TASK_SUBMITTED), ["Lead", "Manager"])  # its validators, not its people
-        self.assertEqual(
-            sorted(message.to[0] for message in mail.outbox), ["lead@example.invalid", "manager@example.invalid"]
-        )
-        with translation.override("fr"):  # their language: the default one (LANGUAGE_CODE)
-            self.assertEqual(mail.outbox[0].subject, _("To validate: %(task)s") % {"task": "Wire the BMS"})
-        self.assertTrue(mail.outbox[0].subject.startswith("À valider"))
-
-        mail.outbox.clear()
-        self.act(t.lead, "post", f"/api/tasks/{task.id}/revise/", {"comment": "Add the connector pinout"})
-        self.assertEqual(notified(Kind.TASK_REVISION), ["Engineer"])
-        self.assertEqual(mail.outbox[0].to, ["engineer@example.invalid"])
-        self.assertIn("Add the connector pinout", mail.outbox[0].body)
-
-        mail.outbox.clear()
-        self.act(t.engineer, "post", f"/api/tasks/{task.id}/blockers/", {"description": "No crimping tool"})
-        self.assertEqual(notified(Kind.BLOCKER_DECLARED), ["Lead", "Manager"])
-        self.assertEqual(len(mail.outbox), 2)
-        blocker = Blocker.objects.get()
-        self.act(t.lead, "post", f"/api/tasks/{task.id}/blockers/{blocker.id}/decide/", {"accept": True})
-        self.assertEqual(notified(Kind.BLOCKER_UPDATED), ["Engineer"])  # its owner, who declared it
 
     def tick(self, member, subsystem, order, done=True):
         step = self.t.steps[order]
@@ -170,74 +97,48 @@ class NotificationEventsTests(APITestCase):
         self.assertEqual(notified(Kind.VALIDATION_SIGNED), ["Engineer", "Manager"])
 
     def test_inactive_accounts_are_not_told(self):
-        task = self.new_task(self.t.manager, assignee_ids=[self.t.engineer.id])
-        Member.objects.filter(pk=self.t.engineer.pk).update(is_active=False)
-        self.act(self.t.teammate, "post", f"/api/tasks/{task.id}/comments/", {"content": "Done?"})
-        self.assertEqual(notified(Kind.TASK_COMMENTED), ["Manager"])
+        t = self.t
+        Member.objects.filter(pk=t.engineer.pk).update(is_active=False)
+        self.done_before(t.battery, 1, 2, 3)
+        self.tick(t.lead, t.battery, 4)
+        self.assertEqual(notified(Kind.VALIDATION_SIGNED), ["Manager"])
 
     def test_each_person_gets_the_e_mail_in_their_language(self):
-        Member.objects.filter(pk=self.t.engineer.pk).update(language="ar")
-        self.new_task(self.t.manager, assignee_ids=[self.t.engineer.id])
+        t = self.t
+        Member.objects.filter(pk=t.lead.pk).update(language="ar")
+        self.done_before(t.battery, 1, 2)
+        self.tick(t.engineer, t.battery, 3)
         with translation.override("ar"):
-            subject = _("Task assigned to you: %(task)s") % {"task": "Wire the BMS"}
-        self.assertNotIn("Task assigned", subject)  # translated
+            subject = _("Validation awaited: %(subsystem)s") % {"subsystem": "Battery"}
+        self.assertNotIn("Validation awaited", subject)  # translated
         self.assertEqual(mail.outbox[0].subject, subject)
-        self.assertIn("http://localhost:3000/ar/tasks/", mail.outbox[0].body)
+        self.assertIn("http://localhost:3000/ar/projects/", mail.outbox[0].body)
 
 
-class DeadlineRemindersTests(TestCase):
-    """manage.py send_deadline_reminders (once a day): the people linked to an unfinished task
-    (assigned, author, project manager) are told 3 days before its due date, then when it is past —
-    once per due date, in the ERP and by e-mail."""
+class DailyRemindersTests(TestCase):
+    """manage.py send_deadline_reminders, once a day: sessions, loans, ranking and volunteering (each tested in its
+    app). The deliverables have their own command: nothing about work here, so nobody is told twice."""
 
-    @classmethod
-    def setUpTestData(cls):
-        cls.t = build_team()
-        cls.today = timezone.localdate()
-
-    def task(self, title, days, status=TaskStatus.PLANNED):
-        task = Task.objects.create(
-            project=self.t.ev, title=title, status=status, due_date=self.today + timedelta(days=days),
-            created_by=self.t.teammate,
-        )
-        TaskAssignee.objects.create(task=task, member=self.t.engineer, is_primary=True)
-        return task
-
-    def remind(self):
+    def test_the_four_reminders_run_and_the_work_is_left_to_the_deliverable_alerts(self):
+        t = build_team()
+        today = timezone.localdate()
+        official_deliverable(t.ev, t.electronics, "Late", people=[t.engineer], original_deadline=today - timedelta(days=2))
+        module = "apps.communication.management.commands.send_deadline_reminders"
+        names = ("meeting_reminders", "loan_reminders", "ranking_reminders", "volunteering_reminders")
         out = StringIO()
-        # From the 20th, the run also reminds the volunteering (tested in apps.engagement): not about deadlines.
-        with patch(VOLUNTEERING_STEP, return_value=0), self.captureOnCommitCallbacks(execute=True):  # e-mails on save
+        with (
+            patch(f"{module}.{names[0]}", return_value=1), patch(f"{module}.{names[1]}", return_value=2),
+            patch(f"{module}.{names[2]}", return_value=3), patch(f"{module}.{names[3]}", return_value=4),
+        ):
             call_command("send_deadline_reminders", stdout=out)
-        return out.getvalue()
-
-    def test_three_days_before_then_when_late_once_per_due_date(self):
-        soon = self.task("Order the cells", 3)
-        self.task("Later", 4)
-        self.task("Already validated", 1, status=TaskStatus.VALIDATED)
-        self.task("Submitted, awaiting its validation", 1, status=TaskStatus.SUBMITTED)
-        frozen = self.task("Frozen by a validated blocker", -2)
-        Blocker.objects.create(task=frozen, description="No parts", status="validated")
-        late = self.task("Quote the inverter", -1)
-
-        self.assertIn("6 notifications", self.remind())  # 3 people x 2 tasks
-        self.assertEqual(notified(Kind.TASK_DUE_SOON), ["Engineer", "Manager", "Teammate"])
-        self.assertEqual(notified(Kind.TASK_OVERDUE), ["Engineer", "Manager", "Teammate"])
         self.assertEqual(
-            Notification.objects.filter(kind=Kind.TASK_DUE_SOON).first().data,
-            {"task": "Order the cells", "project": "EV Test", "due_date": soon.due_date.isoformat()},
+            out.getvalue().strip(),
+            "Session reminders: 1. Loan reminders: 2. Ranking reminders: 3. Volunteering reminders: 4.",
         )
-        self.assertEqual(len(mail.outbox), 6)
-        overdue_mail = next(message for message in mail.outbox if "Quote the inverter" in message.subject)
-        self.assertTrue(overdue_mail.subject.startswith("🔴"))
-        self.assertIn(f"/fr/tasks/{late.id}", overdue_mail.body)
-
-        self.remind()  # the next day's run: nothing new
-        self.assertEqual(Notification.objects.count(), 6)
-
-        soon.due_date = self.today + timedelta(days=2)  # a new due date: a new reminder
-        soon.save()
-        self.remind()
-        self.assertEqual(notified(Kind.TASK_DUE_SOON), ["Engineer", "Engineer", "Manager", "Manager", "Teammate", "Teammate"])
+        self.assertFalse(Notification.objects.exists())
+        with self.captureOnCommitCallbacks(execute=True):
+            call_command("send_deliverable_alerts", stdout=StringIO())
+        self.assertIn("Engineer", notified(Kind.DELIVERABLE_LATE))
 
 
 class NotificationApiTests(APITestCase):
@@ -246,18 +147,19 @@ class NotificationApiTests(APITestCase):
     @classmethod
     def setUpTestData(cls):
         cls.t = build_team()
-        task = Task.objects.create(project=cls.t.ev, title="Wire the BMS")
-        data = {"task": "Wire the BMS", "project": "EV Test"}
+        work = official_deliverable(cls.t.ev, cls.t.electronics, "Wire the BMS")
+        data = {"title": "Wire the BMS", "project": "EV Test"}
         cls.older = Notification.objects.create(
-            member=cls.t.engineer, kind=Kind.TASK_DONE, actor=cls.t.teammate, data=data,
-            related_entity_type="task", related_entity_id=task.id,
+            member=cls.t.engineer, kind=Kind.WORK_EVENT, actor=cls.t.teammate,
+            data={**data, "event": "deliverable_validated"}, related_entity_type="deliverable", related_entity_id=work.id,
         )
         cls.newer = Notification.objects.create(
-            member=cls.t.engineer, kind=Kind.TASK_COMMENTED, actor=cls.t.manager, data={**data, "excerpt": "Hi"},
-            related_entity_type="task", related_entity_id=task.id,
+            member=cls.t.engineer, kind=Kind.WORK_EVENT, actor=cls.t.manager,
+            data={**data, "event": "deliverable_commented", "excerpt": "Hi"},
+            related_entity_type="deliverable", related_entity_id=work.id,
         )
         cls.others = Notification.objects.create(member=cls.t.teammate, kind=Kind.MESSAGE, message="Welcome!")
-        cls.task = task
+        cls.work = work
 
     def test_needs_login(self):
         self.assertEqual(self.client.get("/api/notifications/").status_code, 401)
@@ -269,10 +171,10 @@ class NotificationApiTests(APITestCase):
         self.assertEqual(
             results[0],
             {
-                "id": self.newer.id, "kind": "task_commented", "message": "",
+                "id": self.newer.id, "kind": "work_event", "message": "",
                 "actor": {"id": self.t.manager.id, "first_name": "Manager", "last_name": "Test"},
-                "data": {"task": "Wire the BMS", "project": "EV Test", "excerpt": "Hi"},
-                "target": {"type": "task", "id": self.task.id},
+                "data": {"title": "Wire the BMS", "project": "EV Test", "event": "deliverable_commented", "excerpt": "Hi"},
+                "target": {"type": "deliverable", "id": self.work.id},
                 "is_read": False, "created_at": results[0]["created_at"],
             },
         )

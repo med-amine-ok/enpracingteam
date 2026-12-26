@@ -7,6 +7,7 @@ import { Avatar } from "@/components/ui/avatar";
 import { BackLink } from "@/components/ui/back-link";
 import { Card, LinesPlaceholder } from "@/components/ui/card";
 import { LoadError } from "@/components/ui/load-error";
+import { DeliverableStock } from "@/features/stock/journal-page";
 import { subsystemLabel } from "@/features/subsystems/subsystem-label";
 import { Link } from "@/i18n/navigation";
 import { DependencyStateBadge, DeliverableStatusBadge, ExecutionStateBadge } from "../badges";
@@ -76,6 +77,7 @@ export function DeliverablePage({ deliverable }: { deliverable: DeliverableDetai
           {rights.review ? <ReviewPanel deliverable={deliverable} /> : null}
           {rights.submit ? <SubmitForm deliverable={deliverable} /> : null}
           <Submissions deliverable={deliverable} />
+          <DeliverableStock deliverableId={deliverable.id} />
           <Comments deliverable={deliverable} />
         </div>
         <div className="space-y-6">

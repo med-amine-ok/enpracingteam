@@ -1,9 +1,9 @@
 # apps/projects/access.py
 """
-Who may do what on projects, subsystems and tasks. Single place for these rules (as
+Who may do what on projects and subsystems. Single place for these rules (as
 apps/members/access.py for members), used by the API, so they can be changed in one spot.
 
-Every logged-in member sees every project, subsystem and task: the work of the team is shared.
+Every logged-in member sees every project and subsystem: the work of the team is shared.
 (Personal contact details stay protected by apps/members/access.py.)
 
 - Club admins (superusers, the "Admins" group, the Board of Directors and the Team Manager: decision D-025)
@@ -15,19 +15,12 @@ Every logged-in member sees every project, subsystem and task: the work of the t
   their details (name, description, status, dates, departments involved) are edited by admins, the project
   manager and the leaders of its unit. Changing the owning unit or the manager: admins only.
 - A project lists the departments taking part; the head of one of them, or of a department under the
-  project's unit (the FS team's), is involved in it: creates tasks, given to their department, and leads
-  those (edits, sets the points, validates, deletes).
+  project's unit (the FS team's), is involved in it.
 - Subsystems: their status is edited by admins, the project manager and the leaders of the
   subsystem's unit. Lifecycle steps are ticked by those people and the members assigned to the
   subsystem; a step that requires validation ("Validation par le chef") only by admins and the
   leaders of the unit, and the steps after it wait for that validation.
-- Tasks: created by the people involved in the project (admins, project manager, project team,
-  leaders of the project's unit or of one of its subsystems' units, members assigned to one of its
-  subsystems). Edited by admins, the
-  project manager, the task's author and the leaders of the project's or the subsystem's unit; the
-  people assigned to a task also move its status. Deleted by admins, the project manager and the
-  task's author.
-- Comments: written by any member, deleted by their author and club admins.
+- The work itself (work orders, deliverables): apps/task_management/access.py.
 """
 
 from django.db.models import Q
@@ -36,13 +29,12 @@ from apps.members.access import BUREAU_MEMBER_ROLE, is_club_admin, is_club_syste
 from apps.members.authorization import AccessContext
 from apps.members.models import Membership, OrgUnit
 from apps.subsystems.models import MemberSubsystem, Subsystem
-from apps.tasks.models import OPEN_STATUSES, UNRESOLVED, BlockerStatus, TaskStatus
 
 from .models import Project, ProjectMember
 
 
 class WorkAccess:
-    """Per-request answers to "may this viewer…?" about projects, subsystems and tasks.
+    """Per-request answers to "may this viewer…?" about projects and subsystems.
 
     Delegates identity, scope, and team-board resolution to the centralized `AccessContext`
     so `executive-bureau-member`, `dept-projet` technical-team boundaries, and `fs-team-board`
@@ -206,125 +198,6 @@ class WorkAccess:
         if step.requires_validation:
             return self.can_validate(subsystem)
         return self.can_edit_subsystem(subsystem) or subsystem.pk in self.subsystem_ids
-
-    # --- Tasks ---
-
-    def can_create_task(self, project):
-        return self.is_involved(project)
-
-    def can_edit_task(self, task):
-        return (
-            self.can_edit_project(task.project)
-            or self.is_viewer(task.created_by_id)
-            or self.leads(task.project.org_unit_id)
-            or (task.subsystem_id is not None and self.leads(task.subsystem.org_unit_id))
-            or (task.department_id is not None and self.leads(task.department_id))
-        )
-
-    def is_assigned(self, task):
-        return any(self.is_viewer(assignee.member_id) for assignee in task.assignees.all())
-
-    # --- The steps of a task and its blockers (decision D-012, knowledge base: tasks_v2_design.md) ---
-
-    def validates(self, project, subsystem=None, department=None):
-        """Leads the work of this project, subsystem or department: admins, the project manager, the leaders of
-        the project's, the subsystem's or the task's department's unit (and of the units above)."""
-        return (
-            self.is_admin
-            or self.manages(project)
-            or self.leads(project.org_unit_id)
-            or (subsystem is not None and self.leads(subsystem.org_unit_id))
-            or (department is not None and self.leads(getattr(department, "pk", department)))
-        )
-
-    def is_validator(self, task):
-        """Sets the points and dates, validates the task and decides its blockers: one who leads its
-        work, never on a task they are assigned to (admins excepted)."""
-        if self.is_admin:
-            return True
-        return self.validates(task.project, task.subsystem, task.department_id) and not self.is_assigned(task)
-
-    def works_on(self, task):
-        """Starts and submits it: the people assigned to it, else those who manage it."""
-        if self.is_assigned(task):
-            return True
-        return not task.assignees.all() and self.can_edit_task(task)
-
-    def can_start(self, task):
-        return self.is_assigned(task) or self.can_edit_task(task)
-
-    def can_declare_blocker(self, task):
-        return self.is_assigned(task) or self.can_edit_task(task)
-
-    def can_add_link(self, task):
-        return self.is_assigned(task) or self.can_edit_task(task)
-
-    def can_resolve_blocker(self, blocker):
-        return (
-            self.is_viewer(blocker.responsible_id)
-            or self.is_viewer(blocker.reported_by_id)
-            or self.is_assigned(blocker.task)
-            or self.is_validator(blocker.task)
-        )
-
-    def task_rights(self, task):
-        """What the viewer may do with the task now (its status included), for the screens."""
-        return {
-            "edit": self.can_edit_task(task),
-            "delete": self.can_delete_task(task),
-            "comment": self.can_comment(task),
-            "start": task.status == TaskStatus.PLANNED and self.can_start(task),
-            "submit": task.status in (TaskStatus.IN_PROGRESS, TaskStatus.NEEDS_REVISION) and self.works_on(task),
-            "validate": task.status == TaskStatus.SUBMITTED and self.is_validator(task),
-            "estimate": task.status == TaskStatus.PLANNED and self.is_validator(task),
-            "declare_blocker": task.status != TaskStatus.VALIDATED and self.can_declare_blocker(task),
-            "update_progress": task.status in OPEN_STATUSES and self.can_update_progress(task),
-        }
-
-    def can_update_progress(self, task):
-        """Its progress, phase and next step: who works on it and who manages it."""
-        return self.works_on(task) or self.can_edit_task(task)
-
-    def blocker_rights(self, blocker):
-        return {
-            "decide": blocker.status == BlockerStatus.OPEN and self.is_validator(blocker.task),
-            "resolve": blocker.status in UNRESOLVED and self.can_resolve_blocker(blocker),
-        }
-
-    def can_delete_task(self, task):
-        # SEC-H13: non-admins cannot hard-delete SUBMITTED or VALIDATED tasks (preserves history/audit trail).
-        if not self.is_admin and task.status in (TaskStatus.SUBMITTED, TaskStatus.VALIDATED):
-            return False
-        return (
-            self.is_admin
-            or self.manages(task.project)
-            or self.is_viewer(task.created_by_id)
-            or self.leads(task.project.org_unit_id)
-            or (task.department_id is not None and self.leads(task.department_id))
-        )
-
-    def department_choices(self, project):
-        """The departments a task of this project may be given to: the project's unit, those below it and the
-        departments taking part (rolling up child Parts for Programs). Who leads the whole project chooses any;
-        a head, those they lead."""
-        ids = (
-            set(project.org_unit.descendant_ids())
-            | {unit.pk for unit in project.departments.all()}
-            | {pd.org_unit_id for pd in project.department_participations.all()}
-        )
-        if project.is_program:
-            for child in project.sub_projects.all():
-                ids |= {unit.pk for unit in child.departments.all()}
-                ids |= {pd.org_unit_id for pd in child.department_participations.all()}
-        if not (self.is_admin or self.manages(project) or self.leads(project.org_unit_id)):
-            ids &= self.own_led_unit_ids
-        return ids
-
-    def can_comment(self, task):
-        return self.authenticated
-
-    def can_delete_comment(self, comment):
-        return self.is_admin or self.is_viewer(comment.author_id)
 
 
 def work_access_for(request):

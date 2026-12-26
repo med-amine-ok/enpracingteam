@@ -18,12 +18,11 @@ from django.template.loader import render_to_string
 from django.utils import formats, timezone, translation
 from django.utils.dateparse import parse_date, parse_datetime
 from django.utils.html import escape
-from django.utils.translation import gettext as _, ngettext
+from django.utils.translation import gettext as _
 
 from apps.members.authorization import AccessContext
 from apps.members.models import ALWAYS_EMAILED, EmailTopic, Member
 from apps.subsystems.models import step_display_name
-from apps.tasks.models import BlockerSeverity
 
 from . import work_emails
 from .guards import RANKING_GUARDED_KINDS, assert_no_ranking_terms
@@ -40,9 +39,7 @@ logger = logging.getLogger("communication.notifications")
 # The subject of each e-mailed kind (apps/communication/notify.py EMAILED): a member may turn a subject
 # off in their profile (decision D-023), except the warnings and exclusions.
 TOPICS = {
-    Kind.TASK_ASSIGNED: EmailTopic.TASKS, Kind.VALIDATION_REQUESTED: EmailTopic.TASKS,
-    Kind.TASK_DUE_SOON: EmailTopic.TASKS, Kind.TASK_OVERDUE: EmailTopic.TASKS, Kind.TASK_SUBMITTED: EmailTopic.TASKS,
-    Kind.TASK_REVISION: EmailTopic.TASKS, Kind.BLOCKER_DECLARED: EmailTopic.TASKS,
+    Kind.VALIDATION_REQUESTED: EmailTopic.TASKS,
     Kind.BOM_SUBMITTED: EmailTopic.TASKS, Kind.BOM_APPROVED: EmailTopic.TASKS,
     Kind.BOM_CHANGES_REQUESTED: EmailTopic.TASKS,
     Kind.DELIVERABLE_REMINDER: EmailTopic.TASKS, Kind.DELIVERABLE_LATE: EmailTopic.TASKS,
@@ -61,11 +58,8 @@ TOPICS = {
 
 WARNING_KINDS = frozenset(
     {
-        Kind.TASK_OVERDUE,
         Kind.DELIVERABLE_LATE,
         Kind.BOM_CHANGES_REQUESTED,
-        Kind.TASK_REVISION,
-        Kind.BLOCKER_DECLARED,
         Kind.BUDGET_EXCEEDED,
         Kind.STOCK_LOW,
         Kind.LOAN_OVERDUE,
@@ -173,7 +167,7 @@ def page_url(notification, language):
         return f"{settings.FRONTEND_URL}/{language}/meetings/{notification.related_entity_id}"
     if notification.related_entity_type == "purchase_request":
         return f"{settings.FRONTEND_URL}/{language}/purchasing/requests/{notification.related_entity_id}"
-    return f"{settings.FRONTEND_URL}/{language}/tasks/{notification.related_entity_id}"
+    return f"{settings.FRONTEND_URL}/{language}/notifications"
 
 
 def dinars(amount):
@@ -186,34 +180,11 @@ def compose(notification):
     data = notification.data
     lang = translation.get_language() or settings.LANGUAGE_CODE
 
-    if notification.kind == Kind.TASK_ASSIGNED:
-        actor = notification.actor
-        name = f"{actor.first_name} {actor.last_name}" if actor else ""
-        lines = [_("%(actor)s assigned you the task “%(task)s” (project %(project)s).") % {**data, "actor": name}]
-        if data.get("primary_id") == notification.member_id:
-            lines.append(_("You are its main assignee."))
-        return _("Task assigned to you: %(task)s") % data, lines
     if notification.kind == Kind.VALIDATION_REQUESTED:
         values = {**data, "step": step_display_name(data["step"])}
         return _("Validation awaited: %(subsystem)s") % values, [
             _("The steps of the subsystem “%(subsystem)s” (project %(project)s) before “%(step)s” are done: "
               "it awaits your validation.") % values
-        ]
-    if notification.kind in (Kind.TASK_DUE_SOON, Kind.TASK_OVERDUE):
-        due = parse_date(data["due_date"])
-        values = {**data, "date": formats.date_format(due, "DATE_FORMAT")}
-        if notification.kind == Kind.TASK_OVERDUE:
-            return _("🔴 Overdue: %(task)s") % values, [
-                _("The task “%(task)s” (project %(project)s) was due on %(date)s and is still not done.") % values
-            ]
-        days = (due - timezone.localdate()).days
-        subject = (
-            ngettext("Due in %(days)d day: %(task)s", "Due in %(days)d days: %(task)s", days) % {**values, "days": days}
-            if days > 0
-            else _("Due today: %(task)s") % values
-        )
-        return subject, [
-            _("The task “%(task)s” (project %(project)s) is due on %(date)s and is not done yet.") % values
         ]
     if notification.kind in (Kind.BOM_SUBMITTED, Kind.BOM_APPROVED, Kind.BOM_CHANGES_REQUESTED):
         actor = notification.actor
@@ -344,23 +315,6 @@ def compose(notification):
         return _("Budget exceeded: %(unit)s %(fiscal_year)s") % values, [
             _("The expenses of %(unit)s for %(fiscal_year)s (%(spent)s DA) are now above its budget of "
               "%(allocated)s DA.") % values
-        ]
-    if notification.kind in (Kind.TASK_SUBMITTED, Kind.TASK_REVISION, Kind.BLOCKER_DECLARED):
-        actor = notification.actor
-        values = {**data, "actor": f"{actor.first_name} {actor.last_name}" if actor else _("Someone")}
-        if notification.kind == Kind.TASK_SUBMITTED:
-            return _("To validate: %(task)s") % values, [
-                _("%(actor)s submitted the task “%(task)s” (project %(project)s): it awaits your validation.") % values
-            ]
-        if notification.kind == Kind.TASK_REVISION:
-            return _("To rework: %(task)s") % values, [
-                _("%(actor)s sent the task “%(task)s” (project %(project)s) back for revision: “%(excerpt)s”")
-                % values
-            ]
-        values["severity"] = BlockerSeverity(data["severity"]).label
-        return _("Blocker on: %(task)s") % values, [
-            _("%(actor)s declared a blocker (%(severity)s) on the task “%(task)s” (project %(project)s): "
-              "“%(excerpt)s”. It awaits your decision.") % values
         ]
     if notification.kind in (Kind.MEETING_SCHEDULED, Kind.MEETING_UPDATED, Kind.MEETING_REMINDER):
         when = formats.date_format(timezone.localtime(parse_datetime(data["starts_at"])), "DATETIME_FORMAT")

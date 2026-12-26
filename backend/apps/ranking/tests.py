@@ -18,7 +18,6 @@ from apps.task_management.models import (
     QualityInput, Review, ReviewDecision, Submission,
 )
 from apps.task_management.tests.fixtures import official_deliverable
-from apps.tasks.models import Task, TaskAssignee, TaskStatus
 
 from . import scoring
 from .models import (
@@ -229,18 +228,6 @@ class DeliveryTests(RankingTestCase):
         self.mark(waiting, 0)  # a real 0 counts
         result = self.month(t.engineer)
         self.assertEqual((result.performance, result.unmarked), (20.0, []))
-
-    def test_a_validated_task_does_not_move_the_score(self):
-        t = self.t
-        before = self.month(t.engineer).details()
-        task = Task.objects.create(
-            project=t.ev, title="Old task", points=5, scored=True, quality_mark=5, status=TaskStatus.VALIDATED,
-            start_date=date(2026, 10, 1), due_date=date(2026, 10, 9), started_at=at(date(2026, 10, 1)),
-            submitted_at=at(date(2026, 10, 8)), validated_at=at(date(2026, 10, 9)),
-        )
-        TaskAssignee.objects.create(task=task, member=t.engineer, is_primary=True)
-        result = self.month(t.engineer)
-        self.assertEqual((result.details(), result.delivery), (before, None))
 
 
 class ReliabilityAndTeamTests(RankingTestCase):

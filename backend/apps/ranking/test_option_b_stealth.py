@@ -41,7 +41,6 @@ from apps.task_management.models import (
     WorkOrder,
     WorkOrderStatus,
 )
-from apps.tasks.models import Task, TaskAssignee, TaskStatus
 
 
 class OptionBStrictRankingStealthTests(APITestCase):
@@ -112,20 +111,9 @@ class OptionBStrictRankingStealthTests(APITestCase):
             ]
         )
 
-        # Seed a scored legacy Task + Task Management Deliverables in FS & ROV
+        # Seed Deliverables in FS & ROV
         ev = Project.objects.get(code="ev-2027")
         rov = Project.objects.get(code="rov-2027")
-        cls.legacy_task = Task.objects.create(
-            project=ev,
-            department=cls.fs_elec,
-            title="OptB Validated Task",
-            status=TaskStatus.VALIDATED,
-            points=4,
-            quality_mark=5,
-            validated_at=timezone.now(),
-        )
-        TaskAssignee.objects.create(task=cls.legacy_task, member=cls.regular, is_primary=True)
-
         cls.season, _ = Season.objects.get_or_create(year=2026, defaults={"label": "2026-2027"})
         if not FormulaVersion.objects.filter(is_current=True).exists():
             FormulaVersion.objects.create(code="v1.0-optb", is_current=True)
@@ -231,10 +219,6 @@ class OptionBStrictRankingStealthTests(APITestCase):
             seasons = self.client.get("/api/work/seasons/").json()
             for s in seasons:
                 self.assertNotIn("scoring_cutoff_at", s, actor.email)
-
-            # Legacy Task masks quality_mark as None
-            t_resp = self.client.get(f"/api/tasks/{self.legacy_task.id}/").json()
-            self.assertIsNone(t_resp["quality_mark"], actor.email)
 
             # Confidential ranking roles are hidden from /api/roles/ for every non-superuser
             role_codes = {r["code"] for r in self.client.get("/api/roles/").json()}

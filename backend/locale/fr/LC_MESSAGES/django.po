@@ -15,14 +15,6 @@ msgstr ""
 "Plural-Forms: nplurals=3; plural=(n == 0 || n == 1) ? 0 : n != 0 && n % "
 "1000000 == 0 ? 1 : 2;\n"
 
-#: .\apps\assistant\answering.py
-msgid ""
-"No document has been given to the assistant yet: the Executive Bureau adds "
-"the charter and the competition's documents in its Sources."
-msgstr ""
-"Aucun document n'a encore été donné à l'assistant : le Bureau exécutif "
-"ajoute la charte et les documents de la compétition dans ses Sources."
-
 #: .\apps\assistant\apps.py
 msgid "Team assistant"
 msgstr "Assistant de l'équipe"
@@ -57,7 +49,7 @@ msgstr "Échec"
 
 #: .\apps\assistant\models.py .\apps\communication\models.py
 #: .\apps\documents\models.py .\apps\engagement\models.py
-#: .\apps\meetings\models.py .\apps\tasks\models.py
+#: .\apps\meetings\models.py
 msgid "title"
 msgstr "titre"
 
@@ -92,7 +84,7 @@ msgstr "En octets."
 #: .\apps\equipment\models.py .\apps\finance\models.py
 #: .\apps\meetings\models.py .\apps\members\models.py .\apps\projects\models.py
 #: .\apps\purchasing\models.py .\apps\ranking\models.py
-#: .\apps\subsystems\models.py .\apps\tasks\models.py
+#: .\apps\subsystems\models.py
 msgid "status"
 msgstr "statut"
 
@@ -115,7 +107,7 @@ msgstr "déposé par"
 #: .\apps\meetings\models.py .\apps\members\models.py .\apps\projects\models.py
 #: .\apps\purchasing\models.py .\apps\ranking\models.py
 #: .\apps\reporting\models.py .\apps\subsystems\models.py
-#: .\apps\tasks\models.py .\apps\telemetry\models.py
+#: .\apps\telemetry\models.py
 msgid "created at"
 msgstr "créé le"
 
@@ -163,7 +155,7 @@ msgstr "passages de source"
 #: .\apps\discipline\models.py .\apps\engagement\models.py
 #: .\apps\equipment\models.py .\apps\meetings\models.py
 #: .\apps\members\models.py .\apps\projects\models.py .\apps\ranking\models.py
-#: .\apps\subsystems\models.py .\apps\tasks\models.py
+#: .\apps\subsystems\models.py
 msgid "member"
 msgstr "membre"
 
@@ -173,7 +165,7 @@ msgstr "membre"
 #: .\apps\inventory\models.py .\apps\meetings\models.py
 #: .\apps\members\models.py .\apps\projects\models.py
 #: .\apps\purchasing\models.py .\apps\ranking\models.py
-#: .\apps\subsystems\models.py .\apps\tasks\models.py
+#: .\apps\subsystems\models.py
 msgid "updated at"
 msgstr "modifié le"
 
@@ -258,20 +250,6 @@ msgstr "Communication"
 
 #: .\apps\communication\emails.py
 #, python-format
-msgid "%(actor)s assigned you the task “%(task)s” (project %(project)s)."
-msgstr "%(actor)s vous a assigné la tâche « %(task)s » (projet %(project)s)."
-
-#: .\apps\communication\emails.py
-msgid "You are its main assignee."
-msgstr "Vous en êtes la personne principale."
-
-#: .\apps\communication\emails.py
-#, python-format
-msgid "Task assigned to you: %(task)s"
-msgstr "Tâche qui vous est assignée : %(task)s"
-
-#: .\apps\communication\emails.py
-#, python-format
 msgid "Validation awaited: %(subsystem)s"
 msgstr "Validation attendue : %(subsystem)s"
 
@@ -283,42 +261,6 @@ msgid ""
 msgstr ""
 "Les étapes du sous-système « %(subsystem)s » (projet %(project)s) avant « "
 "%(step)s » sont terminées : il attend votre validation."
-
-#: .\apps\communication\emails.py
-#, python-format
-msgid "🔴 Overdue: %(task)s"
-msgstr "🔴 En retard : %(task)s"
-
-#: .\apps\communication\emails.py
-#, python-format
-msgid ""
-"The task “%(task)s” (project %(project)s) was due on %(date)s and is still "
-"not done."
-msgstr ""
-"La tâche « %(task)s » (projet %(project)s) devait être terminée le %(date)s "
-"et ne l'est toujours pas."
-
-#: .\apps\communication\emails.py
-#, python-format
-msgid "Due in %(days)d day: %(task)s"
-msgid_plural "Due in %(days)d days: %(task)s"
-msgstr[0] "À rendre dans %(days)d jour : %(task)s"
-msgstr[1] "À rendre dans %(days)d de jours : %(task)s"
-msgstr[2] "À rendre dans %(days)d jours : %(task)s"
-
-#: .\apps\communication\emails.py
-#, python-format
-msgid "Due today: %(task)s"
-msgstr "À rendre aujourd'hui : %(task)s"
-
-#: .\apps\communication\emails.py
-#, python-format
-msgid ""
-"The task “%(task)s” (project %(project)s) is due on %(date)s and is not done "
-"yet."
-msgstr ""
-"La tâche « %(task)s » (projet %(project)s) est à rendre le %(date)s et n'est "
-"pas encore terminée."
 
 #: .\apps\communication\emails.py
 #, python-format
@@ -382,52 +324,6 @@ msgstr ""
 #: .\apps\communication\emails.py
 msgid "Someone"
 msgstr "Quelqu'un"
-
-#: .\apps\communication\emails.py
-#, python-format
-msgid "To validate: %(task)s"
-msgstr "À valider : %(task)s"
-
-#: .\apps\communication\emails.py
-#, python-format
-msgid ""
-"%(actor)s submitted the task “%(task)s” (project %(project)s): it awaits "
-"your validation and its quality mark."
-msgstr ""
-"%(actor)s a soumis la tâche « %(task)s » (projet %(project)s) : elle attend "
-"votre validation et sa note de qualité."
-
-#: .\apps\communication\emails.py
-#, python-format
-msgid "To rework: %(task)s"
-msgstr "À reprendre : %(task)s"
-
-#: .\apps\communication\emails.py
-#, python-format
-msgid ""
-"%(actor)s sent the task “%(task)s” (project %(project)s) back for revision: "
-"“%(excerpt)s”"
-msgstr ""
-"%(actor)s a renvoyé la tâche « %(task)s » (projet %(project)s) à reprendre : "
-"« %(excerpt)s »"
-
-#: .\apps\communication\emails.py
-#, python-format
-msgid "Blocker on: %(task)s"
-msgstr "Blocage sur : %(task)s"
-
-#: .\apps\communication\emails.py
-#, python-format
-msgid ""
-"%(actor)s declared a blocker (%(severity)s) on the task “%(task)s” (project "
-"%(project)s): “%(excerpt)s”. It awaits your decision."
-msgstr ""
-"%(actor)s a déclaré un blocage (%(severity)s) sur la tâche « %(task)s "
-"» (projet %(project)s) : « %(excerpt)s ». Il attend votre décision."
-
-#: .\apps\communication\emails.py
-msgid "Your presence is mandatory: it counts in the presence score."
-msgstr "Votre présence est obligatoire : elle compte dans la note de présence."
 
 #: .\apps\communication\emails.py
 #, python-format
@@ -726,18 +622,6 @@ msgid "Task assigned"
 msgstr "Tâche assignée"
 
 #: .\apps\communication\models.py
-msgid "New comment"
-msgstr "Nouveau commentaire"
-
-#: .\apps\communication\models.py
-msgid "Task blocked"
-msgstr "Tâche bloquée"
-
-#: .\apps\communication\models.py
-msgid "Task done"
-msgstr "Tâche terminée"
-
-#: .\apps\communication\models.py
 msgid "Validation awaited"
 msgstr "Validation attendue"
 
@@ -745,7 +629,7 @@ msgstr "Validation attendue"
 msgid "Validation signed"
 msgstr "Validation signée"
 
-#: .\apps\communication\models.py .\apps\tasks\followup.py
+#: .\apps\communication\models.py
 msgid "Due soon"
 msgstr "Échéance proche"
 
@@ -778,20 +662,12 @@ msgid "Task submitted"
 msgstr "Tâche soumise"
 
 #: .\apps\communication\models.py
-msgid "Task validated"
-msgstr "Tâche validée"
-
-#: .\apps\communication\models.py
 msgid "Task to rework"
 msgstr "Tâche à reprendre"
 
 #: .\apps\communication\models.py
 msgid "Blocker declared"
 msgstr "Blocage déclaré"
-
-#: .\apps\communication\models.py
-msgid "Blocker update"
-msgstr "Suivi d'un blocage"
 
 #: .\apps\communication\models.py
 msgid "Session scheduled"
@@ -898,7 +774,7 @@ msgid "Volunteering of the month"
 msgstr "Bénévolat du mois"
 
 #: .\apps\communication\models.py .\apps\engagement\models.py
-#: .\apps\meetings\models.py .\apps\tasks\models.py
+#: .\apps\meetings\models.py
 msgid "kind"
 msgstr "type"
 
@@ -911,7 +787,6 @@ msgid "message"
 msgstr "message"
 
 #: .\apps\communication\models.py .\apps\ranking\models.py
-#: .\apps\tasks\models.py
 msgid "details"
 msgstr "détails"
 
@@ -1051,7 +926,7 @@ msgstr "motif"
 msgid "facts"
 msgstr "faits"
 
-#: .\apps\discipline\models.py .\apps\tasks\models.py
+#: .\apps\discipline\models.py
 msgid "reported by"
 msgstr "déclaré par"
 
@@ -1082,7 +957,6 @@ msgid "Cancelled"
 msgstr "Annulé"
 
 #: .\apps\discipline\models.py .\apps\documents\models.py
-#: .\apps\tasks\models.py
 msgid "number"
 msgstr "numéro"
 
@@ -1099,7 +973,7 @@ msgid "what is expected to correct it"
 msgstr "ce qui est attendu pour corriger"
 
 #: .\apps\discipline\models.py .\apps\documents\models.py
-#: .\apps\projects\models.py .\apps\subsystems\models.py .\apps\tasks\models.py
+#: .\apps\projects\models.py .\apps\subsystems\models.py
 msgid "project"
 msgstr "projet"
 
@@ -1210,7 +1084,7 @@ msgstr "décidé le"
 
 #: .\apps\discipline\models.py .\apps\engagement\models.py
 #: .\apps\equipment\models.py .\apps\meetings\models.py
-#: .\apps\ranking\models.py .\apps\tasks\models.py
+#: .\apps\ranking\models.py
 msgid "decision note"
 msgstr "motif de la décision"
 
@@ -1225,14 +1099,6 @@ msgstr "exclusions"
 #: .\apps\discipline\views.py
 msgid "Only the member and those who follow them see their warnings."
 msgstr "Seuls le membre et ceux qui le suivent voient ses avertissements."
-
-#: .\apps\discipline\views.py
-msgid ""
-"Only the member's department heads, project managers and the Bureau report a "
-"breach."
-msgstr ""
-"Seuls les chefs de département du membre, ses chefs de projet et le Bureau "
-"signalent un manquement."
 
 #: .\apps\discipline\views.py
 msgid "Only the project manager or the Bureau decides what follows a report."
@@ -1261,16 +1127,8 @@ msgid "Only the Bureau cancels a warning."
 msgstr "Seul le Bureau annule un avertissement."
 
 #: .\apps\discipline\views.py
-msgid "Only the Bureau proposes an immediate exclusion."
-msgstr "Seul le Bureau propose une exclusion immédiate."
-
-#: .\apps\discipline\views.py
 msgid "Not oneself."
 msgstr "Pas soi-même."
-
-#: .\apps\discipline\views.py
-msgid "Only the Bureau confirms or abandons an exclusion."
-msgstr "Seul le Bureau confirme ou abandonne une exclusion."
 
 #: .\apps\discipline\workflow.py
 msgid "This report is already handled."
@@ -1359,7 +1217,7 @@ msgstr "Documents"
 msgid "CAD"
 msgstr "CAO"
 
-#: .\apps\documents\models.py .\apps\tasks\models.py
+#: .\apps\documents\models.py
 msgid "Report"
 msgstr "Rapport"
 
@@ -1460,7 +1318,7 @@ msgstr "Projets passés"
 #: .\apps\documents\models.py .\apps\engagement\models.py
 #: .\apps\equipment\models.py .\apps\finance\models.py
 #: .\apps\meetings\models.py .\apps\members\models.py .\apps\projects\models.py
-#: .\apps\purchasing\models.py .\apps\ranking\models.py .\apps\tasks\models.py
+#: .\apps\purchasing\models.py .\apps\ranking\models.py
 msgid "description"
 msgstr "description"
 
@@ -1476,7 +1334,7 @@ msgid "category"
 msgstr "catégorie"
 
 #: .\apps\documents\models.py .\apps\purchasing\models.py
-#: .\apps\subsystems\models.py .\apps\tasks\models.py
+#: .\apps\subsystems\models.py
 #: .\apps\telemetry\models.py
 msgid "subsystem"
 msgstr "sous-système"
@@ -1513,7 +1371,7 @@ msgstr "ce qui change"
 msgid "uploaded at"
 msgstr "envoyé le"
 
-#: .\apps\documents\models.py .\apps\tasks\models.py
+#: .\apps\documents\models.py
 msgid "submitted at"
 msgstr "soumise le"
 
@@ -1561,11 +1419,11 @@ msgstr "résultat"
 msgid "what to do differently next time"
 msgstr "ce qu'il faudra faire autrement"
 
-#: .\apps\documents\models.py .\apps\tasks\models.py
+#: .\apps\documents\models.py
 msgid "responsible unit"
 msgstr "unité responsable"
 
-#: .\apps\documents\models.py .\apps\tasks\models.py
+#: .\apps\documents\models.py
 msgid "author"
 msgstr "auteur"
 
@@ -1582,7 +1440,7 @@ msgid "The subsystem must belong to the document's project."
 msgstr "Le sous-système doit appartenir au projet du document."
 
 #: .\apps\documents\views.py .\apps\finance\views.py .\apps\inventory\views.py
-#: .\apps\meetings\views.py .\apps\purchasing\views.py .\apps\tasks\views.py
+#: .\apps\meetings\views.py .\apps\purchasing\views.py
 msgid "A number is expected."
 msgstr "Un nombre est attendu."
 
@@ -1641,11 +1499,11 @@ msgstr "Abandonné"
 msgid "how it is measured"
 msgstr "comment il se mesure"
 
-#: .\apps\engagement\models.py .\apps\meetings\models.py .\apps\tasks\models.py
+#: .\apps\engagement\models.py .\apps\meetings\models.py
 msgid "due date"
 msgstr "échéance"
 
-#: .\apps\engagement\models.py .\apps\tasks\models.py
+#: .\apps\engagement\models.py
 msgid "progress (%)"
 msgstr "avancement (%)"
 
@@ -1772,12 +1630,12 @@ msgctxt "volunteering status"
 msgid "Refused"
 msgstr "Refusée"
 
-#: .\apps\engagement\models.py .\apps\meetings\models.py .\apps\tasks\models.py
+#: .\apps\engagement\models.py .\apps\meetings\models.py
 msgid "task"
 msgstr "tâche"
 
 #: .\apps\engagement\models.py .\apps\purchasing\models.py
-#: .\apps\ranking\models.py .\apps\tasks\models.py
+#: .\apps\ranking\models.py
 msgid "date"
 msgstr "date"
 
@@ -1800,12 +1658,6 @@ msgstr "activités de bénévolat"
 #: .\apps\engagement\views.py .\apps\ranking\views.py
 msgid "A month is written YYYY-MM."
 msgstr "Un mois s'écrit AAAA-MM."
-
-#: .\apps\engagement\views.py
-msgid ""
-"Only the member, their heads, the Team Manager and the Bureau see this sheet."
-msgstr ""
-"Seuls le membre, ses chefs, le Team Manager et le Bureau voient cette fiche."
 
 #: .\apps\engagement\views.py
 msgid "Only the Bureau sees this list."
@@ -2503,10 +2355,6 @@ msgid "related purchase order"
 msgstr "bon de commande lié"
 
 #: .\apps\inventory\models.py
-msgid "related task"
-msgstr "tâche liée"
-
-#: .\apps\inventory\models.py
 msgid "moved by"
 msgstr "effectué par"
 
@@ -2640,7 +2488,7 @@ msgstr ""
 msgid "reason for cancelling"
 msgstr "motif de l'annulation"
 
-#: .\apps\meetings\models.py .\apps\reporting\models.py .\apps\tasks\models.py
+#: .\apps\meetings\models.py .\apps\reporting\models.py
 msgid "created by"
 msgstr "créé par"
 
@@ -2805,16 +2653,8 @@ msgid "You are not invited to this session."
 msgstr "Vous n'êtes pas invité(e) à cette séance."
 
 #: .\apps\meetings\views.py
-msgid "Only the Executive Bureau schedules the sessions."
-msgstr "Seul le bureau exécutif programme les séances."
-
-#: .\apps\meetings\views.py
 msgid "A session is made mandatory before it starts, never after."
 msgstr "Une séance devient obligatoire avant son début, jamais après."
-
-#: .\apps\meetings\views.py
-msgid "Only the Executive Bureau changes the sessions."
-msgstr "Seul le bureau exécutif modifie les séances."
 
 #: .\apps\meetings\views.py
 msgid "A council's invitees are set by its warning."
@@ -2872,22 +2712,6 @@ msgstr "Seul qui anime la séance écrit son compte rendu."
 msgid "Only its responsible and who runs the session tick an action."
 msgstr "Seuls son responsable et qui anime la séance cochent une action."
 
-#: .\apps\tasks\views.py
-msgid "You cannot create tasks in this project."
-msgstr "Vous ne pouvez pas créer de tâches dans ce projet."
-
-#: .\apps\meetings\workflow.py
-msgid "This action is already a task."
-msgstr "Cette action est déjà une tâche."
-
-#: .\apps\meetings\views.py
-msgid "The Team Manager decides the excuses."
-msgstr "Le Team Manager traite les excuses."
-
-#: .\apps\meetings\views.py
-msgid "Another person decides your own excuse."
-msgstr "Une autre personne traite votre propre excuse."
-
 #: .\apps\meetings\views.py
 msgid "You see your own presence only."
 msgstr "Vous ne voyez que votre propre présence."
@@ -2895,10 +2719,6 @@ msgstr "Vous ne voyez que votre propre présence."
 #: .\apps\meetings\views.py
 msgid "A date and time is expected."
 msgstr "Une date et une heure sont attendues."
-
-#: .\apps\meetings\workflow.py
-msgid "An action of a council stays in its session: it becomes neither a work order nor a task."
-msgstr "Une action d'un conseil reste dans sa séance : elle ne devient ni un ordre de travail ni une tâche."
 
 #: .\apps\meetings\workflow.py
 msgid "Only the people invited to a council, and who runs it, are given its actions."
@@ -3053,10 +2873,6 @@ msgid "login codes"
 msgstr "codes de connexion"
 
 #: .\apps\members\models.py
-msgid "Formula Student team"
-msgstr "Équipe Formula Student"
-
-#: .\apps\members\models.py
 msgid "Admin"
 msgstr "Administrateur"
 
@@ -3157,10 +2973,6 @@ msgstr "Département du club"
 #: .\apps\members\models.py
 msgid "Club pole"
 msgstr "Pôle du club"
-
-#: .\apps\members\models.py
-msgid "Formula Student department"
-msgstr "Département Formula Student"
 
 #: .\apps\members\models.py .\apps\projects\models.py
 #: .\apps\subsystems\models.py
@@ -3301,7 +3113,7 @@ msgid "member level"
 msgstr "niveau"
 
 #: .\apps\members\models.py .\apps\projects\models.py
-#: .\apps\subsystems\models.py .\apps\tasks\models.py
+#: .\apps\subsystems\models.py
 msgid "start date"
 msgstr "date de début"
 
@@ -3478,10 +3290,6 @@ msgstr ""
 "Seuls les administrateurs du club et les chefs de département ajoutent des "
 "membres."
 
-#: .\apps\members\views.py
-msgid "Only the Board and the Team Manager change the members."
-msgstr "Seuls le Board et le Team Manager modifient les membres."
-
 #: .\apps\projects\apps.py
 msgid "Projects"
 msgstr "Projets"
@@ -3510,18 +3318,6 @@ msgstr "En pause"
 msgctxt "project health"
 msgid "Completed"
 msgstr "Terminé"
-
-#: .\apps\projects\models.py
-msgid "Internal combustion (IC)"
-msgstr "Thermique (IC)"
-
-#: .\apps\projects\models.py
-msgid "Electric (EV)"
-msgstr "Électrique (EV)"
-
-#: .\apps\projects\models.py
-msgid "Complementary competition"
-msgstr "Compétition complémentaire"
 
 #: .\apps\projects\models.py
 msgid "Club project"
@@ -3564,17 +3360,8 @@ msgid "project members"
 msgstr "membres du projet"
 
 #: .\apps\projects\permissions.py
-msgid "Only club admins can create projects."
-msgstr "Seuls les administrateurs du club peuvent créer des projets."
-
-#: .\apps\projects\permissions.py
 msgid "You cannot change this project."
 msgstr "Vous ne pouvez pas modifier ce projet."
-
-#: .\apps\projects\serializers.py
-msgid "This member cannot be a project manager: none of their roles allows it."
-msgstr ""
-"Ce membre ne peut pas être chef de projet : aucun de ses rôles ne le permet."
 
 #: .\apps\projects\serializers.py
 msgid "Give 2 to 10 capital letters or digits, e.g. EV27."
@@ -3587,12 +3374,6 @@ msgstr "P suivi de chiffres est réservé aux projets sans clé."
 #: .\apps\projects\serializers.py
 msgid "Another project already has this key."
 msgstr "Un autre projet a déjà ce préfixe."
-
-#: .\apps\projects\serializers.py
-msgid "This project's tasks are numbered with its key: an admin changes it."
-msgstr ""
-"Les tâches de ce projet sont numérotées avec sa clé : seul un admin la "
-"change."
 
 #: .\apps\projects\serializers.py
 msgid "Only club admins can change the owning unit or the project manager."
@@ -3638,7 +3419,7 @@ msgctxt "purchase status"
 msgid "Cancelled"
 msgstr "Annulé"
 
-#: .\apps\purchasing\models.py .\apps\tasks\models.py
+#: .\apps\purchasing\models.py
 msgid "Supplier"
 msgstr "Fournisseur"
 
@@ -3718,19 +3499,19 @@ msgstr "Basse tension"
 msgid "Operations"
 msgstr "Opérations"
 
-#: .\apps\purchasing\models.py .\apps\tasks\models.py
+#: .\apps\purchasing\models.py
 msgid "Other"
 msgstr "Autre"
 
-#: .\apps\purchasing\models.py .\apps\tasks\models.py
+#: .\apps\purchasing\models.py
 msgid "Low"
 msgstr "Basse"
 
-#: .\apps\purchasing\models.py .\apps\tasks\models.py
+#: .\apps\purchasing\models.py
 msgid "Medium"
 msgstr "Moyenne"
 
-#: .\apps\purchasing\models.py .\apps\tasks\models.py
+#: .\apps\purchasing\models.py
 msgid "High"
 msgstr "Haute"
 
@@ -3859,7 +3640,7 @@ msgstr "pièces"
 msgid "requested by"
 msgstr "demandé par"
 
-#: .\apps\purchasing\models.py .\apps\tasks\models.py
+#: .\apps\purchasing\models.py
 msgid "priority"
 msgstr "priorité"
 
@@ -3883,7 +3664,7 @@ msgstr "demandes d'achat"
 msgid "action"
 msgstr "action"
 
-#: .\apps\purchasing\models.py .\apps\tasks\models.py
+#: .\apps\purchasing\models.py
 msgid "comment"
 msgstr "commentaire"
 
@@ -4119,7 +3900,7 @@ msgctxt "contribution status"
 msgid "Rejected"
 msgstr "Refusés"
 
-#: .\apps\ranking\models.py .\apps\tasks\models.py
+#: .\apps\ranking\models.py
 msgid "points"
 msgstr "points"
 
@@ -4319,40 +4100,6 @@ msgstr "Ce membre n'est pas dans le classement : aucune appartenance en cours."
 msgid "You are not in the ranking: no membership in progress."
 msgstr "Vous n'êtes pas dans le classement : aucune appartenance en cours."
 
-#: .\apps\ranking\views.py
-msgid ""
-"Only the department heads, the Board, the Team Manager and the Bureau's "
-"positions see a team's table."
-msgstr ""
-"Seuls les chefs de département, le Board, le Team Manager et les postes du "
-"Bureau voient le tableau d'une équipe."
-
-#: .\apps\ranking\views.py
-msgid "Only the Team Manager publishes the ranking."
-msgstr "Seul le Team Manager publie le classement."
-
-#: .\apps\ranking\views.py
-msgid ""
-"Only the member, their department heads and the Team Manager see this score."
-msgstr ""
-"Seuls le membre, ses chefs de département et le Team Manager voient cette "
-"note."
-
-#: .\apps\ranking\views.py
-msgid ""
-"Only the member's department heads and the Team Manager assess them, never "
-"themself."
-msgstr ""
-"Seuls les chefs de département du membre et le Team Manager l'évaluent, "
-"jamais lui-même."
-
-#: .\apps\ranking\views.py
-msgid ""
-"Only the member's department heads and the Team Manager decide their points."
-msgstr ""
-"Seuls les chefs de département du membre et le Team Manager décident de ses "
-"points."
-
 #: .\apps\ranking\workflow.py
 msgid "Give a mark or a reason for N/A, not both."
 msgstr "Donnez une note ou une raison de N/A, pas les deux."
@@ -4373,7 +4120,7 @@ msgstr "Un mois se publie une fois terminé."
 msgid "Reporting"
 msgstr "Rapports"
 
-#: .\apps\reporting\exports.py .\apps\tasks\followup.py
+#: .\apps\reporting\exports.py
 msgid "On track"
 msgstr "Conforme"
 
@@ -4386,7 +4133,7 @@ msgctxt "team status"
 msgid "Critical"
 msgstr "Critique"
 
-#: .\apps\reporting\exports.py .\apps\tasks\followup.py
+#: .\apps\reporting\exports.py
 msgid "At risk"
 msgstr "À risque"
 
@@ -4414,22 +4161,22 @@ msgstr "Membres sans objectif en cours"
 msgid "Unresolved blockers"
 msgstr "Blocages non résolus"
 
-#: .\apps\reporting\exports.py .\apps\tasks\models.py
+#: .\apps\reporting\exports.py
 msgctxt "blocker severity"
 msgid "Low"
 msgstr "Faible"
 
-#: .\apps\reporting\exports.py .\apps\tasks\models.py
+#: .\apps\reporting\exports.py
 msgctxt "blocker severity"
 msgid "Medium"
 msgstr "Moyenne"
 
-#: .\apps\reporting\exports.py .\apps\tasks\models.py
+#: .\apps\reporting\exports.py
 msgctxt "blocker severity"
 msgid "High"
 msgstr "Haute"
 
-#: .\apps\reporting\exports.py .\apps\tasks\models.py
+#: .\apps\reporting\exports.py
 msgctxt "blocker severity"
 msgid "Critical"
 msgstr "Critique"
@@ -4449,24 +4196,12 @@ msgid "Achievements"
 msgstr "Réalisations"
 
 #: .\apps\reporting\exports.py
-msgid "Task"
-msgstr "Tâche"
-
-#: .\apps\reporting\exports.py
 msgid "Project"
 msgstr "Projet"
 
 #: .\apps\reporting\exports.py
 msgid "Department"
 msgstr "Département"
-
-#: .\apps\reporting\exports.py
-msgid "Points"
-msgstr "Points"
-
-#: .\apps\reporting\exports.py
-msgid "Quality"
-msgstr "Qualité"
 
 #: .\apps\reporting\exports.py
 msgid "People"
@@ -4525,10 +4260,6 @@ msgid "Departments"
 msgstr "Départements"
 
 #: .\apps\reporting\exports.py
-msgid "Points delivered"
-msgstr "Points livrés"
-
-#: .\apps\reporting\exports.py
 msgid "Presence"
 msgstr "Présence"
 
@@ -4539,10 +4270,6 @@ msgstr "Performance des départements"
 #: .\apps\reporting\exports.py
 msgid "Attendance"
 msgstr "Présence"
-
-#: .\apps\reporting\exports.py
-msgid "Attendance and task completion trends"
-msgstr "Tendances de présence et de réalisation"
 
 #: .\apps\reporting\exports.py
 msgid "Week of"
@@ -4667,14 +4394,6 @@ msgstr ""
 "Bureau et aux chefs d'unité."
 
 #: .\apps\reporting\views.py
-msgid ""
-"The team's reports are for the Board, the Team Manager and the Bureau's "
-"positions."
-msgstr ""
-"Les rapports de l'équipe sont réservés au Board, au Team Manager et aux "
-"postes du Bureau."
-
-#: .\apps\reporting\views.py
 msgid "Choose pdf or xlsx."
 msgstr "Choisissez pdf ou xlsx."
 
@@ -4758,7 +4477,7 @@ msgstr "concerne le véhicule électrique (EV)"
 msgid "validated by a unit leader"
 msgstr "validée par un responsable de l'unité"
 
-#: .\apps\subsystems\models.py .\apps\tasks\models.py
+#: .\apps\subsystems\models.py
 msgid "lifecycle step"
 msgstr "étape du cycle de vie"
 
@@ -4774,7 +4493,7 @@ msgstr "étape terminée"
 msgid "completed at"
 msgstr "terminée le"
 
-#: .\apps\subsystems\models.py .\apps\tasks\models.py
+#: .\apps\subsystems\models.py
 msgid "validated by"
 msgstr "validée par"
 
@@ -4794,7 +4513,7 @@ msgstr "affectations aux sous-systèmes"
 msgid "You cannot change this subsystem."
 msgstr "Vous ne pouvez pas modifier ce sous-système."
 
-#: .\apps\subsystems\views.py .\apps\tasks\serializers.py
+#: .\apps\subsystems\views.py
 msgid "This step does not apply to this project."
 msgstr "Cette étape ne s'applique pas à ce projet."
 
@@ -4812,520 +4531,56 @@ msgstr "Vous ne pouvez pas mettre à jour les étapes de ce sous-système."
 msgid "This step waits for the validation step “%(step)s”."
 msgstr "Cette étape attend l'étape de validation « %(step)s »."
 
-#: .\apps\tasks\followup.py
-msgctxt "task health"
-msgid "Overdue"
-msgstr "En retard"
-
-#: .\apps\tasks\followup.py
-msgid "Delivered on time"
-msgstr "Livrée à temps"
-
-#: .\apps\tasks\followup.py
-msgid "Delivered late"
-msgstr "Livrée en retard"
-
-#: .\apps\tasks\followup.py
-msgid "Given by its people"
-msgstr "Donné par les personnes de la tâche"
-
-#: .\apps\tasks\followup.py
-msgid "From its subtasks"
-msgstr "Calculé à partir de ses sous-tâches"
-
-#: .\apps\tasks\models.py
-msgctxt "task status"
-msgid "Planned"
-msgstr "Prévue"
-
-#: .\apps\tasks\models.py
 msgid "In progress"
 msgstr "En cours"
 
-#: .\apps\tasks\models.py
-msgctxt "task status"
-msgid "Submitted"
-msgstr "Soumise"
-
-#: .\apps\tasks\models.py
-msgctxt "task status"
-msgid "Needs revision"
-msgstr "À reprendre"
-
-#: .\apps\tasks\models.py
-msgctxt "task status"
-msgid "Validated"
-msgstr "Validée"
-
-#: .\apps\tasks\models.py
-msgid "Routine"
-msgstr "Routine"
-
-#: .\apps\tasks\models.py
-msgctxt "task points"
-msgid "Important"
-msgstr "Importante"
-
-#: .\apps\tasks\models.py
-msgctxt "task points"
-msgid "Complex"
-msgstr "Complexe"
-
-#: .\apps\tasks\models.py
-msgctxt "task points"
-msgid "Critical"
-msgstr "Critique"
-
-#: .\apps\tasks\models.py
-msgctxt "task points"
-msgid "Project-critical"
-msgstr "Critique pour le projet"
-
-#: .\apps\tasks\models.py
-msgid "Google Drive"
-msgstr "Google Drive"
-
-#: .\apps\tasks\models.py
 msgid "GitHub"
 msgstr "GitHub"
 
-#: .\apps\tasks\models.py
-msgid "CAD file"
-msgstr "Fichier CAO"
-
-#: .\apps\tasks\models.py
-msgid "parent task"
-msgstr "tâche parente"
-
-#: .\apps\tasks\models.py
-msgid "current phase"
-msgstr "phase en cours"
-
-#: .\apps\tasks\models.py
-msgid "next step"
-msgstr "prochaine étape"
-
-#: .\apps\tasks\models.py
-msgid "initial due date"
-msgstr "échéance d'origine"
-
-#: .\apps\tasks\models.py
-msgid "expected deliverable"
-msgstr "livrable attendu"
-
-#: .\apps\tasks\models.py
-msgid "success criteria"
-msgstr "critères de réussite"
-
-#: .\apps\tasks\models.py
-msgid "actual deliverable"
-msgstr "livrable rendu"
-
-#: .\apps\tasks\models.py
 msgid "quality mark"
 msgstr "note de qualité"
 
-#: .\apps\tasks\models.py
-msgid "started at"
-msgstr "commencée le"
-
-#: .\apps\tasks\models.py
-msgid "validated at"
-msgstr "validée le"
-
-#: .\apps\tasks\models.py
-msgid "scored"
-msgstr "notée"
-
-#: .\apps\tasks\models.py
 msgid "tasks"
 msgstr "tâches"
 
-#: .\apps\tasks\models.py .\apps\tasks\serializers.py
-msgid "A subtask must belong to the same project as its parent task."
-msgstr "Une sous-tâche doit appartenir au même projet que sa tâche parente."
-
-#: .\apps\tasks\models.py .\apps\tasks\serializers.py
-msgid "A task cannot be its own parent."
-msgstr "Une tâche ne peut pas être sa propre tâche parente."
-
-#: .\apps\tasks\models.py
-msgid "main assignee"
-msgstr "responsable principal"
-
-#: .\apps\tasks\models.py
-msgid "task assignment"
-msgstr "affectation"
-
-#: .\apps\tasks\models.py
-msgid "task assignments"
-msgstr "affectations"
-
-#: .\apps\tasks\models.py
-msgid "task comment"
-msgstr "commentaire"
-
-#: .\apps\tasks\models.py
-msgid "task comments"
-msgstr "commentaires"
-
-#: .\apps\tasks\models.py
-msgid "URL"
-msgstr "URL"
-
-#: .\apps\tasks\models.py
 msgid "label"
 msgstr "libellé"
 
-#: .\apps\tasks\models.py
-msgid "link type"
-msgstr "type de lien"
-
-#: .\apps\tasks\models.py
-msgid "added by"
-msgstr "ajouté par"
-
-#: .\apps\tasks\models.py
-msgid "task link"
-msgstr "lien"
-
-#: .\apps\tasks\models.py
-msgid "task links"
-msgstr "liens"
-
-#: .\apps\tasks\models.py
 msgid "Technical"
 msgstr "Technique"
 
-#: .\apps\tasks\models.py
-msgid "Financial"
-msgstr "Financière"
-
-#: .\apps\tasks\models.py
-msgid "Organisation"
-msgstr "Organisation"
-
-#: .\apps\tasks\models.py
-msgctxt "blocker origin"
-msgid "Other"
-msgstr "Autre"
-
-#: .\apps\tasks\models.py
-msgctxt "blocker status"
-msgid "Declared"
-msgstr "Déclaré"
-
-#: .\apps\tasks\models.py
-msgctxt "blocker status"
-msgid "Validated"
-msgstr "Validé"
-
-#: .\apps\tasks\models.py
-msgctxt "blocker status"
-msgid "Rejected"
-msgstr "Rejeté"
-
-#: .\apps\tasks\models.py
-msgctxt "blocker status"
-msgid "Resolved"
-msgstr "Résolu"
-
-#: .\apps\tasks\models.py
 msgid "origin"
 msgstr "origine"
 
-#: .\apps\tasks\models.py
 msgid "severity"
 msgstr "gravité"
 
-#: .\apps\tasks\models.py
 msgid "dependency"
 msgstr "dépendance"
 
-#: .\apps\tasks\models.py
 msgid "required action"
 msgstr "action requise"
 
-#: .\apps\tasks\models.py
-msgid "responsible for solving it"
-msgstr "responsable de la résolution"
-
-#: .\apps\tasks\models.py
 msgid "known since"
 msgstr "connu depuis le"
 
-#: .\apps\tasks\models.py
-msgid "declared late"
-msgstr "déclaré en retard"
-
-#: .\apps\tasks\models.py
-msgid "reported at"
-msgstr "déclaré le"
-
-#: .\apps\tasks\models.py
-msgid "validated or rejected by"
-msgstr "validé ou rejeté par"
-
-#: .\apps\tasks\models.py
-msgid "validated or rejected at"
-msgstr "validé ou rejeté le"
-
-#: .\apps\tasks\models.py
 msgid "resolved at"
 msgstr "résolu le"
 
-#: .\apps\tasks\models.py
 msgid "resolution"
 msgstr "résolution"
 
-#: .\apps\tasks\models.py
 msgid "blocker"
 msgstr "blocage"
 
-#: .\apps\tasks\models.py
 msgid "blockers"
 msgstr "blocages"
 
-#: .\apps\tasks\models.py
-msgctxt "task event"
-msgid "Created"
-msgstr "Créée"
-
-#: .\apps\tasks\models.py
-msgctxt "task event"
-msgid "Started"
-msgstr "Commencée"
-
-#: .\apps\tasks\models.py
-msgctxt "task event"
-msgid "Submitted"
-msgstr "Soumise"
-
-#: .\apps\tasks\models.py
-msgctxt "task event"
-msgid "Validated"
-msgstr "Validée"
-
-#: .\apps\tasks\models.py
-msgctxt "task event"
-msgid "Sent back for revision"
-msgstr "Renvoyée à reprendre"
-
-#: .\apps\tasks\models.py
-msgctxt "task event"
-msgid "Points and dates set"
-msgstr "Points et dates fixés"
-
-#: .\apps\tasks\models.py
-msgctxt "task event"
-msgid "Due date moved"
-msgstr "Échéance repoussée"
-
-#: .\apps\tasks\models.py
-msgctxt "task event"
-msgid "Blocker declared"
-msgstr "Blocage déclaré"
-
-#: .\apps\tasks\models.py
-msgctxt "task event"
-msgid "Blocker validated"
-msgstr "Blocage validé"
-
-#: .\apps\tasks\models.py
-msgctxt "task event"
-msgid "Blocker rejected"
-msgstr "Blocage rejeté"
-
-#: .\apps\tasks\models.py
-msgctxt "task event"
-msgid "Blocker resolved"
-msgstr "Blocage résolu"
-
-#: .\apps\tasks\models.py
-msgctxt "task event"
-msgid "Commented"
-msgstr "Commentée"
-
-#: .\apps\tasks\models.py
-msgctxt "task event"
-msgid "Link added"
-msgstr "Lien ajouté"
-
-#: .\apps\tasks\models.py
-msgctxt "task event"
-msgid "Progress updated"
-msgstr "Avancement mis à jour"
-
-#: .\apps\tasks\models.py
 msgid "actor"
 msgstr "auteur"
 
-#: .\apps\tasks\models.py
-msgid "task event"
-msgstr "événement de tâche"
-
-#: .\apps\tasks\models.py
-msgid "task events"
-msgstr "événements de tâche"
-
-#: .\apps\tasks\permissions.py
-msgid "You cannot delete this task."
-msgstr "Vous ne pouvez pas supprimer cette tâche."
-
-#: .\apps\tasks\permissions.py
-msgid ""
-"As an assignee, you move this task forward through its steps: start, submit, "
-"blockers."
-msgstr ""
-"En tant que personne assignée, vous faites avancer cette tâche par ses "
-"étapes : commencer, soumettre, blocages."
-
-#: .\apps\tasks\permissions.py
-msgid "You cannot change this task."
-msgstr "Vous ne pouvez pas modifier cette tâche."
-
-#: .\apps\tasks\serializers.py
-msgid "Enter a web address (http or https)."
-msgstr "Saisissez une adresse web (http ou https)."
-
-#: .\apps\tasks\serializers.py
-msgid "A problem cannot be known in the future."
-msgstr "Un problème ne peut pas être connu dans le futur."
-
-#: .\apps\tasks\serializers.py
-msgid "Say why the blocker is rejected."
-msgstr "Dites pourquoi le blocage est rejeté."
-
-#: .\apps\tasks\serializers.py
-msgid ""
-"The status changes through the steps of the task: start, submit, validate."
-msgstr ""
-"Le statut change par les étapes de la tâche : commencer, soumettre, valider."
-
-#: .\apps\tasks\serializers.py
-msgid "A task cannot move to another project."
-msgstr "Une tâche ne peut pas changer de projet."
-
-#: .\apps\tasks\serializers.py
-msgid "A subtask cannot have subtasks of its own."
-msgstr "Une sous-tâche ne peut pas avoir ses propres sous-tâches."
-
-#: .\apps\tasks\serializers.py
-msgid "A task with subtasks cannot become a subtask."
-msgstr "Une tâche qui a des sous-tâches ne peut pas devenir une sous-tâche."
-
-#: .\apps\tasks\serializers.py
-msgid "The subsystem must belong to the task's project."
-msgstr "Le sous-système doit appartenir au projet de la tâche."
-
-#: .\apps\tasks\serializers.py
-msgid "The due date cannot be before the start date."
-msgstr "L'échéance ne peut pas être avant la date de début."
-
-#: .\apps\tasks\serializers.py
-msgid "The main assignee must be one of the assignees."
-msgstr ""
-"La personne responsable principale doit faire partie des personnes assignées."
-
-#: .\apps\tasks\views.py
-msgid "Only a leader of the task sets its points and dates."
-msgstr "Seul un chef de la tâche fixe ses points et ses dates."
-
-#: .\apps\tasks\views.py
-msgid "Locked since work started: only a validated blocker moves the due date."
-msgstr ""
-"Verrouillé depuis le début du travail : seul un blocage validé repousse "
-"l'échéance."
-
-#: .\apps\tasks\views.py
-msgid "Only the people of this task start it."
-msgstr "Seules les personnes de cette tâche la commencent."
-
-#: .\apps\tasks\views.py
-msgid "This task has already started."
-msgstr "Cette tâche a déjà commencé."
-
-#: .\apps\tasks\views.py
-msgid "Set the points, the start date and the due date first (a leader does)."
-msgstr ""
-"Il faut d'abord les points, la date de début et l'échéance (fixés par un "
-"chef)."
-
-#: .\apps\tasks\views.py
-msgid "Who works on this task or manages it gives its progress."
-msgstr ""
-"L'avancement est donné par les personnes de la tâche ou par celles qui la "
-"gèrent."
-
-#: .\apps\tasks\views.py
-msgid "This task is delivered: its progress no longer moves."
-msgstr "Cette tâche est livrée : son avancement ne bouge plus."
-
-#: .\apps\tasks\views.py
-msgid "The progress of this task follows its subtasks."
-msgstr "L'avancement de cette tâche suit ses sous-tâches."
-
-#: .\apps\tasks\views.py
-msgid "Nothing changed: give a new progress, phase or next step."
-msgstr ""
-"Rien n'a changé : donnez un nouvel avancement, une nouvelle phase ou une "
-"nouvelle prochaine étape."
-
-#: .\apps\tasks\views.py
-msgid "No task has this reference."
-msgstr "Aucune tâche n'a cette référence."
-
-#: .\apps\tasks\views.py
-msgid "The people assigned to this task submit it."
-msgstr "Les personnes assignées à cette tâche la soumettent."
-
-#: .\apps\tasks\views.py
-msgid "This task is not in progress."
-msgstr "Cette tâche n'est pas en cours."
-
-#: .\apps\tasks\views.py
-msgid "A task is submitted with its evidence: add a link."
-msgstr "Une tâche se soumet avec sa preuve : ajoutez un lien."
-
-#: .\apps\tasks\views.py
-msgid "A leader of the task validates it, never one assigned to it."
-msgstr "Un chef de la tâche la valide, jamais une personne qui y est assignée."
-
-#: .\apps\tasks\views.py
-msgid "This task is not submitted."
-msgstr "Cette tâche n'est pas soumise."
-
-#: .\apps\tasks\views.py
-msgid "Only the people of this task add links to it."
-msgstr "Seules les personnes de cette tâche y ajoutent des liens."
-
-#: .\apps\tasks\views.py
-msgid "Only the people of this task declare its blockers."
-msgstr "Seules les personnes de cette tâche déclarent ses blocages."
-
-#: .\apps\tasks\views.py
-msgid "This task is validated: it has nothing left to block."
-msgstr "Cette tâche est validée : plus rien ne peut la bloquer."
-
-#: .\apps\tasks\views.py
-msgid "A leader of the task decides its blockers."
-msgstr "Un chef de la tâche décide de ses blocages."
-
-#: .\apps\tasks\views.py
-msgid "This blocker is already decided."
-msgstr "Ce blocage est déjà décidé."
-
-#: .\apps\tasks\views.py
-msgid "You cannot resolve this blocker."
-msgstr "Vous ne pouvez pas résoudre ce blocage."
-
-#: .\apps\tasks\views.py
 msgid "This blocker is not open."
 msgstr "Ce blocage n'est pas ouvert."
-
-#: .\apps\tasks\views.py
-msgid "You cannot delete this comment."
-msgstr "Vous ne pouvez pas supprimer ce commentaire."
 
 #: .\apps\telemetry\apps.py
 msgid "Telemetry"
@@ -5386,15 +4641,6 @@ msgstr "point de mesure"
 #: .\apps\telemetry\models.py
 msgid "data points"
 msgstr "points de mesure"
-
-msgid "Only an admin proposes the exclusion of a club admin."
-msgstr "Seul un admin propose l'exclusion d'un admin du club."
-
-msgid "Another member of the Bureau confirms the exclusion you proposed."
-msgstr "Un autre membre du Bureau confirme l'exclusion que vous avez proposée."
-
-msgid "Only an admin excludes a club admin."
-msgstr "Seul un admin exclut un admin du club."
 
 msgid "Circuit / PCB design"
 msgstr "Conception de circuits / PCB"
@@ -5461,12 +4707,6 @@ msgstr "Seuls les admins du club nomment un chef de projet."
 
 msgid "department"
 msgstr "département"
-
-msgid "You cannot give a task to this department."
-msgstr "Vous ne pouvez pas confier une tâche à ce département."
-
-msgid "The assignees of a submitted or validated task are kept."
-msgstr "Les assignés d'une tâche soumise ou validée sont conservés."
 
 msgid "Only the Board and the Team Manager delete members."
 msgstr "Seuls le Board et le Team Manager suppriment des membres."
@@ -5767,14 +5007,14 @@ msgstr ""
 msgid "You can only open your own drafts."
 msgstr "Vous ne pouvez ouvrir que vos propres brouillons."
 
-#: apps/projects/services/wizard_service.py
+#: .\apps\projects\services\wizard_service.py
 #, python-format
 msgid "“%(unit)s” is led by its Team Lead: it has no head of department."
 msgstr ""
 "« %(unit)s » est dirigé par son Team Lead : il n'a pas de chef de "
 "département."
 
-#: apps/projects/services/wizard_service.py
+#: .\apps\projects\services\wizard_service.py
 #, python-format
 msgid "The role “%(role)s” does not belong to “%(unit)s”."
 msgstr "Le rôle « %(role)s » n'appartient pas à « %(unit)s »."
@@ -5881,3 +5121,11 @@ msgstr "commentaire de livrable"
 #: .\apps\task_management\models\deliverables.py
 msgid "deliverable comments"
 msgstr "commentaires de livrable"
+
+#: .\apps\meetings\workflow.py
+msgid "An action of a council stays in its session: it never becomes a work order."
+msgstr "Une action d'un conseil reste dans sa séance : elle ne devient jamais un ordre de travail."
+
+#: .\apps\reporting\exports.py
+msgid "Attendance and completion trends"
+msgstr "Évolution de la présence et de l'achèvement"

@@ -146,7 +146,12 @@ beforeEach(() => {
 describe("Option B stealth gate", () => {
   it("renders a generic 404 with zero ranking vocabulary and zero ranking API calls for unauthorized members", async () => {
     vi.mocked(fetchMe).mockResolvedValue(me()); // Regular member / Dept Head / Group 4C (ranking: null)
-    for (const screenNode of [<MyRanking key="m" />, <TeamRanking key="t" />, <MemberRanking key="d" />, <ContributionsPage key="c" />]) {
+    for (const screenNode of [
+      <MyRanking key="m" />,
+      <TeamRanking key="t" />,
+      <MemberRanking key="d" />,
+      <ContributionsPage key="c" />,
+    ]) {
       const { container, unmount } = renderWithProviders(screenNode);
       expect(await screen.findByText("Élément introuvable : il a peut-être été supprimé.")).toBeInTheDocument();
       expect(container.textContent).not.toMatch(/classement|ranking|contributions|score/i);
@@ -196,16 +201,10 @@ describe("MyRanking", () => {
     ).toBeInTheDocument();
     const team = screen.getByText("Contribution à l'équipe").closest("li")!;
     expect(within(team).getByText("Événements : N/A (Aucun événement)")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Modéliser le pack" })).toHaveAttribute(
-      "href",
-      "/fr/work/deliverables/7",
-    );
+    expect(screen.getByRole("link", { name: "Modéliser le pack" })).toHaveAttribute("href", "/fr/work/deliverables/7");
     expect(screen.getByText("1,25 pts · qualité 4,5/5 · délai × 1,1")).toBeInTheDocument();
     expect(screen.getByText("En attente d'une note de qualité")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Câbler le boîtier" })).toHaveAttribute(
-      "href",
-      "/fr/work/deliverables/9",
-    );
+    expect(screen.getByRole("link", { name: "Câbler le boîtier" })).toHaveAttribute("href", "/fr/work/deliverables/9");
     const published = screen.getByText("Rang : 3").closest("li")!;
     expect(within(published).getByText("septembre 2026")).toBeInTheDocument();
     expect(within(published).getByText("B — Très bien")).toBeInTheDocument();
@@ -227,7 +226,8 @@ describe("A month published when tasks were scored", () => {
       memberMonth({ published: true, score: kept, permissions: { assess: false } }),
     );
     renderWithProviders(<MemberRanking />);
-    expect(await screen.findByRole("link", { name: "Ancienne tâche" })).toHaveAttribute("href", "/fr/tasks/7");
+    expect(await screen.findByText("Ancienne tâche")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Ancienne tâche" })).not.toBeInTheDocument(); // its page is gone
     expect(screen.getByText(/ses notes sont conservées et ne changent plus/)).toBeInTheDocument();
     expect(screen.queryByText("Livrables comptés")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Enregistrer l'évaluation" })).not.toBeInTheDocument();

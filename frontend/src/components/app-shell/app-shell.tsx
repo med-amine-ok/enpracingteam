@@ -61,7 +61,6 @@ type NavKey =
   | "projects"
   | "subsystems"
   | "bom"
-  | "tasks"
   | "purchasing"
   | "stock"
   | "finance"
@@ -283,12 +282,8 @@ export function AppShell({ children }: { children: ReactNode }) {
  */
 function useCurrentSection(): NavKey {
   const pathname = usePathname();
-  // Pages reached without being in the menu: a member's sheet belongs to the directory, an old task to the work orders.
-  const page = pathname.startsWith("/members/")
-    ? "/directory"
-    : pathname === "/tasks" || pathname.startsWith("/tasks/")
-      ? "/work"
-      : pathname;
+  // Pages reached without being in the menu: a member's sheet belongs to the directory.
+  const page = pathname.startsWith("/members/") ? "/directory" : pathname;
   const me = useMe();
   const work = useWorkMe();
   const key =

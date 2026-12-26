@@ -152,7 +152,7 @@ def sections(report):
         (_("Department performance"),
          [_("Department"), _("Deliverables validated"), _("Overdue deliverables"), _("Attendance")],
          [[row["unit"]["name"], row["validated"], row["overdue"], percent(row["attendance_rate"])] for row in report["departments"]]),
-        (_("Attendance and task completion trends"), [
+        (_("Attendance and completion trends"), [
             _("Week of"), _("Attendance"), _("Deliverables validated"), _("Deliverables created")],
          [[day(row["start"]), percent(row["attendance_rate"]), row["validated"], row["created"]]
           for row in report["trends"]]),

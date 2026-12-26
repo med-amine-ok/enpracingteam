@@ -80,18 +80,18 @@ export function JournalPage() {
   );
 }
 
-/** On a task's page: the parts taken out of the stock for it (nothing shown when there are none). */
-export function TaskStock({ taskId }: { taskId: number }) {
+/** On a deliverable's page: the parts taken out of the stock for it (nothing shown when there are none). */
+export function DeliverableStock({ deliverableId }: { deliverableId: number }) {
   const t = useTranslations("Stock");
-  const journal = useJournal({ task: taskId, type: "out" });
+  const journal = useJournal({ deliverable: deliverableId, type: "out" });
   if (!journal.data || journal.data.length === 0) {
     return null;
   }
   return (
-    <Card title={t("taskCard.title")} description={t("taskCard.intro")}>
+    <Card title={t("deliverableCard.title")} description={t("deliverableCard.intro")}>
       <ol className="divide-y divide-line">
         {journal.data.map((movement) => (
-          <MovementItem key={movement.id} movement={movement} showPart showTask={false} />
+          <MovementItem key={movement.id} movement={movement} showPart showDeliverable={false} />
         ))}
       </ol>
     </Card>

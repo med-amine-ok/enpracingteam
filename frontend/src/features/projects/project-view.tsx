@@ -33,7 +33,6 @@ import {
   SubsystemStatusBadge,
 } from "@/features/work/badges";
 import { LifecycleSteps, ProgressBar } from "@/features/work/lifecycle-steps";
-import { ProjectKey } from "./project-key";
 import { progressOf } from "./project-roadmap";
 import { refreshWork, useProject, useSubsystems } from "@/features/work/queries";
 import { WorkOrdersTable } from "@/features/workflow/orders/work-orders-list";
@@ -193,12 +192,6 @@ function ProjectHeader({ project }: { project: ProjectDetail }) {
             <HierarchyRoleBadge role={project.hierarchy_role} />
             <ProjectStatusBadge status={project.status} />
             {project.status === "active" ? <ProjectHealthBadge health={project.health} /> : null}
-            {project.key ? (
-              <span className="font-display text-sm font-bold tracking-wider text-racing" dir="ltr">
-                <span className="sr-only">{t("keyLabel")} </span>
-                {project.key}
-              </span>
-            ) : null}
           </div>
           {project.parent_project ? (
             <p className="text-xs text-muted">
@@ -275,7 +268,6 @@ function ProjectHeader({ project }: { project: ProjectDetail }) {
                 </option>
               ))}
             </SelectField>
-            <ProjectKey project={project} />
           </div>
         ) : null}
       </div>

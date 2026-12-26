@@ -1,11 +1,10 @@
-"""Department heads in the FS team's projects (testers' feedback, 2026-12): they lead the tasks of their
+"""Department heads in the FS team's projects (testers' feedback, 2026-12): they take part with their
 department, create projects for their unit, and edit their department's regular members."""
 
 from rest_framework.test import APITestCase
 
 from apps.members.models import MemberRoleType, Membership, OrgUnit, OrgUnitType, Role, RoleScope
 from apps.projects.models import ProjectType
-from apps.tasks.models import Task
 
 from .work_fixtures import build_team, person
 
@@ -15,27 +14,11 @@ class DepartmentHeadTests(APITestCase):
         self.team = build_team()
         self.client.force_authenticate(self.team.lead)  # heads Electronics, under the FS team
 
-    def change_task(self, department, **data):
-        task = Task.objects.create(project=self.team.ic, title="Harness", department=department,
-                                   created_by=self.team.admin)
-        return self.client.patch(f"/api/tasks/{task.pk}/", data, format="json")
+    def mine(self):
+        return [project["name"] for project in self.client.get("/api/projects/?mine=true").json()["results"]]
 
     def test_head_takes_part_in_the_fs_team_project_with_their_department(self):
-        project = self.client.get(f"/api/projects/{self.team.ic.pk}/").json()
-        self.assertTrue(project["permissions"]["create_task"])
-        self.assertEqual([unit["id"] for unit in project["task_departments"]], [self.team.electronics.pk])
-
-    def test_head_sets_the_points_of_their_department_task(self):
-        points = self.change_task(self.team.electronics, points=3)
-        self.assertEqual(points.status_code, 200, points.content)
-
-    def test_head_cannot_give_a_task_to_another_department(self):
-        answer = self.change_task(self.team.electronics, department_id=self.team.aero.pk)
-        self.assertEqual(answer.status_code, 400)
-        self.assertIn("department_id", answer.json())
-
-    def test_head_does_not_lead_another_departments_task(self):
-        self.assertEqual(self.change_task(self.team.aero, title="Mine").status_code, 403)
+        self.assertEqual(self.mine(), ["EV Test", "IC Test"])
 
     def test_a_listed_department_takes_part_in_another_units_project(self):
         self.client.force_authenticate(self.team.admin)
@@ -45,8 +28,7 @@ class DepartmentHeadTests(APITestCase):
         }, format="json")
         self.assertEqual(office_project.status_code, 201, office_project.content)
         self.client.force_authenticate(self.team.lead)
-        project = self.client.get(f"/api/projects/{office_project.json()['id']}/").json()
-        self.assertEqual([unit["id"] for unit in project["task_departments"]], [self.team.electronics.pk])
+        self.assertIn("Open day", self.mine())
 
     def test_head_creates_a_project_for_their_unit_only_without_naming_its_manager(self):
         # Group 3 RBAC: Technical Department Heads cannot create projects (Programs/Parts belong to Team Board).

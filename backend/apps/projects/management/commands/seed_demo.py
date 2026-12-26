@@ -1,4 +1,5 @@
-"""Demo data to try the ERP: projects, subsystems, tasks, purchases and stock, worked on by fictitious people.
+"""Demo data to try the ERP: projects, subsystems, purchases and stock, worked on by fictitious people (the
+work orders have their own: seed_work_demo).
 
 Everything here is invented. The people have @example.invalid addresses (a domain reserved
 for examples: no e-mail can ever be delivered there) and no leadership role, so the real
@@ -8,8 +9,7 @@ organisation (Executive Bureau, department heads) is left unchanged.
     python manage.py seed_demo --clear   remove it
 
 Development only: refused when DEBUG is off. Demo rows are recognised by their "demo-"
-code (people, projects, subsystems); their tasks belong to demo projects; the demo suppliers'
-names start with "[DEMO]"; the demo parts are described as such (DEMO_PART). Dates are relative to today, so the demo always looks current. Edit the
+code (people, projects, subsystems); the demo suppliers' names start with "[DEMO]"; the demo parts are described as such (DEMO_PART). Dates are relative to today, so the demo always looks current. Edit the
 lists below to change it.
 
 Purchases: the approvals of the head of Operations are left without a name in their history (no
@@ -37,10 +37,6 @@ from apps.purchasing.models import (
     PurchaseRequestEvent, PurchaseStatus, ShippingAddress, Supplier, SupplierStatus, SupplierType,
 )
 from apps.subsystems.models import LifecycleStep, MemberSubsystem, Subsystem, SubsystemStatus, SubsystemStepProgress
-from apps.tasks.models import (
-    Blocker, BlockerOrigin, BlockerSeverity, Task, TaskAssignee, TaskComment, TaskLink, TaskLinkType, TaskPriority,
-    TaskStatus,
-)
 
 PREFIX = "demo-"
 EMAIL_DOMAIN = "example.invalid"
@@ -67,7 +63,7 @@ PROJECTS = [
     ("demo-open-day", "[DEMO] Journée portes ouvertes", ProjectType.CLUB, None,
      "dept-training-industry", ProjectStatus.ACTIVE, (-10, 20), "ines", ["adam"]),
 ]
-# The prefix of each demo project's task references (DEV27-001...), isolated from canonical EV27/IC27/FS27/ROV27.
+# The short key of each demo project, isolated from canonical EV27/IC27/FS27/ROV27.
 PROJECT_KEYS = {"demo-ev-2027": "DEV27", "demo-ic-2027": "DIC27", "demo-open-day": "DJPO"}
 
 # code, name, project, technical department, parent, status, lifecycle steps done, people (key, level).
@@ -91,73 +87,6 @@ SUBSYSTEMS = [
      SubsystemStatus.PLANNED, 1, [("yacine", "main")]),
     ("demo-ic-frame", "Tubular Frame", "demo-ic-2027", "fs-chassis-ergonomics", None,
      SubsystemStatus.PLANNED, 0, [("nour", "junior")]),
-]
-
-T, P = TaskStatus, TaskPriority
-# A demo task "blocked": in progress, with a blocker declared by its main owner (BLOCKERS).
-BLOCKED = "blocked"
-# key, project, subsystem, lifecycle step, title, status, priority, due (days from today),
-# assignees (the first one is the main owner), parent task. Without points, like the tasks of before
-# 20/10/2026 (scored = False): they start without a leader's estimate.
-TASKS = [
-    ("cells", "demo-ev-2027", "demo-ev-battery", 1, "Choisir les cellules de la batterie",
-     T.VALIDATED, P.HIGH, -20, ["lina", "rayan"], None),
-    ("pack-cad", "demo-ev-2027", "demo-ev-battery", 2, "Modéliser le pack batterie en CAO",
-     T.IN_PROGRESS, P.HIGH, 5, ["rayan", "lina"], None),
-    ("pack-modules", "demo-ev-2027", "demo-ev-battery", 2, "Modules de cellules",
-     T.VALIDATED, P.MEDIUM, -6, ["rayan"], "pack-cad"),
-    ("pack-housing", "demo-ev-2027", "demo-ev-battery", 2, "Boîtier et fixations",
-     T.IN_PROGRESS, P.MEDIUM, 5, ["rayan"], "pack-cad"),
-    ("pack-thermal", "demo-ev-2027", "demo-ev-battery", 3, "Simulation thermique du pack",
-     T.PLANNED, P.MEDIUM, 18, ["lina"], None),
-    ("inverter-quote", "demo-ev-2027", "demo-ev-motor", 5, "Demander un devis pour l'onduleur",
-     BLOCKED, P.HIGH, -3, ["karim"], None),
-    ("steering-rack", "demo-ev-2027", "demo-ev-steering", 2, "Dimensionner la crémaillère",
-     T.IN_PROGRESS, P.MEDIUM, 10, ["yacine"], None),
-    ("wing-cfd", "demo-ev-2027", "demo-ev-front-wing", 3, "Simulation CFD de l'aileron avant",
-     BLOCKED, P.MEDIUM, -7, ["sara"], None),
-    ("driver-ergonomics", "demo-ev-2027", "demo-ev-cockpit", 1, "Mesures ergonomiques des pilotes",
-     T.VALIDATED, P.LOW, -14, ["nour"], None),
-    ("design-review", "demo-ev-2027", None, None, "Revue de conception EV (tous les départements)",
-     T.PLANNED, P.HIGH, 25, ["lina", "karim", "yacine", "sara", "nour"], None),
-    ("engine-choice", "demo-ic-2027", "demo-ic-engine", 1, "Comparer les moteurs monocylindres",
-     T.PLANNED, P.MEDIUM, 40, ["karim"], None),
-    ("suspension-geometry", "demo-ic-2027", "demo-ic-suspension", 1, "Géométrie de suspension (premier jet)",
-     T.NEEDS_REVISION, P.LOW, 30, ["yacine"], None),
-    ("room", "demo-open-day", None, None, "Réserver l'amphithéâtre",
-     T.VALIDATED, P.HIGH, -2, ["ines"], None),
-    ("poster", "demo-open-day", None, None, "Affiche de la journée portes ouvertes",
-     T.SUBMITTED, P.MEDIUM, 4, ["adam"], None),
-    ("sponsors", "demo-open-day", None, None, "Inviter les sponsors",
-     T.PLANNED, P.HIGH, 7, ["ines", "adam"], None),
-    ("simulator", "demo-open-day", None, None, "Préparer la démonstration du simulateur",
-     T.PLANNED, P.LOW, 18, ["ines"], None),
-]
-
-# The blockers of the "blocked" demo tasks: task, description, origin, severity, required action.
-BLOCKERS = [
-    ("inverter-quote", "Le fournisseur de l'onduleur ne répond pas aux e-mails (démo).", BlockerOrigin.SUPPLIER,
-     BlockerSeverity.HIGH, "Relancer par téléphone, ou demander un autre devis."),
-    ("wing-cfd", "La licence du logiciel de CFD a expiré (démo).", BlockerOrigin.TECHNICAL, BlockerSeverity.MEDIUM,
-     "Renouveler la licence étudiante."),
-]
-
-# task, author, text.
-COMMENTS = [
-    ("inverter-quote", "karim", "Le fournisseur n'a pas encore répondu, relance envoyée."),
-    ("wing-cfd", "sara", "En attente de la licence du logiciel de simulation."),
-    ("pack-cad", "lina", "Penser à laisser de la place pour le refroidissement."),
-    ("pack-thermal", "rayan", "J'ai mis à jour le modèle thermique, à relire avant vendredi."),
-]
-
-# recipient, kind, actor, task, hours ago, read: as the team's actions would have created them
-# (apps/communication/notify.py). The comment one matches Rayan's comment above.
-NOTIFICATIONS = [
-    ("lina", NotificationKind.TASK_COMMENTED, "rayan", "pack-thermal", 1, False),
-    ("lina", NotificationKind.TASK_BLOCKED, "karim", "inverter-quote", 5, False),
-    ("lina", NotificationKind.TASK_OVERDUE, None, "inverter-quote", 20, False),
-    ("lina", NotificationKind.TASK_DONE, "rayan", "pack-modules", 48, True),
-    ("rayan", NotificationKind.TASK_ASSIGNED, "lina", "pack-housing", 30, False),
 ]
 
 # name, type, status, city, country, capabilities, contact e-mail, lead time (days). Contacted by Mehdi.
@@ -194,20 +123,20 @@ STOCK_LOCATION = "Armoire électronique (démo)"
 DEMO_PART = "Demo data: fictitious part."
 
 # key, part, category, reference, place, threshold, movements: (kind, quantity, days ago, handed to,
-# task, notes), all recorded by Mehdi. The heat-shrink sleeve ends at its threshold (low).
+# notes), all recorded by Mehdi. The heat-shrink sleeve ends at its threshold (low).
 STOCK = [
     ("bolts", "Vis M8 × 30", PartCategory.WORKSHOP, "ISO 4017", "Atelier — bac A3", 50, [
-        ("in", 200, 20, None, None, "Stock de départ"),
-        ("out", 80, 10, "yacine", "steering-rack", ""),
-        ("out", 40, 4, "nour", None, "Gabarit du siège"),
+        ("in", 200, 20, None, "Stock de départ"),
+        ("out", 80, 10, "yacine", "Crémaillère de direction"),
+        ("out", 40, 4, "nour", "Gabarit du siège"),
     ]),
     ("shrink", "Gaine thermorétractable 6 mm (rouleau)", PartCategory.LOW_VOLTAGE, "", STOCK_LOCATION, 2, [
-        ("in", 5, 15, None, None, "Don d'un sponsor (démo)"),
-        ("out", 3, 6, "rayan", "pack-housing", ""),
+        ("in", 5, 15, None, "Don d'un sponsor (démo)"),
+        ("out", 3, 6, "rayan", "Boîtier du pack batterie"),
     ]),
     ("cable", "Câble silicone 2,5 mm² (bobine de 10 m)", PartCategory.LOW_VOLTAGE, "", STOCK_LOCATION, 2, [
-        ("in", 6, 25, None, None, "Stock de départ"),
-        ("adjustment", -1, 3, None, None, "Une bobine entamée retrouvée vide"),
+        ("in", 6, 25, None, "Stock de départ"),
+        ("adjustment", -1, 3, None, "Une bobine entamée retrouvée vide"),
     ]),
 ]
 
@@ -219,16 +148,9 @@ PURCHASE_NOTIFICATIONS = [
     ("rayan", NotificationKind.PURCHASE_UPDATED, "mehdi", "connectors", 240, True),
 ]
 
-# task, added by, url, label, type. example.com is reserved for examples.
-LINKS = [
-    ("pack-cad", "rayan", "https://example.com/demo/cad/battery-pack", "Maquette CAO (démo)", TaskLinkType.CAD),
-    ("cells", "lina", "https://example.com/demo/reports/cell-comparison", "Comparatif des cellules (démo)",
-     TaskLinkType.REPORT),
-]
-
 
 class Command(BaseCommand):
-    help = "Create (or replace) demo projects, subsystems and tasks with fictitious people. --clear removes them."
+    help = "Create (or replace) demo projects, subsystems, purchases and stock with fictitious people. --clear removes them."
 
     def add_arguments(self, parser):
         parser.add_argument("--clear", action="store_true", help="Remove the demo data and stop.")
@@ -254,7 +176,7 @@ class Command(BaseCommand):
         roles = {r.code: r for r in Role.objects.filter(code__in=role_codes)}
         steps = {s.step_order: s for s in LifecycleStep.objects.all()}
         missing = sorted(unit_codes - units.keys()) + sorted(role_codes - roles.keys())
-        if len(steps) < max(t[3] or 0 for t in TASKS):
+        if len(steps) < max(s[6] for s in SUBSYSTEMS):
             missing.append("lifecycle steps")
         if missing:
             raise CommandError("Run 'python manage.py seed_all' first. Missing: " + ", ".join(missing))
@@ -265,13 +187,9 @@ class Command(BaseCommand):
         projects = Project.objects.filter(code__startswith=PREFIX)
         # Notifications about the demo (those of the demo people go with them, below).
         Notification.objects.filter(
-            related_entity_type="task", related_entity_id__in=Task.objects.filter(project__in=projects).values("pk")
-        ).delete()
-        Notification.objects.filter(
             related_entity_type="subsystem",
             related_entity_id__in=Subsystem.objects.filter(code__startswith=PREFIX).values("pk"),
         ).delete()
-        Task.objects.filter(project__in=projects).delete()  # with assignees, comments, links, subtasks
         # Subsystems point to their parent (PROTECT): remove the leaves first.
         while True:
             leaves = Subsystem.objects.filter(code__startswith=PREFIX, children__isnull=True)
@@ -361,50 +279,11 @@ class Command(BaseCommand):
                     notes="Waiting for the head's validation." if order == steps_done + 1 == 4 else "",
                 )
 
-        tasks = {}
-        for key, project, subsystem, step, title, status, priority, due, assignees, parent in TASKS:
-            tasks[key] = task = Task.objects.create(
-                project=projects[project], subsystem=subsystems.get(subsystem), lifecycle_step=steps.get(step),
-                parent_task=tasks.get(parent), title=title, priority=priority, scored=False,
-                status=T.IN_PROGRESS if status == BLOCKED else status,
-                due_date=today + timedelta(days=due), created_by=projects[project].project_manager,
-            )
-            for i, person in enumerate(assignees):
-                TaskAssignee.objects.create(task=task, member=people[person], is_primary=(i == 0))
-        owners = {key: assignees[0] for key, *_rest, assignees, _parent in TASKS}
-        for task, description, origin, severity, action in BLOCKERS:
-            Blocker.objects.create(
-                task=tasks[task], description=description, origin=origin, severity=severity, required_action=action,
-                reported_by=people[owners[task]], known_since=today - timedelta(days=5),
-            )
-        for task, author, text in COMMENTS:
-            TaskComment.objects.create(task=tasks[task], author=people[author], content=text)
-        for task, author, url, label, link_type in LINKS:
-            TaskLink.objects.create(task=tasks[task], added_by=people[author], url=url, label=label,
-                                    link_type=link_type)
-        comments = {task: text for task, _author, text in COMMENTS}
-        for recipient, kind, actor, key, hours_ago, read in NOTIFICATIONS:
-            task = tasks[key]
-            data = {"task": task.title, "project": task.project.name}
-            if kind == NotificationKind.TASK_COMMENTED:
-                data["excerpt"] = comments[key]
-            elif kind == NotificationKind.TASK_ASSIGNED:
-                data["primary_id"] = people[recipient].pk
-            elif kind == NotificationKind.TASK_OVERDUE:
-                data["due_date"] = task.due_date.isoformat()
-            notification = Notification.objects.create(
-                member=people[recipient], kind=kind, actor=people.get(actor), data=data, is_read=read,
-                related_entity_type="task", related_entity_id=task.pk,
-            )
-            Notification.objects.filter(pk=notification.pk).update(
-                created_at=timezone.now() - timedelta(hours=hours_ago)
-            )
-
         purchases = self._create_purchases(people, subsystems)
-        stock = self._create_stock(people, tasks)
+        stock = self._create_stock(people)
 
         self.stdout.write(self.style.SUCCESS(
-            f"Demo ready: {len(projects)} projects, {len(subsystems)} subsystems, {len(tasks)} tasks, "
+            f"Demo ready: {len(projects)} projects, {len(subsystems)} subsystems, "
             f"{len(purchases)} purchase requests, {len(stock)} more stock lines, "
             f"{len(people)} fictitious people (@{EMAIL_DOMAIN}). Remove it with: seed_demo --clear"
         ))
@@ -501,8 +380,8 @@ class Command(BaseCommand):
             Notification.objects.filter(pk=notification.pk).update(created_at=now - timedelta(hours=hours_ago))
         return purchases
 
-    def _create_stock(self, people, tasks):
-        """Consumables in stock with their history (entries, exits for the demo tasks, a count); the
+    def _create_stock(self, people):
+        """Consumables in stock with their history (entries, exits, a count); the
         quantity is the sum of the movements, as the ERP keeps it (apps/inventory/movements.py)."""
         now = timezone.now()
         kinds = {"in": StockMovementType.IN, "out": StockMovementType.OUT, "adjustment": StockMovementType.ADJUSTMENT}
@@ -510,11 +389,11 @@ class Command(BaseCommand):
         for key, name, category, reference, place, threshold, moves in STOCK:
             part = Part.objects.create(name=name, category=category, reference=reference, description=DEMO_PART)
             line = lines[key] = StockItem.objects.create(part=part, location=place, min_threshold=threshold)
-            for kind, quantity, days_ago, handed_to, task, notes in moves:
+            for kind, quantity, days_ago, handed_to, notes in moves:
                 StockMovement.objects.create(
                     stock_item=line, movement_type=kinds[kind], quantity=quantity, moved_by=people["mehdi"],
                     moved_at=now - timedelta(days=days_ago), handed_to=people.get(handed_to),
-                    related_task=tasks.get(task), notes=notes,
+                    notes=notes,
                 )
                 line.quantity_available += -quantity if kind == "out" else quantity
             line.save(update_fields=["quantity_available"])

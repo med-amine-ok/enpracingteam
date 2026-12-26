@@ -186,13 +186,6 @@ export function StepBasics({ isTech, basics, bootstrap, onChange }: StepBasicsPr
           onChange={(e) => onChange({ ...basics, code: e.target.value })}
         />
         <TextField
-          label={t("keyLabel")}
-          valueDir="ltr"
-          maxLength={10}
-          value={basics.key}
-          onChange={(e) => onChange({ ...basics, key: e.target.value.toUpperCase() })}
-        />
-        <TextField
           label={t("newStart")}
           type="date"
           value={basics.start_date}

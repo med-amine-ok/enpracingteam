@@ -99,7 +99,7 @@ class MeetingViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.Cr
                 Prefetch("attendances", queryset=Attendance.objects.select_related(
                     "member", "marked_by", "excuse_decided_by")),
                 Prefetch("decisions", queryset=MeetingDecision.objects.select_related("created_by")),
-                Prefetch("actions", queryset=MeetingAction.objects.select_related("responsible", "task", "work_order")),
+                Prefetch("actions", queryset=MeetingAction.objects.select_related("responsible", "work_order")),
             )
         if self.action in ("list", "retrieve"):
             meetings = meeting_access_for(self.request).visible(meetings)
@@ -377,7 +377,7 @@ class MeetingViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.Cr
         return self.action_response(item, status=201)
 
     def action_of(self, meeting, action_id):
-        actions = MeetingAction.objects.select_related("meeting", "task", "work_order")
+        actions = MeetingAction.objects.select_related("meeting", "work_order")
         return get_object_or_404(actions, pk=action_id, meeting=meeting)
 
     def action_response(self, item, status=200):

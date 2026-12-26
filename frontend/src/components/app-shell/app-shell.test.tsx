@@ -79,14 +79,14 @@ describe("AppShell", () => {
     expect(within(screen.getByRole("banner")).getByText("Annuaire")).toBeInTheDocument();
   });
 
-  it("has no Tasks entry; an old task's page counts in the work orders", async () => {
-    address.page = "/tasks/7";
+  it("has the work orders, and no Tasks entry", async () => {
+    address.page = "/work/orders/7";
     renderShell();
     expect(await screen.findByRole("link", { name: "Ordres de travail" })).toHaveAttribute("aria-current", "page");
     expect(screen.queryByRole("link", { name: "Tâches" })).not.toBeInTheDocument();
   });
 
-  it("leaves the menu and the top bar off a printed page (the tasks' report)", async () => {
+  it("leaves the menu and the top bar off a printed page", async () => {
     renderShell();
     const menu = await screen.findByRole("link", { name: "Réunions" });
     expect(menu.closest(".print-hidden")).not.toBeNull();
@@ -111,10 +111,13 @@ describe("AppShell", () => {
 
   it("sends members without a session to the login page, then back to the page with its parameters", async () => {
     vi.mocked(fetchMe).mockResolvedValue(null);
-    window.history.replaceState(null, "", "/fr/tasks/new?project=3");
+    window.history.replaceState(null, "", "/fr/work/orders/small-job?project=3");
     renderShell();
     await waitFor(() =>
-      expect(router.replace).toHaveBeenCalledWith({ pathname: "/login", query: { next: "/tasks/new?project=3" } }),
+      expect(router.replace).toHaveBeenCalledWith({
+        pathname: "/login",
+        query: { next: "/work/orders/small-job?project=3" },
+      }),
     );
   });
 
@@ -129,10 +132,10 @@ describe("AppShell", () => {
     vi.mocked(logout).mockResolvedValue(undefined);
     const user = userEvent.setup();
     const { queryClient } = renderShell();
-    queryClient.setQueryData(["tasks"], ["tâche de Lina"]);
+    queryClient.setQueryData(["projects"], ["projet de Lina"]);
     await user.click(await screen.findByRole("button", { name: "Se déconnecter" }));
     await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/login"));
-    expect(queryClient.getQueryData(["tasks"])).toBeUndefined();
+    expect(queryClient.getQueryData(["projects"])).toBeUndefined();
   });
 
   it("hides ranking, scoring, and finance from ordinary members under Option B, and routes config-only admins to /scoring/formulas", async () => {

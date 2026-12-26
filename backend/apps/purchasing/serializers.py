@@ -9,7 +9,6 @@ from apps.members.models import Member, OrgUnit
 from apps.members.serializers import MemberSummarySerializer, OrgUnitSummarySerializer
 from apps.projects.serializers import ProjectSummarySerializer
 from apps.subsystems.models import Subsystem
-from apps.tasks.serializers import SubsystemSummarySerializer
 
 from .access import purchasing_access_for
 from .models import (
@@ -19,6 +18,12 @@ from .models import (
 
 # Seen only by Operations, club admins and unit leaders (access.py): people outside the club.
 SUPPLIER_CONTACT_FIELDS = ("address", "contact_name", "contact_role", "email", "phone")
+
+
+class SubsystemSummarySerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Subsystem
+        fields = ["id", "name"]
 
 
 # --- Suppliers, parts, shipping addresses ---

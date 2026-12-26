@@ -129,11 +129,6 @@ class DecisionSerializer(serializers.ModelSerializer):
         read_only_fields = ["id", "created_by", "created_at"]
 
 
-class ActionTaskSerializer(serializers.Serializer):
-    id = serializers.IntegerField()
-    title = serializers.CharField()
-
-
 class ActionWorkOrderSerializer(serializers.Serializer):
     id = serializers.IntegerField()
     title = serializers.CharField(help_text="Empty when the viewer may not open it.")
@@ -143,19 +138,14 @@ class ActionWorkOrderSerializer(serializers.Serializer):
 
 class ActionSerializer(serializers.ModelSerializer):
     responsible = MemberSummarySerializer(read_only=True, allow_null=True)
-    task = serializers.SerializerMethodField()
     work_order = serializers.SerializerMethodField()
 
     class Meta:
         model = MeetingAction
         fields = [
-            "id", "description", "responsible", "due_date", "is_done", "done_at", "task", "work_order", "created_at",
+            "id", "description", "responsible", "due_date", "is_done", "done_at", "work_order", "created_at",
         ]
         read_only_fields = fields
-
-    @extend_schema_field(ActionTaskSerializer(allow_null=True))
-    def get_task(self, action):
-        return {"id": action.task.pk, "title": action.task.title} if action.task_id else None
 
     @extend_schema_field(ActionWorkOrderSerializer(allow_null=True))
     def get_work_order(self, action):

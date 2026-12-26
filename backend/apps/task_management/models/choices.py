@@ -100,7 +100,6 @@ class BlockerOrigin(models.TextChoices):
 
 
 class BlockerSeverity(models.TextChoices):
-    # The same labels as the tasks' blocker severities (apps/tasks/models.py), already translated: one enum.
     LOW = "low", pgettext_lazy("blocker severity", "Low")
     MEDIUM = "medium", pgettext_lazy("blocker severity", "Medium")
     HIGH = "high", pgettext_lazy("blocker severity", "High")

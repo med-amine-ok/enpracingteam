@@ -50,11 +50,11 @@ describe("createQueryClient", () => {
     const queryClient = createQueryClient();
     queryClient.setQueryData(meQueryKey, me());
     await queryClient
-      .fetchQuery({ queryKey: ["tasks"], queryFn: () => Promise.reject(new ApiError(403, "")) })
+      .fetchQuery({ queryKey: ["projects"], queryFn: () => Promise.reject(new ApiError(403, "")) })
       .catch(() => {});
     expect(queryClient.getQueryData(meQueryKey)).not.toBeNull();
     await queryClient
-      .fetchQuery({ queryKey: ["tasks"], queryFn: () => Promise.reject(new ApiError(401, "")) })
+      .fetchQuery({ queryKey: ["projects"], queryFn: () => Promise.reject(new ApiError(401, "")) })
       .catch(() => {});
     expect(queryClient.getQueryData(meQueryKey)).toBeNull();
 

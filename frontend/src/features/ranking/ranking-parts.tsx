@@ -145,7 +145,8 @@ export function RankingTabs({ current }: { current: "mine" | "team" | "contribut
 }
 
 /** What the delivery part counts, each with its points, quality and timing. */
-function ScoredWorkList({ items, hrefOf }: { items: ScoredWork[]; hrefOf: (id: number) => string }) {
+/** What counted in the month; without links when `hrefOf` is left out (the tasks of the closed months are gone). */
+function ScoredWorkList({ items, hrefOf }: { items: ScoredWork[]; hrefOf?: (id: number) => string }) {
   const t = useTranslations("Ranking");
   const format = useFormatter();
   const number = (value: number) => format.number(value, { maximumFractionDigits: 2, numberingSystem: "latn" });
@@ -153,9 +154,13 @@ function ScoredWorkList({ items, hrefOf }: { items: ScoredWork[]; hrefOf: (id: n
     <ul className="divide-y divide-line rounded-lg border border-line">
       {items.map((item) => (
         <li key={item.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-sm">
-          <Link href={hrefOf(item.id)} className="min-w-0 font-medium text-navy hover:underline">
-            <bdi>{item.title}</bdi>
-          </Link>
+          {hrefOf ? (
+            <Link href={hrefOf(item.id)} className="min-w-0 font-medium text-navy hover:underline">
+              <bdi>{item.title}</bdi>
+            </Link>
+          ) : (
+            <bdi className="min-w-0 font-medium text-ink">{item.title}</bdi>
+          )}
           <span className="flex items-center gap-2 text-xs text-muted">
             {item.not_delivered ? <Badge tone="danger">{t("notDelivered")}</Badge> : null}
             {t("workLine", {
@@ -269,7 +274,7 @@ export function ScoreBreakdown({ score }: { score: Score }) {
         <div className="space-y-2">
           <h3 className="text-sm font-semibold text-ink">{t("tasksTitle")}</h3>
           <p className="text-xs text-muted">{t("closedMonth")}</p>
-          <ScoredWorkList items={details.tasks} hrefOf={(id) => `/tasks/${id}`} />
+          <ScoredWorkList items={details.tasks} />
         </div>
       ) : (
         <div className="space-y-2">

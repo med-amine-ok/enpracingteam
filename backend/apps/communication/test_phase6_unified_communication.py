@@ -254,9 +254,9 @@ class Phase6UnifiedCommunicationTests(APITestCase):
         )
         Notification.objects.create(
             member=self.engineer,
-            kind=Kind.TASK_DONE,
-            data={"task": "Other", "project": "Formula Student IC 2027"},
-            related_entity_type="task",
+            kind=Kind.PURCHASE_TO_ORDER,
+            data={"part": "Other", "quantity": 1, "requester": "Someone"},
+            related_entity_type="purchase_request",
             related_entity_id=30,
         )
 

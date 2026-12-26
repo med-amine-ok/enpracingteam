@@ -2,7 +2,6 @@
 
 import {
   AlarmClock,
-  Ban,
   BadgeCheck,
   CalendarCheck,
   CalendarClock,
@@ -27,12 +26,9 @@ import {
   FileClock,
   FileX,
   ShieldQuestion,
-  CircleCheck,
   ClipboardCheck,
   Clock,
   Megaphone,
-  MessageSquare,
-  OctagonAlert,
   Package,
   PackageMinus,
   RotateCcw,
@@ -40,14 +36,11 @@ import {
   ShieldAlert,
   ShieldCheck,
   ShoppingCart,
-  UserPlus,
   WalletMinimal,
-  Wrench,
   type LucideIcon,
 } from "lucide-react";
 import { useFormatter, useNow, useTranslations } from "next-intl";
 import type { ReactNode } from "react";
-import { useMe } from "@/features/auth/use-me";
 import { Link } from "@/i18n/navigation";
 import { cn } from "@/lib/utils";
 import type { Ground, SeriousGround } from "@/features/discipline/api";
@@ -56,24 +49,13 @@ import { useMarkRead } from "./queries";
 
 const ICONS: Record<NotificationKind, LucideIcon> = {
   message: Megaphone,
-  task_assigned: UserPlus,
-  task_commented: MessageSquare,
-  task_blocked: Ban,
-  task_done: CircleCheck,
   validation_requested: ShieldAlert,
   validation_signed: ShieldCheck,
-  task_due_soon: Clock,
-  task_overdue: AlarmClock,
   purchase_approval_requested: ClipboardCheck,
   purchase_to_order: ShoppingCart,
   purchase_updated: Package,
   stock_low: PackageMinus,
   budget_exceeded: WalletMinimal,
-  task_submitted: Send,
-  task_validated: BadgeCheck,
-  task_revision: RotateCcw,
-  blocker_declared: OctagonAlert,
-  blocker_updated: Wrench,
   meeting_scheduled: CalendarPlus,
   meeting_updated: CalendarX,
   meeting_reminder: CalendarClock,
@@ -144,27 +126,12 @@ function purchaseUpdateKey(data: NotificationData) {
 const EXCUSE_REASON_KEYS = { exam: 1, illness: 1, family: 1, mission: 1 } as const;
 type ExcuseReasonKey = keyof typeof EXCUSE_REASON_KEYS;
 
-/** The sentence of a blocker's update: validated, rejected or resolved. */
-function blockerUpdateKey(data: NotificationData) {
-  switch (data.status) {
-    case "validated":
-      return "blocker_validated";
-    case "rejected":
-      return "blocker_rejected";
-    default:
-      return "blocker_resolved";
-  }
-}
-
 /** The page a notification leads to (none for a message written by hand). */
 export function notificationHref(notification: Notification) {
   const { target } = notification;
   const data = notification.data as NotificationData;
   if (target?.type === "bom") {
     return `/bom/${target.id}`;
-  }
-  if (target?.type === "task") {
-    return `/tasks/${target.id}`;
   }
   if (target?.type === "work_order") {
     return `/work/orders/${target.id}`;
@@ -229,11 +196,9 @@ export function notificationHref(notification: Notification) {
 /** The sentence, in the language of the page: names typed by members are kept in their own direction. */
 export function NotificationText({ notification }: { notification: Notification }) {
   const t = useTranslations("Notifications");
-  const tWork = useTranslations("Work");
   const tMeetings = useTranslations("Meetings");
   const tDiscipline = useTranslations("Discipline");
   const format = useFormatter();
-  const me = useMe();
   const data = notification.data as NotificationData;
   const actor = notification.actor ? `${notification.actor.first_name} ${notification.actor.last_name}` : t("someone");
   const tags = {
@@ -246,7 +211,6 @@ export function NotificationText({ notification }: { notification: Notification 
     : "";
   const values = {
     actor,
-    task: data.task ?? "",
     subsystem: data.subsystem ?? "",
     excerpt: data.excerpt ?? "",
     date,
@@ -262,7 +226,6 @@ export function NotificationText({ notification }: { notification: Notification 
     year: data.fiscal_year ?? "",
     spent: format.number(Number(data.spent ?? 0), { maximumFractionDigits: 2, numberingSystem: "latn" }),
     allocated: format.number(Number(data.allocated ?? 0), { maximumFractionDigits: 2, numberingSystem: "latn" }),
-    mark: String(data.quality_mark ?? ""),
     meeting: data.meeting ?? "",
     when: data.starts_at
       ? format.dateTime(new Date(data.starts_at), {
@@ -301,7 +264,6 @@ export function NotificationText({ notification }: { notification: Notification 
     version: String(data.version ?? ""),
     reasonLabel:
       data.reason && data.reason in EXCUSE_REASON_KEYS ? tMeetings(`reason.${data.reason as ExcuseReasonKey}`) : "",
-    severity: data.severity ? tWork(`severity.${data.severity}`) : "",
     objective: data.objective ?? "",
     training: data.training ?? "",
     volunteering: data.volunteering ?? "",
@@ -317,18 +279,12 @@ export function NotificationText({ notification }: { notification: Notification 
   };
 
   switch (notification.kind) {
-    case "task_assigned":
-      return data.primary_id != null && data.primary_id === me.data?.id
-        ? t.rich("kinds.task_assigned_primary", { ...values, ...tags })
-        : t.rich("kinds.task_assigned", { ...values, ...tags });
     case "purchase_approval_requested":
       return data.level === "operations"
         ? t.rich("kinds.purchase_approval_requested_operations", { ...values, ...tags })
         : t.rich("kinds.purchase_approval_requested", { ...values, ...tags });
     case "purchase_updated":
       return t.rich(`kinds.${purchaseUpdateKey(data)}`, { ...values, ...tags });
-    case "blocker_updated":
-      return t.rich(`kinds.${blockerUpdateKey(data)}`, { ...values, ...tags });
     case "meeting_scheduled":
       return data.mandatory
         ? t.rich("kinds.meeting_scheduled_mandatory", { ...values, ...tags })
@@ -418,13 +374,10 @@ export function NotificationItem({ notification, onOpen }: NotificationItemProps
   const late =
     alert ||
     [
-      "task_overdue",
       "deliverable_late",
       "bom_changes_requested",
       "stock_low",
       "budget_exceeded",
-      "task_revision",
-      "blocker_declared",
       "excuse_requested",
       "volunteering_reminder",
     ].includes(notification.kind);

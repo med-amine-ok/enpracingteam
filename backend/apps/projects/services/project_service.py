@@ -908,10 +908,6 @@ class ProjectService:
         if subsystems_count:
             blocking["subsystems"] = subsystems_count
 
-        tasks_count = project.tasks.count()
-        if tasks_count:
-            blocking["tasks"] = tasks_count
-
         work_orders_count = project.work_orders.count()
         if work_orders_count:
             blocking["work_orders"] = work_orders_count

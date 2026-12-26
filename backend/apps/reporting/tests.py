@@ -17,10 +17,9 @@ from apps.members.models import MemberRoleType, Membership, OrgUnit, OrgUnitType
 from apps.projects.work_fixtures import person
 from apps.reporting.models import SavedReport
 from apps.task_management.models import (
-    Action, ActivityLog, Blocker, BlockerSeverity, Deliverable, EntityType, ExecutionState, Priority,
+    Action, ActivityLog, Blocker, BlockerSeverity, Deliverable, DeliverableComment, EntityType, ExecutionState, Priority,
 )
 from apps.task_management.tests.fixtures import official_deliverable
-from apps.tasks.models import Task, TaskComment
 
 from .health import member_statuses
 
@@ -74,12 +73,10 @@ class DashboardTestCase(APITestCase):
         work("Cells chosen", due=today(-10), people=[t.engineer], validated_days=9)
         # Aerodynamics: one validated, due in the period.
         work("Wing CFD", due=today(-5), department=t.aero, project=t.ic, people=[t.teammate], validated_days=3)
-        # The former task module counts nowhere.
-        old_task = Task.objects.create(project=t.ev, subsystem=t.battery, title="Old task", points=5, due_date=today(-9))
 
-        # Activity: the engineer commented on a task 2 days ago, the teammate acted 10 days ago, the outsider never.
-        comment = TaskComment.objects.create(task=old_task, author=t.engineer, content="On it")
-        TaskComment.objects.filter(pk=comment.pk).update(created_at=ago(2))
+        # Activity: the engineer commented on a deliverable 2 days ago, the teammate acted 10 days ago, the outsider never.
+        comment = DeliverableComment.objects.create(deliverable=cls.late, author=t.engineer, content="On it")
+        DeliverableComment.objects.filter(pk=comment.pk).update(created_at=ago(2))
         for someone, days in ((t.teammate, 10), (t.lead, 1), (t.chair, 0), (t.tm, 0), (t.manager, 0)):
             event = ActivityLog.objects.create(
                 entity_type=EntityType.DELIVERABLE, entity_id=cls.late.pk, deliverable=cls.late, actor=someone,

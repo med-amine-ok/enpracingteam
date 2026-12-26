@@ -30,7 +30,7 @@ Comprehensive Enterprise Resource Planning (ERP) platform and REST API built wit
 > `documentation/` under its usual name, or give its path in `BUDGET_XLSX_PATH` (`.env`), and run `seed_all` again.
 >
 > **What is NOT seeded:**
-> All other ERP modules (**Inventory**, **Finance**, **Purchasing**, **Tasks**, **Equipment**, **Documents**, **Telemetry**, **Subsystems**) have their database schemas and Django Admin panels configured, but **contain NO seeded data** (they will appear empty in the admin panel until you add records).
+> All other ERP modules (**Inventory**, **Finance**, **Purchasing**, **Work orders**, **Equipment**, **Documents**, **Telemetry**, **Subsystems**) have their database schemas and Django Admin panels configured, but **contain NO seeded data** (they will appear empty in the admin panel until you add records).
 
 ---
 
@@ -165,7 +165,7 @@ python manage.py seed_all
 4. Runs `sync_group`: Ensures all department heads are synced to the Executive Bureau.
 5. Runs verification checks to confirm data integrity.
 
-> **Reminder:** Only Members, Roles, OrgUnits, and Memberships are populated. Modules like Inventory, Tasks, and Finance remain clean and empty.
+> **Reminder:** Only Members, Roles, OrgUnits, and Memberships are populated. Modules like Inventory, Work orders, and Finance remain clean and empty.
 
 ---
 
@@ -226,7 +226,7 @@ Quit the server with CTRL-BREAK.
      - **Roles:** Defined roles across club and FS scopes.
      - **Memberships:** Official role assignments.
      - **Login OTPs:** Audit log of all OTP requests, hashes, and attempts.
-   - **Other ERP Apps (Inventory, Tasks, Purchasing, Finance, Equipment, etc.):**
+   - **Other ERP Apps (Inventory, Work orders, Purchasing, Finance, Equipment, etc.):**
      - Models are visible and ready for usage, but contain **no records** (seeded empty by design).
 
 ---
@@ -324,14 +324,11 @@ sequenceDiagram
 - `GET /api/members/<id>/`: One member with their memberships.
 - `GET /api/org-units/`: The organisation tree (team, departments, cells…).
 - `GET /api/executive-bureau/`: Current members of the Executive Bureau.
-- `GET /api/projects/`: Projects with their task counts (filters `status`, `category`, `mine=true`); `POST /api/projects/`: create one (club admins).
+- `GET /api/projects/`: Projects with their deliverable counts (filters `status`, `category`, `mine=true`); `POST /api/projects/`: create one (club admins).
 - `GET /api/projects/<id>/`: One project with its current team; `PATCH /api/projects/<id>/`: change it (admins and its manager).
 - `GET /api/lifecycle-steps/`: The 7 engineering steps (study, CAD, simulation, head's validation…).
 - `GET /api/subsystems/`: Subsystems with their lifecycle progress (filters `project`, `org_unit`); `PATCH /api/subsystems/<id>/`: change the status.
 - `PATCH /api/subsystems/<id>/steps/<step_id>/`: Tick or untick a lifecycle step (the head's validation step: a leader of the unit only).
-- `GET /api/tasks/`: Tasks, most urgent first (filters `project`, `subsystem`, `status`, `priority`, `assignee=me`, `parent=none`, `search`, `overdue`); `POST /api/tasks/`: create one.
-- `GET /api/tasks/<id>/`: One task with subtasks, comments and the viewer's rights; `PATCH /api/tasks/<id>/`: change it (assignees: the status only); `DELETE /api/tasks/<id>/`.
-- `POST /api/tasks/<id>/comments/`: Comment on a task; `DELETE /api/tasks/<id>/comments/<comment_id>/`: delete a comment (its author or an admin).
 - `GET /api/notifications/`: My notifications, newest first (`unread=true` for the unread ones only).
 - `GET /api/notifications/unread-count/`: How many of my notifications are unread (the bell's number).
 - `POST /api/notifications/<id>/read/`: Mark one of them as read; `POST /api/notifications/read-all/`: mark them all.
@@ -346,18 +343,18 @@ sequenceDiagram
 - `GET /api/inventory/items/`: Stock lines, the low ones first (filters `search`, `low`, `category`, `part`); `POST /api/inventory/items/`: a new line with the stock already there (stock managers).
 - `GET /api/inventory/items/summary/`: How many lines, how many at their threshold or below, and whether the viewer manages the stock.
 - `GET /api/inventory/items/<id>/`: A line with its latest movements; `PATCH /api/inventory/items/<id>/`: its place and threshold (stock managers).
-- `POST /api/inventory/items/<id>/take/`: Take parts out, for a task, handed to a member; `POST /api/inventory/items/<id>/add/`: a manual entry, with where it comes from; `POST /api/inventory/items/<id>/count/`: a count, the difference becomes an adjustment (stock managers).
-- `GET /api/inventory/movements/`: The stock journal, the latest first (filters `item`, `task`, `type`, `mine`).
+- `POST /api/inventory/items/<id>/take/`: Take parts out, for a deliverable, handed to a member; `POST /api/inventory/items/<id>/add/`: a manual entry, with where it comes from; `POST /api/inventory/items/<id>/count/`: a count, the difference becomes an adjustment (stock managers).
+- `GET /api/inventory/movements/`: The stock journal, the latest first (filters `item`, `deliverable`, `type`, `mine`).
 - `GET /api/health/`: System health check endpoint.
 
-Who may do what on projects, subsystems and tasks is written in one place,
-`backend/apps/projects/access.py` (every member sees everything; the rights to change things depend
+Who may do what on projects and subsystems is written in `backend/apps/projects/access.py`, on work orders and
+deliverables in `backend/apps/task_management/access.py` (every member sees the official work; the rights to change things depend
 on the role: club admin, project manager, unit leader, assignee, author).
 
-Who is notified of what (a task assigned, a comment, a task blocked or done, a validation awaited
-or signed, a due date in 3 days or past, a purchase to approve, to order or moving on) is written in
-`backend/apps/communication/notify.py`; assignments, awaited validations, due dates and purchases to
-approve or to order are e-mailed too, in each person's language.
+Who is notified of what (a validation awaited or signed, a session, a purchase to approve, to order or moving
+on) is written in `backend/apps/communication/notify.py`; for the work orders (an assignment, a submission, a
+revision, a blocker, a comment) in `backend/apps/task_management/services/notify.py`, and for their deadlines in
+`backend/apps/communication/alerts.py`. What somebody must act on is e-mailed too, in each person's language.
 
 Purchases (decided on 19/10/2026): a request is approved by its leader (a leader of its unit or the
 project manager), then by the head of Operations & Partnerships, before Operations order it; each
@@ -377,7 +374,7 @@ Stock (decided on 19/10/2026): every member sees the stock; the stock managers �
 |---|---|
 | `python manage.py seed_all` | Runs `seed_org_units`, `seed_roles`, `seed_members`, `sync_group` in sequence with verification. Safe to run multiple times. |
 | `python manage.py dev_login <email> --password <pwd> [--admin]` | Sets a password and optional admin privileges (`is_staff`, `is_superuser`) for a member during development. |
-| `python manage.py send_deadline_reminders` | Tells the people linked to each unfinished task (assigned, author, project manager), in the ERP and by e-mail, 3 days before its due date and once it is past. Once per due date: schedule it once a day. |
+| `python manage.py send_deadline_reminders` | The other daily reminders, in the ERP and by e-mail: mandatory sessions, overdue loans, the ranking to publish, the volunteering of the month. Each told once: schedule it once a day. |
 | `python manage.py send_deliverable_alerts` | The deadlines of the deliverables, in the ERP and by e-mail: the people assigned 3 days and 1 day before (a missed day is caught up), then each day once it is past, 5 times at most; the department's leaders and the project manager once. A draft, or work without anybody assigned: the leaders only. Nothing once it is submitted. Safe to run twice: schedule it once a day. |
 | `python manage.py import_subcontracting_sheet "<file.xlsx>" [--dry-run]` | Imports the team's subcontracting workbook (suppliers, shipping addresses, parts, purchase requests and their orders) into the purchasing module. Prints counts only; safe to run again; `--dry-run` saves nothing. What the sheet leaves incomplete is guessed and marked "à vérifier". The workbook holds outside people's contacts: keep it out of Git. |
 | `python manage.py check` | Runs Django system sanity checks. |

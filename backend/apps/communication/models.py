@@ -30,25 +30,13 @@ class NotificationKind(models.TextChoices):
     `data`; e-mails are written by apps/communication/emails.py."""
 
     MESSAGE = "message", _("Message")
-    TASK_ASSIGNED = "task_assigned", _("Task assigned")
-    TASK_COMMENTED = "task_commented", _("New comment")
-    TASK_BLOCKED = "task_blocked", _("Task blocked")
-    TASK_DONE = "task_done", _("Task done")
     VALIDATION_REQUESTED = "validation_requested", _("Validation awaited")
     VALIDATION_SIGNED = "validation_signed", _("Validation signed")
-    TASK_DUE_SOON = "task_due_soon", _("Due soon")
-    TASK_OVERDUE = "task_overdue", _("Overdue")
     PURCHASE_APPROVAL_REQUESTED = "purchase_approval_requested", _("Purchase to approve")
     PURCHASE_TO_ORDER = "purchase_to_order", _("Purchase to order")
     PURCHASE_UPDATED = "purchase_updated", _("Purchase request update")
     STOCK_LOW = "stock_low", _("Low stock")
     BUDGET_EXCEEDED = "budget_exceeded", _("Budget exceeded")
-    # The steps of a task and its blockers (decision D-012).
-    TASK_SUBMITTED = "task_submitted", _("Task submitted")
-    TASK_VALIDATED = "task_validated", _("Task validated")
-    TASK_REVISION = "task_revision", _("Task to rework")
-    BLOCKER_DECLARED = "blocker_declared", _("Blocker declared")
-    BLOCKER_UPDATED = "blocker_updated", _("Blocker update")
     # The sessions and their attendance (decision D-013).
     MEETING_SCHEDULED = "meeting_scheduled", _("Session scheduled")
     MEETING_UPDATED = "meeting_updated", _("Session changed")
@@ -105,10 +93,10 @@ class Notification(models.Model):
     )
     # Written by hand (kind "message"); the other kinds are written from `data`.
     message = models.CharField(_("message"), max_length=500, blank=True)
-    # What the sentence needs: task title, project name, due date…
+    # What the sentence needs: a title, project name, due date…
     data = models.JSONField(_("details"), default=dict, blank=True)
     is_read = models.BooleanField(_("read"), default=False)
-    # Loose pointer to the related record (e.g. 'task', 42). Not a real FK.
+    # Loose pointer to the related record (e.g. 'deliverable', 42). Not a real FK.
     related_entity_type = models.CharField(_("related record type"), max_length=50, blank=True)
     related_entity_id = models.BigIntegerField(_("related record ID"), null=True, blank=True)
     created_at = models.DateTimeField(_("created at"), auto_now_add=True)
@@ -170,8 +158,9 @@ class NotificationEventType(models.TextChoices):
     BOM_APPROVED = "bom_approved", _("BOM approved")
     BOM_CHANGES_REQUESTED = "bom_changes_requested", _("BOM changes requested")
     # Core ERP e-mailed notification kinds
-    TASK_ASSIGNED = "task_assigned", _("Task assigned")
     VALIDATION_REQUESTED = "validation_requested", _("Validation awaited")
+    # No longer sent (tasks became work orders): kept to read the e-mails logged before.
+    TASK_ASSIGNED = "task_assigned", _("Task assigned")
     TASK_DUE_SOON = "task_due_soon", _("Due soon")
     TASK_OVERDUE = "task_overdue", _("Overdue")
     TASK_SUBMITTED = "task_submitted", _("Task submitted")

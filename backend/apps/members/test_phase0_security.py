@@ -12,7 +12,7 @@ from apps.members import rate_limit
 from apps.members.access import ADMINS_GROUP, DEPARTMENT_HEADS_GROUP
 from apps.members.models import LoginOTP, Member, MemberRoleType, Membership, OrgUnit, OrgUnitType, Role, RoleScope
 from apps.projects.models import Project, ProjectMember, ProjectStatus, ProjectType
-from apps.tasks.models import Task
+from apps.task_management.tests.fixtures import official_deliverable
 
 
 class Phase0MembersSecurityTests(APITestCase):
@@ -107,7 +107,7 @@ class Phase0MembersSecurityTests(APITestCase):
         head.groups.add(Group.objects.get_or_create(name=DEPARTMENT_HEADS_GROUP)[0])
         Membership.objects.create(member=head, org_unit=self.unit, role=self.role_head)
         # Create a protected reference so DELETE triggers soft-close instead of hard delete.
-        Task.objects.create(project=self.project, title="Build BMS", created_by=head)
+        official_deliverable(self.project, self.unit, "Build BMS", people=[head])
 
         self.client.force_authenticate(self.club_admin)
         resp = self.client.delete(f"/api/members/{head.pk}/manage/")

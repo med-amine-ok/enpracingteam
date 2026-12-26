@@ -258,7 +258,6 @@ export function hydrateWizardState(draft: WizardDraft, bootstrap: WizardBootstra
   const basics: BasicsState = {
     name: String(rawBasics.name ?? ""),
     code: String(rawBasics.code ?? ""),
-    key: String(rawBasics.key ?? ""),
     project_type: isTech ? "technical" : "club",
     hierarchy_role: isTech
       ? rawBasics.hierarchy_role === "part" ||
@@ -425,7 +424,6 @@ export function serializeStepPayload(
       return {
         name: state.basics.name.trim(),
         code: state.basics.code.trim(),
-        key: state.basics.key.trim().toUpperCase(),
         project_type: isTech ? "technical" : "club",
         hierarchy_role: isTech ? (state.basics.hierarchy_role ?? "program") : null,
         parent_project_id: isTech && state.basics.hierarchy_role === "part" ? state.basics.parent_project_id : null,

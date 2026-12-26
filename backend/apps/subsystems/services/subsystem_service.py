@@ -505,7 +505,6 @@ class SubsystemService:
             ("parts", "purchasing part(s)"),
             ("purchase_requests", "purchase request(s)"),
             ("telemetry_sessions", "telemetry session(s)"),
-            ("tasks", "task(s)"),
             ("bom_entries", "BOM entr(y/ies)"),
             ("work_orders", "work order(s)"),
             ("deliverables", "deliverable(s)"),

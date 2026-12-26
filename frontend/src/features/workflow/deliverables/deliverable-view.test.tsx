@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fetchMe } from "@/features/auth/api";
 import { fetchMembers, fetchOrgUnits } from "@/features/members/api";
+import { fetchJournal } from "@/features/stock/api";
 import {
   addComment,
   cancelMilestone,
@@ -20,7 +21,7 @@ import {
   type Milestone,
   type Submission,
 } from "@/features/workflow/api";
-import { me } from "@/test/fixtures";
+import { me, stockMovement } from "@/test/fixtures";
 import { renderWithProviders } from "@/test/render";
 import { DeliverableView } from "./deliverable-view";
 import { DeliverableTable } from "./deliverables-list";
@@ -45,6 +46,10 @@ vi.mock("@/features/workflow/api", async (importOriginal) => ({
 }));
 vi.mock("@/features/auth/api", () => ({ fetchMe: vi.fn() }));
 vi.mock("@/features/members/api", () => ({ fetchMembers: vi.fn(), fetchOrgUnits: vi.fn() }));
+vi.mock("@/features/stock/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/features/stock/api")>()),
+  fetchJournal: vi.fn(),
+}));
 
 const LINA = { id: 1, first_name: "Lina", last_name: "Demo" };
 const NOBODY = { id: 0, first_name: "", last_name: "" };
@@ -176,6 +181,7 @@ beforeEach(() => {
   });
   vi.mocked(fetchMe).mockResolvedValue(me({ id: 1, first_name: "Lina", last_name: "Demo" }));
   vi.mocked(fetchMembers).mockResolvedValue([]);
+  vi.mocked(fetchJournal).mockReset().mockResolvedValue([]);
   vi.mocked(fetchOrgUnits).mockResolvedValue([]);
   vi.mocked(updateDeliverableProgress).mockReset();
   vi.mocked(completeMilestone).mockReset();
@@ -266,6 +272,31 @@ describe("comments", () => {
     await userEvent.click(within(mine).getByRole("button", { name: "Confirmer la suppression" }));
     expect(deleteComment).toHaveBeenCalledWith(5, 1);
     await waitFor(() => expect(screen.queryByText("Le mien")).not.toBeInTheDocument());
+  });
+});
+
+describe("the parts taken from the stock", () => {
+  it("are listed on the deliverable, without repeating its name", async () => {
+    vi.mocked(fetchJournal).mockResolvedValue([
+      stockMovement(3, {
+        movement_type: "out",
+        quantity: 8,
+        change: -8,
+        deliverable: { id: 5, code: "D-5", title: "Pris pour ce livrable" },
+      }),
+    ]);
+    show(detail());
+    const card = (await screen.findByRole("heading", { name: "Pièces sorties du stock" })).closest("section")!;
+    expect(within(card).getByRole("link", { name: "Vis M8 × 30" })).toHaveAttribute("href", "/fr/stock/1");
+    expect(card).not.toHaveTextContent("Pris pour ce livrable");
+    expect(fetchJournal).toHaveBeenCalledWith({ deliverable: 5, type: "out" });
+  });
+
+  it("show nothing when there are none", async () => {
+    show(detail());
+    await screen.findByRole("heading", { level: 1 });
+    await waitFor(() => expect(fetchJournal).toHaveBeenCalled());
+    expect(screen.queryByRole("heading", { name: "Pièces sorties du stock" })).not.toBeInTheDocument();
   });
 });
 

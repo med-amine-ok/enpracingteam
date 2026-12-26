@@ -27,7 +27,7 @@ class Project(models.Model):
     # Stable identifier used by the seed command. NULL for projects created by hand.
     code = models.SlugField(_("code"), max_length=100, unique=True, null=True, blank=True)
     name = models.CharField(_("name"), max_length=255)
-    # The prefix of its tasks' references (EV27 → EV27-001), chosen by who manages it. Empty: "P" and its id.
+    # A short unique key (EV27): it was the prefix of the tasks' references, before the work orders.
     key = models.CharField(_("reference key"), max_length=10, blank=True, default="")
     project_type = models.CharField(
         _("project type"),

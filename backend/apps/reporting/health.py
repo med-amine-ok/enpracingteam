@@ -18,11 +18,11 @@ from apps.meetings.scores import STATUS_VALUES
 from apps.members.models import Member, MemberStatus, Membership, OrgUnit, OrgUnitType
 from apps.purchasing.models import PurchaseRequest
 from apps.task_management.models import (
-    ActivityLog, Assignment, AssignmentRole, Blocker, BlockerStatus, DeliverableStatus, Priority, Review, ReviewDecision,
+    ActivityLog, Assignment, AssignmentRole, Blocker, BlockerStatus, DeliverableComment, DeliverableStatus, Priority, Review,
+    ReviewDecision,
 )
 from apps.task_management.services import figures
 from apps.task_management.services.progress import official_work_orders
-from apps.tasks.models import TaskComment, TaskEvent
 
 INACTIVE_DAYS = 14  # without activity: inactive
 AT_RISK_DAYS = 7  # without activity: at risk
@@ -157,12 +157,11 @@ def completion_rate(deliverables, today):
 
 
 def last_activities(member_ids):
-    """Each member's latest action: on the work orders, on a task, a check-in, a purchase request."""
+    """Each member's latest action: on the work orders, a check-in, a purchase request."""
     found = {}
     sources = [
         (ActivityLog.objects.filter(actor_id__in=member_ids), "actor_id", "occurred_at"),
-        (TaskEvent.objects.filter(actor_id__in=member_ids), "actor_id", "created_at"),
-        (TaskComment.objects.filter(author_id__in=member_ids), "author_id", "created_at"),
+        (DeliverableComment.objects.filter(author_id__in=member_ids), "author_id", "created_at"),
         (Attendance.objects.filter(member_id__in=member_ids, checked_in_at__isnull=False), "member_id",
          "checked_in_at"),
         (PurchaseRequest.objects.filter(requested_by_id__in=member_ids), "requested_by_id", "created_at"),

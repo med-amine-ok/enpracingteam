@@ -4248,246 +4248,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/tasks/": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Tasks (every member sees all of them), most urgent first */
-        get: operations["tasks_list"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/tasks/{id}/": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** A task with its subtasks, comments, links, blockers, history and the viewer's rights */
-        get: operations["tasks_retrieve"];
-        put?: never;
-        post?: never;
-        /** Delete a task and its subtasks (admins, project manager, author) */
-        delete: operations["tasks_destroy"];
-        options?: never;
-        head?: never;
-        /** Change a task (its managers; the points and dates by a leader, before work starts) */
-        patch: operations["tasks_partial_update"];
-        trace?: never;
-    };
-    "/api/tasks/{id}/blockers/": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Declare a blocker on a task (its people): its leaders decide */
-        post: operations["tasks_blockers_create"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/tasks/{id}/blockers/{blocker_id}/decide/": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Validate (the due date is frozen) or reject a blocker (the task's leaders) */
-        post: operations["tasks_blockers_decide_create"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/tasks/{id}/blockers/{blocker_id}/resolve/": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Resolve a blocker (who must solve it, who declared it, the task's people and leaders) */
-        post: operations["tasks_blockers_resolve_create"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/tasks/{id}/comments/": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Comment on a task (any member) */
-        post: operations["tasks_comments_create"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/tasks/{id}/comments/{comment_id}/": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        /** Delete a comment (its author or a club admin) */
-        delete: operations["tasks_comments_destroy"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/tasks/{id}/links/": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Add a link to a task (its people) */
-        post: operations["tasks_links_create"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/tasks/{id}/progress/": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Give how far a task is, its current phase and its next step (its people, its managers) */
-        post: operations["tasks_progress_create"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/tasks/{id}/revise/": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Send a submitted task back for revision, saying what to rework (its leaders) */
-        post: operations["tasks_revise_create"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/tasks/{id}/start/": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Start the work (planned → in progress) */
-        post: operations["tasks_start_create"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/tasks/{id}/submit/": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Submit the task with what was delivered and its evidence (its assignees) */
-        post: operations["tasks_submit_create"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/tasks/{id}/validate/": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Validate a submitted task with its quality mark (its leaders) */
-        post: operations["tasks_validate_create"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/tasks/find/": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** The task a reference names ("EV27-007"), for the search of the top bar */
-        get: operations["tasks_find_retrieve"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/trainings/": {
         parameters: {
             query?: never;
@@ -5871,14 +5631,9 @@ export interface components {
             readonly is_done: boolean;
             /** Format: date-time */
             readonly done_at: string | null;
-            readonly task: components["schemas"]["ActionTask"] | null;
             readonly work_order: components["schemas"]["ActionWorkOrder"] | null;
             /** Format: date-time */
             readonly created_at: string;
-        };
-        ActionTask: {
-            id: number;
-            title: string;
         };
         ActionWorkOrder: {
             id: number;
@@ -6114,42 +5869,6 @@ export interface components {
         };
         /** @enum {unknown} */
         BlankEnum: "";
-        /** @description A blocker of a task, with what the viewer may do with it. */
-        Blocker: {
-            readonly id: number;
-            readonly description: string;
-            readonly origin: components["schemas"]["OriginEnum"];
-            readonly severity: components["schemas"]["SeverityEnum"];
-            readonly dependency: string;
-            readonly required_action: string;
-            readonly responsible: components["schemas"]["MemberSummary"] | null;
-            readonly responsible_unit: components["schemas"]["OrgUnitSummary"] | null;
-            /** Format: date */
-            readonly known_since: string;
-            /** Declared late */
-            readonly is_late: boolean;
-            readonly reported_by: components["schemas"]["MemberSummary"] | null;
-            /** Format: date-time */
-            readonly reported_at: string;
-            readonly status: components["schemas"]["BlockerStatusEnum"];
-            readonly decided_by: components["schemas"]["MemberSummary"] | null;
-            /**
-             * Validated or rejected at
-             * Format: date-time
-             */
-            readonly decided_at: string | null;
-            readonly decision_note: string;
-            /** Format: date-time */
-            readonly resolved_at: string | null;
-            readonly resolution: string;
-            readonly permissions: components["schemas"]["BlockerPermissions"];
-        };
-        BlockerDecisionRequest: {
-            /** @description True: validated (the due date is frozen); false: rejected. */
-            accept: boolean;
-            /** @description Why it is rejected (required then). */
-            note?: string;
-        };
         /**
          * @description * `none` - Work can continue
          *     * `partial` - Some work is prevented
@@ -6172,11 +5891,6 @@ export interface components {
             /** @default  */
             note: string;
         };
-        BlockerPermissions: {
-            /** @description May validate or reject it (a leader of the task). */
-            decide: boolean;
-            resolve: boolean;
-        };
         BlockerResolutionOut: {
             readonly id: number;
             readonly resolved_by: components["schemas"]["MemberSummary"];
@@ -6185,10 +5899,6 @@ export interface components {
             readonly resolved_at: string;
             related_blocker?: number | null;
         };
-        BlockerResolutionRequest: {
-            /** @description How it was solved. */
-            resolution: string;
-        };
         BlockerRights: {
             edit: boolean;
             resolve: boolean;
@@ -6196,14 +5906,6 @@ export interface components {
             validate_impact: boolean;
             manage_involvement: boolean;
         };
-        /**
-         * @description * `open` - Declared
-         *     * `validated` - Validated
-         *     * `rejected` - Rejected
-         *     * `resolved` - Resolved
-         * @enum {string}
-         */
-        BlockerStatusEnum: "open" | "validated" | "rejected" | "resolved";
         BlockerTarget: {
             kind: components["schemas"]["BlockerTargetKindEnum"];
             id: number;
@@ -6224,22 +5926,6 @@ export interface components {
             /** Format: date-time */
             validated_at: string;
             validated_by: components["schemas"]["MemberSummary"] | null;
-        };
-        /** @description A blocker declared on a task: what blocks it, how badly, what must be done, by whom. */
-        BlockerWriteRequest: {
-            description: string;
-            origin?: components["schemas"]["OriginEnum"];
-            severity?: components["schemas"]["SeverityEnum"];
-            dependency?: string;
-            required_action?: string;
-            /** @description Who must solve it. */
-            responsible_id?: number | null;
-            responsible_unit_id?: number | null;
-            /**
-             * Format: date
-             * @description When the problem became known (default: today).
-             */
-            known_since?: string;
         };
         BomApprovalLog: {
             readonly id: number;
@@ -8575,15 +8261,6 @@ export interface components {
             cancel: boolean;
             manual_release: boolean;
         };
-        /**
-         * @description * `drive` - Google Drive
-         *     * `github` - GitHub
-         *     * `cad` - CAD file
-         *     * `report` - Report
-         *     * `other` - Other
-         * @enum {string}
-         */
-        LinkTypeEnum: "drive" | "github" | "cad" | "report" | "other";
         LinkWorkOrder: {
             id: number;
             code: string | null;
@@ -9523,24 +9200,13 @@ export interface components {
         };
         /**
          * @description * `message` - Message
-         *     * `task_assigned` - Task assigned
-         *     * `task_commented` - New comment
-         *     * `task_blocked` - Task blocked
-         *     * `task_done` - Task done
          *     * `validation_requested` - Validation awaited
          *     * `validation_signed` - Validation signed
-         *     * `task_due_soon` - Due soon
-         *     * `task_overdue` - Overdue
          *     * `purchase_approval_requested` - Purchase to approve
          *     * `purchase_to_order` - Purchase to order
          *     * `purchase_updated` - Purchase request update
          *     * `stock_low` - Low stock
          *     * `budget_exceeded` - Budget exceeded
-         *     * `task_submitted` - Task submitted
-         *     * `task_validated` - Task validated
-         *     * `task_revision` - Task to rework
-         *     * `blocker_declared` - Blocker declared
-         *     * `blocker_updated` - Blocker update
          *     * `meeting_scheduled` - Session scheduled
          *     * `meeting_updated` - Session changed
          *     * `meeting_reminder` - Session reminder
@@ -9575,7 +9241,7 @@ export interface components {
          *     * `deliverable_late` - Deliverable overdue
          * @enum {string}
          */
-        NotificationKindEnum: "message" | "task_assigned" | "task_commented" | "task_blocked" | "task_done" | "validation_requested" | "validation_signed" | "task_due_soon" | "task_overdue" | "purchase_approval_requested" | "purchase_to_order" | "purchase_updated" | "stock_low" | "budget_exceeded" | "task_submitted" | "task_validated" | "task_revision" | "blocker_declared" | "blocker_updated" | "meeting_scheduled" | "meeting_updated" | "meeting_reminder" | "excuse_requested" | "excuse_decided" | "action_assigned" | "minutes_published" | "document_review_requested" | "document_reviewed" | "loan_requested" | "loan_decided" | "loan_overdue" | "reservation_cancelled" | "certification_granted" | "contribution_proposed" | "contribution_decided" | "ranking_published" | "ranking_to_publish" | "warning_reported" | "warning_issued" | "exclusion_pending" | "objective_set" | "training_planned" | "volunteering_to_validate" | "volunteering_decided" | "volunteering_reminder" | "work_event" | "bom_submitted" | "bom_approved" | "bom_changes_requested" | "deliverable_reminder" | "deliverable_late";
+        NotificationKindEnum: "message" | "validation_requested" | "validation_signed" | "purchase_approval_requested" | "purchase_to_order" | "purchase_updated" | "stock_low" | "budget_exceeded" | "meeting_scheduled" | "meeting_updated" | "meeting_reminder" | "excuse_requested" | "excuse_decided" | "action_assigned" | "minutes_published" | "document_review_requested" | "document_reviewed" | "loan_requested" | "loan_decided" | "loan_overdue" | "reservation_cancelled" | "certification_granted" | "contribution_proposed" | "contribution_decided" | "ranking_published" | "ranking_to_publish" | "warning_reported" | "warning_issued" | "exclusion_pending" | "objective_set" | "training_planned" | "volunteering_to_validate" | "volunteering_decided" | "volunteering_reminder" | "work_event" | "bom_submitted" | "bom_approved" | "bom_changes_requested" | "deliverable_reminder" | "deliverable_late";
         /** @description What the notification is about: a task or a subsystem, by its id. */
         NotificationTarget: {
             type: string;
@@ -9817,15 +9483,6 @@ export interface components {
                 [key: string]: unknown;
             }[];
         };
-        /**
-         * @description * `technical` - Technical
-         *     * `supplier` - Supplier
-         *     * `financial` - Financial
-         *     * `organisation` - Organisation
-         *     * `other` - Other
-         * @enum {string}
-         */
-        OriginEnum: "technical" | "supplier" | "financial" | "organisation" | "other";
         PaginatedActivityList: {
             /** @example 123 */
             count: number;
@@ -10276,21 +9933,6 @@ export interface components {
             previous?: string | null;
             results: components["schemas"]["Subsystem"][];
         };
-        PaginatedTaskList: {
-            /** @example 123 */
-            count: number;
-            /**
-             * Format: uri
-             * @example http://api.example.org/accounts/?page=4
-             */
-            next?: string | null;
-            /**
-             * Format: uri
-             * @example http://api.example.org/accounts/?page=2
-             */
-            previous?: string | null;
-            results: components["schemas"]["Task"][];
-        };
         PaginatedTrainingList: {
             /** @example 123 */
             count: number;
@@ -10350,10 +9992,6 @@ export interface components {
              */
             previous?: string | null;
             results: components["schemas"]["WorkOrder"][];
-        };
-        ParentTask: {
-            readonly id: number;
-            readonly title: string;
         };
         Part: {
             readonly id: number;
@@ -10784,7 +10422,7 @@ export interface components {
             name?: string;
             /**
              * Reference key
-             * @description The prefix of its tasks' references: 2 to 10 capitals and digits ("EV27").
+             * @description Its short unique key: 2 to 10 capitals and digits ("EV27").
              */
             key?: string;
             project_type?: components["schemas"]["ProjectTypeEnum"];
@@ -10800,7 +10438,7 @@ export interface components {
             end_date?: string | null;
             season_id?: number | null;
             org_unit_id?: number;
-            /** @description The departments taking part (their heads create and lead its tasks). */
+            /** @description The departments taking part. */
             department_ids?: number[];
             project_manager_id?: number | null;
         };
@@ -10925,42 +10563,6 @@ export interface components {
             categories?: string[];
             comments?: string;
         };
-        /**
-         * @description Create or change a task. The answer is the task as TaskDetailSerializer shows it. The status moves
-         *     through the steps of the task (start, submit, validate...), never here.
-         */
-        PatchedTaskWriteRequest: {
-            project_id?: number;
-            parent_id?: number | null;
-            subsystem_id?: number | null;
-            /** @description The department doing it (default for a head: theirs). */
-            department_id?: number | null;
-            lifecycle_step_id?: number | null;
-            title?: string;
-            description?: string;
-            priority?: (components["schemas"]["PriorityEnum"] | components["schemas"]["BlankEnum"] | components["schemas"]["NullEnum"]) | null;
-            /**
-             * @description 1 routine to 5 project-critical: set by a leader, before work starts.
-             *
-             *     * `1` - Routine
-             *     * `2` - Important
-             *     * `3` - Complex
-             *     * `4` - Critical
-             *     * `5` - Project-critical
-             */
-            points?: (components["schemas"]["PointsEnum"] | components["schemas"]["NullEnum"]) | null;
-            /** Format: date */
-            start_date?: string | null;
-            /** Format: date */
-            due_date?: string | null;
-            /** Expected deliverable */
-            deliverable?: string;
-            success_criteria?: string;
-            /** @description Everyone assigned to the task (replaces the current list). */
-            assignee_ids?: number[];
-            /** @description The main owner, one of the assignees (default: the current one, else the first). */
-            primary_assignee_id?: number | null;
-        };
         PatchedWizardStepUpdateRequest: {
             version?: number;
             data?: {
@@ -11023,15 +10625,6 @@ export interface components {
          * @enum {string}
          */
         PermissionGroupCategoryEnum: "operational" | "ranking";
-        /**
-         * @description * `1` - Routine
-         *     * `2` - Important
-         *     * `3` - Complex
-         *     * `4` - Critical
-         *     * `5` - Project-critical
-         * @enum {integer}
-         */
-        PointsEnum: 1 | 2 | 3 | 4 | 5;
         /** @description A position in the club (decision D-025): a role of the Board or of the Executive Bureau. */
         Position: {
             /** @description The role's id. */
@@ -11093,26 +10686,13 @@ export interface components {
             recorded_at: string;
             recorded_by: string | null;
         };
-        /**
-         * @description * `manual` - Given by its people
-         *     * `automatic` - From its subtasks
-         * @enum {string}
-         */
-        ProgressModeEnum: "manual" | "automatic";
-        /** @description What its people tell about a task in progress; each field is optional. */
-        ProgressRequest: {
-            /** @description 0 to 100, for a task without subtasks. */
-            progress?: number;
-            current_phase?: string;
-            next_step?: string;
-        };
         Project: {
             readonly id: number;
             code?: (string) | null;
             name: string;
             /**
              * Reference key
-             * @description The prefix of its tasks' references: 2 to 10 capitals and digits ("EV27").
+             * @description Its short unique key: 2 to 10 capitals and digits ("EV27").
              */
             key?: string;
             project_type?: components["schemas"]["ProjectTypeEnum"];
@@ -11184,7 +10764,7 @@ export interface components {
             name: string;
             /**
              * Reference key
-             * @description The prefix of its tasks' references: 2 to 10 capitals and digits ("EV27").
+             * @description Its short unique key: 2 to 10 capitals and digits ("EV27").
              */
             key?: string;
             project_type?: components["schemas"]["ProjectTypeEnum"];
@@ -11222,8 +10802,6 @@ export interface components {
             readonly can_delete: boolean;
             readonly can_manage_team: boolean;
             readonly team: components["schemas"]["ProjectTeamMember"][];
-            /** @description The departments the viewer may give a task of this project to. */
-            readonly task_departments: components["schemas"]["OrgUnitSummary"][];
             readonly related_club_projects: components["schemas"]["ProjectRelationSummary"][];
         };
         /**
@@ -11275,10 +10853,6 @@ export interface components {
         ProjectPermissions: {
             /** @description May change name, description, status and dates. */
             edit: boolean;
-            /** @description May create tasks in this project. */
-            create_task: boolean;
-            /** @description Sets the points and dates of its tasks outside a subsystem (see the subsystem's permissions). */
-            estimate_tasks: boolean;
             /** @description May clone another technical project's subsystem blueprint into this project. */
             clone_blueprint: boolean;
             /** @description May designate, swap, or demote this project's Project Manager. */
@@ -11311,7 +10885,7 @@ export interface components {
             name: string;
             /**
              * Reference key
-             * @description The prefix of its tasks' references: 2 to 10 capitals and digits ("EV27").
+             * @description Its short unique key: 2 to 10 capitals and digits ("EV27").
              */
             key?: string;
             project_type?: components["schemas"]["ProjectTypeEnum"];
@@ -11327,7 +10901,7 @@ export interface components {
             end_date?: string | null;
             season_id?: number | null;
             org_unit_id: number;
-            /** @description The departments taking part (their heads create and lead its tasks). */
+            /** @description The departments taking part. */
             department_ids?: number[];
             project_manager_id?: number | null;
         };
@@ -11352,7 +10926,7 @@ export interface components {
                 [key: string]: unknown;
             }[];
         };
-        /** @description A project inside other objects (the project of a subsystem or of a task). */
+        /** @description A project inside other objects (the project of a subsystem, of a purchase). */
         ProjectSummary: {
             readonly id: number;
             name: string;
@@ -11945,10 +11519,6 @@ export interface components {
              * @description Quality mark (0–5) given with the validation; write-only: no response of this API returns it.
              */
             raw_quality?: string | null;
-        };
-        ReviseRequest: {
-            /** @description What to rework. */
-            comment: string;
         };
         RevisionRoundOut: {
             round: number;
@@ -12587,12 +12157,6 @@ export interface components {
             /** @description The viewer may tick or untick this step. */
             can_tick: boolean;
         };
-        StepSummary: {
-            readonly id: number;
-            /** Order */
-            step_order: number;
-            readonly name: string;
-        };
         /** @description A manual entry (a sponsor's gift, a part recovered…): how many and why (required). */
         StockAddRequest: {
             /**
@@ -12680,10 +12244,7 @@ export interface components {
             readonly unit: string;
             readonly location: string;
         };
-        /**
-         * @description One movement: an entry, an exit (for a deliverable, handed to a member) or a count. `task`: exits of before
-         *     the work orders.
-         */
+        /** @description One movement: an entry, an exit (for a deliverable, handed to a member) or a count. */
         StockMovement: {
             readonly id: number;
             readonly stock_item: components["schemas"]["StockLineSummary"];
@@ -12698,7 +12259,6 @@ export interface components {
              */
             readonly moved_at: string;
             readonly handed_to: components["schemas"]["MemberSummary"] | null;
-            readonly task: components["schemas"]["TaskSummary"] | null;
             readonly deliverable: components["schemas"]["DeliverableSummary"] | null;
             /** @description The purchase request whose order brought the parts in. */
             readonly purchase_request_id: number | null;
@@ -12757,14 +12317,6 @@ export interface components {
             submission_note?: string;
             readonly evidence: components["schemas"]["Evidence"][];
             readonly review: components["schemas"]["ReviewRead"] | null;
-        };
-        SubmitRequest: {
-            /** @description What was delivered. */
-            actual_deliverable: string;
-            /** @description A link to its proof (file, CAD, test report, photo, commit...): required if the task has none. */
-            evidence_url?: string;
-            evidence_label?: string;
-            evidence_type?: components["schemas"]["LinkTypeEnum"];
         };
         /** @description Unified list serializer: preserves 100% of Project A fields + adds Phase 3 rollups. */
         Subsystem: {
@@ -12911,8 +12463,6 @@ export interface components {
             edit: boolean;
             /** @description May tick the steps that require a unit leader. */
             validate: boolean;
-            /** @description Sets the points and dates of its tasks (a leader). */
-            estimate_tasks: boolean;
         };
         SubsystemStatusChangeRequest: {
             status: components["schemas"]["SubsystemStatusEnum"];
@@ -13024,15 +12574,6 @@ export interface components {
                 [key: string]: unknown;
             }[];
         };
-        Subtask: {
-            readonly id: number;
-            readonly title: string;
-            readonly status: components["schemas"]["TaskStatusEnum"];
-            readonly priority: (components["schemas"]["PriorityEnum"] | components["schemas"]["NullEnum"]) | null;
-            /** Format: date */
-            readonly due_date: string | null;
-            readonly assignees: components["schemas"]["TaskAssignee"][];
-        };
         /** @description A supplier. Its contact people and street address are null for those not allowed to see them. */
         Supplier: {
             readonly id: number;
@@ -13113,216 +12654,6 @@ export interface components {
          * @enum {string}
          */
         TargetStatusEnum: "planned" | "active";
-        /** @description A task as listed (kanban card, "my tasks"), with what the viewer may do with it. */
-        Task: {
-            readonly id: number;
-            /** @description The project's key and its number: "EV27-007". */
-            readonly reference: string;
-            readonly title: string;
-            readonly status: components["schemas"]["TaskStatusEnum"];
-            readonly priority: (components["schemas"]["PriorityEnum"] | components["schemas"]["NullEnum"]) | null;
-            readonly points: (components["schemas"]["PointsEnum"] | components["schemas"]["NullEnum"]) | null;
-            /** Format: date */
-            readonly start_date: string | null;
-            /** Format: date */
-            readonly due_date: string | null;
-            /** @description Past its due date, not submitted, not frozen. */
-            readonly is_overdue: boolean;
-            /** @description It has a blocker not resolved yet. */
-            readonly is_blocked: boolean;
-            readonly scored: boolean;
-            readonly quality_mark: number | null;
-            readonly project: components["schemas"]["ProjectSummary"];
-            readonly subsystem: components["schemas"]["SubsystemSummary"] | null;
-            readonly department: components["schemas"]["OrgUnitSummary"] | null;
-            readonly lifecycle_step: components["schemas"]["StepSummary"] | null;
-            readonly unit: components["schemas"]["OrgUnitSummary"];
-            readonly parent_id: number | null;
-            readonly assignees: components["schemas"]["TaskAssignee"][];
-            readonly subtasks_total: number;
-            /** @description Subtasks validated. */
-            readonly subtasks_done: number;
-            readonly comments_count: number;
-            /** @description 0 to 100: 100 once delivered, else from its subtasks, else as its people give it. */
-            readonly progress: number;
-            readonly progress_mode: components["schemas"]["ProgressModeEnum"];
-            readonly health: components["schemas"]["TaskHealthEnum"];
-            readonly current_phase: string;
-            readonly next_step: string;
-            readonly permissions: components["schemas"]["TaskPermissions"];
-        };
-        TaskAssignee: {
-            readonly member: components["schemas"]["MemberSummary"];
-            /** Main assignee */
-            is_primary?: boolean;
-        };
-        TaskComment: {
-            readonly id: number;
-            readonly author: components["schemas"]["MemberSummary"];
-            /** Comment */
-            content: string;
-            /** Format: date-time */
-            readonly created_at: string;
-            /** @description The viewer may delete this comment. */
-            readonly can_delete: boolean;
-        };
-        TaskCommentRequest: {
-            /** Comment */
-            content: string;
-        };
-        /** @description A task as listed (kanban card, "my tasks"), with what the viewer may do with it. */
-        TaskDetail: {
-            readonly id: number;
-            /** @description The project's key and its number: "EV27-007". */
-            readonly reference: string;
-            readonly title: string;
-            readonly status: components["schemas"]["TaskStatusEnum"];
-            readonly priority: (components["schemas"]["PriorityEnum"] | components["schemas"]["NullEnum"]) | null;
-            readonly points: (components["schemas"]["PointsEnum"] | components["schemas"]["NullEnum"]) | null;
-            /** Format: date */
-            readonly start_date: string | null;
-            /** Format: date */
-            readonly due_date: string | null;
-            /** @description Past its due date, not submitted, not frozen. */
-            readonly is_overdue: boolean;
-            /** @description It has a blocker not resolved yet. */
-            readonly is_blocked: boolean;
-            readonly scored: boolean;
-            readonly quality_mark: number | null;
-            readonly project: components["schemas"]["ProjectSummary"];
-            readonly subsystem: components["schemas"]["SubsystemSummary"] | null;
-            readonly department: components["schemas"]["OrgUnitSummary"] | null;
-            readonly lifecycle_step: components["schemas"]["StepSummary"] | null;
-            readonly unit: components["schemas"]["OrgUnitSummary"];
-            readonly parent_id: number | null;
-            readonly assignees: components["schemas"]["TaskAssignee"][];
-            readonly subtasks_total: number;
-            /** @description Subtasks validated. */
-            readonly subtasks_done: number;
-            readonly comments_count: number;
-            /** @description 0 to 100: 100 once delivered, else from its subtasks, else as its people give it. */
-            readonly progress: number;
-            readonly progress_mode: components["schemas"]["ProgressModeEnum"];
-            readonly health: components["schemas"]["TaskHealthEnum"];
-            readonly current_phase: string;
-            readonly next_step: string;
-            readonly permissions: components["schemas"]["TaskPermissions"];
-            readonly parent: components["schemas"]["ParentTask"] | null;
-            readonly description: string;
-            /** Expected deliverable */
-            readonly deliverable: string;
-            readonly success_criteria: string;
-            readonly actual_deliverable: string;
-            /** Format: date */
-            readonly initial_due_date: string | null;
-            /** Format: date-time */
-            readonly started_at: string | null;
-            /** Format: date-time */
-            readonly submitted_at: string | null;
-            /** Format: date-time */
-            readonly validated_at: string | null;
-            readonly validated_by: components["schemas"]["MemberSummary"] | null;
-            readonly created_by: components["schemas"]["MemberSummary"] | null;
-            /** Format: date-time */
-            readonly created_at: string;
-            /** Format: date-time */
-            readonly updated_at: string;
-            readonly subtasks: components["schemas"]["Subtask"][];
-            readonly comments: components["schemas"]["TaskComment"][];
-            readonly links: components["schemas"]["TaskLink"][];
-            readonly blockers: components["schemas"]["Blocker"][];
-            readonly events: components["schemas"]["TaskEvent"][];
-        };
-        TaskEvent: {
-            readonly id: number;
-            readonly kind: components["schemas"]["TaskEventKindEnum"];
-            readonly actor: components["schemas"]["MemberSummary"] | null;
-            /** Details */
-            readonly data: unknown;
-            /**
-             * Date
-             * Format: date-time
-             */
-            readonly created_at: string;
-        };
-        /**
-         * @description * `created` - Created
-         *     * `started` - Started
-         *     * `submitted` - Submitted
-         *     * `validated` - Validated
-         *     * `revision` - Sent back for revision
-         *     * `estimated` - Points and dates set
-         *     * `deadline_moved` - Due date moved
-         *     * `blocker_declared` - Blocker declared
-         *     * `blocker_validated` - Blocker validated
-         *     * `blocker_rejected` - Blocker rejected
-         *     * `blocker_resolved` - Blocker resolved
-         *     * `commented` - Commented
-         *     * `link_added` - Link added
-         *     * `progress` - Progress updated
-         * @enum {string}
-         */
-        TaskEventKindEnum: "created" | "started" | "submitted" | "validated" | "revision" | "estimated" | "deadline_moved" | "blocker_declared" | "blocker_validated" | "blocker_rejected" | "blocker_resolved" | "commented" | "link_added" | "progress";
-        /**
-         * @description * `on_track` - On track
-         *     * `at_risk` - At risk
-         *     * `due_soon` - Due soon
-         *     * `overdue` - Overdue
-         *     * `done_on_time` - Delivered on time
-         *     * `done_late` - Delivered late
-         * @enum {string}
-         */
-        TaskHealthEnum: "on_track" | "at_risk" | "due_soon" | "overdue" | "done_on_time" | "done_late";
-        TaskLink: {
-            readonly id: number;
-            /** Format: uri */
-            readonly url: string;
-            readonly label: string;
-            readonly link_type: components["schemas"]["LinkTypeEnum"];
-            readonly added_by: components["schemas"]["MemberSummary"];
-            /** Format: date-time */
-            readonly created_at: string;
-        };
-        /** @description A link added to a task: Drive, GitHub, CAD file, report... (web addresses only). */
-        TaskLinkWriteRequest: {
-            /**
-             * Format: uri
-             * @description An http(s) address.
-             */
-            url: string;
-            label?: string;
-            link_type?: components["schemas"]["LinkTypeEnum"];
-        };
-        TaskPermissions: {
-            /** @description May change the task and its assignees. */
-            edit: boolean;
-            delete: boolean;
-            comment: boolean;
-            /** @description May start it now (planned → in progress). */
-            start: boolean;
-            /** @description May submit it now, with its evidence. */
-            submit: boolean;
-            /** @description May validate it with a quality mark, or send it back. */
-            validate: boolean;
-            /** @description May set its points and dates (a leader, before work starts). */
-            estimate: boolean;
-            declare_blocker: boolean;
-            /** @description May give how far it is, its phase and its next step. */
-            update_progress: boolean;
-        };
-        /**
-         * @description * `planned` - Planned
-         *     * `in_progress` - In progress
-         *     * `submitted` - Submitted
-         *     * `needs_revision` - Needs revision
-         *     * `validated` - Validated
-         * @enum {string}
-         */
-        TaskStatusEnum: "planned" | "in_progress" | "submitted" | "needs_revision" | "validated";
-        TaskSummary: {
-            readonly id: number;
-            readonly title: string;
-        };
         TimeInput: {
             readonly id: number;
             deliverable: number;
@@ -13440,10 +12771,6 @@ export interface components {
         UnmarkedWork: {
             id: number;
             title: string;
-        };
-        ValidateRequest: {
-            /** @description 0 unusable to 5 ready to use (Ranking System §3.1). */
-            quality_mark: number;
         };
         ValidationIssue: {
             kind: components["schemas"]["ValidationIssueKindEnum"];
@@ -17653,8 +16980,6 @@ export interface operations {
                 mine?: boolean;
                 /** @description A page number within the paginated result set. */
                 page?: number;
-                /** @description Only the parts taken for this task. */
-                task?: number;
                 /** @description Only this kind of movement. */
                 type?: "adjustment" | "in" | "out";
             };
@@ -21807,434 +21132,6 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["SubsystemTreeNode"][];
                 };
-            };
-        };
-    };
-    tasks_list: {
-        parameters: {
-            query?: {
-                /** @description "me" for my tasks, or a member id. */
-                assignee?: string;
-                /** @description Only the tasks with a blocker not resolved yet. */
-                blocked?: boolean;
-                /** @description Return only tasks owned directly by the project (disable Program rollup). */
-                direct_only?: boolean;
-                /** @description Only the tasks past their due date, not submitted, not frozen. */
-                overdue?: boolean;
-                /** @description A page number within the paginated result set. */
-                page?: number;
-                /** @description "none" for top-level tasks, or a task id for its subtasks. */
-                parent?: string;
-                /** @description Only this priority. */
-                priority?: "high" | "low" | "medium";
-                /** @description Only the tasks of this project (rolls up child Parts for Programs unless direct_only=true). */
-                project?: number;
-                /** @description Words in the title, or a reference ("EV27-007"). */
-                search?: string;
-                /** @description Only these statuses, comma-separated (planned, in_progress, submitted, needs_revision, validated). */
-                status?: string;
-                /** @description Only the tasks of this subsystem. */
-                subsystem?: number;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PaginatedTaskList"];
-                };
-            };
-        };
-    };
-    tasks_retrieve: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description A unique integer value identifying this task. */
-                id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TaskDetail"];
-                };
-            };
-        };
-    };
-    tasks_destroy: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description A unique integer value identifying this task. */
-                id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description No response body */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    tasks_partial_update: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description A unique integer value identifying this task. */
-                id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: {
-            content: {
-                "application/json": components["schemas"]["PatchedTaskWriteRequest"];
-                "application/x-www-form-urlencoded": components["schemas"]["PatchedTaskWriteRequest"];
-                "multipart/form-data": components["schemas"]["PatchedTaskWriteRequest"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TaskDetail"];
-                };
-            };
-        };
-    };
-    tasks_blockers_create: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["BlockerWriteRequest"];
-                "application/x-www-form-urlencoded": components["schemas"]["BlockerWriteRequest"];
-                "multipart/form-data": components["schemas"]["BlockerWriteRequest"];
-            };
-        };
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Blocker"];
-                };
-            };
-        };
-    };
-    tasks_blockers_decide_create: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                blocker_id: number;
-                id: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["BlockerDecisionRequest"];
-                "application/x-www-form-urlencoded": components["schemas"]["BlockerDecisionRequest"];
-                "multipart/form-data": components["schemas"]["BlockerDecisionRequest"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Blocker"];
-                };
-            };
-        };
-    };
-    tasks_blockers_resolve_create: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                blocker_id: number;
-                id: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["BlockerResolutionRequest"];
-                "application/x-www-form-urlencoded": components["schemas"]["BlockerResolutionRequest"];
-                "multipart/form-data": components["schemas"]["BlockerResolutionRequest"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Blocker"];
-                };
-            };
-        };
-    };
-    tasks_comments_create: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["TaskCommentRequest"];
-                "application/x-www-form-urlencoded": components["schemas"]["TaskCommentRequest"];
-                "multipart/form-data": components["schemas"]["TaskCommentRequest"];
-            };
-        };
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TaskComment"];
-                };
-            };
-        };
-    };
-    tasks_comments_destroy: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                comment_id: number;
-                id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Deleted. */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    tasks_links_create: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["TaskLinkWriteRequest"];
-                "application/x-www-form-urlencoded": components["schemas"]["TaskLinkWriteRequest"];
-                "multipart/form-data": components["schemas"]["TaskLinkWriteRequest"];
-            };
-        };
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TaskLink"];
-                };
-            };
-        };
-    };
-    tasks_progress_create: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: {
-            content: {
-                "application/json": components["schemas"]["ProgressRequest"];
-                "application/x-www-form-urlencoded": components["schemas"]["ProgressRequest"];
-                "multipart/form-data": components["schemas"]["ProgressRequest"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TaskDetail"];
-                };
-            };
-        };
-    };
-    tasks_revise_create: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ReviseRequest"];
-                "application/x-www-form-urlencoded": components["schemas"]["ReviseRequest"];
-                "multipart/form-data": components["schemas"]["ReviseRequest"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TaskDetail"];
-                };
-            };
-        };
-    };
-    tasks_start_create: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TaskDetail"];
-                };
-            };
-        };
-    };
-    tasks_submit_create: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SubmitRequest"];
-                "application/x-www-form-urlencoded": components["schemas"]["SubmitRequest"];
-                "multipart/form-data": components["schemas"]["SubmitRequest"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TaskDetail"];
-                };
-            };
-        };
-    };
-    tasks_validate_create: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ValidateRequest"];
-                "application/x-www-form-urlencoded": components["schemas"]["ValidateRequest"];
-                "multipart/form-data": components["schemas"]["ValidateRequest"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TaskDetail"];
-                };
-            };
-        };
-    };
-    tasks_find_retrieve: {
-        parameters: {
-            query: {
-                reference: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Task"];
-                };
-            };
-            /** @description No task has this reference. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
             };
         };
     };

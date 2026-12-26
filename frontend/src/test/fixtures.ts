@@ -5,7 +5,7 @@ import type { Member, Membership, OrgUnit } from "@/features/members/api";
 import type { Notification } from "@/features/notifications/api";
 import type { PurchaseOrder, PurchaseRequest, PurchaseRequestDetail, Supplier } from "@/features/purchasing/api";
 import type { StockItemDetail, StockMovement } from "@/features/stock/api";
-import type { Blocker, LifecycleStep, Project, StepState, Subsystem, Task, TaskDetail } from "@/features/work/api";
+import type { LifecycleStep, Project, StepState, Subsystem } from "@/features/work/api";
 
 type Role = Membership["role"];
 
@@ -158,103 +158,9 @@ export function project(id: number, name: string, overrides: Partial<Project> = 
     health: "on_track",
     subsystems_count: 0,
     member_count: 0,
-    permissions: { edit: true, create_task: true, estimate_tasks: true, clone_blueprint: true, can_designate_pm: true },
+    permissions: { edit: true, clone_blueprint: true, can_designate_pm: true },
     can_delete: false,
     can_manage_team: false,
-    ...overrides,
-  };
-}
-
-export function task(id: number, title: string, overrides: Partial<Task> = {}): Task {
-  return {
-    id,
-    reference: `EV27-${String(id).padStart(3, "0")}`,
-    title,
-    status: "planned",
-    priority: null,
-    points: null,
-    start_date: null,
-    due_date: null,
-    is_overdue: false,
-    is_blocked: false,
-    scored: true,
-    quality_mark: null,
-    project: EV_PROJECT,
-    subsystem: null,
-    department: null,
-    lifecycle_step: null,
-    unit: { id: 1, code: null, name: "Formula Student Team", type: "technical_team" },
-    parent_id: null,
-    assignees: [],
-    subtasks_total: 0,
-    subtasks_done: 0,
-    comments_count: 0,
-    progress: 0,
-    progress_mode: "manual",
-    health: "on_track",
-    current_phase: "",
-    next_step: "",
-    permissions: {
-      edit: true,
-      delete: true,
-      comment: true,
-      start: false,
-      submit: false,
-      validate: false,
-      estimate: false,
-      declare_blocker: true,
-      update_progress: false,
-    },
-    ...overrides,
-  };
-}
-
-export function taskDetail(id: number, title: string, overrides: Partial<TaskDetail> = {}): TaskDetail {
-  return {
-    ...task(id, title),
-    parent: null,
-    description: "",
-    deliverable: "",
-    success_criteria: "",
-    actual_deliverable: "",
-    initial_due_date: null,
-    started_at: null,
-    submitted_at: null,
-    validated_at: null,
-    validated_by: null,
-    created_by: { id: 1, first_name: "Lina", last_name: "Demo" },
-    created_at: "2026-10-17T16:58:00Z",
-    updated_at: "2026-10-17T16:58:00Z",
-    subtasks: [],
-    comments: [],
-    links: [],
-    blockers: [],
-    events: [],
-    ...overrides,
-  };
-}
-
-export function blocker(id: number, description: string, overrides: Partial<Blocker> = {}): Blocker {
-  return {
-    id,
-    description,
-    origin: "technical",
-    severity: "medium",
-    dependency: "",
-    required_action: "",
-    responsible: null,
-    responsible_unit: null,
-    known_since: "2026-10-15",
-    is_late: false,
-    reported_by: { id: 2, first_name: "Rayan", last_name: "Demo" },
-    reported_at: "2026-10-16T09:00:00Z",
-    status: "open",
-    decided_by: null,
-    decided_at: null,
-    decision_note: "",
-    resolved_at: null,
-    resolution: "",
-    permissions: { decide: false, resolve: false },
     ...overrides,
   };
 }
@@ -307,7 +213,7 @@ export function subsystem(id: number, name: string, overrides: Partial<Subsystem
     parent_subsystem_name: null,
     members: [],
     steps: [],
-    permissions: { edit: true, validate: false, estimate_tasks: false },
+    permissions: { edit: true, validate: false },
     completed_steps: 0,
     total_steps: 0,
     progress_pct: 0,
@@ -319,7 +225,7 @@ export function subsystem(id: number, name: string, overrides: Partial<Subsystem
   };
 }
 
-/** A notification about a task of the demo project, an hour old, unread. */
+/** A notification about a deliverable of the demo project (somebody's comment, for a work event), an hour old, unread. */
 export function notification(
   id: number,
   kind: Notification["kind"],
@@ -330,8 +236,8 @@ export function notification(
     kind,
     actor: { id: 2, first_name: "Rayan", last_name: "Demo" },
     message: "",
-    data: { task: "Modéliser le pack", project: "[DEMO] EV 2027" },
-    target: { type: "task", id: 7 },
+    data: { event: "deliverable_commented", title: "Modéliser le pack", project: "[DEMO] EV 2027" },
+    target: { type: "deliverable", id: 7 },
     is_read: false,
     created_at: new Date(Date.now() - 60 * 60_000).toISOString(),
     ...overrides,
@@ -490,7 +396,6 @@ export function stockMovement(id: number, overrides: Partial<StockMovement> = {}
     moved_by: MEHDI,
     moved_at: "2026-10-18T09:00:00Z",
     handed_to: null,
-    task: null,
     deliverable: null,
     purchase_request_id: null,
     notes: "",

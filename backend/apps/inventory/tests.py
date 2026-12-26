@@ -17,7 +17,6 @@ from apps.purchasing.access import LOGISTICS_ROLE, OPERATIONS_UNIT
 from apps.purchasing.models import Part, PartCategory
 from apps.task_management.models import DeliverableStatus, ProposalStatus
 from apps.task_management.tests.fixtures import official_deliverable
-from apps.tasks.models import Task
 
 
 class StockMovementDateTests(TestCase):
@@ -104,7 +103,6 @@ def build_stock():
     )
     record(t.bolts, StockMovementType.IN, 20, by=t.coordinator)
     record(t.shrink, StockMovementType.IN, 2, by=t.coordinator)
-    t.task = Task.objects.create(project=t.ev, subsystem=t.battery, title="Wire the BMS")
     t.deliverable = official_deliverable(t.ev, t.electronics, "BMS box", people=[t.engineer])
     return t
 
@@ -252,8 +250,8 @@ class StockMovementTests(StockApiTestCase):
         self.assertEqual(line["quantity_available"], 12)
         taken = line["movements"][0]
         self.assertEqual(
-            (taken["movement_type"], taken["quantity"], taken["change"], taken["task"], taken["handed_to"]["id"]),
-            ("out", 8, -8, None, self.t.engineer.id),
+            (taken["movement_type"], taken["quantity"], taken["change"], taken["handed_to"]["id"]),
+            ("out", 8, -8, self.t.engineer.id),
         )
         self.assertEqual((taken["deliverable"]["id"], taken["deliverable"]["title"]), (self.t.deliverable.id, "BMS box"))
         self.assertEqual(taken["moved_by"]["id"], self.t.coordinator.id)
@@ -268,12 +266,12 @@ class StockMovementTests(StockApiTestCase):
             self.assertIn("deliverable_id", refused.json())
         self.assertEqual(self.quantity(self.t.bolts), 20)
 
-    def test_an_exit_of_before_keeps_the_name_of_its_task(self):
+    def test_the_journal_lists_the_parts_taken_for_a_deliverable(self):
+        self.done(self.t.bolts, "take", self.t.coordinator, quantity=2, deliverable_id=self.t.deliverable.id)
         self.done(self.t.bolts, "take", self.t.coordinator, quantity=1)
-        StockMovement.objects.filter(movement_type="out").update(related_task=self.t.task)
         self.as_member(self.t.engineer)
-        rows = self.client.get(f"/api/inventory/movements/?task={self.t.task.id}").json()["results"]
-        self.assertEqual([row["task"] for row in rows], [{"id": self.t.task.id, "title": "Wire the BMS"}])
+        rows = self.client.get(f"/api/inventory/movements/?deliverable={self.t.deliverable.id}&type=out").json()["results"]
+        self.assertEqual([(row["stock_item"]["part"], row["change"]) for row in rows], [(self.t.bolts.part.name, -2)])
 
     def test_never_more_than_what_is_in_stock(self):
         refused = self.act(self.t.bolts, "take", self.t.coordinator, quantity=21)

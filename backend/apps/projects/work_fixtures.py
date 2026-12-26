@@ -1,4 +1,4 @@
-"""A small fictitious team for the tests of the work API (projects, subsystems, tasks), with one
+"""A small fictitious team for the tests of the work API (projects, subsystems, work orders), with one
 person for each case of the access rules (apps/projects/access.py). Not a test module itself."""
 
 from io import StringIO

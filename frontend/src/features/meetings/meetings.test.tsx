@@ -178,7 +178,6 @@ describe("MeetingView", () => {
           due_date: "2026-11-30",
           is_done: false,
           done_at: null,
-          task: null,
           work_order: null,
           created_at: "2026-10-01T18:00:00Z",
         },
@@ -218,7 +217,6 @@ describe("MeetingView", () => {
     due_date: "2026-11-30",
     is_done: false,
     done_at: null,
-    task: null,
     work_order: null,
     created_at: "2026-10-01T18:00:00Z",
   };
@@ -274,7 +272,6 @@ describe("MeetingView", () => {
             id: 71,
             work_order: { ...became, title: "", proposal_status: "pending_review", can_open: false },
           },
-          { ...action, id: 72, task: { id: 9, title: "Ancienne tâche" } },
         ],
         permissions: RUNS,
       }),
@@ -284,7 +281,6 @@ describe("MeetingView", () => {
       "/fr/work/orders/42",
     );
     expect(screen.getByText("Petit travail proposé")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Tâche : Ancienne tâche" })).toHaveAttribute("href", "/fr/tasks/9");
     expect(screen.queryByRole("button", { name: "En faire un petit travail" })).not.toBeInTheDocument();
   });
 

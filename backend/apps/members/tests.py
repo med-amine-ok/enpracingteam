@@ -1286,22 +1286,6 @@ class TranslatableLabelsTests(TestCase):
         self.assertContains(response, preferences)
 
 
-class GrammaticalGenderTests(SimpleTestCase):
-    """The same English word can need two translations: "Planned" is feminine for a task (une tâche
-    prévue) and masculine for a subsystem (un sous-système planifié). The task status uses a translation
-    context for that. (Until 20/10/2026 it was "Blocked": a task is now blocked by a blocker, D-012.)"""
-
-    def test_planned_agrees_with_task_and_subsystem(self):
-        from apps.subsystems.models import SubsystemStatus
-        from apps.tasks.models import TaskStatus
-
-        for language in ("fr", "ar"):
-            with translation.override(language):
-                task, subsystem = str(TaskStatus.PLANNED.label), str(SubsystemStatus.PLANNED.label)
-                self.assertNotEqual(task, subsystem, language)
-                self.assertNotEqual(task, "Planned", language)
-
-
 class ArabicModelNameTests(SimpleTestCase):
     """Django puts model names inside its own Arabic sentences ("أضف %s", "اختر %s لتغييره"),
     so a model's Arabic name must be indefinite: مشروع, not المشروع ("add the project")."""

@@ -49,7 +49,7 @@ __all__ = [
 
 
 class ProjectSummarySerializer(serializers.ModelSerializer):
-    """A project inside other objects (the project of a subsystem or of a task)."""
+    """A project inside other objects (the project of a subsystem, of a purchase)."""
 
     class Meta:
         model = Project
@@ -67,10 +67,6 @@ class ProjectRelationSummarySerializer(serializers.ModelSerializer):
 
 class ProjectPermissionsSerializer(serializers.Serializer):
     edit = serializers.BooleanField(help_text="May change name, description, status and dates.")
-    create_task = serializers.BooleanField(help_text="May create tasks in this project.")
-    estimate_tasks = serializers.BooleanField(
-        help_text="Sets the points and dates of its tasks outside a subsystem (see the subsystem's permissions)."
-    )
     clone_blueprint = serializers.BooleanField(
         help_text="May clone another technical project's subsystem blueprint into this project."
     )
@@ -119,7 +115,7 @@ class ProjectSerializer(serializers.ModelSerializer):
         queryset=OrgUnit.objects.filter(is_active=True),
         write_only=True,
         required=False,
-        help_text="The departments taking part (their heads create and lead its tasks).",
+        help_text="The departments taking part.",
     )
     participating_departments = serializers.SerializerMethodField()
     project_manager = MemberSummarySerializer(read_only=True, allow_null=True)
@@ -197,7 +193,7 @@ class ProjectSerializer(serializers.ModelSerializer):
             "can_manage_team",
         ]
         extra_kwargs = {
-            "key": {"help_text": 'The prefix of its tasks\' references: 2 to 10 capitals and digits ("EV27").'},
+            "key": {"help_text": 'Its short unique key: 2 to 10 capitals and digits ("EV27").'},
         }
 
     def to_internal_value(self, data):
@@ -272,16 +268,6 @@ class ProjectSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError(_("P followed by digits is kept for the projects without a key."))
         if key and Project.objects.filter(key=key).exclude(pk=getattr(self.instance, "pk", None)).exists():
             raise serializers.ValidationError(_("Another project already has this key."))
-        project = self.instance
-        if (
-            project is not None
-            and project.key
-            and key != project.key
-            and project.tasks.exists()
-            and not work_access_for(self.context["request"]).is_admin
-        ):
-            # Its tasks' references are already written in comments, e-mails and reports.
-            raise serializers.ValidationError(_("This project's tasks are numbered with its key: an admin changes it."))
         return key
 
     def save(self, **kwargs):
@@ -384,8 +370,6 @@ class ProjectSerializer(serializers.ModelSerializer):
         )
         return {
             "edit": access.can_edit_project(project),
-            "create_task": access.can_create_task(project),
-            "estimate_tasks": access.validates(project),
             "clone_blueprint": can_clone,
             "can_designate_pm": can_designate_project_manager(user, project),
         }
@@ -597,20 +581,10 @@ class ProjectDetailSerializer(ProjectSerializer):
     """A project with its current team (people taking part, with their scoped role in it)."""
 
     team = serializers.SerializerMethodField()
-    task_departments = serializers.SerializerMethodField(
-        help_text="The departments the viewer may give a task of this project to."
-    )
     related_club_projects = ProjectRelationSummarySerializer(many=True, read_only=True)
 
     class Meta(ProjectSerializer.Meta):
-        fields = ProjectSerializer.Meta.fields + ["team", "task_departments", "related_club_projects"]
-
-    @extend_schema_field(OrgUnitSummarySerializer(many=True))
-    def get_task_departments(self, project):
-        ids = work_access_for(self.context["request"]).department_choices(project)
-        return OrgUnitSummarySerializer(
-            OrgUnit.objects.filter(pk__in=ids, is_active=True).order_by("name"), many=True
-        ).data
+        fields = ProjectSerializer.Meta.fields + ["team", "related_club_projects"]
 
     @extend_schema_field(ProjectTeamMemberSerializer(many=True))
     def get_team(self, project):

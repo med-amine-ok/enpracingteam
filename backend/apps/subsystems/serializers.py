@@ -367,7 +367,6 @@ class SubsystemStatusHistorySerializer(serializers.ModelSerializer):
 class SubsystemPermissionsSerializer(serializers.Serializer):
     edit = serializers.BooleanField(help_text="May change the status.")
     validate = serializers.BooleanField(help_text="May tick the steps that require a unit leader.")
-    estimate_tasks = serializers.BooleanField(help_text="Sets the points and dates of its tasks (a leader).")
 
 
 class SubsystemChildSummarySerializer(serializers.Serializer):
@@ -544,7 +543,6 @@ class SubsystemSerializer(serializers.ModelSerializer):
         return {
             "edit": access.can_edit_subsystem(subsystem),
             "validate": access.can_validate(subsystem),
-            "estimate_tasks": access.validates(subsystem.project, subsystem),
         }
 
     def get_completed_steps(self, subsystem) -> int:

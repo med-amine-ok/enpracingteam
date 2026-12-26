@@ -14,7 +14,7 @@ This is the Django REST Framework backend for the ENP Racing Team ERP system.
 > - **Members** (`Member`)
 > - **Memberships** (`Membership`)
 >
-> All other modules (**Inventory**, **Finance**, **Purchasing**, **Tasks**, **Equipment**, **Documents**, **Telemetry**, **Subsystems**) are migrated with their admin interfaces ready, but **contain no pre-seeded data** (they are empty by design).
+> All other modules (**Inventory**, **Finance**, **Purchasing**, **Work orders**, **Equipment**, **Documents**, **Telemetry**, **Subsystems**) are migrated with their admin interfaces ready, but **contain no pre-seeded data** (they are empty by design).
 
 ---
 
@@ -118,7 +118,7 @@ Log in using:
 You will see:
 - Pre-seeded **Members**, **Roles**, **Org Units**, and **Memberships**.
 - **Login OTPs** audit log.
-- Empty tables for **Inventory**, **Tasks**, **Purchasing**, etc., ready for data entry.
+- Empty tables for **Inventory**, **Work orders**, **Purchasing**, etc., ready for data entry.
 
 ---
 
@@ -129,9 +129,9 @@ You will see:
   (part of `seed_all`). The workbook is not in Git; without it the planner starts empty. The tests use a made-up one
   (`apps/finance/sample_budget_workbook.py`), never the real file.
 - `python manage.py seed_demo`: Development only (DEBUG=True). Adds demo projects (EV, IC, club),
-  subsystems with lifecycle progress and tasks, and purchase requests at every step (fictitious
+  subsystems with lifecycle progress, and purchase requests at every step (fictitious
   suppliers named "[DEMO] …", orders, stock entries), stock lines with their history (entries, exits for
-  the demo tasks, a count, one line at its threshold), worked on by 9 fictitious people
+  the demo people, a count, one line at its threshold), worked on by 9 fictitious people
   (`@example.invalid`, no leadership role; Mehdi Demo is a logistics coordinator of Operations).
   Re-running replaces the demo; `seed_demo --clear` removes it. Edit the lists at the top of
   `apps/projects/management/commands/seed_demo.py` to change it.
@@ -185,7 +185,7 @@ Then (needs GNU gettext: `winget install --id mlocati.GetText --exact`):
 
 The test `TranslationCatalogTests` fails while a message is untranslated, marked fuzzy or not compiled.
 
-Data typed by the team (names of units, projects, subsystems, tasks…) is shown as saved. One
+Data typed by the team (names of units, projects, subsystems, work orders…) is shown as saved. One
 exception: the 7 standard lifecycle steps, reference data saved in French by `seed_lifecycle_steps`,
 are named in the reader's language (API, e-mails, admin). Their names and translations are listed in
 `apps/subsystems/models.py` (`STANDARD_STEPS`); a step added or renamed by the team is shown as typed.

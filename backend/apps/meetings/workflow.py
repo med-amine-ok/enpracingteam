@@ -148,12 +148,10 @@ def action_to_small_job(action, access, data):
     is the description unless another is given. What a council decides about a member never leaves its session."""
     if action.meeting.kind == MeetingKind.COUNCIL:
         raise PermissionDenied(
-            _("An action of a council stays in its session: it becomes neither a work order nor a task.")
+            _("An action of a council stays in its session: it never becomes a work order.")
         )
     if action.work_order_id is not None:
         raise ValidationError({"detail": _("This action is already a small job.")})
-    if action.task_id is not None:
-        raise ValidationError({"detail": _("This action is already a task.")})
     action.work_order = small_jobs.submit(access, {"description": action.description, **data})
     action.save(update_fields=["work_order"])
     return action.work_order

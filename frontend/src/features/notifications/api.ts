@@ -8,14 +8,12 @@ export type NotificationKind = components["schemas"]["NotificationKindEnum"];
 
 /** What `data` holds, depending on the kind (apps/communication/notify.py in the backend). */
 export type NotificationData = {
-  task?: string;
   project?: string;
   subsystem?: string;
   project_id?: number;
   step?: string;
   excerpt?: string;
   due_date?: string;
-  primary_id?: number | null;
   // Purchases (apps/communication/notify.py purchase_moved).
   part?: string;
   quantity?: number;
@@ -43,9 +41,6 @@ export type NotificationData = {
   fiscal_year?: string;
   allocated?: string;
   spent?: string;
-  // The steps of a task and its blockers (notify.task_validated, blocker_declared, blocker_updated).
-  quality_mark?: number;
-  severity?: "low" | "medium" | "high" | "critical";
   // Sessions (notify.meeting_data and the like): its title, start, place, and what happened.
   meeting?: string;
   starts_at?: string;

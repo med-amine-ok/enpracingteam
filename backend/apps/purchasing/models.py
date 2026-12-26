@@ -53,7 +53,7 @@ class PartCategory(models.TextChoices):
 
 
 class PurchasePriority(models.TextChoices):
-    """Duplicated from apps.tasks on purpose, to keep the apps independent. The team's sheet says
+    """Its own list on purpose, to keep the apps independent. The team's sheet says
     P1 / P2 / P3 (high / medium / low): the screens show both."""
     LOW = "low", _("Low")
     MEDIUM = "medium", _("Medium")

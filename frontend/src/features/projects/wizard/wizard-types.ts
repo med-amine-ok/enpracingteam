@@ -20,7 +20,6 @@ export type FlatOrgNode = {
 export type BasicsState = {
   name: string;
   code: string;
-  key: string;
   project_type: "club" | "technical";
   hierarchy_role: "program" | "part" | null;
   parent_project_id: number | null;

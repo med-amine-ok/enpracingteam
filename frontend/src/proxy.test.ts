@@ -19,13 +19,15 @@ describe("proxy", () => {
   });
 
   it("remembers the page they asked for", () => {
-    const response = visit("/ar/tasks");
-    expect(response.headers.get("location")).toBe("http://localhost:3000/ar/login?next=%2Ftasks");
+    const response = visit("/ar/work");
+    expect(response.headers.get("location")).toBe("http://localhost:3000/ar/login?next=%2Fwork");
   });
 
   it("keeps the parameters of that page", () => {
-    const response = visit("/fr/tasks/new?project=3");
-    expect(response.headers.get("location")).toBe("http://localhost:3000/fr/login?next=%2Ftasks%2Fnew%3Fproject%3D3");
+    const response = visit("/fr/work/orders/small-job?project=3");
+    expect(response.headers.get("location")).toBe(
+      "http://localhost:3000/fr/login?next=%2Fwork%2Forders%2Fsmall-job%3Fproject%3D3",
+    );
   });
 
   it("lets everyone open the login page", () => {

@@ -33,7 +33,6 @@ from apps.projects.services import ProjectWizardService
 from apps.projects.work_fixtures import build_team, person
 from apps.subsystems.models import LifecycleStep, MemberSubsystem, Subsystem
 from apps.task_management.models import ProjectDepartment, Season
-from apps.tasks.models import Task
 
 
 class Phase2ProjectHierarchyAndDeleteTests(APITestCase):
@@ -304,6 +303,8 @@ class Phase2ProjectHierarchyAndDeleteTests(APITestCase):
             )
 
     def test_safe_delete_permissions_and_blocking_relations(self):
+        from apps.task_management.tests.fixtures import official_deliverable
+
         empty = Project.objects.create(
             name="Empty Project",
             project_type=ProjectType.CLUB,
@@ -317,15 +318,16 @@ class Phase2ProjectHierarchyAndDeleteTests(APITestCase):
             self.as_member(who)
             self.assertEqual(self.client.delete(f"/api/projects/{empty.id}/").status_code, 403)
 
-        # Club admin blocked when linked tasks or sub_projects exist
+        # Club admin blocked when linked work orders or sub_projects exist
         self.as_member(self.t.admin)
-        Task.objects.create(project=empty, title="Linked task")
+        work = official_deliverable(empty, self.t.office, "Linked work").work_order
         blocked = self.client.delete(f"/api/projects/{empty.id}/")
         self.assertEqual(blocked.status_code, 400)
-        self.assertEqual(blocked.json()["blocking_relations"]["tasks"], 1)
+        self.assertEqual(blocked.json()["blocking_relations"]["work_orders"], 1)
 
         # Once unlinked, delete succeeds cleanly
-        empty.tasks.all().delete()
+        work.deliverables.all().delete()
+        work.delete()
         ok = self.client.delete(f"/api/projects/{empty.id}/")
         self.assertEqual(ok.status_code, 204)
         self.assertFalse(Project.objects.filter(pk=empty.id).exists())
@@ -1687,7 +1689,7 @@ class ProjectClassificationProgramPartContainmentTests(APITestCase):
     Comprehensive regression tests for:
       - 2-type classification (club with hierarchy_role=None; technical with program|part)
       - Executable Program + Clean Rollup (anti-double-counting in season_progress)
-      - Full Program containment rollups (KPIs, team, subsystems, tasks, roles, BOM, WorkOrders)
+      - Full Program containment rollups (KPIs, team, subsystems, roles, BOM, WorkOrders)
       - Part inheritance & reuse (parent Program roles, custom lifecycle steps, team, PM oversight)
       - Season-scoped Program uniqueness on technical_team units
       - DB CheckConstraint & Migration 0011 data integrity
@@ -1865,13 +1867,10 @@ class ProjectClassificationProgramPartContainmentTests(APITestCase):
         from apps.subsystems.models import LifecycleStep
         from apps.task_management.models import DeliverableStatus
         from apps.task_management.tests.fixtures import official_deliverable
-        from apps.tasks.models import TaskStatus
 
         self.as_member(self.t.admin)
         sub_ic = Subsystem.objects.create(name="IC Aero Wing", project=self.ic_part, org_unit=self.t.aero)
         sub_ev = Subsystem.objects.create(name="EV HV Inverter", project=self.ev_part, org_unit=self.t.electronics)
-        Task.objects.create(project=self.ic_part, subsystem=sub_ic, title="IC Task Done", status=TaskStatus.VALIDATED)
-        Task.objects.create(project=self.ev_part, subsystem=sub_ev, title="EV Task Open", status=TaskStatus.IN_PROGRESS)
         official_deliverable(self.ic_part, self.t.aero, "IC wing", status=DeliverableStatus.VALIDATED)
         official_deliverable(self.ev_part, self.t.electronics, "EV inverter")
         official_deliverable(self.ev_part, self.t.electronics, "EV harness")
@@ -1952,8 +1951,6 @@ class ProjectClassificationProgramPartContainmentTests(APITestCase):
         self.assertEqual(len(self.client.get(f"/api/subsystems/?project={self.fs_prog.id}").json()["results"]), 2)
         self.assertEqual(len(self.client.get(f"/api/subsystems/?project={self.fs_prog.id}&direct_only=true").json()["results"]), 0)
         self.assertEqual(len(self.client.get(f"/api/subsystems/tree/?project={self.fs_prog.id}").json()), 2)
-        self.assertEqual(len(self.client.get(f"/api/tasks/?project={self.fs_prog.id}").json()["results"]), 2)
-        self.assertEqual(len(self.client.get(f"/api/tasks/?project={self.fs_prog.id}&direct_only=true").json()["results"]), 0)
         self.assertEqual(len(self.client.get(f"/api/bom/?project={self.fs_prog.id}").json()), 1)
         self.assertEqual(len(self.client.get(f"/api/bom/?project={self.fs_prog.id}&direct_only=true").json()), 0)
 

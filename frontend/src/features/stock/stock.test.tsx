@@ -20,7 +20,7 @@ import {
   type StockItemDetail,
   type StockSummary,
 } from "./api";
-import { JournalPage, TaskStock } from "./journal-page";
+import { DeliverableStock, JournalPage } from "./journal-page";
 import { NewStockLine } from "./new-stock-line";
 import { StockItemView } from "./stock-item-view";
 import { StockPage } from "./stock-page";
@@ -149,7 +149,6 @@ describe("StockItemView", () => {
             quantity: 8,
             change: -8,
             handed_to: RAYAN,
-            task: { id: 7, title: "Câbler le BMS" },
             notes: "Pour le boîtier",
           }),
           stockMovement(2, { movement_type: "adjustment", quantity: -1, change: -1, notes: "Une vis abîmée" }),
@@ -178,8 +177,6 @@ describe("StockItemView", () => {
     const items = within(history).getAllByRole("listitem");
     expect(items[0]).toHaveTextContent("-8 sortie enregistrée par Mehdi Demo · remise à Rayan Demo");
     // An exit of before the work orders keeps the name of its task, without a link.
-    expect(items[0]).toHaveTextContent("Pour la tâche Câbler le BMS");
-    expect(within(items[0]).queryByRole("link", { name: "Câbler le BMS" })).not.toBeInTheDocument();
     expect(within(items[3]).getByRole("link", { name: "Livrable D-9 — Boîtier du pack" })).toHaveAttribute(
       "href",
       "/fr/work/deliverables/9",
@@ -266,7 +263,7 @@ describe("StockItemView", () => {
   });
 });
 
-describe("JournalPage and TaskStock", () => {
+describe("JournalPage and DeliverableStock", () => {
   beforeEach(() => {
     vi.mocked(fetchJournal)
       .mockReset()
@@ -288,25 +285,30 @@ describe("JournalPage and TaskStock", () => {
     expect(screen.getByRole("link", { name: "Journal" })).toHaveAttribute("aria-current", "page");
   });
 
-  it("shows on a task's page what was taken for it, and nothing when there is none", async () => {
-    const { unmount } = renderWithProviders(<TaskStock taskId={7} />);
+  it("shows on a deliverable's page what was taken for it, and nothing when there is none", async () => {
+    const { unmount } = renderWithProviders(<DeliverableStock deliverableId={7} />);
     expect(await screen.findByRole("heading", { name: "Pièces sorties du stock" })).toBeInTheDocument();
-    expect(fetchJournal).toHaveBeenLastCalledWith({ task: 7, type: "out" });
+    expect(fetchJournal).toHaveBeenLastCalledWith({ deliverable: 7, type: "out" });
     unmount();
     vi.mocked(fetchJournal).mockResolvedValue([]);
-    renderWithProviders(<TaskStock taskId={8} />);
-    await waitFor(() => expect(fetchJournal).toHaveBeenLastCalledWith({ task: 8, type: "out" }));
+    renderWithProviders(<DeliverableStock deliverableId={8} />);
+    await waitFor(() => expect(fetchJournal).toHaveBeenLastCalledWith({ deliverable: 8, type: "out" }));
     expect(screen.queryByRole("heading", { name: "Pièces sorties du stock" })).not.toBeInTheDocument();
   });
 
-  it("does not repeat the task on the task's own page", async () => {
+  it("does not repeat the deliverable on its own page", async () => {
     vi.mocked(fetchJournal).mockResolvedValue([
-      stockMovement(3, { movement_type: "out", quantity: 8, change: -8, task: { id: 7, title: "Câbler le BMS" } }),
+      stockMovement(3, {
+        movement_type: "out",
+        quantity: 8,
+        change: -8,
+        deliverable: { id: 7, code: "D-7", title: "Câbler le BMS" },
+      }),
     ]);
-    renderWithProviders(<TaskStock taskId={7} />);
+    renderWithProviders(<DeliverableStock deliverableId={7} />);
     const card = (await screen.findByRole("heading", { name: "Pièces sorties du stock" })).closest("section")!;
     expect(within(card).getByRole("link", { name: "Vis M8 × 30" })).toHaveAttribute("href", "/fr/stock/1");
-    expect(card).not.toHaveTextContent("Pour la tâche");
+    expect(card).not.toHaveTextContent("Câbler le BMS");
   });
 });
 

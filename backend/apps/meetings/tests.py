@@ -14,7 +14,6 @@ from apps.communication.models import Notification, NotificationKind as Kind
 from apps.members.models import MemberRoleType, MemberStatus, Membership, OrgUnit, OrgUnitType, Role, RoleScope
 from apps.projects.work_fixtures import build_team, person
 from apps.task_management.models import WorkOrder
-from apps.tasks.models import Task
 
 from .access import BUREAU_UNIT, TEAM_MANAGER_ROLE
 from .models import Attendance, AttendanceStatus, ExcuseStatus, Meeting, MeetingAction, MeetingKind
@@ -421,7 +420,6 @@ class SmallJobFromActionTests(MeetingsTestCase):
         self.assertEqual(work_order.status, "active")
         self.assertEqual(work_order.description, "Wire the BMS harness\nWith the new connectors")
         self.assertEqual([row.member for row in work_order.deliverables.get().assignments.all()], [t.engineer])
-        self.assertFalse(Task.objects.exists())
         # Back to the session, only for whoever may see it; its title is nowhere else in the work order.
         self.assertEqual(self.meeting_of(t.engineer, work_order), {"id": meeting.id, "title": meeting.title})
         self.assertIsNone(self.meeting_of(t.outsider, work_order))
@@ -434,12 +432,6 @@ class SmallJobFromActionTests(MeetingsTestCase):
         action = self.action(t.lead, meeting)
         self.ok(t.lead, "post", self.url(meeting, action), self.body(), status=201)
         self.assertEqual(self.send(t.lead, "post", self.url(meeting, action), self.body()).status_code, 400)
-        old = self.action(t.lead, meeting)
-        task = Task.objects.create(project=t.ev, title="Made before", created_by=t.lead)
-        MeetingAction.objects.filter(pk=old["id"]).update(task=task)
-        self.assertEqual(self.send(t.lead, "post", self.url(meeting, old), self.body()).status_code, 400)
-        shown = self.ok(t.lead, "get", f"/api/meetings/{meeting.id}/")["actions"]
-        self.assertEqual([row["task"] and row["task"]["title"] for row in shown], [None, "Made before"])
         self.assertEqual(WorkOrder.objects.count(), 1)
 
     def test_anybody_elses_awaits_the_heads_approval(self):
@@ -471,11 +463,9 @@ class SmallJobFromActionTests(MeetingsTestCase):
         Meeting.objects.filter(pk=meeting.id).update(kind=MeetingKind.COUNCIL)
         for member in (t.lead, t.admin):  # who runs it, and an admin
             self.assertEqual(self.send(member, "post", self.url(meeting, action), self.body()).status_code, 403)
-            old = self.url(meeting, action).replace("small-job", "task")
-            self.assertEqual(self.send(member, "post", old, {"project_id": t.ev.id}).status_code, 404)
         with self.assertRaises(PermissionDenied):  # nor by calling the service
             action_to_small_job(MeetingAction.objects.get(), None, {})
-        self.assertFalse(WorkOrder.objects.exists() or Task.objects.exists())
+        self.assertFalse(WorkOrder.objects.exists())
         # The rest of a council's actions is unchanged.
         self.ok(t.engineer, "patch", f"/api/meetings/{meeting.id}/actions/{action['id']}/", {"is_done": True})
         self.action(t.lead, meeting)

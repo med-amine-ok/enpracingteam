@@ -375,7 +375,7 @@ class LifecycleService:
         """
         Atomically sync `SubsystemStepProgress` rows for `subsystem` to match `entries`:
           - Preserves `is_complete`, `completed_at`, `validated_by`, and `notes` on kept steps.
-          - Blocks removing any step that already has completion/notes or linked Tasks/Deliverables.
+          - Blocks removing any step that already has completion/notes or linked Deliverables.
           - Reorders cleanly via temporary offset shift without tripping `uq_substep_progress_sub_order`.
         """
         ordered = LifecycleService._validate_step_entries_for_subsystem(subsystem, entries)
@@ -449,7 +449,6 @@ class LifecycleService:
 
         if removed_ids:
             from apps.task_management.models import Deliverable
-            from apps.tasks.models import Task
 
             has_deliv_sub_step = (
                 any(f.name == "subsystem" for f in Deliverable._meta.fields)
@@ -467,11 +466,6 @@ class LifecycleService:
                     ).count()
                     if used_deliv:
                         reasons.append(f"{used_deliv} linked deliverable(s)")
-                used_tasks = Task.objects.filter(
-                    subsystem=subsystem, lifecycle_step_id=r_id
-                ).count()
-                if used_tasks:
-                    reasons.append(f"{used_tasks} linked task(s)")
                 if reasons:
                     blocked_msgs.append(f"'{row.lifecycle_step.name}': " + ", ".join(reasons))
 
@@ -766,10 +760,6 @@ class LifecycleService:
             deliv_count = Deliverable.objects.filter(lifecycle_step=step).count()
             if deliv_count:
                 blockers.append(f"{deliv_count} deliverable(s)")
-
-        legacy_task_count = step.tasks.count() if hasattr(step, "tasks") else 0
-        if legacy_task_count:
-            blockers.append(f"{legacy_task_count} task(s)")
 
         if blockers:
             raise ValidationError(

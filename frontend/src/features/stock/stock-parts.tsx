@@ -45,13 +45,13 @@ const ICONS: Record<StockMovementType, LucideIcon> = {
 export function MovementItem({
   movement,
   showPart = false,
-  showTask = true,
+  showDeliverable = true,
 }: {
   movement: StockMovement;
   showPart?: boolean;
-  showTask?: boolean; // false on the task's own page
+  showDeliverable?: boolean; // false on the deliverable's own page
 }) {
-  const task = showTask ? movement.task : null;
+  const deliverable = showDeliverable ? movement.deliverable : null;
   const t = useTranslations("Stock");
   const format = useFormatter();
   const Icon = ICONS[movement.movement_type];
@@ -91,18 +91,13 @@ export function MovementItem({
             </>
           ) : null}
         </p>
-        {task || movement.deliverable || movement.purchase_request_id ? (
+        {deliverable || movement.purchase_request_id ? (
           <p className="flex flex-wrap gap-x-2 text-muted">
-            {task ? (
-              <span>
-                {t("history.forTask")} <bdi>{task.title}</bdi>
-              </span>
-            ) : null}
-            {movement.deliverable ? (
-              <Link href={`/work/deliverables/${movement.deliverable.id}`} className="text-navy hover:underline">
+            {deliverable ? (
+              <Link href={`/work/deliverables/${deliverable.id}`} className="text-navy hover:underline">
                 {t("history.forDeliverable", {
-                  code: movement.deliverable.code ?? "",
-                  title: movement.deliverable.title,
+                  code: deliverable.code ?? "",
+                  title: deliverable.title,
                 })}
               </Link>
             ) : null}
