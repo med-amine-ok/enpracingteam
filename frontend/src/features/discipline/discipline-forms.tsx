@@ -3,20 +3,22 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 import { useSearchParams } from "next/navigation";
-import { useId, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { Alert } from "@/components/ui/alert";
 import { BackLink } from "@/components/ui/back-link";
 import { Button } from "@/components/ui/button";
 import { Card, LinesPlaceholder } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
+import { PageShell } from "@/components/ui/page-shell";
 import { SelectField } from "@/components/ui/select-field";
+import { TextArea } from "@/components/ui/text-area";
 import { TextField } from "@/components/ui/text-field";
 import { fromLocalInput } from "@/features/meetings/meeting-parts";
 import { useRouter } from "@/i18n/navigation";
 import { ApiError } from "@/lib/api/errors";
 import { errorText } from "@/lib/error-text";
 import { GROUNDS, createReport, createWarning, type Ground } from "./api";
-import { personName, textareaClass } from "./discipline-page";
+import { personName } from "./discipline-page";
 import { refreshDiscipline, useDisciplineRights, useStanding, useTargets } from "./queries";
 
 function GroundSelect({ value, onChange }: { value: Ground; onChange: (ground: Ground) => void }) {
@@ -29,34 +31,6 @@ function GroundSelect({ value, onChange }: { value: Ground; onChange: (ground: G
         </option>
       ))}
     </SelectField>
-  );
-}
-
-function TextArea({
-  label,
-  value,
-  onChange,
-  rows = 3,
-}: {
-  label: string;
-  value: string;
-  onChange: (value: string) => void;
-  rows?: number;
-}) {
-  const id = useId();
-  return (
-    <div className="space-y-1.5">
-      <label htmlFor={id} className="block text-xs font-semibold tracking-widest text-muted uppercase">
-        {label}
-      </label>
-      <textarea
-        id={id}
-        rows={rows}
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        className={textareaClass}
-      />
-    </div>
   );
 }
 
@@ -81,7 +55,7 @@ export function ReportForm() {
   });
 
   return (
-    <div className="mx-auto max-w-3xl space-y-6">
+    <PageShell className="max-w-3xl">
       <BackLink href="/discipline">{t("back")}</BackLink>
       <PageHeader eyebrow={tShell("groups.team")} title={t("reportTitle")} description={t("reportIntro")} />
       <Card>
@@ -91,7 +65,7 @@ export function ReportForm() {
           <Alert tone="info">{errorText(new ApiError(403, ""), tErrors)}</Alert>
         ) : (
           <form
-            className="space-y-4"
+            className="space-y-5"
             onSubmit={(event: FormEvent) => {
               event.preventDefault();
               if (member && facts.trim()) {
@@ -109,14 +83,14 @@ export function ReportForm() {
               ))}
             </SelectField>
             <GroundSelect value={ground} onChange={setGround} />
-            <TextArea label={t("factsLabel")} value={facts} onChange={setFacts} />
+            <TextArea label={t("factsLabel")} value={facts} onChange={(event) => setFacts(event.target.value)} />
             <Button type="submit" loading={send.isPending} disabled={!member || !facts.trim()}>
               {t("sendReport")}
             </Button>
           </form>
         )}
       </Card>
-    </div>
+    </PageShell>
   );
 }
 
@@ -162,7 +136,7 @@ export function WarningForm() {
   const ready = Boolean(member && facts.trim() && level && level <= 3 && (level !== 2 || (start && end)));
 
   return (
-    <div className="mx-auto max-w-3xl space-y-6">
+    <PageShell className="max-w-3xl">
       <BackLink href="/discipline">{t("back")}</BackLink>
       <PageHeader eyebrow={tShell("groups.team")} title={t("giveTitle")} description={t("giveIntro")} />
       <Card>
@@ -172,7 +146,7 @@ export function WarningForm() {
           <Alert tone="info">{errorText(new ApiError(403, ""), tErrors)}</Alert>
         ) : (
           <form
-            className="space-y-4"
+            className="space-y-5"
             onSubmit={(event: FormEvent) => {
               event.preventDefault();
               if (ready) {
@@ -206,14 +180,17 @@ export function WarningForm() {
               value={rule}
               onChange={(event) => setRule(event.target.value)}
             />
-            <TextArea label={t("factsLabel")} value={facts} onChange={setFacts} />
-            <TextArea label={t("expectedLabel")} value={expected} onChange={setExpected} rows={2} />
+            <TextArea label={t("factsLabel")} value={facts} onChange={(event) => setFacts(event.target.value)} />
+            <TextArea
+              label={t("expectedLabel")}
+              rows={2}
+              value={expected}
+              onChange={(event) => setExpected(event.target.value)}
+            />
             {level === 2 ? (
-              <fieldset className="space-y-3 rounded-xl border border-line p-4">
-                <legend className="px-1 text-2xs font-semibold tracking-widest text-muted uppercase">
-                  {t("councilTitle")}
-                </legend>
-                <p className="text-xs text-muted">{t("councilIntro")}</p>
+              <fieldset className="space-y-3 rounded-md border border-line bg-canvas p-4">
+                <legend className="px-1 text-sm font-semibold text-ink">{t("councilTitle")}</legend>
+                <p className="text-sm text-muted">{t("councilIntro")}</p>
                 <div className="grid gap-3 sm:grid-cols-2">
                   <TextField
                     label={t("councilStart")}
@@ -239,6 +216,6 @@ export function WarningForm() {
           </form>
         )}
       </Card>
-    </div>
+    </PageShell>
   );
 }
