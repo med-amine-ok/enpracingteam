@@ -74,6 +74,7 @@ const ICONS: Record<NotificationKind, LucideIcon> = {
   loan_requested: HandHelping,
   loan_decided: PackageCheck,
   loan_overdue: TimerOff,
+  loan_return_asked: HandHelping,
   reservation_cancelled: CalendarOff,
   certification_granted: Hammer,
   contribution_proposed: HandHeart,
@@ -124,6 +125,7 @@ const AMBER: string[] = [
   "bom_changes_requested",
   "stock_low",
   "excuse_requested",
+  "loan_return_asked",
   "volunteering_reminder",
 ];
 
@@ -342,6 +344,10 @@ export function NotificationText({ notification }: { notification: Notification 
       return data.approved
         ? t.rich("kinds.loan_approved", { ...values, ...tags })
         : t.rich("kinds.loan_refused", { ...values, ...tags });
+    case "loan_return_asked":
+      return data.message
+        ? t.rich("kinds.loan_return_asked_message", { ...values, ...tags, message: data.message })
+        : t.rich("kinds.loan_return_asked", { ...values, ...tags });
     case "reservation_cancelled":
       if (data.unavailable) {
         return t.rich("kinds.reservation_unavailable", { ...values, ...tags });

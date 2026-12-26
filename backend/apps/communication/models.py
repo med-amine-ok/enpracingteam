@@ -53,6 +53,7 @@ class NotificationKind(models.TextChoices):
     LOAN_REQUESTED = "loan_requested", _("Loan to decide")
     LOAN_DECIDED = "loan_decided", _("Loan decided")
     LOAN_OVERDUE = "loan_overdue", _("Loan overdue")
+    LOAN_RETURN_ASKED = "loan_return_asked", _("Return of a loan asked")
     RESERVATION_CANCELLED = "reservation_cancelled", _("Reservation cancelled")
     CERTIFICATION_GRANTED = "certification_granted", _("Machine certification")
     # The monthly ranking (decision D-017).
@@ -176,6 +177,7 @@ class NotificationEventType(models.TextChoices):
     ACTION_ASSIGNED = "action_assigned", _("Action assigned to you")
     LOAN_REQUESTED = "loan_requested", _("Loan to decide")
     LOAN_OVERDUE = "loan_overdue", _("Loan overdue")
+    LOAN_RETURN_ASKED = "loan_return_asked", _("Return of a loan asked")
     RESERVATION_CANCELLED = "reservation_cancelled", _("Reservation cancelled")
     RANKING_PUBLISHED = "ranking_published", _("Ranking published")
     RANKING_TO_PUBLISH = "ranking_to_publish", _("Ranking to publish")

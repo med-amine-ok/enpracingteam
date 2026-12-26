@@ -2104,6 +2104,46 @@ msgstr ""
 msgid "It is reserved during this loan: see its reservations."
 msgstr "Il est réservé pendant ce prêt : voyez ses réservations."
 
+#: .\apps\communication\models.py
+msgid "Return of a loan asked"
+msgstr "Retour d'un prêt demandé"
+
+#: .\apps\communication\emails.py
+#, python-format
+msgid "%(actor)s asks if you have finished with “%(equipment)s”."
+msgstr "%(actor)s demande si vous avez fini avec « %(equipment)s »."
+
+#: .\apps\communication\emails.py
+#, python-format
+msgid "If so, bring it back to the workshop. Its return is planned for %(date)s."
+msgstr "Si oui, rapportez-le à l'atelier. Son retour est prévu le %(date)s."
+
+#: .\apps\communication\emails.py
+#, python-format
+msgid "Message: “%(message)s”"
+msgstr "Message : « %(message)s »"
+
+#: .\apps\communication\emails.py
+#, python-format
+msgid "Have you finished with “%(equipment)s”?"
+msgstr "Avez-vous fini avec « %(equipment)s » ?"
+
+#: .\apps\equipment\models.py
+msgid "return asked at"
+msgstr "retour demandé le"
+
+#: .\apps\equipment\workflow.py
+msgid "You are the one who borrowed it."
+msgstr "C'est vous qui l'avez emprunté."
+
+#: .\apps\equipment\workflow.py
+msgid "Its return was already asked today: ask again tomorrow."
+msgstr "Son retour a déjà été demandé aujourd'hui : redemandez demain."
+
+#: .\apps\equipment\workflow.py
+msgid "This member's account is closed: contact them another way."
+msgstr "Le compte de ce membre est fermé : contactez-le autrement."
+
 #: .\apps\equipment\workflow.py
 msgid "This equipment is not out."
 msgstr "Cet équipement n'est pas sorti."

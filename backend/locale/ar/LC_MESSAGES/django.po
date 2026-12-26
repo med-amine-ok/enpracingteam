@@ -2061,6 +2061,46 @@ msgstr "تاريخ إرجاعها قد مضى: يقدّم العضو طلبًا 
 msgid "It is reserved during this loan: see its reservations."
 msgstr "إنها محجوزة خلال هذه الإعارة: راجع حجوزاتها."
 
+#: .\apps\communication\models.py
+msgid "Return of a loan asked"
+msgstr "طلب إرجاع مُعارة"
+
+#: .\apps\communication\emails.py
+#, python-format
+msgid "%(actor)s asks if you have finished with “%(equipment)s”."
+msgstr "يسأل %(actor)s إن كنت قد انتهيت من «%(equipment)s»."
+
+#: .\apps\communication\emails.py
+#, python-format
+msgid "If so, bring it back to the workshop. Its return is planned for %(date)s."
+msgstr "إن كان الأمر كذلك، فأعِده إلى الورشة. موعد إرجاعه المتوقع هو %(date)s."
+
+#: .\apps\communication\emails.py
+#, python-format
+msgid "Message: “%(message)s”"
+msgstr "الرسالة: «%(message)s»"
+
+#: .\apps\communication\emails.py
+#, python-format
+msgid "Have you finished with “%(equipment)s”?"
+msgstr "هل انتهيت من «%(equipment)s»؟"
+
+#: .\apps\equipment\models.py
+msgid "return asked at"
+msgstr "تاريخ طلب الإرجاع"
+
+#: .\apps\equipment\workflow.py
+msgid "You are the one who borrowed it."
+msgstr "أنت من استعاره."
+
+#: .\apps\equipment\workflow.py
+msgid "Its return was already asked today: ask again tomorrow."
+msgstr "سبق طلب إرجاعه اليوم: أعِد الطلب غدًا."
+
+#: .\apps\equipment\workflow.py
+msgid "This member's account is closed: contact them another way."
+msgstr "حساب هذا العضو مغلق: تواصل معه بطريقة أخرى."
+
 #: .\apps\equipment\workflow.py
 msgid "This equipment is not out."
 msgstr "هذه المعدّة ليست مُعارة."

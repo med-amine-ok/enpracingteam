@@ -61,6 +61,16 @@ test("Mehdi adds a drill; Yacine books it and borrows it; Mehdi hands it out and
   await expect(yacine.getByText("Sorti", { exact: true })).toBeVisible();
   await expect(yacine.getByText("Perçage des platines", { exact: true })).toBeVisible();
 
+  // Mehdi asks whether Yacine has finished with it: Yacine is told, and it is not asked twice the same day.
+  await mehdi.getByRole("button", { name: "Demander le retour" }).click();
+  await mehdi.getByRole("textbox", { name: "Message (facultatif)" }).fill("Nour en a besoin dimanche");
+  await mehdi.getByRole("button", { name: "Envoyer la demande" }).click();
+  await expect(mehdi.getByText(/^Retour demandé le/)).toBeVisible();
+  await expect(mehdi.getByRole("button", { name: "Demander le retour" })).toHaveCount(0);
+  await yacine.goto("/fr/notifications");
+  await expect(yacine.getByText(/demande si vous avez fini avec « Perceuse à colonne/)).toBeVisible();
+  await expect(yacine.getByText(/Nour en a besoin dimanche/)).toBeVisible();
+
   // Back in good condition: available again.
   await mehdi.getByRole("button", { name: "Noter le retour" }).click();
   await mehdi.getByRole("button", { name: "Enregistrer le retour" }).click();

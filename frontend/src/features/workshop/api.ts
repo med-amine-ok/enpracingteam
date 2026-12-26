@@ -160,6 +160,15 @@ export async function refuseLoan(id: number, note: string) {
   );
 }
 
+/** Asks the borrower to bring it back: in the ERP and by e-mail (a manager, once a day). */
+export async function askLoanReturn(id: number, message = "") {
+  return dataOf(
+    await call(() =>
+      api.POST("/api/equipment-loans/{id}/ask-return/", { params: { path: { id } }, body: { message } }),
+    ),
+  );
+}
+
 export async function returnLoan(id: number, condition: ReturnCondition, note = "") {
   return dataOf(
     await call(() =>

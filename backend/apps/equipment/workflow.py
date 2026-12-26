@@ -190,6 +190,20 @@ def cancel_loan(loan):
     loan.save(update_fields=["status"])
 
 
+def ask_return(loan, actor, message=""):
+    """Ask the borrower whether they have finished with it: in the ERP and by e-mail, once a day at most."""
+    if loan.status != LoanStatus.OUT:
+        raise ValidationError({"detail": _("This equipment is not out.")})
+    if loan.borrower_id == actor.pk:
+        raise ValidationError({"detail": _("You are the one who borrowed it.")})
+    if loan.return_asked_today:
+        raise ValidationError({"detail": _("Its return was already asked today: ask again tomorrow.")})
+    if not notify.loan_return_asked(loan, actor, message):
+        raise ValidationError({"detail": _("This member's account is closed: contact them another way.")})
+    loan.return_asked_at = timezone.now()
+    loan.save(update_fields=["return_asked_at"])
+
+
 def receive(loan, actor, condition, note=""):
     """Back in the workshop: available again, or in maintenance when damaged."""
     if loan.status != LoanStatus.OUT:

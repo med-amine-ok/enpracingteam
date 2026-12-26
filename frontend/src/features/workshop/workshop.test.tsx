@@ -8,6 +8,7 @@ import { me, member } from "@/test/fixtures";
 import { renderWithProviders } from "@/test/render";
 import {
   approveLoan,
+  askLoanReturn,
   cancelLoan,
   cancelReservation,
   certify,
@@ -58,6 +59,7 @@ vi.mock("./api", async (importOriginal) => ({
   requestLoan: vi.fn(),
   fetchLoans: vi.fn(),
   approveLoan: vi.fn(),
+  askLoanReturn: vi.fn(),
   refuseLoan: vi.fn(),
   returnLoan: vi.fn(),
   cancelLoan: vi.fn(),
@@ -114,11 +116,12 @@ function loan(id: number, overrides: Partial<Loan> = {}): Loan {
     decided_by: null,
     decided_at: null,
     decision_note: "",
+    return_asked_at: null,
     returned_at: null,
     received_by: null,
     return_condition: "",
     return_note: "",
-    permissions: { decide: false, receive: false, cancel: false },
+    permissions: { decide: false, receive: false, ask_return: false, cancel: false },
     ...overrides,
   };
 }
@@ -264,7 +267,7 @@ describe("EquipmentView", () => {
   });
 
   it("lets a manager hand a loan out, or refuse it saying why", async () => {
-    const asked = loan(3, { permissions: { decide: true, receive: false, cancel: false } });
+    const asked = loan(3, { permissions: { decide: true, receive: false, ask_return: false, cancel: false } });
     vi.mocked(fetchEquipment).mockResolvedValue(
       detail({
         loanable: true,
@@ -374,7 +377,7 @@ describe("MyWorkshop", () => {
       slot(1, { reserved_by: { id: 1, first_name: "Lina", last_name: "Demo" } }),
     ]);
     vi.mocked(fetchLoans).mockResolvedValue([
-      loan(3, { permissions: { decide: false, receive: false, cancel: true } }),
+      loan(3, { permissions: { decide: false, receive: false, ask_return: false, cancel: true } }),
     ]);
     vi.mocked(cancelLoan).mockResolvedValue(loan(3, { status: "cancelled" }));
     const user = userEvent.setup();
@@ -400,7 +403,7 @@ describe("LoansToHandle", () => {
     const out = loan(4, {
       status: "out",
       overdue: true,
-      permissions: { decide: false, receive: true, cancel: false },
+      permissions: { decide: false, receive: true, ask_return: false, cancel: false },
     });
     vi.mocked(fetchLoans).mockImplementation(async (filters = {}) => (filters.status === "out" ? [out] : []));
     vi.mocked(returnLoan).mockResolvedValue(loan(4, { status: "returned" }));
@@ -413,5 +416,31 @@ describe("LoansToHandle", () => {
     await user.type(within(card).getByLabelText("Note (facultatif)"), "Bec tordu");
     await user.click(within(card).getByRole("button", { name: "Enregistrer le retour" }));
     await waitFor(() => expect(returnLoan).toHaveBeenCalledWith(4, "damaged", "Bec tordu"));
+  });
+
+  it("asks the borrower for the return, with a word when needed, and says when it was asked", async () => {
+    vi.mocked(fetchWorkshopRights).mockResolvedValue(LEAD_RIGHTS);
+    const may = { decide: false, receive: true, ask_return: true, cancel: false };
+    const out = loan(4, { status: "out", permissions: may });
+    const asked = loan(5, {
+      status: "out",
+      return_asked_at: "2026-10-24T09:00:00Z",
+      permissions: { ...may, ask_return: false },
+    });
+    vi.mocked(fetchLoans).mockImplementation(async (filters = {}) => (filters.status === "out" ? [out, asked] : []));
+    vi.mocked(askLoanReturn).mockResolvedValue(asked);
+    const user = userEvent.setup();
+    renderWithProviders(<LoansToHandle />);
+    // Asked today already: said, and not offered again.
+    const second = (await screen.findByText("Retour demandé le 24 oct. 2026")).closest("li")!;
+    expect(within(second).queryByRole("button", { name: "Demander le retour" })).not.toBeInTheDocument();
+    const buttons = screen.getAllByRole("button", { name: "Demander le retour" });
+    expect(buttons).toHaveLength(1);
+    const card = buttons[0].closest("li")!;
+    await user.click(buttons[0]);
+    expect(within(card).getByText(/Rayan Demo reçoit une notification et un e-mail/)).toBeInTheDocument();
+    await user.type(within(card).getByLabelText("Message (facultatif)"), "Nour en a besoin dimanche");
+    await user.click(within(card).getByRole("button", { name: "Envoyer la demande" }));
+    await waitFor(() => expect(askLoanReturn).toHaveBeenCalledWith(4, "Nour en a besoin dimanche"));
   });
 });

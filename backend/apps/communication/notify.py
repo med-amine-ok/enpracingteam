@@ -17,8 +17,8 @@ Who is told about what (knowledge base: PROJECTS/ERP/notifications_design.md, de
   Operations to order it (club admins when nobody else can approve) — and its requester at each step
   (plus Operations when a request they had to order is cancelled);
 - the workshop (PROJECTS/ERP/workshop_design.md): a loan asked, the equipment managers (club admins when
-  there is none); decided, its borrower; overdue, its borrower once (loan_reminders, run once a day); a
-  reservation cancelled by someone else or because the equipment became unavailable, its author; a
+  there is none); decided, its borrower; overdue, its borrower once (loan_reminders, run once a day); its
+  return asked by a manager, its borrower; a reservation cancelled by someone else or because the equipment became unavailable, its author; a
   certification granted, the member;
 - the monthly ranking (PROJECTS/ERP/ranking_design.md): contribution points proposed, the leaders of the
   member's units (else the Team Manager, else the admins); decided, the member and who proposed them; a month
@@ -68,7 +68,8 @@ EMAILED = {
     Kind.BOM_SUBMITTED, Kind.BOM_APPROVED, Kind.BOM_CHANGES_REQUESTED,
     Kind.DELIVERABLE_REMINDER, Kind.DELIVERABLE_LATE,
     Kind.MEETING_UPDATED, Kind.MEETING_REMINDER, Kind.ACTION_ASSIGNED,
-    Kind.LOAN_REQUESTED, Kind.LOAN_OVERDUE, Kind.RESERVATION_CANCELLED, Kind.RANKING_PUBLISHED,
+    Kind.LOAN_REQUESTED, Kind.LOAN_OVERDUE, Kind.LOAN_RETURN_ASKED, Kind.RESERVATION_CANCELLED,
+    Kind.RANKING_PUBLISHED,
     Kind.RANKING_TO_PUBLISH, Kind.WARNING_REPORTED, Kind.WARNING_ISSUED, Kind.EXCLUSION_PENDING,
     Kind.VOLUNTEERING_REMINDER,
 }
@@ -309,6 +310,17 @@ def loan_decided(loan, actor):
     if loan.decision_note:
         data["excerpt"] = excerpt(loan.decision_note)
     notify(Kind.LOAN_DECIDED, [loan.borrower], target=("equipment", loan.equipment_id), actor=actor, data=data)
+
+
+def loan_return_asked(loan, actor, message=""):
+    """A manager asks the borrower whether they have finished with it. Returns the notifications made: none when
+    the borrower's account is closed."""
+    data = loan_data(loan)
+    if message:
+        data["message"] = message
+    return notify(
+        Kind.LOAN_RETURN_ASKED, [loan.borrower], target=("equipment", loan.equipment_id), actor=actor, data=data
+    )
 
 
 def loan_reminders():

@@ -49,6 +49,7 @@ TOPICS = {
     Kind.MEETING_SCHEDULED: EmailTopic.SESSIONS, Kind.MEETING_UPDATED: EmailTopic.SESSIONS,
     Kind.MEETING_REMINDER: EmailTopic.SESSIONS, Kind.ACTION_ASSIGNED: EmailTopic.SESSIONS,
     Kind.LOAN_REQUESTED: EmailTopic.WORKSHOP, Kind.LOAN_OVERDUE: EmailTopic.WORKSHOP,
+    Kind.LOAN_RETURN_ASKED: EmailTopic.WORKSHOP,
     Kind.RESERVATION_CANCELLED: EmailTopic.WORKSHOP,
     Kind.RANKING_PUBLISHED: EmailTopic.RANKING, Kind.RANKING_TO_PUBLISH: EmailTopic.RANKING,
     Kind.VOLUNTEERING_REMINDER: EmailTopic.VOLUNTEERING,
@@ -356,6 +357,17 @@ def compose(notification):
         return _("Loan overdue: %(equipment)s") % values, [
             _("“%(equipment)s” was to be back on %(date)s: bring it back to the workshop.") % values
         ]
+    if notification.kind == Kind.LOAN_RETURN_ASKED:
+        actor = notification.actor
+        values = {**data, "actor": f"{actor.first_name} {actor.last_name}" if actor else _("Someone"),
+                  "date": formats.date_format(parse_date(data["due_date"]), "DATE_FORMAT")}
+        lines = [
+            _("%(actor)s asks if you have finished with “%(equipment)s”.") % values,
+            _("If so, bring it back to the workshop. Its return is planned for %(date)s.") % values,
+        ]
+        if data.get("message"):
+            lines.append(_("Message: “%(message)s”") % data)
+        return _("Have you finished with “%(equipment)s”?") % values, lines
     if notification.kind == Kind.RESERVATION_CANCELLED:
         when = formats.date_format(timezone.localtime(parse_datetime(data["reserved_from"])), "DATETIME_FORMAT")
         values = {**data, "when": when}

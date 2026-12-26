@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Check, PackageCheck, Undo2, X } from "lucide-react";
+import { BellRing, Check, PackageCheck, Undo2, X } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useState, type FormEvent } from "react";
 import { Alert } from "@/components/ui/alert";
@@ -14,6 +14,7 @@ import { Link } from "@/i18n/navigation";
 import { errorText } from "@/lib/error-text";
 import {
   approveLoan,
+  askLoanReturn,
   cancelLoan,
   cancelReservation,
   refuseLoan,
@@ -27,23 +28,26 @@ import { LoanStatusBadge, personName, useDay, useSlot } from "./workshop-parts";
 
 /**
  * A loan: who, until when, why; and what the viewer may do with it: hand it out or refuse it (a manager),
- * record its return (a manager), withdraw the request (its borrower).
+ * ask for its return and record it (a manager), withdraw the request (its borrower).
  */
 export function LoanCard({ loan, showEquipment = false }: { loan: Loan; showEquipment?: boolean }) {
   const t = useTranslations("Workshop");
   const tErrors = useTranslations("Errors");
   const day = useDay();
   const queryClient = useQueryClient();
-  const [form, setForm] = useState<"refuse" | "return" | null>(null);
+  const [form, setForm] = useState<"refuse" | "ask" | "return" | null>(null);
   const [note, setNote] = useState("");
   const [condition, setCondition] = useState<ReturnCondition>("good");
   const change = useMutation({
-    mutationFn: (action: "approve" | "refuse" | "return" | "cancel") => {
+    mutationFn: (action: "approve" | "refuse" | "ask" | "return" | "cancel") => {
       if (action === "approve") {
         return approveLoan(loan.id);
       }
       if (action === "refuse") {
         return refuseLoan(loan.id, note.trim());
+      }
+      if (action === "ask") {
+        return askLoanReturn(loan.id, note.trim());
       }
       if (action === "return") {
         return returnLoan(loan.id, condition, note.trim());
@@ -57,6 +61,11 @@ export function LoanCard({ loan, showEquipment = false }: { loan: Loan; showEqui
     },
   });
   const { permissions } = loan;
+  const labels = {
+    refuse: { note: t("refuseReason"), confirm: t("refuseConfirm") },
+    ask: { note: t("askReturnMessage"), confirm: t("askReturnConfirm") },
+    return: { note: t("returnNoteLabel"), confirm: t("receiveConfirm") },
+  };
 
   return (
     <li className="flex items-start gap-3 px-4 py-4 sm:gap-4 sm:px-5">
@@ -77,10 +86,16 @@ export function LoanCard({ loan, showEquipment = false }: { loan: Loan; showEqui
         <p className="text-sm text-ink">
           {t("loanLine", { name: personName(loan.borrower), date: day(loan.due_date) })}
         </p>
-        <p dir="auto" className="text-sm whitespace-pre-line text-muted">
+        <p dir="auto" className="text-sm whitespace-pre-line text-muted rtl:text-right">
           {loan.reason}
         </p>
         {loan.decision_note ? <Alert tone="warning">{t("decisionNote", { note: loan.decision_note })}</Alert> : null}
+        {loan.status === "out" && loan.return_asked_at ? (
+          <p className="flex items-center gap-1.5 text-xs text-muted">
+            <BellRing className="size-3.5 shrink-0" aria-hidden="true" />
+            {t("returnAsked", { date: day(loan.return_asked_at) })}
+          </p>
+        ) : null}
         {loan.returned_at ? (
           <p className="text-xs text-muted">
             {t("returnedOn", { date: day(loan.returned_at) })}
@@ -109,6 +124,12 @@ export function LoanCard({ loan, showEquipment = false }: { loan: Loan; showEqui
                 {t("receive")}
               </Button>
             ) : null}
+            {permissions.ask_return ? (
+              <Button size="sm" variant="secondary" onClick={() => setForm("ask")}>
+                <BellRing className="size-4" aria-hidden="true" />
+                {t("askReturn")}
+              </Button>
+            ) : null}
             {permissions.cancel ? (
               <Button size="sm" variant="secondary" onClick={() => change.mutate("cancel")} loading={change.isPending}>
                 <Undo2 className="size-4" aria-hidden="true" />
@@ -135,7 +156,9 @@ export function LoanCard({ loan, showEquipment = false }: { loan: Loan; showEqui
               </SelectField>
             ) : null}
             <TextArea
-              label={form === "refuse" ? t("refuseReason") : t("returnNoteLabel")}
+              label={labels[form].note}
+              hint={form === "ask" ? t("askReturnHint", { name: personName(loan.borrower) }) : undefined}
+              maxLength={form === "ask" ? 300 : undefined}
               rows={2}
               dir="auto"
               value={note}
@@ -143,7 +166,7 @@ export function LoanCard({ loan, showEquipment = false }: { loan: Loan; showEqui
             />
             <div className="flex flex-wrap gap-2">
               <Button type="submit" size="sm" disabled={form === "refuse" && !note.trim()} loading={change.isPending}>
-                {form === "refuse" ? t("refuseConfirm") : t("receiveConfirm")}
+                {labels[form].confirm}
               </Button>
               <Button variant="ghost" size="sm" onClick={() => setForm(null)}>
                 {t("cancel")}

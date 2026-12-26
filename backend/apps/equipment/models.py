@@ -205,6 +205,8 @@ class EquipmentLoan(models.Model):
     )
     decided_at = models.DateTimeField(_("decided at"), null=True, blank=True)
     decision_note = models.TextField(_("decision note"), blank=True)
+    # The last time a manager asked the borrower to bring it back.
+    return_asked_at = models.DateTimeField(_("return asked at"), null=True, blank=True)
     returned_at = models.DateTimeField(_("returned at"), null=True, blank=True)
     received_by = models.ForeignKey(
         "members.Member", on_delete=models.SET_NULL, null=True, blank=True, related_name="+",
@@ -231,6 +233,10 @@ class EquipmentLoan(models.Model):
     @property
     def is_overdue(self):
         return self.status == LoanStatus.OUT and self.due_date < timezone.localdate()
+
+    @property
+    def return_asked_today(self):
+        return self.return_asked_at is not None and timezone.localdate(self.return_asked_at) == timezone.localdate()
 
 
 class EquipmentMaintenance(models.Model):

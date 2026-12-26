@@ -4,7 +4,8 @@ Who may do what in the workshop (decision D-016 + Global RBAC Hardening):
 - Every member sees equipment, reservations, certifications, and maintenance (cost restricted to managers);
   reserves free slots and requests loans on loanable items (subject to certification).
 - Equipment managers (`RoleCapability.EQUIPMENT_MANAGE` / `stock_managers()` + System Admins): add/edit
-  equipment, maintenance, decide loans (with SoD: never self-approve unless System Admin), cancel reservations.
+  equipment, maintenance, decide loans (with SoD: never self-approve unless System Admin), ask the borrowers to bring
+  the equipment back, cancel reservations.
 - Workshop certifiers (`RoleCapability.EQUIPMENT_CERTIFY` / Manufacturing & Workshop Lead + System Admins):
   grant/revoke machine certifications (with SoD: never self-certify unless System Admin).
 """

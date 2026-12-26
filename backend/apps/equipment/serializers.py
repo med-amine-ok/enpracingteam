@@ -97,6 +97,9 @@ class MaintenanceSerializer(serializers.ModelSerializer):
 class LoanPermissionsSerializer(serializers.Serializer):
     decide = serializers.BooleanField(help_text="May hand it out or refuse it (a manager, while asked).")
     receive = serializers.BooleanField(help_text="May record its return (a manager, while out).")
+    ask_return = serializers.BooleanField(
+        help_text="May ask the borrower to bring it back (another manager, while out, once a day)."
+    )
     cancel = serializers.BooleanField(help_text="May withdraw the request (its borrower, while asked).")
 
 
@@ -114,8 +117,8 @@ class LoanSerializer(serializers.ModelSerializer):
         model = EquipmentLoan
         fields = [
             "id", "equipment", "borrower", "reason", "due_date", "status", "overdue", "requested_at", "decided_by",
-            "decided_at", "decision_note", "returned_at", "received_by", "return_condition", "return_note",
-            "permissions",
+            "decided_at", "decision_note", "return_asked_at", "returned_at", "received_by", "return_condition",
+            "return_note", "permissions",
         ]
         read_only_fields = fields
 
@@ -125,6 +128,8 @@ class LoanSerializer(serializers.ModelSerializer):
         return {
             "decide": loan.status == LoanStatus.REQUESTED and access.can_manage(),
             "receive": loan.status == LoanStatus.OUT and access.can_manage(),
+            "ask_return": loan.status == LoanStatus.OUT and access.can_manage()
+            and not access.is_viewer(loan.borrower_id) and not loan.return_asked_today,
             "cancel": loan.status == LoanStatus.REQUESTED and access.is_viewer(loan.borrower_id),
         }
 
@@ -254,3 +259,6 @@ class ReturnSerializer(serializers.Serializer):
     condition = serializers.ChoiceField(choices=ReturnCondition.choices)
     note = serializers.CharField(required=False, allow_blank=True, default="")
 
+
+class AskReturnSerializer(serializers.Serializer):
+    message = serializers.CharField(max_length=300, required=False, allow_blank=True, default="")

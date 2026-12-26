@@ -161,7 +161,7 @@ function EquipmentSummary({ equipment }: { equipment: EquipmentDetail }) {
         </dl>
       ) : null}
       {equipment.description ? (
-        <p dir="auto" className="px-4 py-4 text-sm whitespace-pre-line text-ink sm:px-5">
+        <p dir="auto" className="px-4 py-4 text-sm whitespace-pre-line text-ink sm:px-5 rtl:text-right">
           {equipment.description}
         </p>
       ) : null}
@@ -535,7 +535,7 @@ function MaintenanceCard({ equipment }: { equipment: EquipmentDetail }) {
           <ul className="divide-y divide-line">
             {equipment.maintenance.map((row) => (
               <li key={row.id} className="space-y-1 px-4 py-3 sm:px-5">
-                <p dir="auto" className="text-sm whitespace-pre-line text-ink">
+                <p dir="auto" className="text-sm whitespace-pre-line text-ink rtl:text-right">
                   {row.description}
                 </p>
                 <p className="text-xs text-muted">

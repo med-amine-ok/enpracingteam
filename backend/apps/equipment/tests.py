@@ -333,6 +333,53 @@ class LoanTests(WorkshopTestCase):
         response = self.send(t.coordinator, "post", f"/api/equipment-loans/{loan['id']}/approve/")
         self.assertEqual(response.status_code, 400)
 
+    def test_a_manager_asks_the_borrower_to_bring_it_back(self):
+        t = self.t
+        loan = self.borrow(t.engineer, t.caliper)
+        url = f"/api/equipment-loans/{loan['id']}"
+        self.assertEqual(self.send(t.coordinator, "post", f"{url}/ask-return/").status_code, 400)  # not out yet
+        out = self.ok(t.coordinator, "post", f"{url}/approve/")
+        self.assertTrue(out["permissions"]["ask_return"])
+        self.assertIsNone(out["return_asked_at"])
+        # Neither its borrower nor another member.
+        self.assertFalse(self.ok(t.engineer, "get", f"{url}/")["permissions"]["ask_return"])
+        self.assertEqual(self.send(t.engineer, "post", f"{url}/ask-return/").status_code, 403)
+        self.assertEqual(self.send(t.teammate, "post", f"{url}/ask-return/").status_code, 404)
+        self.assertEqual(self.send(t.coordinator, "post", f"{url}/ask-return/", {"message": "x" * 301}).status_code, 400)
+
+        mail.outbox.clear()
+        asked = self.ok(t.coordinator, "post", f"{url}/ask-return/", {"message": "Nora needs it on Sunday"})
+        self.assertIsNotNone(asked["return_asked_at"])
+        self.assertFalse(asked["permissions"]["ask_return"])
+        self.assertEqual(notified(Kind.LOAN_RETURN_ASKED), ["Engineer"])
+        self.assertEqual([message.to for message in mail.outbox], [[t.engineer.email]])
+        self.assertIn(t.caliper.name, mail.outbox[0].subject)
+        self.assertIn("Nora needs it on Sunday", mail.outbox[0].body)
+        # Once a day; again the next day; never once it is back.
+        self.assertEqual(self.send(t.coordinator, "post", f"{url}/ask-return/").status_code, 400)
+        EquipmentLoan.objects.filter(pk=loan["id"]).update(return_asked_at=timezone.now() - timedelta(days=1))
+        self.ok(t.coordinator, "post", f"{url}/ask-return/")
+        self.assertEqual(Notification.objects.filter(kind=Kind.LOAN_RETURN_ASKED).count(), 2)
+        self.ok(t.coordinator, "post", f"{url}/return/", {"condition": "good"})
+        self.assertEqual(self.send(t.coordinator, "post", f"{url}/ask-return/").status_code, 400)
+
+    def test_the_return_is_not_asked_to_oneself_nor_to_a_closed_account(self):
+        t = self.t
+        today = timezone.localdate()
+        own = EquipmentLoan.objects.create(
+            equipment=t.caliper, borrower=t.coordinator, reason="Uprights", status=LoanStatus.OUT, due_date=today
+        )
+        closed = EquipmentLoan.objects.create(
+            equipment=t.drill, borrower=t.engineer, reason="Uprights", status=LoanStatus.OUT, due_date=today
+        )
+        Member.objects.filter(pk=t.engineer.pk).update(is_active=False)
+        for loan in (own, closed):
+            response = self.send(t.coordinator, "post", f"/api/equipment-loans/{loan.pk}/ask-return/")
+            self.assertEqual(response.status_code, 400)
+            loan.refresh_from_db()
+            self.assertIsNone(loan.return_asked_at)
+        self.assertFalse(Notification.objects.filter(kind=Kind.LOAN_RETURN_ASKED).exists())
+
     def test_the_borrower_cancels_until_it_is_decided(self):
         t = self.t
         loan = self.borrow(t.engineer, t.caliper)

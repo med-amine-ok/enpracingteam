@@ -160,6 +160,12 @@ describe("NotificationItem", () => {
     expect(textOf(notification(2, "loan_decided", { data: { ...caliper, approved: true }, target }))).toHaveTextContent(
       "Rayan Demo a validé votre prêt de « Pied à coulisse » : à rendre le 25 octobre.",
     );
+    expect(textOf(notification(5, "loan_return_asked", { data: caliper, target }))).toHaveTextContent(
+      /demande si vous avez fini avec « Pied à coulisse » : si oui, rapportez-le à l'atelier\./,
+    );
+    expect(
+      textOf(notification(6, "loan_return_asked", { data: { ...caliper, message: "Nour en a besoin" }, target })),
+    ).toHaveTextContent(/rapportez-le à l'atelier\. « Nour en a besoin »/);
     const slot = { equipment: "Tour", reserved_from: "2026-10-23T08:00:00Z", reserved_to: "2026-10-23T10:00:00Z" };
     expect(
       textOf(notification(3, "reservation_cancelled", { actor: null, data: { ...slot, unavailable: true }, target })),

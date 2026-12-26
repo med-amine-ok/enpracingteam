@@ -23,6 +23,7 @@ from .models import (
     EquipmentStatus, LoanStatus,
 )
 from .serializers import (
+    AskReturnSerializer,
     CertificationCreateSerializer, CertificationSerializer, EquipmentDetailSerializer,
     EquipmentSerializer, EquipmentWriteSerializer, LoanCreateSerializer, LoanSerializer, MaintenanceCreateSerializer,
     RefuseSerializer, ReservationCancelSerializer, ReservationCreateSerializer, ReservationSerializer, ReturnSerializer, RightsSerializer,
@@ -331,6 +332,15 @@ class LoanViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.Gen
         data = serializer.validated_data
         return self.change(request, pk, lambda loan: workflow.receive(loan, request.user, data["condition"],
                                                                       data["note"]))
+
+    @extend_schema(summary="Ask the borrower to bring it back: in the ERP and by e-mail (equipment managers, once a day)",
+                   parameters=[LOAN], request=AskReturnSerializer, responses=LoanSerializer)
+    @action(detail=True, methods=["post"], url_path="ask-return")
+    def ask_return(self, request, pk=None):
+        serializer = AskReturnSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        message = serializer.validated_data["message"]
+        return self.change(request, pk, lambda loan: workflow.ask_return(loan, request.user, message))
 
     @extend_schema(summary="Withdraw the request (its borrower, until it is decided)", parameters=[LOAN],
                    request=None, responses=LoanSerializer)

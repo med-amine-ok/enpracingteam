@@ -1158,6 +1158,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/equipment-loans/{id}/ask-return/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Ask the borrower to bring it back: in the ERP and by e-mail (equipment managers, once a day) */
+        post: operations["equipment_loans_ask_return_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/equipment-loans/{id}/cancel/": {
         parameters: {
             query?: never;
@@ -5688,6 +5705,10 @@ export interface components {
             /** @description To go on with one of one's conversations; a new one else. */
             conversation_id?: number | null;
         };
+        AskReturnRequest: {
+            /** @default  */
+            message: string;
+        };
         Assessment: {
             /** Communication of progress and blockers */
             communication_mark?: number | null;
@@ -8286,6 +8307,8 @@ export interface components {
             readonly decided_at: string | null;
             readonly decision_note: string;
             /** Format: date-time */
+            readonly return_asked_at: string | null;
+            /** Format: date-time */
             readonly returned_at: string | null;
             readonly received_by: components["schemas"]["MemberSummary"] | null;
             readonly return_condition: components["schemas"]["ReturnConditionEnum"] | components["schemas"]["BlankEnum"];
@@ -8302,6 +8325,8 @@ export interface components {
             decide: boolean;
             /** @description May record its return (a manager, while out). */
             receive: boolean;
+            /** @description May ask the borrower to bring it back (another manager, while out, once a day). */
+            ask_return: boolean;
             /** @description May withdraw the request (its borrower, while asked). */
             cancel: boolean;
         };
@@ -9219,6 +9244,7 @@ export interface components {
          *     * `loan_requested` - Loan to decide
          *     * `loan_decided` - Loan decided
          *     * `loan_overdue` - Loan overdue
+         *     * `loan_return_asked` - Return of a loan asked
          *     * `reservation_cancelled` - Reservation cancelled
          *     * `certification_granted` - Machine certification
          *     * `contribution_proposed` - Contribution points to decide
@@ -9241,7 +9267,7 @@ export interface components {
          *     * `deliverable_late` - Deliverable overdue
          * @enum {string}
          */
-        NotificationKindEnum: "message" | "validation_requested" | "validation_signed" | "purchase_approval_requested" | "purchase_to_order" | "purchase_updated" | "stock_low" | "budget_exceeded" | "meeting_scheduled" | "meeting_updated" | "meeting_reminder" | "excuse_requested" | "excuse_decided" | "action_assigned" | "minutes_published" | "document_review_requested" | "document_reviewed" | "loan_requested" | "loan_decided" | "loan_overdue" | "reservation_cancelled" | "certification_granted" | "contribution_proposed" | "contribution_decided" | "ranking_published" | "ranking_to_publish" | "warning_reported" | "warning_issued" | "exclusion_pending" | "objective_set" | "training_planned" | "volunteering_to_validate" | "volunteering_decided" | "volunteering_reminder" | "work_event" | "bom_submitted" | "bom_approved" | "bom_changes_requested" | "deliverable_reminder" | "deliverable_late";
+        NotificationKindEnum: "message" | "validation_requested" | "validation_signed" | "purchase_approval_requested" | "purchase_to_order" | "purchase_updated" | "stock_low" | "budget_exceeded" | "meeting_scheduled" | "meeting_updated" | "meeting_reminder" | "excuse_requested" | "excuse_decided" | "action_assigned" | "minutes_published" | "document_review_requested" | "document_reviewed" | "loan_requested" | "loan_decided" | "loan_overdue" | "loan_return_asked" | "reservation_cancelled" | "certification_granted" | "contribution_proposed" | "contribution_decided" | "ranking_published" | "ranking_to_publish" | "warning_reported" | "warning_issued" | "exclusion_pending" | "objective_set" | "training_planned" | "volunteering_to_validate" | "volunteering_decided" | "volunteering_reminder" | "work_event" | "bom_submitted" | "bom_approved" | "bom_changes_requested" | "deliverable_reminder" | "deliverable_late";
         /** @description What the notification is about: a task or a subsystem, by its id. */
         NotificationTarget: {
             type: string;
@@ -15642,6 +15668,33 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Loan"];
+                };
+            };
+        };
+    };
+    equipment_loans_ask_return_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["AskReturnRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["AskReturnRequest"];
+                "multipart/form-data": components["schemas"]["AskReturnRequest"];
+            };
+        };
         responses: {
             200: {
                 headers: {

@@ -14,6 +14,8 @@ export type NotificationData = {
   step?: string;
   excerpt?: string;
   due_date?: string;
+  // What a manager wrote when asking for the return of a loan.
+  message?: string;
   // Purchases (apps/communication/notify.py purchase_moved).
   part?: string;
   quantity?: number;
