@@ -1,15 +1,18 @@
 "use client";
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Pencil, Plus, ShieldCheck, Trash2, X } from "lucide-react";
+import { Pencil, Plus, Search, ShieldCheck, Trash2, X } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, LinesPlaceholder } from "@/components/ui/card";
+import { DataTable, type Column } from "@/components/ui/data-table";
+import { EmptyState } from "@/components/ui/empty-state";
 import { LoadError } from "@/components/ui/load-error";
 import { PageHeader } from "@/components/ui/page-header";
+import { PageShell } from "@/components/ui/page-shell";
 import { SelectField } from "@/components/ui/select-field";
 import { TextField } from "@/components/ui/text-field";
 import { useMe } from "@/features/auth/use-me";
@@ -61,28 +64,28 @@ export function RolesAdmin() {
 
   if (me.isPending) {
     return (
-      <div className="mx-auto max-w-6xl space-y-6">
+      <PageShell>
         <PageHeader eyebrow={t("eyebrow")} title={t("title")} description={t("intro")} />
         <Card>
           <LinesPlaceholder lines={6} />
         </Card>
-      </div>
+      </PageShell>
     );
   }
 
   if (!canManage) {
     return (
-      <div className="mx-auto max-w-4xl space-y-6">
+      <PageShell>
         <PageHeader eyebrow={t("eyebrow")} title={t("title")} description={t("intro")} />
         <Alert tone="error">{t("notAllowed")}</Alert>
-      </div>
+      </PageShell>
     );
   }
 
   const error = roles.error ?? groups.error;
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6">
+    <PageShell>
       <PageHeader eyebrow={t("eyebrow")} title={t("title")} description={t("intro")}>
         {!creating && !editing ? (
           <Button onClick={() => setCreating(true)}>
@@ -94,82 +97,93 @@ export function RolesAdmin() {
 
       {error ? <LoadError error={error} /> : null}
 
-      {creating && groups.data ? (
-        <RoleForm groups={groups.data} onDone={() => setCreating(false)} />
-      ) : null}
+      {creating && groups.data ? <RoleForm groups={groups.data} onDone={() => setCreating(false)} /> : null}
 
       {editing && groups.data ? (
         <RoleForm key={editing.id} role={editing} groups={groups.data} onDone={() => setEditing(null)} />
       ) : null}
 
-      <Card title={t("groupsTitle")}>
+      <section aria-label={t("groupsTitle")}>
         {!groups.data ? (
-          <LinesPlaceholder lines={4} />
+          <Card>
+            <LinesPlaceholder lines={4} />
+          </Card>
         ) : (
-          <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             {groups.data.map((group) => (
-              <li key={group.id} className="space-y-2 rounded-lg border border-line bg-canvas p-4">
-                <div className="flex items-start justify-between gap-2">
-                  <span className="flex items-center gap-2 font-semibold text-navy">
-                    <ShieldCheck className="size-4 shrink-0 text-racing" aria-hidden="true" />
-                    <bdi>{group.name}</bdi>
-                  </span>
-                  <Badge tone={group.category === "ranking" ? "warning" : "info"}>
-                    {t(`groupCategory.${group.category}`)}
-                  </Badge>
-                </div>
-                <p className="text-xs text-muted">{group.description}</p>
-                <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
-                  <span>{t("permissionsCount", { count: group.permissions_count })}</span>
-                  {group.grants_django_admin_staff ? (
-                    <Badge tone="neutral">{t("staffAccess")}</Badge>
-                  ) : null}
-                </div>
-              </li>
+              <PermissionGroupCard key={group.id} group={group} />
             ))}
           </ul>
         )}
-      </Card>
+      </section>
 
-      <Card title={t("catalogTitle")}>
-        <div className="space-y-4">
-          <div className="grid gap-3 sm:grid-cols-3">
-            <div className="sm:col-span-2">
-              <TextField
-                label={t("searchLabel")}
-                value={search}
-                onChange={(event) => setSearch(event.target.value)}
-                placeholder={t("searchPlaceholder")}
-              />
-            </div>
-            <SelectField
-              label={t("scopeFilterLabel")}
-              value={scopeFilter}
-              onChange={(event) => setScopeFilter(event.target.value)}
-            >
-              <option value="all">{t("scopeAll")}</option>
-              {ROLE_SCOPES.map((scope) => (
-                <option key={scope} value={scope}>
-                  {t(`scopes.${scope}`)}
-                </option>
-              ))}
-            </SelectField>
-          </div>
-
-          {!roles.data ? (
-            <LinesPlaceholder lines={5} />
-          ) : filteredRoles.length === 0 ? (
-            <p className="text-sm text-muted">{t("empty")}</p>
-          ) : (
-            <RoleList roles={filteredRoles} onEdit={(role) => { setCreating(false); setEditing(role); }} />
-          )}
+      <Card flush title={t("catalogTitle")}>
+        <div className="grid items-end gap-3 border-b border-line px-4 py-4 sm:grid-cols-[minmax(0,1fr)_15rem] sm:px-5">
+          <TextField
+            label={t("searchLabel")}
+            icon={<Search />}
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder={t("searchPlaceholder")}
+          />
+          <SelectField
+            label={t("scopeFilterLabel")}
+            value={scopeFilter}
+            onChange={(event) => setScopeFilter(event.target.value)}
+          >
+            <option value="all">{t("scopeAll")}</option>
+            {ROLE_SCOPES.map((scope) => (
+              <option key={scope} value={scope}>
+                {t(`scopes.${scope}`)}
+              </option>
+            ))}
+          </SelectField>
         </div>
+        {!roles.data ? (
+          <div className="p-4 sm:p-5">
+            <LinesPlaceholder lines={5} />
+          </div>
+        ) : filteredRoles.length === 0 ? (
+          <EmptyState icon={<ShieldCheck />} title={t("empty")} className="border-0" />
+        ) : (
+          <RoleTable
+            roles={filteredRoles}
+            onEdit={(role) => {
+              setCreating(false);
+              setEditing(role);
+            }}
+          />
+        )}
       </Card>
-    </div>
+    </PageShell>
   );
 }
 
-function RoleList({ roles, onEdit }: { roles: Role[]; onEdit: (role: Role) => void }) {
+/** One of the groups the roles are bound to: how many permissions it gives, and to whom. */
+function PermissionGroupCard({ group }: { group: PermissionGroup }) {
+  const t = useTranslations("RolesAdmin");
+  return (
+    <li className="relative flex flex-col gap-2.5 overflow-hidden rounded-lg border border-line bg-surface p-4 shadow-card sm:p-5">
+      <span className="absolute inset-x-0 top-0 h-[3px] bg-navy" aria-hidden="true" />
+      <span className="heading flex items-center gap-2.5 text-lg leading-tight font-bold tracking-wide text-navy">
+        <ShieldCheck className="size-5 shrink-0" aria-hidden="true" />
+        <bdi className="min-w-0 break-words">{group.name}</bdi>
+      </span>
+      <p className="font-display text-2xl leading-none font-bold text-navy tabular-nums">
+        {t("permissionsCount", { count: group.permissions_count })}
+      </p>
+      <p dir="auto" className="text-sm text-muted rtl:text-right">
+        {group.description}
+      </p>
+      <p className="mt-auto flex flex-wrap gap-1.5 pt-1">
+        <Badge tone={group.category === "ranking" ? "strong" : "neutral"}>{t(`groupCategory.${group.category}`)}</Badge>
+        {group.grants_django_admin_staff ? <Badge tone="warning">{t("staffAccess")}</Badge> : null}
+      </p>
+    </li>
+  );
+}
+
+function RoleTable({ roles, onEdit }: { roles: Role[]; onEdit: (role: Role) => void }) {
   const t = useTranslations("RolesAdmin");
   const tErrors = useTranslations("Errors");
   const queryClient = useQueryClient();
@@ -183,69 +197,102 @@ function RoleList({ roles, onEdit }: { roles: Role[]; onEdit: (role: Role) => vo
     },
   });
 
-  return (
-    <div className="space-y-3">
-      {remove.isError ? <Alert tone="error">{errorText(remove.error, tErrors)}</Alert> : null}
-      <ul className="divide-y divide-line rounded-lg border border-line">
-        {roles.map((role) => (
-          <li key={role.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
-            <div className="min-w-0 flex-1 space-y-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <bdi className="font-semibold text-navy">{role.name}</bdi>
-                {role.code ? (
-                  <code className="rounded bg-canvas px-1.5 py-0.5 text-xs text-muted">{role.code}</code>
-                ) : null}
-                {role.is_system_seeded ? <Badge tone="neutral">{t("seededBadge")}</Badge> : null}
-              </div>
-              <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted">
-                <span>{t(`scopes.${role.scope}`)}</span>
-                <span>·</span>
-                <span>{t(`roleTypes.${role.role_type}`)}</span>
-                {role.permission_group ? (
-                  <>
-                    <span>·</span>
-                    <Badge tone={role.permission_group.category === "ranking" ? "warning" : "info"}>
-                      {role.permission_group.name}
-                    </Badge>
-                  </>
-                ) : null}
-                {role.is_leadership ? <Badge tone="success">{t("leadershipBadge")}</Badge> : null}
-                {role.grants_executive_bureau ? <Badge tone="neutral">{t("bureauBadge")}</Badge> : null}
-                {role.can_be_project_manager ? <Badge tone="info">{t("pmBadge")}</Badge> : null}
-              </div>
-            </div>
-            <div className="flex items-center gap-2">
+  const columns: Column<Role>[] = [
+    {
+      key: "name",
+      header: t("roleColumn"),
+      cell: (role) => (
+        <span className="min-w-0">
+          <bdi className="block font-semibold break-words text-navy">{role.name}</bdi>
+          {role.code ? (
+            <bdi dir="ltr" className="block text-xs break-all text-muted">
+              {role.code}
+            </bdi>
+          ) : null}
+        </span>
+      ),
+    },
+    { key: "scope", header: t("scopeLabel"), cell: (role) => t(`scopes.${role.scope}`) },
+    { key: "type", header: t("roleTypeLabel"), cell: (role) => t(`roleTypes.${role.role_type}`) },
+    {
+      key: "group",
+      header: t("groupLabel"),
+      cell: (role) =>
+        role.permission_group ? (
+          <Badge tone={role.permission_group.category === "ranking" ? "strong" : "info"}>
+            {role.permission_group.name}
+          </Badge>
+        ) : (
+          "—"
+        ),
+    },
+    {
+      key: "marks",
+      header: t("marksColumn"),
+      cell: (role) => (
+        <span className="flex flex-wrap gap-1.5 @max-3xl:justify-end">
+          {role.is_leadership ? <Badge tone="success">{t("leadershipBadge")}</Badge> : null}
+          {role.grants_executive_bureau ? <Badge tone="strong">{t("bureauBadge")}</Badge> : null}
+          {role.can_be_project_manager ? <Badge tone="info">{t("pmBadge")}</Badge> : null}
+          {role.is_system_seeded ? <Badge>{t("seededBadge")}</Badge> : null}
+          {!role.is_leadership &&
+          !role.grants_executive_bureau &&
+          !role.can_be_project_manager &&
+          !role.is_system_seeded
+            ? "—"
+            : null}
+        </span>
+      ),
+    },
+    {
+      key: "actions",
+      header: t("actionsColumn"),
+      hiddenHeader: true,
+      cell: (role) => (
+        <span className="flex flex-wrap items-center gap-2 @3xl:flex-nowrap @3xl:justify-end">
+          {confirmDeleteId === role.id && !role.is_system_seeded ? (
+            <>
+              <Button variant="primary" size="sm" loading={remove.isPending} onClick={() => remove.mutate(role.id)}>
+                {t("confirmDelete")}
+              </Button>
+              <Button variant="ghost" size="sm" onClick={() => setConfirmDeleteId(null)}>
+                {t("cancel")}
+              </Button>
+            </>
+          ) : (
+            <>
+              {!role.is_system_seeded ? (
+                <Button variant="ghost" size="sm" onClick={() => setConfirmDeleteId(role.id)}>
+                  <Trash2 className="size-3.5" aria-hidden="true" />
+                  {t("delete")}
+                </Button>
+              ) : null}
               <Button variant="secondary" size="sm" onClick={() => onEdit(role)}>
                 <Pencil className="size-3.5" aria-hidden="true" />
                 {t("edit")}
               </Button>
-              {!role.is_system_seeded ? (
-                confirmDeleteId === role.id ? (
-                  <>
-                    <Button
-                      variant="primary"
-                      size="sm"
-                      loading={remove.isPending}
-                      onClick={() => remove.mutate(role.id)}
-                    >
-                      {t("confirmDelete")}
-                    </Button>
-                    <Button variant="ghost" size="sm" onClick={() => setConfirmDeleteId(null)}>
-                      {t("cancel")}
-                    </Button>
-                  </>
-                ) : (
-                  <Button variant="ghost" size="sm" onClick={() => setConfirmDeleteId(role.id)}>
-                    <Trash2 className="size-3.5" aria-hidden="true" />
-                    {t("delete")}
-                  </Button>
-                )
-              ) : null}
-            </div>
-          </li>
-        ))}
-      </ul>
-    </div>
+            </>
+          )}
+        </span>
+      ),
+    },
+  ];
+
+  return (
+    <>
+      {remove.isError ? (
+        <div className="px-4 py-3 sm:px-5">
+          <Alert tone="error">{errorText(remove.error, tErrors)}</Alert>
+        </div>
+      ) : null}
+      <DataTable
+        label={t("catalogTitle")}
+        columns={columns}
+        rows={roles}
+        rowKey={(role) => role.id}
+        className="rounded-none border-0 shadow-none"
+      />
+    </>
   );
 }
 
@@ -254,6 +301,12 @@ function RoleForm({ role, groups, onDone }: { role?: Role; groups: PermissionGro
   const tErrors = useTranslations("Errors");
   const queryClient = useQueryClient();
   const isEdit = Boolean(role);
+  // The form opens above the list: whoever pressed "edit" far down the table is brought to it.
+  const place = useRef<HTMLDivElement>(null);
+  // (In braces: a recent browser returns a promise here, which an effect must not give back.)
+  useEffect(() => {
+    place.current?.scrollIntoView?.({ block: "nearest" });
+  }, []);
 
   const [name, setName] = useState(role?.name ?? "");
   const [code, setCode] = useState(role?.code ?? "");
@@ -292,111 +345,112 @@ function RoleForm({ role, groups, onDone }: { role?: Role; groups: PermissionGro
   }
 
   return (
-    <Card title={isEdit ? t("editRoleTitle") : t("createRoleTitle")}>
-      <form onSubmit={submit} className="space-y-4">
-        <div className="grid gap-4 sm:grid-cols-2">
-          <TextField
-            label={t("nameLabel")}
-            required
-            autoComplete="off"
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-          />
-          <TextField
-            label={t("codeLabel")}
-            valueDir="ltr"
-            autoComplete="off"
-            value={code}
-            onChange={(event) => setCode(event.target.value)}
-            placeholder={t("codePlaceholder")}
-          />
-          <SelectField
-            label={t("scopeLabel")}
-            required
-            value={scope}
-            onChange={(event) => setScope(event.target.value as RoleScope)}
-          >
-            {ROLE_SCOPES.map((value) => (
-              <option key={value} value={value}>
-                {t(`scopes.${value}`)}
-              </option>
-            ))}
-          </SelectField>
-          <SelectField
-            label={t("roleTypeLabel")}
-            required
-            value={roleType}
-            onChange={(event) => setRoleType(event.target.value as RoleType)}
-          >
-            {ROLE_TYPES.map((value) => (
-              <option key={value} value={value}>
-                {t(`roleTypes.${value}`)}
-              </option>
-            ))}
-          </SelectField>
-          <SelectField
-            label={t("groupLabel")}
-            value={groupId}
-            onChange={(event) => setGroupId(event.target.value)}
-          >
-            <option value="">{t("groupAuto")}</option>
-            {groups.map((group) => (
-              <option key={group.id} value={group.id}>
-                {group.name}
-              </option>
-            ))}
-          </SelectField>
-          <SelectField
-            label={t("scopeLevelLabel")}
-            value={scopeLevel}
-            onChange={(event) => setScopeLevel(event.target.value as RoleScopeLevel)}
-          >
-            {SCOPE_LEVELS.map((value) => (
-              <option key={value} value={value}>
-                {t(`scopeLevels.${value}`)}
-              </option>
-            ))}
-          </SelectField>
-        </div>
+    <div ref={place} className="scroll-mt-20">
+      <Card title={isEdit ? t("editRoleTitle") : t("createRoleTitle")}>
+        <form onSubmit={submit} className="space-y-5">
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <TextField
+              label={t("nameLabel")}
+              required
+              autoComplete="off"
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+            />
+            <TextField
+              label={t("codeLabel")}
+              valueDir="ltr"
+              autoComplete="off"
+              value={code}
+              onChange={(event) => setCode(event.target.value)}
+              placeholder={t("codePlaceholder")}
+            />
+            <SelectField
+              label={t("scopeLabel")}
+              required
+              value={scope}
+              onChange={(event) => setScope(event.target.value as RoleScope)}
+            >
+              {ROLE_SCOPES.map((value) => (
+                <option key={value} value={value}>
+                  {t(`scopes.${value}`)}
+                </option>
+              ))}
+            </SelectField>
+            <SelectField
+              label={t("roleTypeLabel")}
+              required
+              value={roleType}
+              onChange={(event) => setRoleType(event.target.value as RoleType)}
+            >
+              {ROLE_TYPES.map((value) => (
+                <option key={value} value={value}>
+                  {t(`roleTypes.${value}`)}
+                </option>
+              ))}
+            </SelectField>
+            <SelectField label={t("groupLabel")} value={groupId} onChange={(event) => setGroupId(event.target.value)}>
+              <option value="">{t("groupAuto")}</option>
+              {groups.map((group) => (
+                <option key={group.id} value={group.id}>
+                  {group.name}
+                </option>
+              ))}
+            </SelectField>
+            <SelectField
+              label={t("scopeLevelLabel")}
+              value={scopeLevel}
+              onChange={(event) => setScopeLevel(event.target.value as RoleScopeLevel)}
+            >
+              {SCOPE_LEVELS.map((value) => (
+                <option key={value} value={value}>
+                  {t(`scopeLevels.${value}`)}
+                </option>
+              ))}
+            </SelectField>
+          </div>
 
-        <div className="grid gap-2 sm:grid-cols-3">
-          <label className="flex items-center gap-2 rounded-lg border border-line px-3 py-2.5 text-sm text-ink">
-            <input
-              type="checkbox"
-              checked={isLeadership}
-              onChange={(event) => setIsLeadership(event.target.checked)}
-            />
-            <span>{t("leadershipLabel")}</span>
-          </label>
-          <label className="flex items-center gap-2 rounded-lg border border-line px-3 py-2.5 text-sm text-ink">
-            <input
-              type="checkbox"
-              checked={grantsBureau}
-              onChange={(event) => setGrantsBureau(event.target.checked)}
-            />
-            <span>{t("bureauLabel")}</span>
-          </label>
-          <label className="flex items-center gap-2 rounded-lg border border-line px-3 py-2.5 text-sm text-ink">
-            <input
-              type="checkbox"
-              checked={canBePm}
-              onChange={(event) => setCanBePm(event.target.checked)}
-            />
-            <span>{t("pmLabel")}</span>
-          </label>
-        </div>
+          <div className="grid gap-2 sm:grid-cols-3">
+            <label className="flex items-center gap-2.5 rounded-md border border-line bg-canvas px-3 py-2.5 text-sm text-ink has-checked:border-navy">
+              <input
+                type="checkbox"
+                className="size-4 shrink-0 accent-navy"
+                checked={isLeadership}
+                onChange={(event) => setIsLeadership(event.target.checked)}
+              />
+              <span>{t("leadershipLabel")}</span>
+            </label>
+            <label className="flex items-center gap-2.5 rounded-md border border-line bg-canvas px-3 py-2.5 text-sm text-ink has-checked:border-navy">
+              <input
+                type="checkbox"
+                className="size-4 shrink-0 accent-navy"
+                checked={grantsBureau}
+                onChange={(event) => setGrantsBureau(event.target.checked)}
+              />
+              <span>{t("bureauLabel")}</span>
+            </label>
+            <label className="flex items-center gap-2.5 rounded-md border border-line bg-canvas px-3 py-2.5 text-sm text-ink has-checked:border-navy">
+              <input
+                type="checkbox"
+                className="size-4 shrink-0 accent-navy"
+                checked={canBePm}
+                onChange={(event) => setCanBePm(event.target.checked)}
+              />
+              <span>{t("pmLabel")}</span>
+            </label>
+          </div>
 
-        {save.isError ? <Alert tone="error">{errorText(save.error, tErrors)}</Alert> : null}
-        <div className="flex flex-wrap gap-2">
-          <Button type="submit" loading={save.isPending}>
-            {isEdit ? t("save") : t("create")}
-          </Button>
-          <Button type="button" variant="secondary" onClick={onDone}>
-            <X className="size-4" aria-hidden="true" />
-            {t("cancel")}
-          </Button>
-        </div>
-      </form>
-    </Card>
+          {save.isError ? <Alert tone="error">{errorText(save.error, tErrors)}</Alert> : null}
+          <div className="flex flex-wrap gap-2">
+            <Button type="submit" loading={save.isPending}>
+              {isEdit ? t("save") : t("create")}
+            </Button>
+            <Button type="button" variant="secondary" onClick={onDone}>
+              <X className="size-4" aria-hidden="true" />
+              {t("cancel")}
+            </Button>
+          </div>
+        </form>
+      </Card>
+    </div>
   );
 }

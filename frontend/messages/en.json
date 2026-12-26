@@ -3767,10 +3767,10 @@
   "RolesAdmin": {
     "eyebrow": "Administration",
     "title": "Roles & permission groups",
-    "intro": "Manage club, Formula Student, and technical project roles bound to the 7 predefined permission groups.",
+    "intro": "Manage club, Formula Student, and technical project roles bound to the predefined permission groups.",
     "notAllowed": "Only club system administrators can manage roles and permission groups.",
     "newRole": "New role",
-    "groupsTitle": "7 predefined permission groups",
+    "groupsTitle": "Predefined permission groups",
     "catalogTitle": "Roles catalog",
     "searchLabel": "Search",
     "searchPlaceholder": "Name, code, or permission group…",
@@ -3821,7 +3821,10 @@
       "project": "Project",
       "department": "Department",
       "subsystem": "Subsystem"
-    }
+    },
+    "roleColumn": "Role",
+    "marksColumn": "Details",
+    "actionsColumn": "Actions"
   },
   "Subsystems": {
     "eyebrow": "Execution",
