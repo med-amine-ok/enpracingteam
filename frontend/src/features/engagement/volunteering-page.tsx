@@ -1,14 +1,18 @@
 "use client";
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { CalendarDays, HandHeart, Plus } from "lucide-react";
+import { HandHeart, Plus } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useId, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { Alert } from "@/components/ui/alert";
-import { Badge } from "@/components/ui/badge";
+import { Avatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Card, LinesPlaceholder } from "@/components/ui/card";
+import { DateTile } from "@/components/ui/date-tile";
+import { EmptyState } from "@/components/ui/empty-state";
+import { PageShell } from "@/components/ui/page-shell";
 import { SelectField } from "@/components/ui/select-field";
+import { TextArea } from "@/components/ui/text-area";
 import { TextField } from "@/components/ui/text-field";
 import { useMe } from "@/features/auth/use-me";
 import { useMembers } from "@/features/members/use-members";
@@ -24,15 +28,7 @@ import {
   type Volunteering,
   type VolunteeringKind,
 } from "./api";
-import {
-  EngagementHeader,
-  VolunteeringStatusBadge,
-  panelClass,
-  personName,
-  textareaClass,
-  useDay,
-  useMonth,
-} from "./engagement-parts";
+import { EngagementHeader, VolunteeringStatusBadge, panelClass, personName, useMonth } from "./engagement-parts";
 import { refreshEngagement, useLeads, useMissingVolunteering, useVolunteering } from "./queries";
 
 /** Charter art. 21: a day or a period of volunteering each month, recorded by its organiser, validated by a head. */
@@ -46,45 +42,55 @@ export function VolunteeringPage() {
   const toDecide = activities.data?.filter((activity) => activity.permissions.decide) ?? [];
 
   return (
-    <div className="mx-auto max-w-5xl space-y-6">
+    <PageShell>
       <EngagementHeader current="volunteering">
         {!adding ? (
-          <Button size="sm" onClick={() => setAdding(true)}>
+          <Button onClick={() => setAdding(true)}>
             <Plus className="size-4" aria-hidden="true" />
             {t("recordVolunteering")}
           </Button>
         ) : null}
       </EngagementHeader>
-      <p className="text-sm text-muted">{t("volunteeringRule")}</p>
       {adding ? <VolunteeringForm onDone={() => setAdding(false)} /> : null}
       {activities.isError ? <Alert tone="error">{errorText(activities.error, tErrors)}</Alert> : null}
       {activities.data && me.data ? <MonthStatus activities={activities.data} memberId={me.data.id} /> : null}
-      {toDecide.length > 0 ? (
-        <Card title={t("toDecideTitle")} description={t("toDecideIntro")}>
-          <ul className="space-y-3">
-            {toDecide.map((activity) => (
-              <ActivityRow key={activity.id} activity={activity} />
-            ))}
-          </ul>
-        </Card>
-      ) : null}
-      {leads ? <MissingMembers /> : null}
-      <Card title={t("activitiesTitle")}>
-        {!activities.data ? (
-          <LinesPlaceholder lines={3} />
-        ) : activities.data.length === 0 ? (
-          <p className="text-sm text-muted">{t("noActivities")}</p>
-        ) : (
-          <ul className="space-y-3">
-            {activities.data
-              .filter((activity) => !activity.permissions.decide)
-              .map((activity) => (
-                <ActivityRow key={activity.id} activity={activity} />
-              ))}
-          </ul>
-        )}
-      </Card>
-    </div>
+      <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)]">
+        <div className="space-y-5">
+          {toDecide.length > 0 ? (
+            <Card flush title={t("toDecideTitle")} description={t("toDecideIntro")}>
+              <ul className="divide-y divide-line">
+                {toDecide.map((activity) => (
+                  <ActivityRow key={activity.id} activity={activity} />
+                ))}
+              </ul>
+            </Card>
+          ) : null}
+          <Card flush title={t("activitiesTitle")}>
+            {!activities.data ? (
+              <div className="p-4 sm:p-5">
+                <LinesPlaceholder lines={3} />
+              </div>
+            ) : activities.data.length === 0 ? (
+              <EmptyState className="border-0" icon={<HandHeart />} title={t("noActivities")} />
+            ) : (
+              <ul className="divide-y divide-line">
+                {activities.data
+                  .filter((activity) => !activity.permissions.decide)
+                  .map((activity) => (
+                    <ActivityRow key={activity.id} activity={activity} />
+                  ))}
+              </ul>
+            )}
+          </Card>
+        </div>
+        <div className="space-y-5">
+          {leads ? <MissingMembers /> : null}
+          <p className="rounded-lg border border-line bg-surface p-4 text-sm text-muted shadow-card sm:p-5">
+            {t("volunteeringRule")}
+          </p>
+        </div>
+      </div>
+    </PageShell>
   );
 }
 
@@ -105,14 +111,15 @@ function MissingMembers() {
       ) : missing.data.length === 0 ? (
         <p className="text-sm text-muted">{t("nobodyMissing")}</p>
       ) : (
-        <ul className="flex flex-wrap gap-2">
+        <ul className="grid grid-cols-[repeat(auto-fill,minmax(11rem,1fr))] gap-x-4 gap-y-1">
           {missing.data.map((member) => (
             <li key={member.id}>
               <Link
                 href={`/members/${member.id}`}
-                className="inline-flex rounded-full border border-line px-3 py-1 text-sm text-ink hover:border-navy/30"
+                className="flex items-center gap-2.5 rounded-md py-1.5 text-sm font-medium text-navy hover:text-racing"
               >
-                {personName(member)}
+                <Avatar firstName={member.first_name} lastName={member.last_name} seed={member.id} size="sm" />
+                <bdi className="min-w-0 break-words">{personName(member)}</bdi>
               </Link>
             </li>
           ))}
@@ -145,8 +152,6 @@ function ActivityRow({ activity }: { activity: Volunteering }) {
   const t = useTranslations("Engagement");
   const tErrors = useTranslations("Errors");
   const queryClient = useQueryClient();
-  const day = useDay();
-  const noteId = useId();
   const [step, setStep] = useState<"refuse" | "delete" | null>(null);
   const [note, setNote] = useState("");
   const change = useMutation({
@@ -167,90 +172,91 @@ function ActivityRow({ activity }: { activity: Volunteering }) {
   const others = activity.participants.filter((person) => person.id !== activity.organiser.id);
 
   return (
-    <li className="space-y-2 rounded-lg border border-line p-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <HandHeart className="size-4 text-racing" aria-hidden="true" />
-        <span dir="auto" className="font-medium text-ink">
-          {activity.title}
-        </span>
-        <Badge tone="neutral">{t(`kind.${activity.kind}`)}</Badge>
-        <VolunteeringStatusBadge status={activity.status} />
-      </div>
-      <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
-        <span className="inline-flex items-center gap-1">
-          <CalendarDays className="size-3.5" aria-hidden="true" />
-          {day(activity.date)}
-        </span>
-        <span>{t("organisedBy", { name: personName(activity.organiser) })}</span>
-        {others.length > 0 ? (
-          <span>{t("withParticipants", { names: others.map((person) => personName(person)).join(", ") })}</span>
+    <li className="flex gap-3 px-4 py-3.5 sm:gap-4 sm:px-5">
+      <DateTile date={activity.date} />
+      <div className="min-w-0 flex-1 space-y-2">
+        <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1.5">
+          <div className="min-w-0 flex-1 basis-56 space-y-0.5">
+            <p dir="auto" className="font-semibold break-words text-navy rtl:text-right">
+              {activity.title}
+            </p>
+            <p className="text-sm text-muted">
+              <span>{t(`kind.${activity.kind}`)}</span>
+              {" · "}
+              <span>{t("organisedBy", { name: personName(activity.organiser) })}</span>
+            </p>
+            {others.length > 0 ? (
+              <p className="text-xs text-muted">
+                {t("withParticipants", { names: others.map((person) => personName(person)).join(", ") })}
+              </p>
+            ) : null}
+          </div>
+          <VolunteeringStatusBadge status={activity.status} />
+        </div>
+        {activity.description ? (
+          <p dir="auto" className="text-sm break-words whitespace-pre-line text-ink rtl:text-right">
+            {activity.description}
+          </p>
         ) : null}
-      </p>
-      {activity.description ? (
-        <p dir="auto" className="text-sm whitespace-pre-line text-ink">
-          {activity.description}
-        </p>
-      ) : null}
-      {activity.decision_note ? <Alert tone="info">{t("refusalNote", { note: activity.decision_note })}</Alert> : null}
-      {change.isError ? <Alert tone="error">{errorText(change.error, tErrors)}</Alert> : null}
-      {step === null && (activity.permissions.decide || activity.permissions.withdraw) ? (
-        <div className="flex flex-wrap gap-2">
-          {activity.permissions.decide ? (
-            <>
-              <Button size="sm" onClick={() => change.mutate("validate")} loading={change.isPending}>
-                {t("validate")}
-              </Button>
-              <Button size="sm" variant="secondary" onClick={() => setStep("refuse")}>
-                {t("refuse")}
-              </Button>
-            </>
-          ) : null}
-          {activity.permissions.withdraw ? (
-            <Button size="sm" variant="ghost" onClick={() => setStep("delete")}>
-              {t("delete")}
-            </Button>
-          ) : null}
-        </div>
-      ) : null}
-      {step === "delete" ? (
-        <div className="flex flex-wrap items-center gap-2 rounded-lg border border-racing/30 bg-racing-soft p-3">
-          <p className="text-sm text-ink">{t("deleteWarning")}</p>
-          <Button size="sm" onClick={() => change.mutate("delete")} loading={change.isPending}>
-            {t("yesDelete")}
-          </Button>
-          <Button size="sm" variant="ghost" onClick={() => setStep(null)}>
-            {t("cancel")}
-          </Button>
-        </div>
-      ) : null}
-      {step === "refuse" ? (
-        <form
-          className={panelClass}
-          onSubmit={(event: FormEvent) => {
-            event.preventDefault();
-            change.mutate("refuse");
-          }}
-        >
-          <label htmlFor={noteId} className="block text-xs font-semibold tracking-widest text-muted uppercase">
-            {t("refuseReason")}
-          </label>
-          <textarea
-            id={noteId}
-            rows={2}
-            value={note}
-            onChange={(event) => setNote(event.target.value)}
-            className={textareaClass}
-          />
+        {activity.decision_note ? (
+          <Alert tone="info">{t("refusalNote", { note: activity.decision_note })}</Alert>
+        ) : null}
+        {change.isError ? <Alert tone="error">{errorText(change.error, tErrors)}</Alert> : null}
+        {step === null && (activity.permissions.decide || activity.permissions.withdraw) ? (
           <div className="flex flex-wrap gap-2">
-            <Button type="submit" size="sm" disabled={!note.trim()} loading={change.isPending}>
-              {t("confirmRefuse")}
+            {activity.permissions.decide ? (
+              <>
+                <Button size="sm" onClick={() => change.mutate("validate")} loading={change.isPending}>
+                  {t("validate")}
+                </Button>
+                <Button size="sm" variant="secondary" onClick={() => setStep("refuse")}>
+                  {t("refuse")}
+                </Button>
+              </>
+            ) : null}
+            {activity.permissions.withdraw ? (
+              <Button size="sm" variant="ghost" onClick={() => setStep("delete")}>
+                {t("delete")}
+              </Button>
+            ) : null}
+          </div>
+        ) : null}
+        {step === "delete" ? (
+          <div className="flex flex-wrap items-center gap-2 rounded-md border border-racing/30 bg-racing-soft p-3">
+            <p className="text-sm text-ink">{t("deleteWarning")}</p>
+            <Button size="sm" onClick={() => change.mutate("delete")} loading={change.isPending}>
+              {t("yesDelete")}
             </Button>
             <Button size="sm" variant="ghost" onClick={() => setStep(null)}>
               {t("cancel")}
             </Button>
           </div>
-        </form>
-      ) : null}
+        ) : null}
+        {step === "refuse" ? (
+          <form
+            className={panelClass}
+            onSubmit={(event: FormEvent) => {
+              event.preventDefault();
+              change.mutate("refuse");
+            }}
+          >
+            <TextArea
+              label={t("refuseReason")}
+              rows={2}
+              value={note}
+              onChange={(event) => setNote(event.target.value)}
+            />
+            <div className="flex flex-wrap gap-2">
+              <Button type="submit" size="sm" disabled={!note.trim()} loading={change.isPending}>
+                {t("confirmRefuse")}
+              </Button>
+              <Button size="sm" variant="ghost" onClick={() => setStep(null)}>
+                {t("cancel")}
+              </Button>
+            </div>
+          </form>
+        ) : null}
+      </div>
     </li>
   );
 }
@@ -262,7 +268,6 @@ export function VolunteeringForm({ onDone }: { onDone: () => void }) {
   const queryClient = useQueryClient();
   const me = useMe();
   const members = useMembers();
-  const descriptionId = useId();
   const today = clubToday(new Date());
   const [title, setTitle] = useState("");
   const [kind, setKind] = useState<VolunteeringKind>("workshop");
@@ -325,26 +330,18 @@ export function VolunteeringForm({ onDone }: { onDone: () => void }) {
             onChange={(event) => setDate(event.target.value)}
           />
         </div>
-        <div className="space-y-1.5">
-          <label htmlFor={descriptionId} className="block text-xs font-semibold tracking-widest text-muted uppercase">
-            {t("descriptionLabel")}
-          </label>
-          <textarea
-            id={descriptionId}
-            rows={2}
-            value={description}
-            onChange={(event) => setDescription(event.target.value)}
-            className={textareaClass}
-          />
-        </div>
+        <TextArea
+          label={t("descriptionLabel")}
+          rows={2}
+          value={description}
+          onChange={(event) => setDescription(event.target.value)}
+        />
         <fieldset className="space-y-2">
-          <legend className="text-2xs font-semibold tracking-widest text-muted uppercase">
-            {t("participantsLabel")}
-          </legend>
+          <legend className="text-sm font-semibold text-ink">{t("participantsLabel")}</legend>
           <p className="text-xs text-muted">{t("participantsHint")}</p>
           <TextField label={t("searchMember")} value={search} onChange={(event) => setSearch(event.target.value)} />
           {shown.length > 0 ? (
-            <ul className="max-h-56 space-y-1 overflow-y-auto rounded-lg border border-line p-2">
+            <ul className="max-h-56 space-y-1 overflow-y-auto rounded-md border border-line p-2">
               {shown.map((member) => (
                 <li key={member.id}>
                   <label className="flex items-center gap-2 rounded px-2 py-1 text-sm text-ink hover:bg-canvas">

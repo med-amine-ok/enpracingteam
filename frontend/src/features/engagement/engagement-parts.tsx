@@ -10,10 +10,8 @@ import { PageTabs } from "@/components/ui/page-tabs";
 import type { GoalStatus, TrainingStatus, VolunteeringStatus } from "./api";
 import { useLeads } from "./queries";
 
-export const textareaClass =
-  "w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink shadow-xs focus:border-navy focus:ring-3 focus:ring-navy/10 focus:outline-none";
-
-export const panelClass = "space-y-3 rounded-lg border border-line bg-canvas p-3";
+/** A small form opened inside a row. */
+export const panelClass = "space-y-3 rounded-md border border-line bg-canvas p-3 sm:p-4";
 
 export function personName(person: { first_name: string; last_name: string } | null | undefined) {
   return person ? `${person.first_name} ${person.last_name}` : "—";
@@ -34,7 +32,7 @@ export function EngagementHeader({ current, children }: { current: TabKey; child
   const tShell = useTranslations("Shell");
   const leads = useLeads();
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       <PageHeader eyebrow={tShell("groups.team")} title={t("title")} description={t("intro")}>
         {children}
       </PageHeader>
@@ -90,7 +88,9 @@ export function ProgressBar({ value, label }: { value: number; label: string }) 
   return (
     <div className="flex items-center gap-3">
       <Bar value={value} label={label} className="h-2 min-w-24 flex-1" />
-      <span className="text-xs font-medium text-muted tabular-nums">{value} %</span>
+      <span className="font-display text-base leading-none font-bold text-navy tabular-nums" dir="ltr">
+        {value} %
+      </span>
     </div>
   );
 }

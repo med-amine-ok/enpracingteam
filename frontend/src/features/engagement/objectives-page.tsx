@@ -3,25 +3,21 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Plus, Target } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useId, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, LinesPlaceholder } from "@/components/ui/card";
+import { EmptyState } from "@/components/ui/empty-state";
+import { PageShell } from "@/components/ui/page-shell";
 import { SelectField } from "@/components/ui/select-field";
+import { TextArea } from "@/components/ui/text-area";
 import { TextField } from "@/components/ui/text-field";
 import { useMe } from "@/features/auth/use-me";
 import { Link } from "@/i18n/navigation";
 import { errorText } from "@/lib/error-text";
+import { cn } from "@/lib/utils";
 import { GOAL_STATUSES, changeGoal, createGoal, type Goal, type GoalStatus } from "./api";
-import {
-  EngagementHeader,
-  GoalStatusBadge,
-  ProgressBar,
-  panelClass,
-  personName,
-  textareaClass,
-  useDay,
-} from "./engagement-parts";
+import { EngagementHeader, GoalStatusBadge, ProgressBar, panelClass, personName, useDay } from "./engagement-parts";
 import { refreshEngagement, useFollowedMembers, useGoals, useLeads } from "./queries";
 
 /** The goals of the season: set by a member's department head, moved forward by the member, assessed by the head. */
@@ -36,10 +32,10 @@ export function ObjectivesPage() {
   const team = goals.data?.filter((goal) => goal.member.id !== me.data?.id) ?? [];
 
   return (
-    <div className="mx-auto max-w-5xl space-y-6">
+    <PageShell>
       <EngagementHeader current="objectives">
         {leads && !adding ? (
-          <Button size="sm" onClick={() => setAdding(true)}>
+          <Button onClick={() => setAdding(true)}>
             <Plus className="size-4" aria-hidden="true" />
             {t("setGoal")}
           </Button>
@@ -47,44 +43,56 @@ export function ObjectivesPage() {
       </EngagementHeader>
       {adding ? <GoalForm onDone={() => setAdding(false)} /> : null}
       {goals.isError ? <Alert tone="error">{errorText(goals.error, tErrors)}</Alert> : null}
-      <Card title={t("myGoalsTitle")} description={t("myGoalsIntro")}>
+      <Card flush title={t("myGoalsTitle")} description={t("myGoalsIntro")}>
         {!goals.data ? (
-          <LinesPlaceholder lines={2} />
+          <div className="p-4 sm:p-5">
+            <LinesPlaceholder lines={2} />
+          </div>
         ) : mine.length === 0 ? (
-          <p className="text-sm text-muted">{t("noGoals")}</p>
+          <EmptyState className="border-0" icon={<Target />} title={t("noGoals")} />
         ) : (
-          <ul className="space-y-3">
+          <ul className="divide-y divide-line">
             {mine.map((goal) => (
-              <GoalRow key={goal.id} goal={goal} />
+              <GoalRow key={goal.id} goal={goal} flush />
             ))}
           </ul>
         )}
       </Card>
       {leads ? (
-        <Card title={t("teamGoalsTitle")}>
+        <Card flush title={t("teamGoalsTitle")}>
           {!goals.data ? (
-            <LinesPlaceholder lines={2} />
+            <div className="p-4 sm:p-5">
+              <LinesPlaceholder lines={2} />
+            </div>
           ) : team.length === 0 ? (
-            <p className="text-sm text-muted">{t("noTeamGoals")}</p>
+            <EmptyState className="border-0" icon={<Target />} title={t("noTeamGoals")} />
           ) : (
-            <ul className="space-y-3">
+            <ul className="divide-y divide-line">
               {team.map((goal) => (
-                <GoalRow key={goal.id} goal={goal} showMember />
+                <GoalRow key={goal.id} goal={goal} showMember flush />
               ))}
             </ul>
           )}
         </Card>
       ) : null}
-    </div>
+    </PageShell>
   );
 }
 
-export function GoalRow({ goal, showMember = false }: { goal: Goal; showMember?: boolean }) {
+/** `flush`: a row of a list that runs from edge to edge; otherwise the goal has its own frame (the member's sheet). */
+export function GoalRow({
+  goal,
+  showMember = false,
+  flush = false,
+}: {
+  goal: Goal;
+  showMember?: boolean;
+  flush?: boolean;
+}) {
   const t = useTranslations("Engagement");
   const tErrors = useTranslations("Errors");
   const queryClient = useQueryClient();
   const day = useDay();
-  const noteId = useId();
   const [open, setOpen] = useState(false);
   const [progress, setProgress] = useState(String(goal.progress));
   const [status, setStatus] = useState<GoalStatus>(goal.status);
@@ -105,30 +113,34 @@ export function GoalRow({ goal, showMember = false }: { goal: Goal; showMember?:
   const valid = progress !== "" && Number(progress) >= 0 && Number(progress) <= 100;
 
   return (
-    <li className="space-y-2 rounded-lg border border-line p-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <Target className="size-4 text-racing" aria-hidden="true" />
-        <span dir="auto" className="font-medium text-ink">
-          {goal.title}
-        </span>
+    <li className={cn("space-y-2.5", flush ? "px-4 py-4 sm:px-5" : "rounded-md border border-line p-3 sm:p-4")}>
+      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1.5">
+        <div className="min-w-0 flex-1 basis-56 space-y-0.5">
+          <p dir="auto" className="font-semibold break-words text-navy rtl:text-right">
+            {goal.title}
+          </p>
+          {showMember ? (
+            <Link
+              href={`/members/${goal.member.id}`}
+              className="text-sm text-muted underline-offset-2 hover:text-racing hover:underline"
+            >
+              <bdi>{personName(goal.member)}</bdi>
+            </Link>
+          ) : null}
+        </div>
         <GoalStatusBadge status={goal.status} />
-        {showMember ? (
-          <Link href={`/members/${goal.member.id}`} className="text-sm text-muted hover:text-ink hover:underline">
-            {personName(goal.member)}
-          </Link>
-        ) : null}
       </div>
       <ProgressBar value={goal.progress} label={t("progressOf", { title: goal.title })} />
       {goal.description ? (
-        <p dir="auto" className="text-sm whitespace-pre-line text-ink">
+        <p dir="auto" className="text-sm break-words whitespace-pre-line text-ink rtl:text-right">
           {goal.description}
         </p>
       ) : null}
-      <dl className="grid gap-x-4 gap-y-1 text-xs text-muted sm:grid-cols-2">
+      <dl className="flex flex-wrap gap-x-6 gap-y-1 text-sm text-muted">
         {goal.measure ? (
           <div>
             <dt className="inline">{t("measure")} </dt>
-            <dd dir="auto" className="inline text-ink">
+            <dd dir="auto" className="inline font-medium text-ink">
               {goal.measure}
             </dd>
           </div>
@@ -136,16 +148,16 @@ export function GoalRow({ goal, showMember = false }: { goal: Goal; showMember?:
         {goal.due_date ? (
           <div>
             <dt className="inline">{t("dueDate")} </dt>
-            <dd className="inline text-ink">{day(goal.due_date)}</dd>
+            <dd className="inline font-medium text-ink">{day(goal.due_date)}</dd>
           </div>
         ) : null}
         <div>
           <dt className="inline">{t("setBy")} </dt>
-          <dd className="inline text-ink">{personName(goal.set_by)}</dd>
+          <dd className="inline font-medium text-ink">{personName(goal.set_by)}</dd>
         </div>
       </dl>
       {goal.member_note ? (
-        <p dir="auto" className="text-sm text-muted">
+        <p dir="auto" className="text-sm break-words text-muted rtl:text-right">
           {t("memberNote", { note: goal.member_note })}
         </p>
       ) : null}
@@ -190,18 +202,12 @@ export function GoalRow({ goal, showMember = false }: { goal: Goal; showMember?:
               </SelectField>
             ) : null}
           </div>
-          <div className="space-y-1.5">
-            <label htmlFor={noteId} className="block text-xs font-semibold tracking-widest text-muted uppercase">
-              {t(goal.permissions.assess ? "assessmentLabel" : "memberNoteLabel")}
-            </label>
-            <textarea
-              id={noteId}
-              rows={2}
-              value={note}
-              onChange={(event) => setNote(event.target.value)}
-              className={textareaClass}
-            />
-          </div>
+          <TextArea
+            label={t(goal.permissions.assess ? "assessmentLabel" : "memberNoteLabel")}
+            rows={2}
+            value={note}
+            onChange={(event) => setNote(event.target.value)}
+          />
           <div className="flex flex-wrap gap-2">
             <Button type="submit" size="sm" disabled={!valid} loading={save.isPending}>
               {t("save")}
@@ -222,7 +228,6 @@ export function GoalForm({ onDone }: { onDone: () => void }) {
   const tErrors = useTranslations("Errors");
   const queryClient = useQueryClient();
   const members = useFollowedMembers();
-  const descriptionId = useId();
   const [member, setMember] = useState("");
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
@@ -265,18 +270,12 @@ export function GoalForm({ onDone }: { onDone: () => void }) {
           ))}
         </SelectField>
         <TextField label={t("goalLabel")} value={title} onChange={(event) => setTitle(event.target.value)} />
-        <div className="space-y-1.5">
-          <label htmlFor={descriptionId} className="block text-xs font-semibold tracking-widest text-muted uppercase">
-            {t("descriptionLabel")}
-          </label>
-          <textarea
-            id={descriptionId}
-            rows={2}
-            value={description}
-            onChange={(event) => setDescription(event.target.value)}
-            className={textareaClass}
-          />
-        </div>
+        <TextArea
+          label={t("descriptionLabel")}
+          rows={2}
+          value={description}
+          onChange={(event) => setDescription(event.target.value)}
+        />
         <div className="grid gap-4 sm:grid-cols-2">
           <TextField label={t("measureLabel")} value={measure} onChange={(event) => setMeasure(event.target.value)} />
           <TextField
