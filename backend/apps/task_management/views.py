@@ -435,13 +435,6 @@ class WorkOrderViewSet(Base, mixins.ListModelMixin, mixins.RetrieveModelMixin):
         self.head_only(work_order)
         return self.done(work_orders.reject(request.user, work_order, request.data.get("note", "")))
 
-    @extend_schema(request=None, responses=s.WorkOrderDetailSerializer, summary="Draft → planning")
-    @action(detail=True, methods=["post"], url_path="to-planning")
-    def to_planning(self, request, pk=None):
-        work_order = self.get_object()
-        self.head_only(work_order)
-        return self.done(work_orders.to_planning(request.user, work_order))
-
     @extend_schema(request=None, responses=s.WorkOrderDetailSerializer,
                    summary="Activate: the credit plan must be valid (budget, dates, weights = 100 %)")
     @action(detail=True, methods=["post"])

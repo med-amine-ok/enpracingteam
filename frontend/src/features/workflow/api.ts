@@ -89,14 +89,7 @@ export type WorkOrderFilters = NonNullable<operations["work_work_orders_list"]["
 export type DeliverableFilters = NonNullable<operations["work_deliverables_list"]["parameters"]["query"]>;
 export type ActivityFilters = NonNullable<operations["work_activity_list"]["parameters"]["query"]>;
 
-export const WORK_ORDER_STATUSES: WorkOrderStatus[] = [
-  "draft",
-  "planning",
-  "active",
-  "in_progress",
-  "completed",
-  "cancelled",
-];
+export const WORK_ORDER_STATUSES: WorkOrderStatus[] = ["draft", "active", "in_progress", "completed", "cancelled"];
 export const DELIVERABLE_STATUSES: DeliverableStatus[] = [
   "draft",
   "ready",
@@ -195,8 +188,7 @@ export async function updateWorkOrder(workOrder: number, body: WorkOrderChange) 
   return dataOf(await call(() => api.PATCH("/api/work/work-orders/{id}/", { ...id(workOrder), body })));
 }
 
-export type WorkOrderAction =
-  "submit-proposal" | "approve" | "reject" | "to-planning" | "activate" | "complete" | "cancel";
+export type WorkOrderAction = "submit-proposal" | "approve" | "reject" | "activate" | "complete" | "cancel";
 
 /** approve/reject take a `note`; complete/cancel take a `reason`. */
 export async function workOrderAction(workOrder: number, action: WorkOrderAction, text = "") {
@@ -211,8 +203,6 @@ export async function workOrderAction(workOrder: number, action: WorkOrderAction
       return dataOf(
         await call(() => api.POST("/api/work/work-orders/{id}/reject/", { ...id(workOrder), body: { note: text } })),
       );
-    case "to-planning":
-      return dataOf(await call(() => api.POST("/api/work/work-orders/{id}/to-planning/", id(workOrder))));
     case "activate":
       return dataOf(await call(() => api.POST("/api/work/work-orders/{id}/activate/", id(workOrder))));
     case "complete":

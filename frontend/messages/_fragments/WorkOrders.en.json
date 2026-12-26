@@ -76,7 +76,6 @@
   "rejectConfirmTitle": "Reject the proposal?",
   "rejectConfirmText": "Its author will see this note, and can correct the proposal and send it again.",
   "rejectConfirm": "Reject",
-  "toPlanning": "Move to planning",
   "activate": "Activate",
   "activateFailed": "The Work Order cannot be activated yet:",
   "cancelWorkOrder": "Cancel the Work Order",

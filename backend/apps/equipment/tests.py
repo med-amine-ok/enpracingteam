@@ -300,6 +300,19 @@ class LoanTests(WorkshopTestCase):
         t.caliper.refresh_from_db()
         self.assertEqual(t.caliper.status, EquipmentStatus.MAINTENANCE)
 
+    def test_a_managers_own_loan_is_told_to_somebody_who_may_approve_it(self):
+        t = self.t
+        self.borrow(t.workshop, t.caliper)
+        self.assertEqual(notified(Kind.LOAN_REQUESTED), ["Coordinator", "Opshead"])
+        # The only manager left: the club admins hear of it, and one approves it.
+        Membership.objects.filter(member__in=(t.ops_head, t.coordinator)).update(end_date=timezone.localdate())
+        Notification.objects.all().delete()
+        loan = self.borrow(t.workshop, t.drill)
+        self.assertEqual(notified(Kind.LOAN_REQUESTED), ["Admin"])
+        url = f"/api/equipment-loans/{loan['id']}/approve/"
+        self.assertEqual(self.send(t.workshop, "post", url).status_code, 403)
+        self.assertEqual(self.ok(t.admin, "post", url)["status"], LoanStatus.OUT)
+
     def test_a_refusal_says_why(self):
         t = self.t
         loan = self.borrow(t.engineer, t.caliper)

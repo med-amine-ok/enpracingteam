@@ -5566,23 +5566,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/work/work-orders/{id}/to-planning/": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Draft → planning */
-        post: operations["work_work_orders_to_planning_create"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/work/work-orders/{id}/weights/": {
         parameters: {
             query?: never;
@@ -13386,6 +13369,16 @@ export interface components {
             readonly plan_problems: string[];
             readonly rubric: components["schemas"]["RubricOut"] | null;
         };
+        /**
+         * @description * `draft` - Draft
+         *     * `active` - Active
+         *     * `in_progress` - In progress
+         *     * `completed` - Completed
+         *     * `cancelled` - Cancelled
+         *     * `planning` - Planning
+         * @enum {string}
+         */
+        WorkOrderHistoryStatusEnum: "draft" | "active" | "in_progress" | "completed" | "cancelled" | "planning";
         WorkOrderRights: {
             edit: boolean;
             /** @description Approve or reject the proposal (Heads, not its author). */
@@ -13400,18 +13393,17 @@ export interface components {
         };
         /**
          * @description * `draft` - Draft
-         *     * `planning` - Planning
          *     * `active` - Active
          *     * `in_progress` - In progress
          *     * `completed` - Completed
          *     * `cancelled` - Cancelled
          * @enum {string}
          */
-        WorkOrderStatusEnum: "draft" | "planning" | "active" | "in_progress" | "completed" | "cancelled";
+        WorkOrderStatusEnum: "draft" | "active" | "in_progress" | "completed" | "cancelled";
         WorkOrderStatusHistory: {
             readonly id: number;
-            from_status?: components["schemas"]["WorkOrderStatusEnum"] | components["schemas"]["BlankEnum"];
-            to_status: components["schemas"]["WorkOrderStatusEnum"];
+            from_status?: components["schemas"]["WorkOrderHistoryStatusEnum"] | components["schemas"]["BlankEnum"];
+            to_status: components["schemas"]["WorkOrderHistoryStatusEnum"];
             readonly changed_by: components["schemas"]["MemberSummary"] | null;
             reason?: string;
             /** Format: date-time */
@@ -23462,28 +23454,6 @@ export interface operations {
         };
     };
     work_work_orders_submit_proposal_create: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description A unique integer value identifying this work order. */
-                id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["WorkOrderDetail"];
-                };
-            };
-        };
-    };
-    work_work_orders_to_planning_create: {
         parameters: {
             query?: never;
             header?: never;

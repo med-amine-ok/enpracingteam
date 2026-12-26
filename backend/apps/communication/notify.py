@@ -296,8 +296,10 @@ def loan_data(loan):
 def loan_requested(loan, actor):
     from apps.equipment.access import managers  # the equipment app builds on this one
 
+    # Never a manager for their own loan, which they may not approve: another one, else the club admins.
+    people = [manager for manager in managers() if manager.pk != loan.borrower_id]
     notify(
-        Kind.LOAN_REQUESTED, managers() or club_admins(), target=("equipment", loan.equipment_id), actor=actor,
+        Kind.LOAN_REQUESTED, people or club_admins(), target=("equipment", loan.equipment_id), actor=actor,
         data={**loan_data(loan), "excerpt": excerpt(loan.reason)},
     )
 

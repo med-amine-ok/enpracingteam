@@ -26,9 +26,6 @@ import {
   useWorkMutation,
 } from "./shared";
 
-/** Work Order statuses in which an official change no longer needs a reason. */
-const PLANNING = new Set(["draft", "planning"]);
-
 /** The workflow actions the backend allows this viewer (rights), each confirmed when consequential. */
 export function DeliverableActions({ deliverable, onEdit }: { deliverable: DeliverableDetail; onEdit: () => void }) {
   const t = useTranslations("Deliverables");
@@ -136,7 +133,8 @@ export function EditDetails({ deliverable, onClose }: { deliverable: Deliverable
   const [weight, setWeight] = useState(deliverable.weight != null ? decimal(deliverable.weight) : "");
   const [reason, setReason] = useState("");
   const official = !deliverable.proposal_status || deliverable.proposal_status === "approved";
-  const needsReason = official && !PLANNING.has(deliverable.work_order.status ?? "draft");
+  // Once its Work Order is active, an official change needs a reason.
+  const needsReason = official && (deliverable.work_order.status ?? "draft") !== "draft";
   const valid = !!title.trim() && (!needsReason || !!reason.trim());
   const save = useWorkMutation(() => {
     const body: DeliverableChange = {

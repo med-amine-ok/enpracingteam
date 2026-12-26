@@ -85,11 +85,12 @@ def freeze(deliverable, submission):
 
 
 def check_reviewer(access, deliverable):
-    """A Head of the department (or above it) who did not contribute to the Deliverable (§4.4, §12.4)."""
-    if not access.heads(deliverable.work_order.department_id):
-        raise PermissionDenied("Only a Head of this department reviews its Deliverables.")
+    """A Head of the department (or above it) or a manager of the project, who did not contribute to the
+    Deliverable (§4.4, §12.4)."""
+    if not access.reviews(deliverable.work_order):
+        raise PermissionDenied("Only a Head of this department or the project manager reviews its Deliverables.")
     if Assignment.objects.filter(deliverable=deliverable, member=access.user, is_contributor=True).exists():
-        raise PermissionDenied("You contributed to this Deliverable: another Head must review it.")
+        raise PermissionDenied("You contributed to this Deliverable: somebody else must review it.")
 
 
 @transaction.atomic

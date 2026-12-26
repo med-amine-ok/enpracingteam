@@ -5,7 +5,9 @@ from django.db import models
 from django.db.models import Q
 from django.utils.translation import gettext_lazy as _
 
-from .choices import NOT_OFFICIAL, Priority, ProposalStatus, UNLOCKED_WO_STATUSES, WorkOrderStatus
+from .choices import (
+    NOT_OFFICIAL, Priority, ProposalStatus, UNLOCKED_WO_STATUSES, WO_HISTORY_CHOICES, WorkOrderStatus,
+)
 
 MEMBER = settings.AUTH_USER_MODEL
 
@@ -175,8 +177,8 @@ class SmallJob(models.Model):
 
 class WorkOrderStatusHistory(models.Model):
     work_order = models.ForeignKey(WorkOrder, on_delete=models.CASCADE, related_name="status_history")
-    from_status = models.CharField(max_length=20, choices=WorkOrderStatus.choices, blank=True)
-    to_status = models.CharField(max_length=20, choices=WorkOrderStatus.choices)
+    from_status = models.CharField(max_length=20, choices=WO_HISTORY_CHOICES, blank=True)
+    to_status = models.CharField(max_length=20, choices=WO_HISTORY_CHOICES)
     changed_by = models.ForeignKey(MEMBER, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
     reason = models.TextField(blank=True)
     changed_at = models.DateTimeField(auto_now_add=True)

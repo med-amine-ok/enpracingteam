@@ -43,12 +43,21 @@ def deciders(department, *excluded):
     return [member for member in club_admins() if member.pk not in out]
 
 
+def project_manager_of(work_order):
+    """The manager of its project, else of the Program this Part belongs to."""
+    project = work_order.project
+    if project is None:
+        return None
+    return project.project_manager or (project.parent_project and project.parent_project.project_manager)
+
+
 def reviewers(deliverable, actor):
-    """Who may review it: a contributor never does (§4.4)."""
+    """Who may review it, the project manager too: a contributor never does (§4.4)."""
     contributors = Member.objects.filter(
         pk__in=Assignment.objects.filter(deliverable=deliverable, is_contributor=True).values("member_id")
     )
-    return deciders(deliverable.work_order.department, actor, *contributors)
+    heads = deciders(deliverable.work_order.department, actor, *contributors)
+    return [*heads, *without([project_manager_of(deliverable.work_order)], contributors)]
 
 
 def assignees(deliverable):

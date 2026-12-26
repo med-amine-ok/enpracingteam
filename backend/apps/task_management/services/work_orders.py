@@ -287,15 +287,6 @@ def credit_plan_problems(work_order, deliverables):
     return problems
 
 
-@transaction.atomic
-def to_planning(actor, work_order):
-    work_order = WorkOrder.objects.select_for_update().get(pk=work_order.pk)
-    if work_order.status != WorkOrderStatus.DRAFT or not work_order.is_official:
-        refuse("Only an official draft goes to planning.")
-    set_status(work_order, WorkOrderStatus.PLANNING, actor)
-    return work_order
-
-
 def refresh_snapshot(work_order, actor):
     """Records the credit plan in force (activation, or an audited change of an active plan)."""
     for deliverable in work_order.deliverables.all():
@@ -313,14 +304,14 @@ def refresh_snapshot(work_order, actor):
 
 @transaction.atomic
 def activate(actor, work_order, *, told=()):
-    """Planning → active once the credit plan is valid; the budget and the weights freeze (§7.2). Its complete
+    """Draft → active once the credit plan is valid; the budget and the weights freeze (§7.2). Its complete
     Deliverables become ready, so that their members can start; one with something missing stays a draft.
     `told`: those who hear of it another way (assigned in the same step)."""
     from . import deliverables as deliverable_service
 
     work_order = WorkOrder.objects.select_for_update().get(pk=work_order.pk)
-    if work_order.status not in (WorkOrderStatus.DRAFT, WorkOrderStatus.PLANNING) or not work_order.is_official:
-        refuse("Only an official Work Order in draft or planning is activated.")
+    if work_order.status != WorkOrderStatus.DRAFT or not work_order.is_official:
+        refuse("Only an official Work Order in draft is activated.")
     active = active_deliverables(work_order)
     problems = credit_plan_problems(work_order, active)
     if problems:
@@ -363,7 +354,7 @@ def follow_deliverables(work_order, actor=None, *, told=()):
     """In progress once a Deliverable starts; completed once every active Deliverable is validated (§17.2,
     plan decision: validated or cancelled, at least one validated). `told`: those who hear of the validation."""
     work_order.refresh_from_db()
-    if work_order.status in (WorkOrderStatus.CANCELLED, WorkOrderStatus.DRAFT, WorkOrderStatus.PLANNING):
+    if work_order.status in (WorkOrderStatus.CANCELLED, WorkOrderStatus.DRAFT):
         return
     active = [deliverable for deliverable in work_order.deliverables.all() if deliverable.is_active]
     if active and all(deliverable.status == DeliverableStatus.VALIDATED for deliverable in active):

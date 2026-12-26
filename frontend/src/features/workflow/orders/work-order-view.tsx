@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Ban, CheckCircle2, Pencil, Play, Send, Workflow as WorkflowIcon } from "lucide-react";
+import { Ban, CheckCircle2, Pencil, Play, Send } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useParams } from "next/navigation";
 import { useState } from "react";
@@ -229,9 +229,9 @@ export function ProposalBanner({ order }: { order: WorkOrderDetail }) {
   );
 }
 
-type LifecycleAction = "to-planning" | "activate" | "complete" | "cancel";
+type LifecycleAction = "activate" | "complete" | "cancel";
 
-/** The lifecycle actions the viewer may take (rights from the API): planning, activation, completion, cancellation. */
+/** The lifecycle actions the viewer may take (rights from the API): activation, completion, cancellation. */
 function WorkOrderActions({ order, onEdit }: { order: WorkOrderDetail; onEdit?: () => void }) {
   const t = useTranslations("WorkOrders");
   const tErrors = useTranslations("Errors");
@@ -248,8 +248,7 @@ function WorkOrderActions({ order, onEdit }: { order: WorkOrderDetail; onEdit?: 
     },
   });
   const pending = (action: LifecycleAction) => act.isPending && act.variables === action;
-  const canPlan = order.rights.activate && order.status === "draft";
-  if (!onEdit && !canPlan && !order.rights.activate && !order.rights.complete && !order.rights.cancel) {
+  if (!onEdit && !order.rights.activate && !order.rights.complete && !order.rights.cancel) {
     return null;
   }
   return (
@@ -259,18 +258,6 @@ function WorkOrderActions({ order, onEdit }: { order: WorkOrderDetail; onEdit?: 
           <Button size="sm" variant="secondary" onClick={onEdit}>
             <Pencil className="size-4" aria-hidden="true" />
             {t("edit")}
-          </Button>
-        ) : null}
-        {canPlan ? (
-          <Button
-            size="sm"
-            variant="secondary"
-            onClick={() => act.mutate("to-planning")}
-            loading={pending("to-planning")}
-            disabled={act.isPending}
-          >
-            <WorkflowIcon className="size-4" aria-hidden="true" />
-            {t("toPlanning")}
           </Button>
         ) : null}
         {order.rights.activate ? (

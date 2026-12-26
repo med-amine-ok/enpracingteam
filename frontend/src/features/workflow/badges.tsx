@@ -17,7 +17,6 @@ import type {
 
 const WORK_ORDER_TONES: Record<WorkOrderStatus, BadgeTone> = {
   draft: "neutral",
-  planning: "info",
   active: "success",
   in_progress: "info",
   completed: "strong",

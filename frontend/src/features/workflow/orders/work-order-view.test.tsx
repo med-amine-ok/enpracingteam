@@ -72,7 +72,7 @@ describe("ProposalBanner", () => {
 });
 
 describe("WeightEditor", () => {
-  const planning = (status: "planning" | "active") =>
+  const order = (status: "draft" | "active") =>
     workOrderDetail(7, "Batterie HV", {
       status,
       budget_tier: 4,
@@ -99,7 +99,7 @@ describe("WeightEditor", () => {
 
   it("totals live, computes the points, shows the backend's problems and saves", async () => {
     const user = userEvent.setup();
-    renderWithProviders(<WeightEditor order={planning("planning")} />);
+    renderWithProviders(<WeightEditor order={order("draft")} />);
     expect(screen.getByText("The Deliverable weights total 70 %, not 100 %.")).toBeInTheDocument();
     expect(screen.getByTestId("weights-total")).toHaveTextContent("70 %");
     expect(screen.getByText(/devra atteindre 100 %/)).toBeInTheDocument();
@@ -122,7 +122,7 @@ describe("WeightEditor", () => {
 
   it("asks for a reason once the Work Order is active", async () => {
     const user = userEvent.setup();
-    renderWithProviders(<WeightEditor order={planning("active")} />);
+    renderWithProviders(<WeightEditor order={order("active")} />);
     const second = screen.getByLabelText("Poids de « Essais »");
     await user.clear(second);
     await user.type(second, "60");
@@ -135,7 +135,7 @@ describe("WeightEditor", () => {
 });
 
 describe("WorkOrderActivity status history", () => {
-  it("displays Work Order status transitions alongside the activity log", async () => {
+  it("displays Work Order status transitions, those of the former Planning step too, alongside the activity log", async () => {
     vi.mocked(fetchWorkOrderActivity).mockResolvedValue([]);
     vi.mocked(fetchWorkOrderHistory).mockResolvedValue([
       {
@@ -149,6 +149,7 @@ describe("WorkOrderActivity status history", () => {
     ]);
     renderWithProviders(<WorkOrderActivity order={workOrderDetail(7, "Batterie HV")} />);
     expect(await screen.findByText("Plan approved")).toBeInTheDocument();
+    expect(screen.getByText(/Planification/)).toBeInTheDocument();
     expect(screen.getByText(/Lina Demo/)).toBeInTheDocument();
   });
 });

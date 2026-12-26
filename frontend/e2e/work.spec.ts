@@ -121,4 +121,41 @@ test.describe("Work management operational workflow (/work)", () => {
     await comment.getByRole("button", { name: "Confirmer la suppression" }).click();
     await expect(comment).toHaveCount(0);
   });
+
+  test("the project manager, who heads no department, validates the work of their project without a quality mark", async ({
+    browser,
+  }) => {
+    const omar = await (await browser.newContext({ storageState: sessionFile("omar") })).newPage();
+    const rayan = await (await browser.newContext({ storageState: sessionFile("rayan") })).newPage();
+    const lina = await (await browser.newContext({ storageState: sessionFile("lina") })).newPage(); // manages EV 2027
+    const title = "Passe-câble (E2E revue)";
+
+    await omar.goto("/fr/work/orders/small-job");
+    await omar.getByLabel("Titre").fill(title);
+    await omar.getByLabel("Projet").selectOption({ label: "[DEMO] EV 2027" });
+    await omar.getByLabel("Département").selectOption({ label: "Electronics" });
+    await omar.getByLabel("Personne").selectOption({ label: DEMO.rayan.name });
+    await omar.getByLabel("Date de début").fill("2030-01-07");
+    await omar.getByLabel("Échéance").fill("2030-01-20");
+    await omar.getByLabel("C’est terminé quand…").fill("Le câble passe");
+    await omar.getByRole("button", { name: "Créer et démarrer" }).click();
+    await expect(omar.getByRole("heading", { level: 1, name: title })).toBeVisible();
+
+    await rayan.goto("/fr/notifications");
+    await rayan.getByRole("link").filter({ hasText: title }).click();
+    await rayan.getByRole("button", { name: "Démarrer", exact: true }).click();
+    await rayan.getByLabel("Lien", { exact: true }).fill("https://drive.example.invalid/photo");
+    await rayan.getByLabel("Le travail répond aux critères d’acceptation").check();
+    await rayan.getByRole("button", { name: "Soumettre", exact: true }).click();
+    await expect(rayan.getByText(/en attente de la revue d’un responsable ou du chef de projet/)).toBeVisible();
+
+    await lina.goto("/fr/notifications");
+    await lina.getByRole("link").filter({ hasText: title }).click();
+    await expect(lina.getByRole("heading", { name: "Revue", exact: true })).toBeVisible();
+    await expect(lina.getByLabel(/Note de qualité/)).toHaveCount(0);
+    await lina.getByRole("button", { name: "Valider", exact: true }).last().click();
+    await lina.getByRole("alertdialog").getByRole("button", { name: "Valider", exact: true }).click();
+    await expect(lina.getByText("Validé", { exact: true }).first()).toBeVisible();
+    await expect(lina.getByRole("heading", { name: "Revue", exact: true })).toHaveCount(0);
+  });
 });

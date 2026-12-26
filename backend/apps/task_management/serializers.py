@@ -272,7 +272,7 @@ def work_order_rights(access, work_order):
         "decide": head and pending and not mine,
         "submit_proposal": mine and sendable,
         "plan": head and open_ and work_order.is_official,
-        "activate": head and work_order.is_official and work_order.status in (WorkOrderStatus.DRAFT, WorkOrderStatus.PLANNING),
+        "activate": head and work_order.is_official and work_order.status == WorkOrderStatus.DRAFT,
         "complete": can_complete,
         "cancel": head and open_ and work_order.is_official,
         "propose_deliverable": open_ and work_order.is_official,
@@ -655,7 +655,7 @@ def deliverable_rights(access, deliverable):
         "manage_milestones": (head or assigned) and open_ and official,
         "cancel_milestones": head,
         "submit": assigned and status in (DeliverableStatus.IN_PROGRESS, DeliverableStatus.REVISION_REQUESTED),
-        "review": head and not contributor and status == DeliverableStatus.SUBMITTED,
+        "review": status == DeliverableStatus.SUBMITTED and not contributor and access.reviews(work_order),
         "cancel": head and official and status in (
             DeliverableStatus.DRAFT, DeliverableStatus.READY, DeliverableStatus.IN_PROGRESS,
             DeliverableStatus.REVISION_REQUESTED,

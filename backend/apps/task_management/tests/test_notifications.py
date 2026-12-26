@@ -128,7 +128,9 @@ class WorkEventTests(Told, APITestCase):
         url = f"deliverables/{item.pk}/progress/"
         # The submission that follows says it.
         self.assertEqual(self.told(lambda: self.call(self.t.engineer, "post", url, {"progress": 100}, 200)), ([], []))
-        self.assertEqual(self.told(lambda: self.submit(item)), ([("lead", "deliverable_submitted")], ["lead"]))
+        # The Head and the project manager may both review it.
+        self.assertEqual(self.told(lambda: self.submit(item)), (
+            [("lead", "deliverable_submitted"), ("manager", "deliverable_submitted")], ["lead", "manager"]))
         told = self.told(lambda: self.review(decision="revision_requested", severity="minor",
                                              issues_summary="L'axe touche les points d'ancrage"))
         self.assertEqual(told, ([("engineer", "deliverable_revision_requested")], ["engineer"]))
@@ -145,10 +147,11 @@ class WorkEventTests(Told, APITestCase):
     def test_a_submission_always_reaches_somebody_who_may_review_it(self):
         t = self.t
         item = self.running_job()
-        Assignment.objects.create(deliverable=item, member=t.lead)  # contributes: may not review
+        for member in (t.lead, t.manager):
+            Assignment.objects.create(deliverable=item, member=member)  # contributes: may not review
         app, emails = self.told(lambda: self.submit(item))
         self.assertTrue(app)
-        self.assertNotIn("lead", [name for name, _event in app])
+        self.assertFalse({"lead", "manager"} & {name for name, _event in app})
         self.assertEqual(len(emails), len(app))
 
     def test_cancelling_a_work_order_tells_each_person_once(self):

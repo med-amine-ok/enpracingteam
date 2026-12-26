@@ -19,6 +19,7 @@ from django.db.models import Q
 from rest_framework.exceptions import NotFound, PermissionDenied
 
 from apps.members.authorization import AccessContext, access_context_for
+from apps.projects.permissions import is_project_manager_of
 
 from .models import Assignment
 
@@ -55,6 +56,11 @@ class Access:
     def require_head(self, department_id, message=None):
         if not self.heads(department_id):
             raise PermissionDenied(message or "Only the Head of this department may do this.")
+
+    def reviews(self, work_order):
+        """Heads of its department, and the managers of its project. Whoever contributed to a Deliverable is
+        excluded apart (`check_reviewer`), and reviewing opens no access to the quality marks."""
+        return self.heads(work_order.department_id) or is_project_manager_of(self.user, work_order.project)
 
     # --- Assigned members ---
 

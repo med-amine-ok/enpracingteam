@@ -140,6 +140,7 @@ SPECTACULAR_SETTINGS = {
         "RoleScopeLevelEnum": "apps.members.models.RoleScopeLevel",
         # The work module (documentation/documentation_Tasks).
         "WorkOrderStatusEnum": "apps.task_management.models.WorkOrderStatus",
+        "WorkOrderHistoryStatusEnum": "apps.task_management.models.choices.WO_HISTORY_CHOICES",
         "DeliverableStatusEnum": "apps.task_management.models.DeliverableStatus",
         "WorkProposalStatusEnum": "apps.task_management.models.ProposalStatus",
         "DependencyStateEnum": "apps.task_management.models.DependencyState",

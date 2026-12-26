@@ -7,7 +7,9 @@ from decimal import Decimal
 from django.utils import timezone
 from rest_framework.test import APITestCase
 
-from ..models import ActivityLog, Blocker, Deliverable, DependencyLink, FirstCompleteSubmissionSnapshot, WorkOrder
+from ..models import (
+    ActivityLog, Assignment, Blocker, Deliverable, DependencyLink, FirstCompleteSubmissionSnapshot, WorkOrder,
+)
 from ..services.blockers import declared_late
 from ..services.common import club_day
 from .fixtures import build
@@ -171,8 +173,52 @@ class DeliverableTests(Api, APITestCase):
         detail = self.call(self.t.lead, "post", self.url + "submit/", {"evidence": EVIDENCE}, 201).json()
         submission = detail["submissions"][0]["id"]
         response = self.call(self.t.lead, "post", f"submissions/{submission}/review/", {"decision": "validated"}, 403)
-        self.assertIn("another Head", str(response.json()))
+        self.assertIn("somebody else", str(response.json()))
         self.call(self.t.admin, "post", f"submissions/{submission}/review/", {"decision": "validated"}, 201)
+
+    def submitted(self, project, *extra):
+        """The Deliverable, in `project`, with `extra` people who worked on it, submitted by `engineer`."""
+        t = self.t
+        WorkOrder.objects.filter(pk=self.wo["id"]).update(project=project)
+        for member in extra:
+            self.call(t.lead, "post", self.url + "assign/", {"member": member.pk}, 200)
+        self.call(t.engineer, "post", self.url + "start/", None, 200)
+        detail = self.call(t.engineer, "post", self.url + "submit/", {"evidence": EVIDENCE}, 201).json()
+        return f"submissions/{detail['submissions'][-1]['id']}/review/"
+
+    def test_the_project_manager_reviews_the_work_of_their_project_without_its_quality(self):
+        t = self.t
+        url = self.submitted(t.ev)
+        self.call(t.teammate, "post", url, {"decision": "validated"}, 403)  # in the team, not its manager
+        rights = self.call(t.manager, "get", self.url, None, 200).json()["rights"]
+        self.assertTrue(rights["review"])
+        self.assertNotIn("enter_quality", rights)
+        self.assertFalse(any(rights[name] for name in ("edit", "assign", "cancel", "reopen", "decide_relief")))
+        self.call(t.manager, "post", url, {"decision": "validated", "raw_quality": "4"}, 403)
+        self.assertEqual(Deliverable.objects.get(pk=self.item["id"]).status, "submitted")
+        self.call(t.manager, "post", url, {"decision": "validated"}, 201)
+        self.assertEqual(Deliverable.objects.get(pk=self.item["id"]).status, "validated")
+        self.client.force_authenticate(t.manager)
+        self.assertEqual(self.client.get("/api/scoring/quality-inputs/").status_code, 404)
+
+    def test_the_manager_of_a_program_reviews_the_work_of_its_parts(self):
+        t = self.t
+        t.ic.parent_project, t.ic.hierarchy_role = t.ev, "part"
+        t.ic.save()
+        self.call(t.manager, "post", self.submitted(t.ic), {"decision": "validated"}, 201)
+
+    def test_the_manager_of_another_project_does_not_review(self):
+        url = self.submitted(self.t.ic)
+        self.assertFalse(self.call(self.t.manager, "get", self.url, None, 200).json()["rights"]["review"])
+        self.call(self.t.manager, "post", url, {"decision": "validated"}, 403)
+
+    def test_a_project_manager_who_worked_on_it_does_not_review_even_once_unassigned(self):
+        t = self.t
+        url = self.submitted(t.ev, t.manager)
+        self.assertFalse(self.call(t.manager, "get", self.url, None, 200).json()["rights"]["review"])
+        self.call(t.manager, "post", url, {"decision": "validated"}, 403)
+        Assignment.objects.filter(member=t.manager).update(is_active=False)
+        self.call(t.manager, "post", url, {"decision": "validated"}, 403)
 
     def test_a_milestone_used_by_a_dependency_is_kept(self):
         other_wo, (dependent,) = self.active_plan()

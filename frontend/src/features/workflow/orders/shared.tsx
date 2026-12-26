@@ -13,11 +13,9 @@ export const textareaClass =
 
 const labelClass = "block text-xs font-semibold tracking-widest text-muted uppercase";
 
-/** The lifecycle statuses in which budget and weights may still change without a reason (spec §7.2). */
-const UNLOCKED: WorkOrderStatus[] = ["draft", "planning"];
-
+/** Once it is no longer a draft, a change of its budget or weights needs a reason (spec §7.2). */
 export function isLocked(status: WorkOrderStatus | undefined) {
-  return !!status && !UNLOCKED.includes(status);
+  return !!status && status !== "draft";
 }
 
 /** The proposal look (guide §11.2): never shown like official work. */
