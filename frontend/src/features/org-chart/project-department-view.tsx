@@ -1,22 +1,11 @@
 "use client";
 
-import {
-  Building2,
-  ChevronDown,
-  ChevronRight,
-  ChevronsUpDown,
-  Compass,
-  Crown,
-  ExternalLink,
-  Flame,
-  Layers,
-  Shield,
-  Zap,
-} from "lucide-react";
+import { ChevronDown, ChevronsUpDown, Compass, ExternalLink, Flame, Zap } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Fragment, useState } from "react";
 import { Avatar } from "@/components/ui/avatar";
-import { Badge, type BadgeTone } from "@/components/ui/badge";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Card, LinesPlaceholder } from "@/components/ui/card";
 import { LoadError } from "@/components/ui/load-error";
 import type {
@@ -30,24 +19,11 @@ import type {
 } from "@/features/members/api";
 import { useOrgUnitProjectStructure } from "@/features/members/use-members";
 import type { ProjectHealth, ProjectHierarchyRole, ProjectType, SubsystemStatus } from "@/features/work/api";
+import { ProjectHealthBadge, SubsystemStatusBadge } from "@/features/work/badges";
 import { Link } from "@/i18n/navigation";
 import { cn } from "@/lib/utils";
 
-const HEALTH_TONES: Record<ProjectHealth, BadgeTone> = {
-  planning: "neutral",
-  on_track: "success",
-  at_risk: "warning",
-  on_hold: "warning",
-  completed: "strong",
-};
-
-const SUBSYSTEM_STATUS_TONES: Record<SubsystemStatus, BadgeTone> = {
-  planned: "neutral",
-  active: "success",
-  blocked: "danger",
-  complete: "strong",
-};
-
+const VALID_HEALTHS = new Set<ProjectHealth>(["planning", "on_track", "at_risk", "on_hold", "completed"]);
 const VALID_PROJECT_TYPES = new Set<ProjectType>(["club", "technical"]);
 const VALID_HIERARCHY_ROLES = new Set<ProjectHierarchyRole>(["program", "part"]);
 
@@ -60,7 +36,7 @@ function isHierarchyRole(value: string): value is ProjectHierarchyRole {
 }
 
 function isProjectHealth(value: string): value is ProjectHealth {
-  return value in HEALTH_TONES;
+  return VALID_HEALTHS.has(value as ProjectHealth);
 }
 
 function normalizeSubsystemStatus(value: string): SubsystemStatus | null {
@@ -83,27 +59,15 @@ function countSubsystems(departments: OrgStructureDepartment[]): number {
   );
 }
 
-function projectVisualMeta(project: OrgStructureProject) {
-  const code = (project.code ?? "").toLowerCase();
-  if (code.startsWith("ev-") || code === "ev") {
-    return {
-      icon: Zap,
-      accent: "bg-emerald-600",
-      pill: "bg-emerald-50 text-emerald-800 border-emerald-200",
-    };
+const PROJECT_ICONS = { ev: Zap, ic: Flame, other: Compass };
+
+/** Electric, combustion or another project, from its code. */
+function projectKind(code: string | null | undefined): keyof typeof PROJECT_ICONS {
+  const key = (code ?? "").toLowerCase();
+  if (key.startsWith("ev-") || key === "ev") {
+    return "ev";
   }
-  if (code.startsWith("ic-") || code === "ic") {
-    return {
-      icon: Flame,
-      accent: "bg-racing",
-      pill: "bg-red-50 text-racing border-red-200",
-    };
-  }
-  return {
-    icon: Compass,
-    accent: "bg-navy",
-    pill: "bg-slate-100 text-navy border-slate-200",
-  };
+  return key.startsWith("ic-") || key === "ic" ? "ic" : "other";
 }
 
 /**
@@ -188,15 +152,12 @@ function ProjectStructureContent({
       {data.department_heads.length > 0 ? (
         <section
           aria-label={t("projectView.departmentLead")}
-          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-surface px-4 py-2.5 shadow-xs"
+          className="flex flex-wrap items-center gap-x-6 gap-y-3 rounded-lg border border-line bg-surface px-4 py-3 shadow-card sm:px-5"
         >
-          <div className="flex items-center gap-2 text-2xs font-bold tracking-[0.16em] text-muted uppercase">
-            <Building2 className="size-3.5 text-racing" aria-hidden="true" />
-            <span>{t("projectView.departmentLead")}</span>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
+          <span className="text-sm font-semibold text-muted">{t("projectView.departmentLead")}</span>
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
             {data.department_heads.map((head) => (
-              <PersonPill key={head.id} person={head} emphasize />
+              <PersonLink key={head.id} person={head} />
             ))}
           </div>
         </section>
@@ -257,47 +218,39 @@ function ProgramBlock({
   const allOpen = program.parts.length > 0 && program.parts.every((part) => openIds.has(part.id));
 
   return (
-    <section aria-label={program.name} className="overflow-hidden rounded-xl border border-line bg-surface shadow-card">
-      {/* Compact single-row program header */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line bg-navy/[0.03] px-4 py-3 sm:px-5">
-        <div className="flex min-w-0 flex-wrap items-center gap-2.5">
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-racing/10 px-2.5 py-0.5 text-2xs font-bold tracking-wider text-racing uppercase">
-            <Layers className="size-3" aria-hidden="true" />
+    <section aria-label={program.name} className="overflow-hidden rounded-lg border border-line bg-surface shadow-card">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-3.5 sm:px-5">
+        <div className="min-w-0 space-y-1">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+            <Link
+              href={`/projects/${program.id}`}
+              className="heading flex min-w-0 items-center gap-2.5 text-xl leading-tight font-bold tracking-wide text-navy transition-colors hover:text-racing"
+            >
+              <span className="heading-mark" aria-hidden="true" />
+              <bdi className="min-w-0 break-words rtl:text-right">{program.name}</bdi>
+            </Link>
+            <HealthBadge health={program.health} />
+          </div>
+          <p className="text-xs text-muted">
             {t("projectView.programEyebrow")}
-          </span>
-          <Link
-            href={`/projects/${program.id}`}
-            className="group inline-flex items-center gap-1.5 font-display text-xl font-extrabold tracking-wide text-navy uppercase transition-colors hover:text-racing"
-          >
-            <bdi dir="auto">{program.name}</bdi>
-            <ExternalLink
-              className="size-3.5 opacity-50 transition-opacity group-hover:opacity-100"
-              aria-hidden="true"
-            />
-          </Link>
-          <HealthBadge health={program.health} />
-          <span className="text-xs text-muted">
+            {" · "}
             {t("projectView.programSummary", {
               parts: program.parts.length,
               subsystems: totalSubsystems,
             })}
-          </span>
+          </p>
         </div>
 
         {program.parts.length > 1 ? (
-          <button
-            type="button"
-            onClick={() => onSetAll(!allOpen)}
-            className="inline-flex items-center gap-1.5 rounded-md border border-line bg-surface px-2.5 py-1 text-xs font-semibold text-navy transition-colors hover:border-navy/40 hover:text-racing"
-          >
+          <Button variant="secondary" size="sm" onClick={() => onSetAll(!allOpen)}>
             <ChevronsUpDown className="size-3.5" aria-hidden="true" />
-            <span>{allOpen ? t("projectView.collapseAll") : t("projectView.expandAll")}</span>
-          </button>
+            {allOpen ? t("projectView.collapseAll") : t("projectView.expandAll")}
+          </Button>
         ) : null}
       </div>
 
-      {/* Collapsible split project cards (EV / IC) */}
-      <div className="space-y-3 bg-canvas/40 p-3 sm:p-4">
+      {/* The projects of the program (EV / IC), each one opened or closed. */}
+      <div className="space-y-3 bg-canvas p-3 sm:p-4">
         {program.parts.map((part) => (
           <ProjectAccordionCard
             key={part.id}
@@ -322,20 +275,11 @@ function ProjectAccordionCard({
 }) {
   const t = useTranslations("OrgChart");
   const tWork = useTranslations("Work");
-  const meta = projectVisualMeta(project);
-  const Icon = meta.icon;
-  const subCount = countSubsystems(project.departments);
+  const Icon = PROJECT_ICONS[projectKind(project.code)];
 
   return (
-    <article
-      aria-label={project.name}
-      className="relative overflow-hidden rounded-lg border border-line bg-surface shadow-xs"
-    >
-      {/* Left accent stripe */}
-      <span className={cn("absolute inset-y-0 start-0 w-1", meta.accent)} aria-hidden="true" />
-
-      {/* Accordion header row */}
-      <div className="flex flex-wrap items-center justify-between gap-2 py-2.5 ps-3 pe-3 sm:ps-4 sm:pe-4">
+    <article aria-label={project.name} className="overflow-hidden rounded-md border border-line bg-surface shadow-card">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-3 py-3 sm:px-4">
         <button
           type="button"
           onClick={onToggle}
@@ -345,100 +289,82 @@ function ProjectAccordionCard({
               ? t("projectView.collapseProject", { name: project.name })
               : t("projectView.expandProject", { name: project.name })
           }
-          className="group flex min-w-0 flex-1 flex-wrap items-center gap-2 text-start"
+          className="group flex min-w-0 flex-1 basis-60 items-center gap-3 rounded-sm text-start"
         >
-          {isOpen ? (
-            <ChevronDown className="size-4 shrink-0 text-navy transition-transform" aria-hidden="true" />
-          ) : (
-            <ChevronRight
-              className="size-4 shrink-0 text-muted transition-transform group-hover:text-navy rtl:rotate-180"
-              aria-hidden="true"
-            />
-          )}
-          <span
-            className={cn(
-              "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-2xs font-bold uppercase",
-              meta.pill,
-            )}
-          >
-            <Icon className="size-3" aria-hidden="true" />
-            {isProjectType(project.project_type) ? tWork(`projectType.${project.project_type}`) : project.project_type}
-            {" · "}
-            {isHierarchyRole(project.hierarchy_role)
-              ? tWork(`hierarchyRole.${project.hierarchy_role}`)
-              : project.hierarchy_role}
+          <span className="grid size-9 shrink-0 place-items-center rounded-md bg-canvas text-navy" aria-hidden="true">
+            <Icon className="size-4" />
           </span>
-          <span
-            dir="auto"
-            className="font-display text-lg font-extrabold tracking-wide text-navy uppercase transition-colors group-hover:text-racing"
-          >
-            {project.name}
+          <span className="min-w-0 flex-1">
+            <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <bdi className="font-display text-lg leading-tight font-bold tracking-wide break-words text-navy uppercase transition-colors group-hover:text-racing rtl:text-right">
+                {project.name}
+              </bdi>
+              <HealthBadge health={project.health} />
+            </span>
+            <span className="mt-0.5 block text-xs text-muted">
+              {isProjectType(project.project_type)
+                ? tWork(`projectType.${project.project_type}`)
+                : project.project_type}
+              {" · "}
+              {isHierarchyRole(project.hierarchy_role)
+                ? tWork(`hierarchyRole.${project.hierarchy_role}`)
+                : project.hierarchy_role}
+              {" · "}
+              {t("projectView.partCounts", {
+                departments: project.departments.length,
+                subsystems: countSubsystems(project.departments),
+              })}
+            </span>
           </span>
-          <HealthBadge health={project.health} />
-          <span className="text-xs text-muted">
-            {t("projectView.partCounts", {
-              departments: project.departments.length,
-              subsystems: subCount,
-            })}
-          </span>
+          <ChevronDown
+            className={cn("size-4 shrink-0 text-muted transition-transform", isOpen && "rotate-180")}
+            aria-hidden="true"
+          />
         </button>
 
         <Link
           href={`/projects/${project.id}`}
-          className="inline-flex shrink-0 items-center gap-1 rounded-md border border-line bg-canvas/70 px-2.5 py-1 text-xs font-medium text-navy transition-colors hover:border-navy/40 hover:text-racing"
+          className="inline-flex shrink-0 items-center gap-1.5 text-sm font-semibold text-muted transition-colors hover:text-racing"
         >
-          <span>{t("projectView.openProject")}</span>
-          <ExternalLink className="size-3" aria-hidden="true" />
+          {t("projectView.openProject")}
+          <ExternalLink className="size-3.5" aria-hidden="true" />
         </Link>
       </div>
 
-      {/* Collapsible body */}
       {isOpen ? (
         <div className="border-t border-line">
-          {/* 1. Single compact leadership strip: PM (Team Lead) + Team Board */}
-          <div className="grid gap-3 border-b border-line bg-canvas/60 px-4 py-3 lg:grid-cols-[auto_1px_1fr] lg:items-center">
-            <section aria-label={t("projectView.projectManager")} className="flex flex-wrap items-center gap-2.5">
-              <span className="inline-flex items-center gap-1.5 text-2xs font-bold tracking-[0.14em] text-navy uppercase">
-                <Crown className="size-3.5 text-racing" aria-hidden="true" />
-                {t("projectView.projectManager")}
-              </span>
+          {/* Who leads it: its manager (Team Lead), then its Team Board. */}
+          <div className="grid gap-x-8 gap-y-4 border-b border-line px-3 py-4 sm:px-4 lg:grid-cols-[minmax(12rem,auto)_minmax(0,1fr)]">
+            <section aria-label={t("projectView.projectManager")} className="space-y-2">
+              <p className="text-xs font-semibold text-muted">{t("projectView.projectManager")}</p>
               {project.project_manager ? (
-                <PersonPill person={project.project_manager} emphasize />
+                <PersonLink person={project.project_manager} />
               ) : (
-                <span className="text-xs text-muted">{t("projectView.unassignedPm")}</span>
+                <p className="text-sm text-muted">{t("projectView.unassignedPm")}</p>
               )}
             </section>
 
-            <span className="hidden self-stretch bg-line lg:block" aria-hidden="true" />
-
-            <section aria-label={t("projectView.teamBoard")} className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 text-2xs font-bold tracking-[0.14em] text-navy uppercase">
-                <Shield className="size-3.5 text-navy" aria-hidden="true" />
-                {t("projectView.teamBoard")}
-                <span className="py-0.2 rounded-full bg-navy/10 px-1.5 text-[10px] font-bold text-navy">
-                  {project.team_board.length}
-                </span>
-              </span>
+            <section aria-label={t("projectView.teamBoard")} className="space-y-2">
+              <p className="text-xs font-semibold text-muted">
+                {t("projectView.teamBoard")} · {project.team_board.length}
+              </p>
               {project.team_board.length > 0 ? (
-                <ul className="flex flex-wrap items-center gap-1.5">
+                <ul className="flex flex-wrap gap-x-7 gap-y-3">
                   {project.team_board.map((member) => (
-                    <li key={member.id}>
-                      <PersonPill person={member} />
+                    <li key={member.id} className="min-w-0">
+                      <PersonLink person={member} />
                     </li>
                   ))}
                 </ul>
               ) : (
-                <span className="text-xs text-muted">{t("projectView.noTeamBoard")}</span>
+                <p className="text-sm text-muted">{t("projectView.noTeamBoard")}</p>
               )}
             </section>
           </div>
 
-          {/* 2. Participating departments -> aligned table of Subsystems | Main | Junior */}
-          <div className="space-y-3 p-3 sm:p-4">
+          <div className="divide-y divide-line">
             {project.departments.length === 0 ? (
-              <p className="rounded-md border border-dashed border-line px-3 py-2.5 text-xs text-muted">
-                {t("projectView.noDepartments")}
-              </p>
+              <p className="px-4 py-4 text-sm text-muted">{t("projectView.noDepartments")}</p>
             ) : (
               project.departments.map((dept) => <DepartmentTable key={dept.id} dept={dept} />)
             )}
@@ -449,58 +375,62 @@ function ProjectAccordionCard({
   );
 }
 
+// Subsystem | Main | Junior: one line per subsystem, the names under each other.
+const COLUMNS = "md:grid-cols-[minmax(13rem,1.25fr)_1fr_1fr] md:gap-4";
+
 function DepartmentTable({ dept }: { dept: OrgStructureDepartment }) {
   const t = useTranslations("OrgChart");
   const subTotal = dept.subsystems.reduce((sum, s) => sum + 1 + s.children.length, 0);
   const hasUnassigned = dept.unassigned_main_members.length > 0 || dept.unassigned_junior_members.length > 0;
 
   return (
-    <section aria-label={dept.name} className="overflow-hidden rounded-lg border border-line bg-surface">
-      {/* Department bar + Department Head */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-navy/[0.03] px-3.5 py-2">
-        <div className="flex flex-wrap items-center gap-2">
+    <section aria-label={dept.name} className="px-3 py-4 sm:px-4">
+      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+        <div className="flex min-w-0 flex-wrap items-baseline gap-x-2.5">
           <Link
             href={`/org-chart/${dept.id}`}
-            className="font-display text-sm font-bold tracking-wide text-navy uppercase transition-colors hover:text-racing"
+            className="font-display text-base leading-snug font-bold tracking-wide break-words text-navy uppercase transition-colors hover:text-racing"
           >
-            <bdi dir="auto">{dept.name}</bdi>
+            <bdi>{dept.name}</bdi>
           </Link>
-          <span className="text-2xs font-medium text-muted">
-            · {t("projectView.subsystemsCount", { count: subTotal, shown: String(subTotal) })}
+          <span className="text-xs text-muted">
+            {t("projectView.subsystemsCount", { count: subTotal, shown: String(subTotal) })}
           </span>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5">
-          <span className="text-2xs font-bold tracking-wider text-muted uppercase">
-            {t("projectView.departmentHead")}
-          </span>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <span className="text-xs font-semibold text-muted">{t("projectView.departmentHead")}</span>
           {dept.heads.length > 0 ? (
-            dept.heads.map((head) => <PersonPill key={head.id} person={head} emphasize />)
+            dept.heads.map((head) => <PersonLink key={head.id} person={head} />)
           ) : (
             <span className="text-xs text-muted">{t("admin.noHead")}</span>
           )}
         </div>
       </div>
 
-      {/* Aligned 3-column table: Subsystem | Main | Junior */}
       {dept.subsystems.length === 0 && !hasUnassigned ? (
-        <p className="px-3.5 py-2.5 text-xs text-muted">{t("projectView.noSubsystems")}</p>
+        <p className="mt-3 text-sm text-muted">{t("projectView.noSubsystems")}</p>
       ) : (
-        <div>
-          <div className="hidden border-b border-line bg-canvas/60 px-3.5 py-1.5 text-[11px] font-bold tracking-wider text-muted uppercase md:grid md:grid-cols-[minmax(220px,1.25fr)_1fr_1fr] md:gap-3">
+        <div className="mt-3 overflow-hidden rounded-md border border-line">
+          <div
+            className={cn(
+              "hidden border-b border-line bg-canvas px-3 py-2 text-xs font-semibold text-muted md:grid",
+              COLUMNS,
+            )}
+          >
             <span>{t("projectView.subsystemColumn")}</span>
-            <span className="text-emerald-800">{t("level.main")}</span>
-            <span className="text-amber-800">{t("level.junior")}</span>
+            <span>{t("level.main")}</span>
+            <span>{t("level.junior")}</span>
           </div>
 
-          <div className="divide-y divide-line/70">
+          <div className="divide-y divide-line">
             {dept.subsystems.map((sub) => (
               <SubsystemRows key={sub.id} subsystem={sub} />
             ))}
 
             {hasUnassigned ? (
-              <div className="grid grid-cols-1 items-center gap-2 bg-canvas/30 px-3.5 py-2 md:grid-cols-[minmax(220px,1.25fr)_1fr_1fr] md:gap-3">
-                <span className="text-xs font-medium text-muted italic">{t("projectView.unassignedDeptMembers")}</span>
+              <div className={cn("grid items-center gap-2 px-3 py-2.5", COLUMNS)}>
+                <span className="text-xs text-muted">{t("projectView.unassignedDeptMembers")}</span>
                 <MemberCell members={dept.unassigned_main_members} level="main" />
                 <MemberCell members={dept.unassigned_junior_members} level="junior" />
               </div>
@@ -518,17 +448,17 @@ function SubsystemRows({ subsystem }: { subsystem: OrgStructureSubsystem }) {
     const hasParentMembers = subsystem.main_members.length > 0 || subsystem.junior_members.length > 0;
     return (
       <Fragment>
-        <div className="flex flex-wrap items-center justify-between gap-2 bg-canvas/50 px-3.5 py-2">
-          <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 bg-canvas px-3 py-2.5">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
             <Link
               href={`/subsystems/${subsystem.id}`}
-              className="font-display text-xs font-bold tracking-wider text-navy uppercase hover:text-racing"
+              className="text-sm font-bold break-words text-navy transition-colors hover:text-racing"
             >
-              <bdi dir="auto">{subsystem.name}</bdi>
+              <bdi>{subsystem.name}</bdi>
             </Link>
-            <SubsystemStatusBadge status={subsystem.status} />
+            <StatusBadge status={subsystem.status} />
           </div>
-          <span className="text-2xs text-muted">
+          <span className="text-xs text-muted">
             {t("projectView.subsystemsCount", {
               count: subsystem.children.length,
               shown: String(subsystem.children.length),
@@ -553,15 +483,20 @@ function SingleSubsystemRow({
   nested?: boolean;
 }) {
   return (
-    <div className="grid grid-cols-1 items-center gap-1.5 px-3.5 py-2 transition-colors hover:bg-canvas/40 md:grid-cols-[minmax(220px,1.25fr)_1fr_1fr] md:gap-3">
-      <div className={cn("flex min-w-0 flex-wrap items-center gap-2", nested && "border-s-2 border-navy/25 ps-3")}>
+    <div className={cn("grid items-center gap-2 px-3 py-2.5 transition-colors hover:bg-canvas/60", COLUMNS)}>
+      <div
+        className={cn(
+          "flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1",
+          nested && "ms-1 border-s-2 border-line ps-3",
+        )}
+      >
         <Link
           href={`/subsystems/${subsystem.id}`}
-          className="text-sm font-medium text-ink transition-colors hover:text-racing"
+          className="text-sm font-semibold break-words text-ink transition-colors hover:text-racing"
         >
-          <bdi dir="auto">{subsystem.name}</bdi>
+          <bdi>{subsystem.name}</bdi>
         </Link>
-        <SubsystemStatusBadge status={subsystem.status} />
+        <StatusBadge status={subsystem.status} />
       </div>
       <MemberCell members={subsystem.main_members} level="main" />
       <MemberCell members={subsystem.junior_members} level="junior" />
@@ -572,75 +507,51 @@ function SingleSubsystemRow({
 function MemberCell({ members, level }: { members: OrgStructurePerson[]; level: "main" | "junior" }) {
   const t = useTranslations("OrgChart");
   if (members.length === 0) {
-    return <span className="hidden text-xs text-muted/60 md:inline">—</span>;
+    return <span className="hidden text-sm text-muted md:inline">—</span>;
   }
-  const dotTone = level === "main" ? "bg-emerald-600" : "bg-amber-500";
-  const pillTone =
-    level === "main"
-      ? "border-emerald-200/80 bg-emerald-50/70 text-emerald-950 hover:border-emerald-400"
-      : "border-amber-200/80 bg-amber-50/70 text-amber-950 hover:border-amber-400";
 
   return (
-    <div className="flex flex-wrap items-center gap-1.5">
-      <span className="text-[10px] font-bold tracking-wider text-muted uppercase md:hidden">
-        {t(`level.${level}`)}:
+    <div className="flex min-w-0 items-baseline gap-3 text-sm">
+      <span className="w-16 shrink-0 text-xs text-muted md:hidden">{t(`level.${level}`)}</span>
+      <span className="flex min-w-0 flex-wrap gap-x-3 gap-y-1">
+        {members.map((person) => (
+          <Link
+            key={person.id}
+            href={`/members/${person.id}`}
+            className="text-ink underline decoration-line decoration-2 underline-offset-4 transition-colors hover:text-racing hover:decoration-racing"
+          >
+            <bdi>
+              {person.first_name} {person.last_name}
+            </bdi>
+          </Link>
+        ))}
       </span>
-      {members.map((person) => (
-        <Link
-          key={person.id}
-          href={`/members/${person.id}`}
-          className={cn(
-            "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium transition-colors",
-            pillTone,
-          )}
-        >
-          <span className={cn("size-1.5 shrink-0 rounded-full", dotTone)} aria-hidden="true" />
-          <span>
-            {person.first_name} {person.last_name}
-          </span>
-        </Link>
-      ))}
     </div>
   );
 }
 
-function PersonPill({ person, emphasize = false }: { person: OrgStructurePerson; emphasize?: boolean }) {
+function PersonLink({ person }: { person: OrgStructurePerson }) {
   return (
-    <Link
-      href={`/members/${person.id}`}
-      className={cn(
-        "inline-flex max-w-full items-center gap-2 rounded-lg border px-2.5 py-1 text-xs transition-colors hover:border-navy/40",
-        emphasize ? "border-navy/25 bg-surface shadow-2xs" : "border-line bg-surface",
-      )}
-    >
-      <Avatar
-        firstName={person.first_name}
-        lastName={person.last_name}
-        seed={person.id}
-        size="sm"
-        className="size-6 text-[10px]"
-      />
-      <span className="min-w-0 leading-tight">
-        <span className="block truncate font-semibold text-navy">
+    <Link href={`/members/${person.id}`} className="group/person inline-flex max-w-full items-center gap-2.5">
+      <Avatar firstName={person.first_name} lastName={person.last_name} seed={person.id} size="sm" />
+      <span className="min-w-0 leading-tight break-words">
+        <bdi className="block text-sm font-semibold text-navy transition-colors group-hover/person:text-racing rtl:text-right">
           {person.first_name} {person.last_name}
-        </span>
-        {person.role_name ? <bdi className="block truncate text-[11px] text-muted">{person.role_name}</bdi> : null}
+        </bdi>
+        {person.role_name ? <bdi className="block text-xs text-muted rtl:text-right">{person.role_name}</bdi> : null}
       </span>
     </Link>
   );
 }
 
 function HealthBadge({ health }: { health: string }) {
-  const tWork = useTranslations("Work");
-  const known: ProjectHealth = isProjectHealth(health) ? health : "on_track";
-  return <Badge tone={HEALTH_TONES[known]}>{tWork(`projectHealth.${known}`)}</Badge>;
+  return <ProjectHealthBadge health={isProjectHealth(health) ? health : "on_track"} />;
 }
 
-function SubsystemStatusBadge({ status }: { status: string }) {
-  const tWork = useTranslations("Work");
+function StatusBadge({ status }: { status: string }) {
   const normalized = normalizeSubsystemStatus(status);
   if (normalized) {
-    return <Badge tone={SUBSYSTEM_STATUS_TONES[normalized]}>{tWork(`subsystemStatus.${normalized}`)}</Badge>;
+    return <SubsystemStatusBadge status={normalized} />;
   }
   return <Badge tone={status === "validation_requested" ? "warning" : "neutral"}>{status}</Badge>;
 }

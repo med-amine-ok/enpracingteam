@@ -54,6 +54,27 @@ describe("OrgChart", () => {
     expect(card).toHaveTextContent("Mercedes");
   });
 
+  it("writes on a department's card who heads it and how many they are", async () => {
+    const media = unit(4, "Media Department", { type: "club_department", parent: 1, code: "dept-media" });
+    const head = role(4, "Head of Media", { is_leadership: true });
+    vi.mocked(fetchOrgUnits).mockResolvedValue([team, media]);
+    vi.mocked(fetchMembers).mockResolvedValue([member(4, "Adam", "Demo", { memberships: [membership(media, head)] })]);
+    renderWithProviders(<OrgChart />);
+    const card = await screen.findByRole("link", { name: /Mercedes/ });
+    expect(card).toHaveTextContent("Adam Demo");
+    expect(card).toHaveTextContent(/1Membre$/);
+  });
+
+  it("puts each unit under its parent, for the eye and for the headings", async () => {
+    const electronics = unit(5, "Electronics", { type: "technical_department", parent: 6 });
+    const fsTeam = unit(6, "Formula Student Team", { type: "technical_team", parent: 1 });
+    vi.mocked(fetchOrgUnits).mockResolvedValue([team, electronics, fsTeam]);
+    renderWithProviders(<OrgChart />);
+    expect(await screen.findByRole("heading", { level: 2, name: "ENP Racing Team" })).toBeInTheDocument();
+    const branch = screen.getByRole("heading", { level: 3, name: "Formula Student Team" }).closest("li")!;
+    expect(within(branch).getByRole("heading", { level: 4, name: "Electronics" })).toBeInTheDocument();
+  });
+
   it("opens and closes the list of the other members on both parent and child units", async () => {
     const user = userEvent.setup();
     renderWithProviders(<OrgChart />);

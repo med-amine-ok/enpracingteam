@@ -3,25 +3,19 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Save, X } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useId, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { SelectField } from "@/components/ui/select-field";
+import { Switch } from "@/components/ui/switch";
+import { TextArea } from "@/components/ui/text-area";
 import { TextField } from "@/components/ui/text-field";
 import { createOrgUnit, updateOrgUnit, type Member, type OrgUnit, type UnitType } from "@/features/members/api";
 import { orgUnitsQueryKey } from "@/features/members/use-members";
 import { errorText } from "@/lib/error-text";
 
-const CREATABLE_TYPES: UnitType[] = [
-  "club_department",
-  "club_pole",
-  "technical_team",
-  "technical_department",
-];
-
-const textareaClass =
-  "w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink shadow-xs focus:border-navy focus:ring-3 focus:ring-navy/10 focus:outline-none";
+const CREATABLE_TYPES: UnitType[] = ["club_department", "club_pole", "technical_team", "technical_department"];
 
 type Props = {
   /** Existing unit when editing; omitted when creating a new unit. */
@@ -38,7 +32,6 @@ export function OrgUnitForm({ unit, units, members, isClubAdmin, technicalTeamId
   const t = useTranslations("OrgChart");
   const tErrors = useTranslations("Errors");
   const queryClient = useQueryClient();
-  const descId = useId();
   const isEdit = Boolean(unit);
 
   const allowedTypes: UnitType[] = isClubAdmin ? CREATABLE_TYPES : ["technical_department"];
@@ -150,26 +143,21 @@ export function OrgUnitForm({ unit, units, members, isClubAdmin, technicalTeamId
             ))}
           </SelectField>
           {isEdit && isClubAdmin && unit?.type !== "root" && unit?.type !== "governing_body" ? (
-            <label className="flex items-center gap-2 self-end rounded-lg border border-line px-3 py-2.5 text-sm text-ink">
-              <input type="checkbox" checked={isActive} onChange={(event) => setIsActive(event.target.checked)} />
-              <span>{t("admin.activeLabel")}</span>
+            <label className="flex min-h-11 items-center justify-between gap-3 self-end rounded-md border border-line px-3 text-sm font-semibold text-ink">
+              {t("admin.activeLabel")}
+              <Switch checked={isActive} onChange={(event) => setIsActive(event.target.checked)} />
             </label>
           ) : null}
-          <div className="space-y-1.5 sm:col-span-2">
-            <label htmlFor={descId} className="block text-xs font-semibold tracking-widest text-muted uppercase">
-              {t("admin.descriptionLabel")}
-            </label>
-            <textarea
-              id={descId}
-              rows={3}
+          <div className="sm:col-span-2">
+            <TextArea
+              label={t("admin.descriptionLabel")}
               value={description}
               onChange={(event) => setDescription(event.target.value)}
-              className={textareaClass}
             />
           </div>
         </div>
         {save.isError ? <Alert tone="error">{errorText(save.error, tErrors)}</Alert> : null}
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-2 border-t border-line pt-4">
           <Button type="submit" loading={save.isPending}>
             <Save className="size-4" aria-hidden="true" />
             {isEdit ? t("admin.save") : t("admin.create")}
