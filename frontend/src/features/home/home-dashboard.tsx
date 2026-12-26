@@ -28,6 +28,7 @@ import type { ReactNode } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Card, LinesPlaceholder } from "@/components/ui/card";
 import { KpiCard } from "@/components/ui/kpi-card";
+import { ProgressBar } from "@/components/ui/progress-bar";
 import { LoadError } from "@/components/ui/load-error";
 import { useMe } from "@/features/auth/use-me";
 import { MeetingBadges, useWhen } from "@/features/meetings/meeting-parts";
@@ -43,11 +44,6 @@ import { Link } from "@/i18n/navigation";
 import { clubToday } from "@/lib/dates";
 import { useOrgUnits } from "@/features/members/use-members";
 import { livery, liveryOfMemberships } from "@/lib/livery";
-
-/** Red under half, amber under three quarters, green above, as in the Figma. */
-function progressColour(value: number) {
-  return value < 50 ? "var(--color-racing)" : value < 75 ? "var(--color-amber)" : "var(--color-green)";
-}
 
 /** The home page, as the Figma's dashboard: the command centre, key figures, my deliverables, sessions, projects. */
 export function HomeDashboard() {
@@ -388,19 +384,11 @@ function ProjectsProgress({ projects, error }: { projects: Project[] | undefined
                     ) : null}
                   </span>
                   <span className="flex items-center gap-3">
-                    <span
-                      className="h-1.5 w-full overflow-hidden rounded-full bg-line"
-                      role="progressbar"
-                      aria-label={t("progressOf", { name: project.name })}
-                      aria-valuemin={0}
-                      aria-valuemax={100}
-                      aria-valuenow={value}
-                    >
-                      <span
-                        className="block h-full rounded-full"
-                        style={{ width: `${value}%`, background: progressColour(value) }}
-                      />
-                    </span>
+                    <ProgressBar
+                      value={value}
+                      label={t("progressOf", { name: project.name })}
+                      className="h-1.5 w-full"
+                    />
                     <span className="w-10 text-end text-xs font-semibold text-muted tabular-nums">{value}%</span>
                   </span>
                 </Link>

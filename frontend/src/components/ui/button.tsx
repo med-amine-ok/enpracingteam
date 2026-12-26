@@ -17,7 +17,7 @@ const sizes = {
 /** The look of a button, for a link that acts as one (a page's "New…" action). */
 export function buttonClassName(variant: keyof typeof variants = "primary", size: keyof typeof sizes = "md") {
   return cn(
-    "inline-flex items-center justify-center gap-2 rounded-md font-bold tracking-widest uppercase transition-all",
+    "inline-flex items-center justify-center gap-2 rounded-md font-bold tracking-wider uppercase transition-all",
     "active:translate-y-px",
     variants[variant],
     sizes[size],

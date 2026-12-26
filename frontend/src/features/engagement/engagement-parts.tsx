@@ -4,6 +4,7 @@ import { GraduationCap, HandHeart, Target, Users, type LucideIcon } from "lucide
 import { useFormatter, useTranslations } from "next-intl";
 import type { ReactNode } from "react";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
+import { ProgressBar as Bar } from "@/components/ui/progress-bar";
 import { PageHeader } from "@/components/ui/page-header";
 import { PageTabs } from "@/components/ui/page-tabs";
 import type { GoalStatus, TrainingStatus, VolunteeringStatus } from "./api";
@@ -88,16 +89,7 @@ export function VolunteeringStatusBadge({ status }: { status: VolunteeringStatus
 export function ProgressBar({ value, label }: { value: number; label: string }) {
   return (
     <div className="flex items-center gap-3">
-      <div
-        role="progressbar"
-        aria-label={label}
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-valuenow={value}
-        className="h-2 min-w-24 flex-1 overflow-hidden rounded-full bg-line"
-      >
-        <div className="h-full rounded-full bg-navy" style={{ width: `${value}%` }} />
-      </div>
+      <Bar value={value} label={label} className="h-2 min-w-24 flex-1" />
       <span className="text-xs font-medium text-muted tabular-nums">{value} %</span>
     </div>
   );

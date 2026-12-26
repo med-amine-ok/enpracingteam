@@ -18,7 +18,7 @@ export function TextField({ label, icon, valueDir, id, className, ...props }: Te
   const inputId = id ?? generatedId;
   return (
     <div className="space-y-1.5">
-      <label htmlFor={inputId} className="block text-xs font-semibold tracking-widest text-muted uppercase">
+      <label htmlFor={inputId} className="block text-sm font-semibold text-ink">
         {label}
       </label>
       <div className="relative" dir={valueDir}>
@@ -30,7 +30,7 @@ export function TextField({ label, icon, valueDir, id, className, ...props }: Te
         <input
           id={inputId}
           className={cn(
-            "h-11 w-full rounded-lg border border-line bg-surface px-3 text-sm text-ink shadow-xs transition",
+            "h-11 w-full rounded-md border border-line bg-surface px-3 text-sm text-ink shadow-xs transition",
             "placeholder:text-muted/70 focus:border-navy focus:ring-3 focus:ring-navy/10 focus:outline-none",
             "disabled:opacity-60 aria-invalid:border-racing",
             icon && "ps-9",

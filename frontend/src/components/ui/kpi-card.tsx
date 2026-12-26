@@ -8,24 +8,20 @@ type KpiCardProps = {
   /** A line under the figure ("12 due this week"). */
   hint?: ReactNode;
   icon?: ReactNode;
-  /** The colour of the bar on top (racing red by default). */
+  /** The colour of the bar on top: navy by default. Red is for what is late, blocked or over. */
   accent?: string;
   /** Makes the whole card a link. */
   href?: string;
   className?: string;
 };
 
-/** A key figure, as on the Figma's dashboard: a coloured bar on top, a large condensed number. */
+/** A key figure in a card of its own. Several figures that go together: StatStrip. */
 export function KpiCard({ label, value, hint, icon, accent, href, className }: KpiCardProps) {
   const body = (
     <>
       <span
-        className="absolute inset-x-0 top-0 h-1 bg-racing"
+        className="absolute inset-x-0 top-0 h-[3px] bg-navy"
         style={accent ? { background: accent } : undefined}
-        aria-hidden="true"
-      />
-      <span
-        className="absolute -end-6 -top-8 size-24 rotate-12 rounded-2xl bg-canvas transition-transform duration-300 group-hover:rotate-6"
         aria-hidden="true"
       />
       <span className="relative flex items-start justify-between gap-3">

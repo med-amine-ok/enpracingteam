@@ -85,7 +85,7 @@ export function ProgressSlider({ deliverable }: { deliverable: DeliverableDetail
                   setConfirmed(false);
                   setDraft(Number(event.target.value));
                 }}
-                className="w-full accent-racing"
+                className="w-full accent-progress"
               />
             </div>
             <TextArea label={t("progressNote")} value={note} onChange={setNote} rows={2} hint={t("progressNoteHint")} />

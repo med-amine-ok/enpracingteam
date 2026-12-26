@@ -6,6 +6,7 @@ import type { Project } from "@/features/work/api";
 import { ProjectHealthBadge } from "@/features/work/badges";
 import { Link } from "@/i18n/navigation";
 import { clubToday } from "@/lib/dates";
+import { cn } from "@/lib/utils";
 
 const DAY = 86_400_000;
 
@@ -120,15 +121,18 @@ export function ProjectRoadmap({ projects }: { projects: Project[] }) {
                         end: day(project.end_date!),
                         progress: String(progress),
                       })}
-                      className="absolute top-1/2 h-5 -translate-y-1/2 overflow-hidden rounded-sm"
+                      className="absolute top-1/2 h-5 -translate-y-1/2 overflow-hidden rounded-sm bg-surface"
                       style={{
                         insetInlineStart: share(from),
                         width: `${((to - from) / span) * 100}%`,
-                        background: `color-mix(in srgb, ${colours.color} 22%, white)`,
+                        // The outline says whose project it is; the filling, how far it is (never red).
                         border: `1px solid ${colours.color}`,
                       }}
                     >
-                      <span className="block h-full" style={{ width: `${progress}%`, background: colours.color }} />
+                      <span
+                        className={cn("block h-full", progress >= 100 ? "bg-green" : "bg-progress")}
+                        style={{ width: `${progress}%` }}
+                      />
                     </div>
                   </div>
                 </li>

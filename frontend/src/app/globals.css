@@ -10,6 +10,7 @@
   --color-navy: #11202c;
   --color-navy-800: #1b3040;
   --color-navy-700: #26405a;
+  --color-navy-950: #0a151e; /* the darkest: where the car areas and the menu start */
   --color-racing: #be1e2d;
   --color-racing-hover: #a31926;
   --color-racing-strong: #8f1622;
@@ -26,9 +27,10 @@
   --color-warning-soft: #fff2d6;
   --color-info: #2d6a9f;
   --color-info-soft: #eaf0f6;
-  /* The progress colours of the Figma (red under half, amber under three quarters, green above). */
   --color-amber: #d97706;
   --color-green: #059669;
+  /* A progress bar: blue while the work goes on, --color-green once done. Never red, which means late or blocked. */
+  --color-progress: #2d6a9f;
 
   /* The smallest text: badges, captions, labels in capitals. Never smaller (readability, Arabic). */
   --text-2xs: 0.6875rem;
@@ -38,8 +40,10 @@
   --font-sans: var(--font-latin), var(--font-arabic), ui-sans-serif, system-ui, sans-serif;
   /* Titles, figures, labels in capitals: Barlow Condensed. */
   --font-display: var(--font-condensed), var(--font-arabic), ui-sans-serif, system-ui, sans-serif;
+  /* Headings: Barlow Condensed in italic (the .heading class below). */
+  --font-heading: var(--font-condensed-italic), var(--font-condensed), var(--font-arabic), ui-sans-serif, sans-serif;
 
-  --shadow-card: 0 1px 2px rgb(17 32 44 / 0.04), 0 6px 18px rgb(17 32 44 / 0.04);
+  --shadow-card: 0 1px 2px rgb(17 32 44 / 0.05), 0 8px 24px rgb(17 32 44 / 0.05);
   --shadow-card-hover: 0 16px 36px rgb(17 32 44 / 0.1);
 }
 
@@ -49,6 +53,7 @@ html[lang="ar"] {
   font-size: 106.25%;
   --font-sans: var(--font-arabic), var(--font-latin), ui-sans-serif, system-ui, sans-serif;
   --font-display: var(--font-arabic), var(--font-condensed), ui-sans-serif, system-ui, sans-serif;
+  --font-heading: var(--font-arabic), var(--font-condensed), ui-sans-serif, system-ui, sans-serif;
 }
 
 @layer base {
@@ -75,6 +80,82 @@ html[lang="ar"] {
   /* A small label in spaced capitals, as above the figures and the fields of the Figma. */
   .eyebrow {
     @apply text-2xs font-semibold tracking-[0.14em] text-muted uppercase;
+  }
+
+  /* A heading: condensed capitals in italic. Arabic has no italic: its headings stay upright. */
+  .heading {
+    font-family: var(--font-heading);
+    font-style: italic;
+    text-transform: uppercase;
+  }
+
+  html[lang="ar"] .heading {
+    font-style: normal;
+  }
+
+  /* The two racing stripes before the title of a card. */
+  .heading-mark {
+    @apply h-3.5 w-3.5 shrink-0;
+    background: linear-gradient(
+      105deg,
+      var(--color-racing) 0 38%,
+      transparent 38% 56%,
+      var(--color-racing) 56% 78%,
+      transparent 78%
+    );
+  }
+
+  /* Cuts a bar into ten segments, like the shift lights of a steering wheel. */
+  .segments {
+    mask-image: repeating-linear-gradient(90deg, #000 0 calc(10% - 2px), transparent calc(10% - 2px) 10%);
+  }
+
+  html[dir="rtl"] .segments {
+    mask-image: repeating-linear-gradient(270deg, #000 0 calc(10% - 2px), transparent calc(10% - 2px) 10%);
+  }
+
+  /* Carbon fibre, drawn in CSS (nothing to download): over a dark background only. */
+  .carbon {
+    background-image:
+      repeating-linear-gradient(45deg, rgb(255 255 255 / 0.028) 0 2px, transparent 2px 4px),
+      repeating-linear-gradient(-45deg, rgb(0 0 0 / 0.16) 0 2px, transparent 2px 4px);
+  }
+
+  .checker {
+    background: conic-gradient(#fff 25%, transparent 0 50%, #fff 0 75%, transparent 0) 0 0 / 12px 12px;
+  }
+
+  /* The garage behind a car (components/ui/car-stage): night blue, lit in the department's colour. */
+  .car-stage-light {
+    background:
+      radial-gradient(60% 90% at 74% 66%, color-mix(in srgb, var(--stage-color) 44%, transparent), transparent 72%),
+      linear-gradient(
+        100deg,
+        var(--color-navy-950),
+        var(--color-navy) 48%,
+        color-mix(in srgb, var(--stage-shade) 58%, var(--color-navy-950))
+      );
+  }
+
+  html[dir="rtl"] .car-stage-light {
+    transform: scaleX(-1);
+  }
+
+  .car-mirror {
+    transform: scaleY(-1);
+    mask-image: linear-gradient(0deg, #000, transparent 34%);
+  }
+
+  /* The car drives in, once. People who ask for less motion see it in place (below). */
+  .car-arrives {
+    animation: car-arrives 0.8s cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+}
+
+@keyframes car-arrives {
+  from {
+    opacity: 0;
+    transform: translateX(-3rem);
   }
 }
 

@@ -2,6 +2,7 @@
 
 import { Check, Lock, ShieldCheck } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
+import { ProgressBar as Bar } from "@/components/ui/progress-bar";
 import { cn } from "@/lib/utils";
 import type { StepState } from "./api";
 
@@ -114,24 +115,5 @@ export function LifecycleSteps({ steps, onToggle, busy = false }: LifecycleSteps
 
 /** A thin bar: how much of something is done. */
 export function ProgressBar({ done, total, label }: { done: number; total: number; label: string }) {
-  const percent = total > 0 ? Math.round((done / total) * 100) : 0;
-  return (
-    <div
-      role="progressbar"
-      aria-label={label}
-      aria-valuemin={0}
-      aria-valuemax={100}
-      aria-valuenow={percent}
-      className="h-1.5 overflow-hidden rounded-full bg-line"
-    >
-      {/* The Figma's colours: red under half, amber under three quarters, green above. */}
-      <div
-        className={cn(
-          "h-full rounded-full transition-all",
-          percent < 50 ? "bg-racing" : percent < 75 ? "bg-amber-500" : "bg-emerald-500",
-        )}
-        style={{ width: `${percent}%` }}
-      />
-    </div>
-  );
+  return <Bar value={total > 0 ? (done / total) * 100 : 0} label={label} className="block h-1.5" />;
 }

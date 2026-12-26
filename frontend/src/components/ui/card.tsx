@@ -16,9 +16,8 @@ export function Card({ title, description, action, className, children }: CardPr
       {title ? (
         <header className="mb-4 flex items-start justify-between gap-3">
           <div className="space-y-1">
-            {/* The Figma's section titles: a red bar, then condensed capitals. */}
-            <h2 className="flex items-center gap-2.5 font-display text-lg leading-tight font-bold tracking-wide text-navy uppercase">
-              <span className="h-4 w-1 shrink-0 rounded-full bg-racing" aria-hidden="true" />
+            <h2 className="heading flex items-center gap-2.5 text-lg leading-tight font-bold tracking-wide text-navy">
+              <span className="heading-mark" aria-hidden="true" />
               {title}
             </h2>
             {description ? <p className="text-sm text-muted">{description}</p> : null}
