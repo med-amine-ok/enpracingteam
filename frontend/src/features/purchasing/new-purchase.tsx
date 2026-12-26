@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { BackLink } from "@/components/ui/back-link";
 import { Card, LinesPlaceholder } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
+import { PageShell } from "@/components/ui/page-shell";
 import { useRouter } from "@/i18n/navigation";
 import { PurchaseForm } from "./purchase-form";
 import { usePart } from "./queries";
@@ -18,7 +19,7 @@ export function NewPurchase() {
   const partId = Number(useSearchParams().get("part")) || 0;
   const part = usePart(partId);
   return (
-    <div className="mx-auto max-w-3xl space-y-6">
+    <PageShell className="max-w-4xl">
       <BackLink href="/purchasing">{t("title")}</BackLink>
       <PageHeader eyebrow={tShell("groups.logistics")} title={t("form.newTitle")} description={t("form.newIntro")} />
       {partId > 0 && part.isPending ? (
@@ -32,6 +33,6 @@ export function NewPurchase() {
           onCancel={() => router.push("/purchasing")}
         />
       )}
-    </div>
+    </PageShell>
   );
 }

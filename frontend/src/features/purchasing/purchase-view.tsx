@@ -17,14 +17,18 @@ import {
 } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { useParams } from "next/navigation";
-import { useId, useState, type FormEvent, type ReactNode } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
 import { Alert } from "@/components/ui/alert";
 import { BackLink } from "@/components/ui/back-link";
 import { Button } from "@/components/ui/button";
 import { Card, LinesPlaceholder } from "@/components/ui/card";
+import { PageHeader } from "@/components/ui/page-header";
+import { PageShell } from "@/components/ui/page-shell";
 import { SelectField } from "@/components/ui/select-field";
+import { TextArea } from "@/components/ui/text-area";
 import { TextField } from "@/components/ui/text-field";
 import { PurchaseFinance } from "@/features/finance/purchase-finance";
+import { Fact } from "@/features/workflow/summary-card";
 import { ApiError } from "@/lib/api/errors";
 import { clubToday } from "@/lib/dates";
 import { errorText } from "@/lib/error-text";
@@ -45,25 +49,21 @@ import {
   type PurchaseEvent,
   type PurchaseOrder,
   type PurchaseRequestDetail,
-  type PurchaseStatus,
 } from "./api";
 import { PurchasePriorityBadge, PurchaseStatusBadge, useMoney } from "./badges";
 import { GroupedOrderCard } from "./grouped-orders";
 import { PurchaseForm } from "./purchase-form";
+import { PurchaseSteps } from "./purchase-steps";
 import { PurchaseTarget } from "./purchases-page";
 import { purchasingKeys, refreshPurchasing, usePurchase, useShippingAddresses, useSuppliers } from "./queries";
 import { ReceiveForm } from "./receive-form";
-
-const STEPS: PurchaseStatus[] = ["a_valider_chef", "a_valider_operations", "a_commander", "en_commande", "livre"];
-
-const textareaClass =
-  "w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink shadow-xs focus:border-navy focus:ring-3 focus:ring-navy/10 focus:outline-none";
 
 type Panel = "approve" | "refuse" | "cancel" | "order" | "changeOrder" | "receive" | "cancelOrder" | "closeOrder";
 
 /** A purchase request: where it stands, what the viewer may do next, its order and its history. */
 export function PurchaseView() {
   const t = useTranslations("Purchasing");
+  const tShell = useTranslations("Shell");
   const tErrors = useTranslations("Errors");
   const { id } = useParams<{ id: string }>();
   const purchase = usePurchase(Number(id));
@@ -71,184 +71,171 @@ export function PurchaseView() {
 
   if (purchase.isError) {
     return (
-      <div className="mx-auto max-w-4xl space-y-4">
+      <PageShell>
         <BackLink href="/purchasing">{t("title")}</BackLink>
         <Alert tone="error">{errorText(purchase.error, tErrors)}</Alert>
-      </div>
+      </PageShell>
     );
   }
   if (!purchase.data) {
     return (
-      <div className="mx-auto max-w-4xl" aria-hidden="true">
+      <PageShell>
+        <BackLink href="/purchasing">{t("title")}</BackLink>
         <Card>
           <LinesPlaceholder lines={4} />
         </Card>
-      </div>
+      </PageShell>
     );
   }
   const data = purchase.data;
   return (
-    <div className="mx-auto max-w-4xl space-y-6">
+    <PageShell className={editing ? "max-w-4xl" : undefined}>
       <BackLink href="/purchasing">{t("title")}</BackLink>
       {editing ? (
-        <section className="space-y-4">
-          <h1 className="text-2xl font-semibold tracking-tight text-ink">{t("form.editTitle")}</h1>
+        <>
+          <PageHeader eyebrow={tShell("groups.logistics")} title={t("form.editTitle")} />
           <PurchaseForm purchase={data} onSaved={() => setEditing(false)} onCancel={() => setEditing(false)} />
-        </section>
+        </>
       ) : (
         <>
           <Summary purchase={data} onEdit={() => setEditing(true)} />
-          <Details purchase={data} />
-          {data.order ? <OrderCard purchase={data} order={data.order} /> : null}
-          {data.grouped_order ? <GroupedOrderCard purchaseId={data.id} batch={data.grouped_order} /> : null}
-          {data.status === "livre" ? <PurchaseFinance purchaseId={data.id} /> : null}
-          <History events={data.events} />
+          {/* The part and its order, beside what happened so far. */}
+          <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_24rem]">
+            <div className="min-w-0 space-y-5">
+              <Details purchase={data} />
+              {data.order ? <OrderCard purchase={data} order={data.order} /> : null}
+              {data.grouped_order ? <GroupedOrderCard purchaseId={data.id} batch={data.grouped_order} /> : null}
+              {data.status === "livre" ? <PurchaseFinance purchaseId={data.id} /> : null}
+            </div>
+            <History events={data.events} />
+          </div>
         </>
       )}
-    </div>
+    </PageShell>
   );
 }
 
 function Summary({ purchase, onEdit }: { purchase: PurchaseRequestDetail; onEdit: () => void }) {
   const t = useTranslations("Purchasing");
+  const tShell = useTranslations("Shell");
   const format = useFormatter();
   const [panel, setPanel] = useState<Panel | null>(null);
   const { permissions } = purchase;
+  const cancelled = purchase.status === "annule";
   const date = (value: string) => format.dateTime(new Date(value), { dateStyle: "medium", numberingSystem: "latn" });
   const requester = `${purchase.requested_by.first_name} ${purchase.requested_by.last_name}`;
 
   return (
-    <section className="space-y-5 rounded-xl border border-line bg-surface p-5 shadow-card sm:p-6">
-      <div className="space-y-2">
-        <div className="flex flex-wrap items-center gap-2">
-          <PurchaseStatusBadge status={purchase.status} />
-          <PurchasePriorityBadge priority={purchase.priority} />
-        </div>
-        <h1 className="text-2xl font-semibold tracking-tight text-ink rtl:text-right">
-          <bdi>{purchase.part.name}</bdi>{" "}
-          <span className="text-lg font-normal text-muted">{t("times", { quantity: String(purchase.quantity) })}</span>
-        </h1>
-        <p className="text-sm text-muted">
-          {t.rich("askedBy", {
-            who: (chunks) => <bdi className="font-medium text-ink">{chunks}</bdi>,
-            name: requester,
-            date: date(purchase.created_at),
-          })}
-        </p>
-        <p className="text-sm text-muted">
-          {t("forLabel")} <PurchaseTarget purchase={purchase} />
-          {purchase.requested_date ? (
-            <>
-              {" · "}
-              {t("neededBy", { date: date(purchase.requested_date) })}
-            </>
+    <section className="space-y-5">
+      <PageHeader
+        eyebrow={tShell("groups.logistics")}
+        title={
+          <>
+            <bdi className="break-words">{purchase.part.name}</bdi>{" "}
+            <span className="whitespace-nowrap text-muted">{t("times", { quantity: String(purchase.quantity) })}</span>
+          </>
+        }
+      />
+      <div className="overflow-hidden rounded-lg border border-line bg-surface shadow-card">
+        {cancelled ? null : (
+          <div className="border-b border-line px-4 py-4 sm:px-5">
+            <PurchaseSteps status={purchase.status} />
+          </div>
+        )}
+        <div className="space-y-4 px-4 py-4 sm:px-5">
+          <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
+            <div className="min-w-0 flex-1 basis-72 space-y-3">
+              <NextStep purchase={purchase} />
+              <div className="space-y-1 text-sm text-muted">
+                <p>
+                  {t.rich("askedBy", {
+                    who: (chunks) => <bdi className="font-semibold text-ink">{chunks}</bdi>,
+                    name: requester,
+                    date: date(purchase.created_at),
+                  })}
+                </p>
+                <p>
+                  {t("forLabel")}{" "}
+                  <span className="font-semibold text-ink">
+                    <PurchaseTarget purchase={purchase} />
+                  </span>
+                  {purchase.requested_date ? (
+                    <>
+                      {" · "}
+                      {t("neededBy", { date: date(purchase.requested_date) })}
+                    </>
+                  ) : null}
+                </p>
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 empty:hidden max-sm:order-first">
+              {cancelled ? <PurchaseStatusBadge status={purchase.status} /> : null}
+              <PurchasePriorityBadge priority={purchase.priority} />
+            </div>
+          </div>
+
+          {panel !== null ? (
+            <ActionPanel purchase={purchase} panel={panel} onClose={() => setPanel(null)} />
+          ) : Object.values(permissions).some(Boolean) ? (
+            <div className="flex flex-wrap gap-2 border-t border-line pt-4">
+              {permissions.approve ? (
+                <>
+                  <Button size="sm" onClick={() => setPanel("approve")}>
+                    <Check className="size-4" aria-hidden="true" />
+                    {t("actions.approve")}
+                  </Button>
+                  <Button variant="secondary" size="sm" onClick={() => setPanel("refuse")}>
+                    {t("actions.refuse")}
+                  </Button>
+                </>
+              ) : null}
+              {permissions.order ? (
+                <Button size="sm" onClick={() => setPanel("order")}>
+                  <ShoppingCart className="size-4" aria-hidden="true" />
+                  {t("actions.order")}
+                </Button>
+              ) : null}
+              {permissions.manage_order ? (
+                <>
+                  <Button size="sm" onClick={() => setPanel("receive")}>
+                    <PackageCheck className="size-4" aria-hidden="true" />
+                    {t("actions.receive")}
+                  </Button>
+                  <Button variant="secondary" size="sm" onClick={() => setPanel("changeOrder")}>
+                    {t("actions.changeOrder")}
+                  </Button>
+                </>
+              ) : null}
+              {permissions.cancel_order ? (
+                <Button variant="secondary" size="sm" onClick={() => setPanel("cancelOrder")}>
+                  {t("actions.cancelOrder")}
+                </Button>
+              ) : null}
+              {permissions.close_order ? (
+                <Button variant="secondary" size="sm" onClick={() => setPanel("closeOrder")}>
+                  {t("actions.closeOrder")}
+                </Button>
+              ) : null}
+              {permissions.edit ? (
+                <Button variant="secondary" size="sm" onClick={onEdit}>
+                  <Pencil className="size-4" aria-hidden="true" />
+                  {t("actions.edit")}
+                </Button>
+              ) : null}
+              {permissions.cancel ? (
+                <Button variant="ghost" size="sm" onClick={() => setPanel("cancel")}>
+                  {t("actions.cancel")}
+                </Button>
+              ) : null}
+            </div>
           ) : null}
-        </p>
+        </div>
       </div>
-
-      <Steps status={purchase.status} />
-      <NextStep purchase={purchase} />
-
-      {panel === null ? (
-        <div className="flex flex-wrap gap-2">
-          {permissions.approve ? (
-            <>
-              <Button size="sm" onClick={() => setPanel("approve")}>
-                <Check className="size-4" aria-hidden="true" />
-                {t("actions.approve")}
-              </Button>
-              <Button variant="secondary" size="sm" onClick={() => setPanel("refuse")}>
-                {t("actions.refuse")}
-              </Button>
-            </>
-          ) : null}
-          {permissions.order ? (
-            <Button size="sm" onClick={() => setPanel("order")}>
-              <ShoppingCart className="size-4" aria-hidden="true" />
-              {t("actions.order")}
-            </Button>
-          ) : null}
-          {permissions.manage_order ? (
-            <>
-              <Button size="sm" onClick={() => setPanel("receive")}>
-                <PackageCheck className="size-4" aria-hidden="true" />
-                {t("actions.receive")}
-              </Button>
-              <Button variant="secondary" size="sm" onClick={() => setPanel("changeOrder")}>
-                {t("actions.changeOrder")}
-              </Button>
-            </>
-          ) : null}
-          {permissions.cancel_order ? (
-            <Button variant="secondary" size="sm" onClick={() => setPanel("cancelOrder")}>
-              {t("actions.cancelOrder")}
-            </Button>
-          ) : null}
-          {permissions.close_order ? (
-            <Button variant="secondary" size="sm" onClick={() => setPanel("closeOrder")}>
-              {t("actions.closeOrder")}
-            </Button>
-          ) : null}
-          {permissions.edit ? (
-            <Button variant="secondary" size="sm" onClick={onEdit}>
-              <Pencil className="size-4" aria-hidden="true" />
-              {t("actions.edit")}
-            </Button>
-          ) : null}
-          {permissions.cancel ? (
-            <Button variant="ghost" size="sm" onClick={() => setPanel("cancel")}>
-              {t("actions.cancel")}
-            </Button>
-          ) : null}
-        </div>
-      ) : (
-        <ActionPanel purchase={purchase} panel={panel} onClose={() => setPanel(null)} />
-      )}
     </section>
   );
 }
 
-/** The five steps of a request, the current one marked (a cancelled request shows none). */
-function Steps({ status }: { status: PurchaseStatus }) {
-  const t = useTranslations("Purchasing");
-  if (status === "annule") {
-    return null;
-  }
-  const current = STEPS.indexOf(status);
-  return (
-    <ol aria-label={t("stepsLabel")} className="grid gap-2 sm:grid-cols-5">
-      {STEPS.map((step, index) => {
-        const done = index < current || status === "livre";
-        const isCurrent = index === current && status !== "livre";
-        return (
-          <li
-            key={step}
-            aria-current={isCurrent ? "step" : undefined}
-            className={cn(
-              "flex items-center gap-2 rounded-lg border px-3 py-2 text-xs font-medium",
-              done && "border-success/20 bg-success-soft text-success",
-              isCurrent && "border-navy bg-info-soft text-navy",
-              !done && !isCurrent && "border-line text-muted",
-            )}
-          >
-            <span
-              className={cn(
-                "grid size-5 shrink-0 place-items-center rounded-full text-[0.7rem]",
-                done ? "bg-success text-white" : isCurrent ? "bg-navy text-white" : "bg-canvas",
-              )}
-              aria-hidden="true"
-            >
-              {done ? <Check className="size-3" /> : index + 1}
-            </span>
-            <span className="sr-only">{`${index + 1}. `}</span>
-            {t(`status.${step}`)}
-            {done ? <span className="sr-only">{t("stepDone")}</span> : null}
-          </li>
-        );
-      })}
-    </ol>
-  );
-}
+const nextClass = "text-base font-semibold text-navy";
 
 /** What the request waits for now, in a sentence. */
 function NextStep({ purchase }: { purchase: PurchaseRequestDetail }) {
@@ -270,21 +257,15 @@ function NextStep({ purchase }: { purchase: PurchaseRequestDetail }) {
   }
   const received = purchase.order?.quantity_received ?? 0;
   if (purchase.status === "en_commande" && received > 0) {
-    return (
-      <p className="text-sm text-ink">{t("next.partlyReceived", { received, quantity: String(purchase.quantity) })}</p>
-    );
+    return <p className={nextClass}>{t("next.partlyReceived", { received, quantity: String(purchase.quantity) })}</p>;
   }
   if (purchase.status === "en_commande" && purchase.order?.estimated_delivery_date) {
-    return (
-      <p className="text-sm text-ink">{t("next.expected", { date: date(purchase.order.estimated_delivery_date) })}</p>
-    );
+    return <p className={nextClass}>{t("next.expected", { date: date(purchase.order.estimated_delivery_date) })}</p>;
   }
   if (purchase.status === "livre" && purchase.order?.actual_delivery_date) {
-    return (
-      <p className="text-sm text-ink">{t("next.delivered", { date: date(purchase.order.actual_delivery_date) })}</p>
-    );
+    return <p className={nextClass}>{t("next.delivered", { date: date(purchase.order.actual_delivery_date) })}</p>;
   }
-  return <p className="text-sm text-ink">{t(`next.${purchase.status}`)}</p>;
+  return <p className={nextClass}>{t(`next.${purchase.status}`)}</p>;
 }
 
 /** The form of the chosen action, under the buttons; the request is read again after it. */
@@ -400,7 +381,6 @@ type TextPanelProps = {
 function TextPanel({ title, label, optional = false, confirm, pending, error, onConfirm, onClose }: TextPanelProps) {
   const t = useTranslations("Purchasing");
   const [text, setText] = useState("");
-  const fieldId = useId();
   const ready = optional || text.trim().length > 0;
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -409,23 +389,17 @@ function TextPanel({ title, label, optional = false, confirm, pending, error, on
     }
   }
   return (
-    <form onSubmit={submit} className="space-y-3 rounded-lg border border-line bg-canvas p-4">
-      <h2 className="text-sm font-semibold text-ink">{title}</h2>
-      <div className="space-y-1.5">
-        <label htmlFor={fieldId} className="block text-xs font-semibold tracking-widest text-muted uppercase">
-          {label}
-        </label>
-        <textarea
-          id={fieldId}
-          rows={2}
-          dir="auto"
-          autoFocus
-          required={!optional}
-          value={text}
-          onChange={(event) => setText(event.target.value)}
-          className={textareaClass}
-        />
-      </div>
+    <form onSubmit={submit} className="space-y-3 rounded-md border border-line bg-canvas p-4">
+      <h2 className="text-base font-bold text-navy">{title}</h2>
+      <TextArea
+        label={label}
+        rows={2}
+        dir="auto"
+        autoFocus
+        required={!optional}
+        value={text}
+        onChange={(event) => setText(event.target.value)}
+      />
       {error}
       <div className="flex flex-wrap gap-2">
         <Button type="submit" size="sm" loading={pending} disabled={!ready}>
@@ -491,10 +465,8 @@ function OrderForm({ purchase, order, pending, error, onSubmit, onClose }: Order
   }
 
   return (
-    <form onSubmit={submit} className="space-y-4 rounded-lg border border-line bg-canvas p-4" noValidate>
-      <h2 className="text-sm font-semibold text-ink">
-        {order ? t("panels.changeOrderTitle") : t("panels.orderTitle")}
-      </h2>
+    <form onSubmit={submit} className="space-y-4 rounded-md border border-line bg-canvas p-4" noValidate>
+      <h2 className="text-base font-bold text-navy">{order ? t("panels.changeOrderTitle") : t("panels.orderTitle")}</h2>
       <div className="grid gap-4 sm:grid-cols-2">
         <SelectField
           label={t("orderForm.supplier")}
@@ -584,7 +556,7 @@ function OrderForm({ purchase, order, pending, error, onSubmit, onClose }: Order
           </SelectField>
         ) : null}
       </div>
-      <p className="text-sm text-ink" aria-live="polite">
+      <p className="text-sm font-semibold text-navy" aria-live="polite">
         {t("orderForm.total", {
           quantity: String(purchase.quantity),
           total: money(total, currency),
@@ -604,21 +576,12 @@ function OrderForm({ purchase, order, pending, error, onSubmit, onClose }: Order
   );
 }
 
-function Fact({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="space-y-0.5">
-      <dt className="text-xs text-muted">{label}</dt>
-      <dd className="text-sm text-ink">{children}</dd>
-    </div>
-  );
-}
-
 function Details({ purchase }: { purchase: PurchaseRequestDetail }) {
   const t = useTranslations("Purchasing");
   const { part } = purchase;
   return (
     <Card title={t("details.title")}>
-      <dl className="grid gap-4 sm:grid-cols-2">
+      <dl className="grid grid-cols-2 gap-x-6 gap-y-4 lg:grid-cols-3">
         <Fact label={t("details.category")}>{t(`category.${part.category}`)}</Fact>
         {part.reference ? (
           <Fact label={t("details.reference")}>
@@ -647,8 +610,8 @@ function Details({ purchase }: { purchase: PurchaseRequestDetail }) {
         </p>
       ) : null}
       {purchase.notes ? (
-        <div className="mt-4 rounded-lg bg-canvas px-4 py-3">
-          <p className="text-xs text-muted">{t("details.notes")}</p>
+        <div className="mt-4 rounded-md bg-canvas px-4 py-3">
+          <p className="mb-1 text-xs text-muted">{t("details.notes")}</p>
           <p dir="auto" className="text-sm whitespace-pre-line text-ink rtl:text-right">
             {purchase.notes}
           </p>
@@ -671,7 +634,7 @@ function OrderCard({ purchase, order }: { purchase: PurchaseRequestDetail; order
       : purchase.quantity;
   return (
     <Card title={t("orderCard.title")}>
-      <dl className="grid gap-4 sm:grid-cols-3">
+      <dl className="grid grid-cols-2 gap-x-6 gap-y-4 lg:grid-cols-4">
         <Fact label={t("orderCard.supplier")}>
           <bdi>{order.supplier.name}</bdi>
         </Fact>
@@ -690,7 +653,7 @@ function OrderCard({ purchase, order }: { purchase: PurchaseRequestDetail; order
           </Fact>
         ) : null}
       </dl>
-      <table className="mt-5 w-full text-sm">
+      <table className="mt-4 w-full border-t border-line text-sm">
         <caption className="sr-only">{t("orderCard.amounts")}</caption>
         <tbody className="divide-y divide-line">
           <AmountRow
@@ -731,11 +694,21 @@ function OrderCard({ purchase, order }: { purchase: PurchaseRequestDetail; order
 
 function AmountRow({ label, amount, strong = false }: { label: string; amount: string; strong?: boolean }) {
   return (
-    <tr className={cn(strong && "font-semibold")}>
-      <th scope="row" className="py-2 text-start font-normal text-muted">
+    <tr>
+      <th
+        scope="row"
+        className={cn("py-2.5 pe-4 text-start", strong ? "font-semibold text-navy" : "font-normal text-muted")}
+      >
         {label}
       </th>
-      <td className="py-2 text-end text-ink tabular-nums">{amount}</td>
+      <td
+        className={cn(
+          "py-2.5 text-end whitespace-nowrap tabular-nums",
+          strong ? "font-display text-lg leading-tight font-bold text-navy" : "text-ink",
+        )}
+      >
+        {amount}
+      </td>
     </tr>
   );
 }
@@ -751,6 +724,14 @@ const EVENT_ICONS: Record<PurchaseAction, LucideIcon> = {
   closed_short: PackageX,
   cancelled: Ban,
 };
+
+/** Red: stopped. Green: approved or arrived. Blue: under way. */
+function eventTone(action: PurchaseAction) {
+  if (action === "refused" || action === "cancelled" || action === "order_cancelled") {
+    return "bg-racing-soft text-racing-strong";
+  }
+  return action === "approved" || action === "received" ? "bg-success-soft text-success" : "bg-info-soft text-navy";
+}
 
 /** The sentence of a history line: an approval names its level (from the status it reached). */
 function eventKey(event: PurchaseEvent) {
@@ -777,27 +758,27 @@ function History({ events }: { events: PurchaseEvent[] }) {
   const format = useFormatter();
   return (
     <Card title={t("history.title")}>
-      <ol className="space-y-4">
+      <ol>
         {events.map((event) => {
           const Icon = EVENT_ICONS[event.action];
           const actor = event.actor ? `${event.actor.first_name} ${event.actor.last_name}` : t("someone");
           return (
-            <li key={event.id} className="flex gap-3">
+            <li key={event.id} className="group/event relative flex gap-3 pb-5 last:pb-0">
+              {/* The line down to the next one. */}
               <span
-                className={cn(
-                  "mt-0.5 grid size-8 shrink-0 place-items-center rounded-full",
-                  event.action === "refused" || event.action === "cancelled" || event.action === "order_cancelled"
-                    ? "bg-racing-soft text-racing-strong"
-                    : "bg-info-soft text-navy",
-                )}
+                className="absolute start-4 top-9 bottom-0 w-px bg-line group-last/event:hidden"
+                aria-hidden="true"
+              />
+              <span
+                className={cn("grid size-8 shrink-0 place-items-center rounded-full", eventTone(event.action))}
                 aria-hidden="true"
               >
                 <Icon className="size-4" />
               </span>
-              <div className="min-w-0 space-y-0.5 text-sm">
+              <div className="min-w-0 space-y-0.5 pt-1.5 text-sm leading-snug break-words">
                 <p className="text-ink">
                   {t.rich(`history.${eventKey(event)}`, {
-                    who: (chunks) => <bdi className="font-medium">{chunks}</bdi>,
+                    who: (chunks) => <bdi className="font-semibold text-navy">{chunks}</bdi>,
                     actor,
                     count: event.quantity ?? 0,
                   })}

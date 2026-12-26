@@ -3,12 +3,13 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Search } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useDeferredValue, useId, useState, type FormEvent, type ReactNode } from "react";
+import { useDeferredValue, useState, type FormEvent, type ReactNode } from "react";
 import { Alert } from "@/components/ui/alert";
 import { LoadError } from "@/components/ui/load-error";
 import { Button } from "@/components/ui/button";
 import { Segmented } from "@/components/ui/segmented";
 import { SelectField } from "@/components/ui/select-field";
+import { TextArea } from "@/components/ui/text-area";
 import { TextField } from "@/components/ui/text-field";
 import { useOrgUnits } from "@/features/members/use-members";
 import { useProjects, useSubsystems } from "@/features/work/queries";
@@ -36,9 +37,6 @@ type NewPart = {
 };
 
 const EMPTY_PART: NewPart = { name: "", category: "other", reference: "", material: "", process: "", description: "" };
-
-const textareaClass =
-  "w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink shadow-xs focus:border-navy focus:ring-3 focus:ring-navy/10 focus:outline-none";
 
 type PurchaseFormProps = {
   /** The request to change (it awaits its leader); none: a new request. */
@@ -71,7 +69,6 @@ export function PurchaseForm({ purchase, initialPart, onSaved, onCancel }: Purch
   const [supplier, setSupplier] = useState<number | null>(purchase?.suggested_supplier?.id ?? null);
   const [notes, setNotes] = useState(purchase?.notes ?? "");
   const [problem, setProblem] = useState("");
-  const notesId = useId();
 
   const projectUnit = projects.data?.find((item) => item.id === project)?.org_unit.id ?? null;
 
@@ -115,7 +112,7 @@ export function PurchaseForm({ purchase, initialPart, onSaved, onCancel }: Purch
   const message = problem || (save.isError ? errorText(save.error, tErrors) : "");
 
   return (
-    <form onSubmit={submit} className="space-y-6" noValidate>
+    <form onSubmit={submit} className="space-y-5" noValidate>
       <Fieldset legend={t("form.forWhat")}>
         <div className="grid gap-4 sm:grid-cols-2">
           <SelectField
@@ -255,7 +252,9 @@ export function PurchaseForm({ purchase, initialPart, onSaved, onCancel }: Purch
           </SelectField>
         </div>
         <div className="space-y-1.5">
-          <span className="block text-sm font-medium text-ink">{t("form.priority")}</span>
+          <span className="block text-sm font-semibold text-ink" aria-hidden="true">
+            {t("form.priority")}
+          </span>
           <Segmented
             label={t("form.priority")}
             value={priority}
@@ -266,19 +265,7 @@ export function PurchaseForm({ purchase, initialPart, onSaved, onCancel }: Purch
             }))}
           />
         </div>
-        <div className="space-y-1.5">
-          <label htmlFor={notesId} className="block text-xs font-semibold tracking-widest text-muted uppercase">
-            {t("form.notes")}
-          </label>
-          <textarea
-            id={notesId}
-            rows={3}
-            dir="auto"
-            value={notes}
-            onChange={(event) => setNotes(event.target.value)}
-            className={textareaClass}
-          />
-        </div>
+        <TextArea label={t("form.notes")} dir="auto" value={notes} onChange={(event) => setNotes(event.target.value)} />
       </Fieldset>
 
       {message ? <Alert tone="error">{message}</Alert> : null}
@@ -296,9 +283,13 @@ export function PurchaseForm({ purchase, initialPart, onSaved, onCancel }: Purch
 
 function Fieldset({ legend, children }: { legend: string; children: ReactNode }) {
   return (
-    <fieldset className="space-y-4 rounded-xl border border-line bg-surface p-5 shadow-card sm:p-6">
-      <legend className="px-1 text-base font-semibold text-ink">{legend}</legend>
-      {children}
+    <fieldset className="min-w-0 rounded-lg border border-line bg-surface p-4 shadow-card sm:p-5">
+      {/* Floated: a legend otherwise sits on the border, outside the card. */}
+      <legend className="heading float-start mb-4 flex w-full items-center gap-2.5 text-lg leading-tight font-bold tracking-wide text-navy">
+        <span className="heading-mark" aria-hidden="true" />
+        {legend}
+      </legend>
+      <div className="clear-both space-y-4">{children}</div>
     </fieldset>
   );
 }
@@ -310,9 +301,9 @@ export function KnownPart({ part, onChange }: { part: Part | null; onChange: (pa
   const parts = useParts(useDeferredValue(search));
   if (part) {
     return (
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line bg-canvas px-4 py-3">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-line bg-canvas px-4 py-3">
         <div className="min-w-0 text-sm">
-          <p className="font-medium text-ink">
+          <p className="font-semibold text-navy">
             <bdi>{part.name}</bdi>
           </p>
           <p className="text-xs text-muted">
@@ -341,7 +332,7 @@ export function KnownPart({ part, onChange }: { part: Part | null; onChange: (pa
         parts.data.length === 0 ? (
           <p className="text-sm text-muted">{t("form.noPartFound")}</p>
         ) : (
-          <ul className="divide-y divide-line rounded-lg border border-line">
+          <ul className="divide-y divide-line overflow-hidden rounded-md border border-line">
             {parts.data.slice(0, 8).map((item) => (
               <li key={item.id}>
                 <button
@@ -349,7 +340,7 @@ export function KnownPart({ part, onChange }: { part: Part | null; onChange: (pa
                   onClick={() => onChange(item)}
                   className="flex w-full flex-col items-start px-4 py-2.5 text-start text-sm hover:bg-canvas"
                 >
-                  <bdi className="font-medium text-ink">{item.name}</bdi>
+                  <bdi className="font-semibold text-navy">{item.name}</bdi>
                   <span className="text-xs text-muted">
                     {[t(`category.${item.category}`), item.reference].filter(Boolean).join(" · ")}
                   </span>

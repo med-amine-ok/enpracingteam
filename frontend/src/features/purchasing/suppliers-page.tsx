@@ -1,14 +1,19 @@
 "use client";
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Factory, Mail, MapPin, Pencil, Phone, Plus, Search, UserRound } from "lucide-react";
+import { Mail, MapPin, Pencil, Phone, Plus, Search, Truck, UserRound } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useDeferredValue, useId, useState, type FormEvent } from "react";
+import { Fragment, useDeferredValue, useState, type FormEvent } from "react";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { EmptyState } from "@/components/ui/empty-state";
+import { FilterBar } from "@/components/ui/filter-bar";
 import { PageHeader } from "@/components/ui/page-header";
+import { PageShell } from "@/components/ui/page-shell";
 import { SelectField } from "@/components/ui/select-field";
+import { TextArea } from "@/components/ui/text-area";
 import { TextField } from "@/components/ui/text-field";
 import { normalizeText } from "@/features/members/search";
 import { useMembers } from "@/features/members/use-members";
@@ -27,9 +32,6 @@ import { SupplierStatusBadge, SupplierTypeBadge } from "./badges";
 import { PurchasingTabs } from "./purchasing-tabs";
 import { refreshPurchasing, usePurchaseSummary, useSuppliers } from "./queries";
 
-const textareaClass =
-  "w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink shadow-xs focus:border-navy focus:ring-3 focus:ring-navy/10 focus:outline-none";
-
 function supplierMatches(supplier: Supplier, words: string[]) {
   const text = normalizeText(
     [supplier.name, supplier.technical_capabilities, supplier.city, supplier.country].join(" "),
@@ -41,6 +43,7 @@ function supplierMatches(supplier: Supplier, words: string[]) {
 export function SuppliersPage() {
   const t = useTranslations("Purchasing");
   const tShell = useTranslations("Shell");
+  const tWorkflow = useTranslations("Workflow");
   const tErrors = useTranslations("Errors");
   const suppliers = useSuppliers();
   const summary = usePurchaseSummary();
@@ -55,7 +58,7 @@ export function SuppliersPage() {
   );
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6">
+    <PageShell>
       <PageHeader eyebrow={tShell("groups.logistics")} title={t("title")} description={t("suppliers.intro")}>
         {summary.data?.can_manage && !adding ? (
           <Button onClick={() => setAdding(true)}>
@@ -67,21 +70,25 @@ export function SuppliersPage() {
       <PurchasingTabs current="suppliers" />
 
       {adding ? (
-        <section className="rounded-xl border border-line bg-surface p-5 shadow-card sm:p-6">
-          <h2 className="mb-4 text-base font-semibold text-ink">{t("suppliers.addTitle")}</h2>
+        <Card title={t("suppliers.addTitle")}>
           <SupplierForm onDone={() => setAdding(false)} />
-        </section>
+        </Card>
       ) : null}
 
-      <div className="grid gap-4 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)]">
-        <TextField
-          label={t("suppliers.search")}
-          type="search"
-          icon={<Search />}
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          placeholder={t("suppliers.searchPlaceholder")}
-        />
+      <FilterBar
+        label={tWorkflow("filters")}
+        active={Number(!!type) + Number(!!status)}
+        search={
+          <TextField
+            label={t("suppliers.search")}
+            type="search"
+            icon={<Search />}
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder={t("suppliers.searchPlaceholder")}
+          />
+        }
+      >
         <SelectField
           label={t("suppliers.type")}
           value={type}
@@ -106,7 +113,7 @@ export function SuppliersPage() {
             </option>
           ))}
         </SelectField>
-      </div>
+      </FilterBar>
 
       {suppliers.isError ? (
         <div className="space-y-3">
@@ -116,31 +123,26 @@ export function SuppliersPage() {
           </Button>
         </div>
       ) : !shown ? (
-        <ul className="grid gap-4 sm:grid-cols-2" aria-hidden="true">
+        <ul className="grid gap-4 md:grid-cols-2 xl:grid-cols-3" aria-hidden="true">
           {Array.from({ length: 4 }, (_, index) => (
-            <li key={index} className="h-40 animate-pulse rounded-xl border border-line bg-surface" />
+            <li key={index} className="h-48 animate-pulse rounded-lg border border-line bg-surface" />
           ))}
         </ul>
       ) : shown.length === 0 ? (
-        <div className="grid place-items-center gap-3 rounded-xl border border-dashed border-line px-6 py-14 text-center">
-          <Factory className="size-8 text-muted" aria-hidden="true" />
-          <p className="font-medium text-ink">
-            {suppliers.data?.length ? t("suppliers.noMatch") : t("suppliers.empty")}
-          </p>
-        </div>
+        <EmptyState icon={<Truck />} title={suppliers.data?.length ? t("suppliers.noMatch") : t("suppliers.empty")} />
       ) : (
         <>
           <p className="text-sm text-muted" aria-live="polite">
             {t("suppliers.count", { count: shown.length, shown: String(shown.length) })}
           </p>
-          <ul className="grid gap-4 sm:grid-cols-2">
+          <ul className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
             {shown.map((supplier) => (
               <SupplierCard key={supplier.id} supplier={supplier} />
             ))}
           </ul>
         </>
       )}
-    </div>
+    </PageShell>
   );
 }
 
@@ -149,24 +151,28 @@ function SupplierCard({ supplier }: { supplier: Supplier }) {
   const [editing, setEditing] = useState(false);
   if (editing) {
     return (
-      <li className="rounded-xl border border-navy/30 bg-surface p-5 shadow-card sm:col-span-2">
-        <h2 className="mb-4 text-base font-semibold text-ink">{t("suppliers.editTitle", { name: supplier.name })}</h2>
-        <SupplierForm supplier={supplier} onDone={() => setEditing(false)} />
+      <li className="md:col-span-full">
+        <Card title={t("suppliers.editTitle", { name: supplier.name })}>
+          <SupplierForm supplier={supplier} onDone={() => setEditing(false)} />
+        </Card>
       </li>
     );
   }
   const place = [supplier.city, supplier.country].filter(Boolean).join(", ");
   const contact = [supplier.contact_name, supplier.contact_role].filter(Boolean).join(" — ");
   return (
-    <li className="flex flex-col gap-3 rounded-xl border border-line bg-surface p-5 shadow-card">
+    <li className="flex flex-col gap-3 rounded-lg border border-line bg-surface p-4 shadow-card sm:p-5">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0 space-y-2">
-          <h2 dir="auto" className="text-base font-semibold text-ink rtl:text-right">
+          <h2
+            dir="auto"
+            className="font-display text-lg leading-snug font-bold tracking-wide break-words text-navy uppercase rtl:text-right"
+          >
             {supplier.name}
           </h2>
-          <div className="flex flex-wrap gap-2">
-            <SupplierTypeBadge type={supplier.type} />
+          <div className="flex flex-wrap gap-1.5">
             <SupplierStatusBadge status={supplier.status} />
+            <SupplierTypeBadge type={supplier.type} />
             {supplier.partner_since ? (
               <Badge tone="neutral">{t("suppliers.partnerSince", { year: String(supplier.partner_since) })}</Badge>
             ) : null}
@@ -178,6 +184,7 @@ function SupplierCard({ supplier }: { supplier: Supplier }) {
             size="sm"
             onClick={() => setEditing(true)}
             aria-label={t("suppliers.edit", { name: supplier.name })}
+            className="-me-2 -mt-1.5"
           >
             <Pencil className="size-4" aria-hidden="true" />
           </Button>
@@ -189,15 +196,16 @@ function SupplierCard({ supplier }: { supplier: Supplier }) {
         </p>
       ) : null}
       {Array.isArray(supplier.categories) && supplier.categories.length > 0 ? (
-        <div className="flex flex-wrap gap-1.5">
-          {supplier.categories.map((cat) => (
-            <Badge key={String(cat)} tone="neutral">
-              {String(cat)}
-            </Badge>
+        <p className="text-xs text-muted">
+          {supplier.categories.map((cat, index) => (
+            <Fragment key={String(cat)}>
+              {index > 0 ? " · " : null}
+              <bdi>{String(cat)}</bdi>
+            </Fragment>
           ))}
-        </div>
+        </p>
       ) : null}
-      <ul className="space-y-1.5 text-sm text-muted">
+      <ul className="space-y-1.5 text-sm break-words text-muted [&_svg]:text-subtle">
         {place || supplier.address ? (
           <li className="flex items-start gap-2">
             <MapPin className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
@@ -213,7 +221,11 @@ function SupplierCard({ supplier }: { supplier: Supplier }) {
         {supplier.email ? (
           <li className="flex items-start gap-2">
             <Mail className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-            <a href={`mailto:${supplier.email}`} className="text-navy hover:underline" dir="ltr">
+            <a
+              href={`mailto:${supplier.email}`}
+              className="min-w-0 font-medium break-all text-navy hover:text-racing"
+              dir="ltr"
+            >
               {supplier.email}
             </a>
           </li>
@@ -221,13 +233,22 @@ function SupplierCard({ supplier }: { supplier: Supplier }) {
         {supplier.phone ? (
           <li className="flex items-start gap-2">
             <Phone className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-            <a href={`tel:${supplier.phone.replace(/\s+/g, "")}`} className="text-navy hover:underline" dir="ltr">
+            <a
+              href={`tel:${supplier.phone.replace(/\s+/g, "")}`}
+              className="min-w-0 font-medium break-all text-navy hover:text-racing"
+              dir="ltr"
+            >
               {supplier.phone}
             </a>
           </li>
         ) : null}
       </ul>
-      <p className="mt-auto flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted">
+      {supplier.comments ? (
+        <p dir="auto" className="rounded-md bg-canvas px-3 py-2 text-xs text-muted rtl:text-right">
+          {supplier.comments}
+        </p>
+      ) : null}
+      <p className="mt-auto flex flex-wrap gap-x-4 gap-y-1 border-t border-line pt-3 text-xs text-muted empty:hidden">
         {supplier.contacted_by ? (
           <span>
             {t("suppliers.contactedBy")}{" "}
@@ -245,11 +266,6 @@ function SupplierCard({ supplier }: { supplier: Supplier }) {
           </span>
         ) : null}
       </p>
-      {supplier.comments ? (
-        <p dir="auto" className="rounded-lg bg-canvas px-3 py-2 text-xs text-muted rtl:text-right">
-          {supplier.comments}
-        </p>
-      ) : null}
     </li>
   );
 }
@@ -298,8 +314,6 @@ function SupplierForm({ supplier, onDone }: { supplier?: Supplier; onDone: () =>
   });
   const [contactedBy, setContactedBy] = useState<number | null>(supplier?.contacted_by?.id ?? null);
   const [problem, setProblem] = useState("");
-  const capabilitiesId = useId();
-  const commentsId = useId();
   const set = (field: keyof SupplierValues) => (value: string) =>
     setValues((current) => ({ ...current, [field]: value }));
 
@@ -406,22 +420,16 @@ function SupplierForm({ supplier, onDone }: { supplier?: Supplier; onDone: () =>
           />
         </div>
       </div>
-      <div className="space-y-1.5">
-        <label htmlFor={capabilitiesId} className="block text-xs font-semibold tracking-widest text-muted uppercase">
-          {t("suppliers.capabilities")}
-        </label>
-        <textarea
-          id={capabilitiesId}
-          rows={2}
-          dir="auto"
-          value={values.technical_capabilities}
-          onChange={(event) => set("technical_capabilities")(event.target.value)}
-          className={textareaClass}
-        />
-      </div>
-      <fieldset className="space-y-4 rounded-lg border border-line p-4">
+      <TextArea
+        label={t("suppliers.capabilities")}
+        rows={2}
+        dir="auto"
+        value={values.technical_capabilities}
+        onChange={(event) => set("technical_capabilities")(event.target.value)}
+      />
+      <fieldset className="min-w-0 space-y-4 rounded-md border border-line px-4 pt-2 pb-4">
         <legend className="px-1 text-sm font-semibold text-ink">{t("suppliers.contacts")}</legend>
-        <p className="text-xs text-muted">{t("suppliers.contactsPrivacy")}</p>
+        <p className="mt-0! text-xs text-muted">{t("suppliers.contactsPrivacy")}</p>
         <div className="grid gap-4 sm:grid-cols-2">
           <TextField
             label={t("suppliers.contactName")}
@@ -468,19 +476,13 @@ function SupplierForm({ supplier, onDone }: { supplier?: Supplier; onDone: () =>
           </SelectField>
         </div>
       </fieldset>
-      <div className="space-y-1.5">
-        <label htmlFor={commentsId} className="block text-xs font-semibold tracking-widest text-muted uppercase">
-          {t("suppliers.comments")}
-        </label>
-        <textarea
-          id={commentsId}
-          rows={2}
-          dir="auto"
-          value={values.comments}
-          onChange={(event) => set("comments")(event.target.value)}
-          className={textareaClass}
-        />
-      </div>
+      <TextArea
+        label={t("suppliers.comments")}
+        rows={2}
+        dir="auto"
+        value={values.comments}
+        onChange={(event) => set("comments")(event.target.value)}
+      />
       {problem || save.isError ? <Alert tone="error">{problem || errorText(save.error, tErrors)}</Alert> : null}
       <div className="flex flex-wrap gap-2">
         <Button type="submit" loading={save.isPending}>

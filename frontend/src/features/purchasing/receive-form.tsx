@@ -36,8 +36,8 @@ export function ReceiveForm({ title, hint, parts, pending, error, onSubmit, onCl
   }
 
   return (
-    <form onSubmit={submit} className="space-y-4 rounded-lg border border-line bg-canvas p-4">
-      <h2 className="text-sm font-semibold text-ink">{title}</h2>
+    <form onSubmit={submit} className="space-y-4 rounded-md border border-line bg-canvas p-4">
+      <h2 className="text-base font-bold text-navy">{title}</h2>
       <p className="text-sm text-muted">{hint}</p>
       <div className="grid gap-4 sm:grid-cols-2">
         {parts ? (

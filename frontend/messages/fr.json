@@ -828,6 +828,7 @@
     "noMatch": "Aucune demande ne correspond à cette recherche.",
     "retry": "Réessayer",
     "columns": {
+      "priority": "Priorité",
       "part": "Pièce",
       "for": "Pour",
       "requester": "Demandée par",

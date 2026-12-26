@@ -24,7 +24,7 @@ export function PurchaseFinance({ purchaseId }: { purchaseId: number }) {
   return (
     <Card title={t("purchaseCard.title")} description={t("purchaseCard.intro")}>
       {expense ? (
-        <ul>
+        <ul className="-my-4">
           <ExpenseRow expense={expense} manage={summary.data.can_manage} />
         </ul>
       ) : (

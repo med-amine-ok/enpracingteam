@@ -6,7 +6,8 @@ import { cn } from "@/lib/utils";
 type SegmentedProps<T extends string> = {
   label: string;
   value: T;
-  options: { value: T; label: string; icon?: ReactNode }[];
+  /** `count`: how many things are behind the choice; `attention`: they await the viewer. */
+  options: { value: T; label: string; icon?: ReactNode; count?: number; attention?: boolean }[];
   onChange: (value: T) => void;
   /** The choices are different views of the page, said as tabs to screen readers. */
   tabs?: boolean;
@@ -44,6 +45,20 @@ export function Segmented<T extends string>({ label, value, options, onChange, t
             </span>
           ) : null}
           {option.label}
+          {option.count !== undefined ? (
+            <span
+              className={cn(
+                "min-w-5 rounded-full px-1.5 text-center text-xs leading-5 font-bold tabular-nums",
+                option.value === value
+                  ? "bg-white/20"
+                  : option.attention
+                    ? "bg-warning-soft text-warning"
+                    : "bg-canvas text-ink",
+              )}
+            >
+              {String(option.count)}
+            </span>
+          ) : null}
         </button>
       ))}
     </div>

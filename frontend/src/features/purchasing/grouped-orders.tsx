@@ -99,12 +99,16 @@ export function OrderTogetherForm({ purchases, onDone, onClose }: OrderTogetherF
   return (
     <form
       onSubmit={submit}
-      className="space-y-4 rounded-xl border border-line bg-surface p-5 shadow-card"
+      className="space-y-5 rounded-lg border border-line bg-surface p-4 shadow-card sm:p-5"
       aria-labelledby="order-together-title"
       noValidate
     >
       <div className="space-y-1">
-        <h2 id="order-together-title" className="font-display text-lg font-bold tracking-wide text-navy uppercase">
+        <h2
+          id="order-together-title"
+          className="heading flex items-center gap-2.5 text-lg leading-tight font-bold tracking-wide text-navy"
+        >
+          <span className="heading-mark" aria-hidden="true" />
           {t("batch.title")}
         </h2>
         <p className="text-sm text-muted">{t("batch.intro")}</p>
@@ -171,9 +175,9 @@ export function OrderTogetherForm({ purchases, onDone, onClose }: OrderTogetherF
           </SelectField>
         ) : null}
       </div>
-      <fieldset className="space-y-3">
-        <legend className="text-xs font-semibold tracking-widest text-muted uppercase">{t("batch.lines")}</legend>
-        <div className="grid gap-3 sm:grid-cols-2">
+      <fieldset className="min-w-0 rounded-md border border-line px-4 pt-2 pb-4">
+        <legend className="px-1 text-sm font-semibold text-ink">{t("batch.lines")}</legend>
+        <div className="grid items-end gap-4 sm:grid-cols-2">
           {purchases.map((purchase) => (
             <TextField
               key={purchase.id}
@@ -212,7 +216,7 @@ export function OrderTogetherForm({ purchases, onDone, onClose }: OrderTogetherF
           onChange={(event) => setCustoms(event.target.value)}
         />
       </div>
-      <p className="text-sm text-ink" aria-live="polite">
+      <p className="text-sm font-semibold text-navy" aria-live="polite">
         {t("batch.total", { count: purchases.length, total: money(total, currency) })}
         {foreign ? ` · ${t("orderForm.totalDinars", { total: money(total * Number(rate || 0)) })}` : null}
       </p>
@@ -254,16 +258,16 @@ export function GroupedOrderCard({ purchaseId, batch }: { purchaseId: number; ba
       <p className="text-sm text-muted">{t.rich("grouped.intro", { supplier: batch.supplier.name, what })}</p>
       <ul className="mt-3 divide-y divide-line" aria-label={t("grouped.title")}>
         {batch.requests.map((row) => (
-          <li key={row.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2.5">
+          <li key={row.id} className="flex flex-wrap items-center gap-x-4 gap-y-1.5 py-3">
             {row.id === purchaseId ? (
-              <span className="min-w-0 flex-1 text-sm">
-                <bdi className="font-medium text-ink">{row.part}</bdi>{" "}
+              <span className="min-w-0 flex-1 basis-48 text-sm break-words">
+                <bdi className="font-semibold text-ink">{row.part}</bdi>{" "}
                 <span className="text-muted">({t("grouped.thisOne")})</span>
               </span>
             ) : (
               <Link
                 href={`/purchasing/requests/${row.id}`}
-                className="min-w-0 flex-1 text-sm font-medium text-ink hover:underline"
+                className="min-w-0 flex-1 basis-48 text-sm font-semibold break-words text-navy transition-colors hover:text-racing"
               >
                 <bdi>{row.part}</bdi>
               </Link>
