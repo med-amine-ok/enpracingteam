@@ -2,7 +2,6 @@
 
 import { useTranslations } from "next-intl";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
-import { cn } from "@/lib/utils";
 import type { Colour, MemberHealth, Warning } from "./api";
 
 export const COLOUR_TONES: Record<Colour, BadgeTone> = {
@@ -12,25 +11,12 @@ export const COLOUR_TONES: Record<Colour, BadgeTone> = {
   neutral: "neutral",
 };
 
-const DOTS: Record<Colour, string> = {
-  green: "bg-success",
-  orange: "bg-warning",
-  red: "bg-racing",
-  neutral: "bg-muted",
-};
-
 const MEMBER_TONES: Record<MemberHealth, BadgeTone> = { active: "success", at_risk: "warning", inactive: "danger" };
 
 /** Green: on track; orange: attention required; red: critical (Team Manager – ERP Requirements §1). */
 export function ColourBadge({ colour }: { colour: Colour }) {
   const t = useTranslations("Team");
   return <Badge tone={COLOUR_TONES[colour]}>{t(`colour.${colour}`)}</Badge>;
-}
-
-export function ColourDot({ colour, className }: { colour: Colour; className?: string }) {
-  return (
-    <span className={cn("inline-block size-2.5 shrink-0 rounded-full", DOTS[colour], className)} aria-hidden="true" />
-  );
 }
 
 export function MemberHealthBadge({ status }: { status: MemberHealth }) {

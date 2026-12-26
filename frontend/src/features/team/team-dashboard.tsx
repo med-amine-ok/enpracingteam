@@ -1,26 +1,40 @@
 "use client";
 
-import { FileBarChart, TriangleAlert } from "lucide-react";
+import { FileBarChart, TriangleAlert, UserCheck } from "lucide-react";
 import { useFormatter, useNow, useTranslations } from "next-intl";
 import { useState } from "react";
 import { Alert } from "@/components/ui/alert";
+import { Avatar } from "@/components/ui/avatar";
 import { Button, buttonClassName } from "@/components/ui/button";
 import { Card, LinesPlaceholder } from "@/components/ui/card";
+import { DataTable, type Column } from "@/components/ui/data-table";
 import { PageHeader } from "@/components/ui/page-header";
+import { PageShell } from "@/components/ui/page-shell";
 import { Segmented } from "@/components/ui/segmented";
+import { UnitMark } from "@/components/ui/unit-mark";
+import { useOrgUnits, useUnitLivery } from "@/features/members/use-members";
 import { Link } from "@/i18n/navigation";
 import { errorText } from "@/lib/error-text";
 import { cn } from "@/lib/utils";
-import { INDICATORS, type Dashboard, type IndicatorKey, type MemberHealth } from "./api";
+import {
+  INDICATORS,
+  type Colour,
+  type Dashboard,
+  type DepartmentRow,
+  type IndicatorKey,
+  type MemberHealth,
+} from "./api";
 import { useDashboard, useReportingRights } from "./queries";
-import { ColourBadge, ColourDot, MemberHealthBadge, useWarningText } from "./team-parts";
+import { ColourBadge, MemberHealthBadge, useWarningText } from "./team-parts";
 
-const BORDERS = {
-  green: "border-s-success",
-  orange: "border-s-warning",
-  red: "border-s-racing",
-  neutral: "border-s-line",
-} as const;
+/** The three lights of the general state, in this order; the one that is lit says the same as the word above. */
+const LIGHTS: [Colour, string][] = [
+  ["green", "bg-green shadow-[0_0_10px_rgb(5_150_105/0.7)]"],
+  ["orange", "bg-amber shadow-[0_0_10px_rgb(217_119_6/0.7)]"],
+  ["red", "bg-racing shadow-[0_0_10px_rgb(190_30_45/0.8)]"],
+];
+/** The number of active members stands under the general state; the eight others share the rest of the block. */
+const OTHERS = INDICATORS.filter((key) => key !== "active_members");
 
 /**
  * The Team Manager's dashboard (Team Manager – ERP Requirements §1, §5, §7): the indicators in green,
@@ -34,10 +48,10 @@ export function TeamDashboard() {
   const dashboard = useDashboard(!!rights.data?.dashboard);
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6">
+    <PageShell>
       <PageHeader eyebrow={tShell("groups.team")} title={t("title")} description={t("intro")}>
         {rights.data?.reports ? (
-          <Link href="/team/reports" className={buttonClassName("secondary", "sm")}>
+          <Link href="/team/reports" className={buttonClassName("secondary")}>
             <FileBarChart className="size-4" aria-hidden="true" />
             {t("reportsLink")}
           </Link>
@@ -53,88 +67,134 @@ export function TeamDashboard() {
           </Button>
         </div>
       ) : !dashboard.data ? (
-        <LinesPlaceholder lines={6} />
+        <Card>
+          <LinesPlaceholder lines={6} />
+        </Card>
       ) : (
         <DashboardContent data={dashboard.data} />
       )}
-    </div>
+    </PageShell>
   );
 }
 
 function DashboardContent({ data }: { data: Dashboard }) {
-  const t = useTranslations("Team");
   return (
     <>
-      <div className="flex flex-wrap items-center gap-3">
-        <span className="text-sm font-medium text-ink">{t("overall")}</span>
-        <ColourBadge colour={data.overall} />
-        {data.scope === "department" ? <span className="text-sm text-muted">{t("departmentScope")}</span> : null}
+      <Figures data={data} />
+      <div className="grid items-start gap-5 xl:grid-cols-2">
+        <Warnings data={data} />
+        <Members data={data} />
       </div>
-      <section aria-label={t("indicatorsTitle")} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        {INDICATORS.map((key) => (
-          <IndicatorTile key={key} name={key} data={data} />
-        ))}
-      </section>
-      <Warnings data={data} />
       <Departments data={data} />
-      <Members data={data} />
     </>
   );
 }
 
-function IndicatorTile({ name, data }: { name: IndicatorKey; data: Dashboard }) {
+/** The general state as a start light, then the figures it comes from. */
+function Figures({ data }: { data: Dashboard }) {
   const t = useTranslations("Team");
-  const format = useFormatter();
-  const indicator = data.indicators[name];
-  const value =
-    indicator.value === null
-      ? "—"
-      : name.endsWith("_rate")
-        ? `${format.number(indicator.value, { maximumFractionDigits: 1, numberingSystem: "latn" })} %`
-        : indicator.total !== null
-          ? `${indicator.value} / ${indicator.total}`
-          : String(indicator.value);
+  const value = useIndicatorValue(data);
   return (
-    <div
-      role="group"
-      aria-label={t(`indicator.${name}`)}
-      className={cn(
-        "space-y-1 rounded-xl border border-s-4 border-line bg-surface p-4 shadow-xs",
-        BORDERS[indicator.status],
-      )}
-    >
-      <p className="text-xs text-muted">{t(`indicator.${name}`)}</p>
-      <p className="flex items-center gap-2 text-2xl font-semibold text-ink tabular-nums">
-        {value}
-        {indicator.status !== "neutral" ? <ColourDot colour={indicator.status} /> : null}
-      </p>
-      {indicator.status !== "neutral" ? <p className="text-xs text-muted">{t(`colour.${indicator.status}`)}</p> : null}
+    <div className="grid overflow-hidden rounded-lg border border-line bg-surface shadow-card lg:grid-cols-[minmax(0,1fr)_minmax(0,3.4fr)]">
+      <div className="flex flex-col justify-between gap-5 bg-navy p-5 text-white max-lg:sm:flex-row max-lg:sm:items-end">
+        <div className="space-y-3.5">
+          <p className="space-y-2">
+            <span className="block text-sm font-semibold text-steel">{t("overall")}</span>
+            <span className="heading block text-3xl leading-none font-extrabold rtl:leading-tight">
+              {t(`colour.${data.overall}`)}
+            </span>
+          </p>
+          <span className="flex gap-1.5" aria-hidden="true">
+            {LIGHTS.map(([colour, lit]) => (
+              <span
+                key={colour}
+                className={cn("h-3.5 w-11 -skew-x-[18deg]", colour === data.overall ? lit : "bg-white/15")}
+              />
+            ))}
+          </span>
+          {data.scope === "department" ? <p className="text-sm text-steel">{t("departmentScope")}</p> : null}
+        </div>
+        <div role="group" aria-label={t("indicator.active_members")}>
+          <p className="text-sm text-steel">{t("indicator.active_members")}</p>
+          <p className="font-display text-3xl leading-tight font-bold tabular-nums">{value("active_members")}</p>
+        </div>
+      </div>
+      <section
+        aria-label={t("indicatorsTitle")}
+        className="grid grid-cols-2 gap-px bg-line max-lg:border-t max-lg:border-line md:grid-cols-4"
+      >
+        {OTHERS.map((name) => {
+          const { status } = data.indicators[name];
+          return (
+            <div
+              key={name}
+              role="group"
+              aria-label={t(`indicator.${name}`)}
+              className="flex flex-col justify-between gap-2 bg-surface p-4"
+            >
+              <p className="text-sm leading-snug text-muted">{t(`indicator.${name}`)}</p>
+              <div className="flex min-h-15 flex-col items-start gap-2">
+                <p
+                  dir="ltr"
+                  className={cn(
+                    "font-display text-3xl leading-none font-bold whitespace-nowrap tabular-nums",
+                    status === "red" ? "text-racing" : "text-navy",
+                  )}
+                >
+                  {value(name)}
+                </p>
+                {status !== "neutral" ? <ColourBadge colour={status} /> : null}
+              </div>
+            </div>
+          );
+        })}
+      </section>
     </div>
   );
+}
+
+function useIndicatorValue(data: Dashboard) {
+  const format = useFormatter();
+  return (name: IndicatorKey) => {
+    const indicator = data.indicators[name];
+    if (indicator.value === null) {
+      return "—";
+    }
+    if (name.endsWith("_rate")) {
+      return `${format.number(indicator.value, { maximumFractionDigits: 1, numberingSystem: "latn" })} %`;
+    }
+    return indicator.total !== null ? `${indicator.value} / ${indicator.total}` : String(indicator.value);
+  };
 }
 
 function Warnings({ data }: { data: Dashboard }) {
   const t = useTranslations("Team");
   const text = useWarningText();
   return (
-    <Card title={t("warningsTitle", { count: data.warnings.length, shown: String(data.warnings.length) })}>
+    <Card flush title={t("warningsTitle", { count: data.warnings.length, shown: String(data.warnings.length) })}>
       {data.warnings.length === 0 ? (
-        <p className="text-sm text-muted">{t("noWarnings")}</p>
+        <p className="px-4 py-4 text-sm text-muted sm:px-5">{t("noWarnings")}</p>
       ) : (
         <ul className="divide-y divide-line">
           {data.warnings.map((row, index) => (
-            <li key={`${row.kind}-${index}`} className="flex items-start gap-3 py-2.5 first:pt-0 last:pb-0">
-              <TriangleAlert
-                className={cn("mt-0.5 size-4 shrink-0", row.severity === "red" ? "text-racing" : "text-warning")}
-                aria-hidden="true"
-              />
-              <span className="min-w-0 flex-1 text-sm text-ink">
+            <li
+              key={`${row.kind}-${index}`}
+              className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1.5 px-4 py-3 sm:px-5"
+            >
+              <span className="flex min-w-0 flex-1 basis-56 items-start gap-3 text-sm text-ink">
+                <TriangleAlert
+                  className={cn("mt-0.5 size-4 shrink-0", row.severity === "red" ? "text-racing" : "text-amber")}
+                  aria-hidden="true"
+                />
                 {row.deliverable ? (
-                  <Link href={`/work/deliverables/${row.deliverable.id}`} className="hover:underline">
+                  <Link
+                    href={`/work/deliverables/${row.deliverable.id}`}
+                    className="min-w-0 break-words underline-offset-2 hover:text-racing hover:underline"
+                  >
                     {text(row)}
                   </Link>
                 ) : (
-                  text(row)
+                  <span className="min-w-0 break-words">{text(row)}</span>
                 )}
               </span>
               <ColourBadge colour={row.severity} />
@@ -149,50 +209,72 @@ function Warnings({ data }: { data: Dashboard }) {
 function Departments({ data }: { data: Dashboard }) {
   const t = useTranslations("Team");
   const format = useFormatter();
+  const units = useOrgUnits();
+  const liveryOf = useUnitLivery();
   if (data.departments.length === 0) {
     return null;
   }
-  const columns = ["members", "validated", "in_progress", "overdue", "priority", "blockers"] as const;
+  // The dashboard gives a unit's id, not its code: without the list of the units, no mark is shown.
+  const codes = new Map(units.data?.map((unit) => [unit.id, unit.code]));
+  const count = (key: "members" | "validated" | "in_progress" | "overdue" | "priority" | "blockers") => ({
+    key,
+    header: t(`column.${key}`),
+    numeric: true,
+    cell: (row: DepartmentRow) => (
+      <span
+        className={cn(
+          row[key] === 0 ? "text-muted" : key === "overdue" || key === "blockers" ? "text-racing" : "text-navy",
+        )}
+      >
+        {row[key]}
+      </span>
+    ),
+  });
+  const columns: Column<DepartmentRow>[] = [
+    {
+      key: "unit",
+      header: t("department"),
+      className: "font-semibold text-ink",
+      cell: (row) => {
+        const code = codes.get(row.unit.id);
+        return code ? (
+          <UnitMark color={liveryOf(code, row.unit.type).color}>{row.unit.name}</UnitMark>
+        ) : (
+          <bdi>{row.unit.name}</bdi>
+        );
+      },
+    },
+    count("members"),
+    count("validated"),
+    count("in_progress"),
+    count("overdue"),
+    count("priority"),
+    count("blockers"),
+    {
+      key: "attendance",
+      header: t("column.attendance"),
+      numeric: true,
+      className: "text-navy",
+      cell: (row) =>
+        row.attendance_rate === null ? (
+          "—"
+        ) : (
+          <span dir="ltr" className="whitespace-nowrap">
+            {`${format.number(row.attendance_rate, { maximumFractionDigits: 1, numberingSystem: "latn" })} %`}
+          </span>
+        ),
+    },
+    { key: "status", header: t("column.status"), cell: (row) => <ColourBadge colour={row.status} /> },
+  ];
   return (
-    <Card title={t("departmentsTitle")}>
-      <div className="-mx-2 overflow-x-auto">
-        <table className="w-full min-w-[640px] text-sm">
-          <thead>
-            <tr className="text-start text-xs text-muted">
-              <th className="px-2 py-2 text-start font-medium">{t("department")}</th>
-              {columns.map((column) => (
-                <th key={column} className="px-2 py-2 text-end font-medium">
-                  {t(`column.${column}`)}
-                </th>
-              ))}
-              <th className="px-2 py-2 text-end font-medium">{t("column.attendance")}</th>
-              <th className="px-2 py-2 text-start font-medium">{t("column.status")}</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-line">
-            {data.departments.map((row) => (
-              <tr key={row.unit.id}>
-                <th scope="row" className="px-2 py-2 text-start font-medium text-ink">
-                  <bdi>{row.unit.name}</bdi>
-                </th>
-                {columns.map((column) => (
-                  <td key={column} className="px-2 py-2 text-end text-ink tabular-nums">
-                    {row[column]}
-                  </td>
-                ))}
-                <td className="px-2 py-2 text-end text-ink tabular-nums">
-                  {row.attendance_rate === null
-                    ? "—"
-                    : `${format.number(row.attendance_rate, { maximumFractionDigits: 1, numberingSystem: "latn" })} %`}
-                </td>
-                <td className="px-2 py-2">
-                  <ColourBadge colour={row.status} />
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+    <Card flush title={t("departmentsTitle")}>
+      <DataTable
+        label={t("departmentsTitle")}
+        columns={columns}
+        rows={data.departments}
+        rowKey={(row) => row.unit.id}
+        className="rounded-none border-0 shadow-none"
+      />
     </Card>
   );
 }
@@ -207,6 +289,7 @@ function Members({ data }: { data: Dashboard }) {
   const sorted = [...rows].sort((a, b) => order[a.status] - order[b.status]);
   return (
     <Card
+      flush
       title={t("membersTitle", { count: data.members.length, shown: String(data.members.length) })}
       action={
         <Segmented
@@ -221,30 +304,40 @@ function Members({ data }: { data: Dashboard }) {
       }
     >
       {sorted.length === 0 ? (
-        <p className="text-sm text-muted">{t("nobodyToFollow")}</p>
+        <p className="flex items-center gap-3 px-4 py-4 text-sm text-ink sm:px-5">
+          <UserCheck className="size-5 text-muted" aria-hidden="true" />
+          {t("nobodyToFollow")}
+        </p>
       ) : (
         <ul className="divide-y divide-line">
           {sorted.map((row) => (
-            <li key={row.member.id} className="flex flex-wrap items-center gap-3 py-2.5 first:pt-0 last:pb-0">
-              <span className="min-w-0 flex-1">
-                <Link href={`/members/${row.member.id}`} className="block text-sm font-medium text-ink hover:underline">
-                  {row.member.first_name} {row.member.last_name}
-                </Link>
-                <span className="block text-xs text-muted">
-                  <bdi>{row.units.join(", ")}</bdi>
-                  {" · "}
-                  {row.last_activity
-                    ? t("lastActivity", { when: format.relativeTime(new Date(row.last_activity), now) })
-                    : t("noActivity")}
-                </span>
-              </span>
-              <span className="text-xs text-muted">
-                {t("openWork", {
-                  open: String(row.open_deliverables),
-                  overdue: String(row.overdue),
-                })}
-              </span>
-              <MemberHealthBadge status={row.status} />
+            <li key={row.member.id} className="flex items-center gap-3 px-4 py-3 sm:px-5">
+              <Avatar firstName={row.member.first_name} lastName={row.member.last_name} seed={row.member.id} />
+              <div className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-4 gap-y-1.5">
+                <div className="min-w-0 flex-1 basis-52 space-y-0.5 text-xs text-muted">
+                  <Link
+                    href={`/members/${row.member.id}`}
+                    className="block text-sm font-semibold break-words text-navy hover:text-racing"
+                  >
+                    <bdi>
+                      {row.member.first_name} {row.member.last_name}
+                    </bdi>
+                  </Link>
+                  <p>
+                    {row.units.length > 0 ? (
+                      <>
+                        <bdi>{row.units.join(", ")}</bdi>
+                        {" · "}
+                      </>
+                    ) : null}
+                    {row.last_activity
+                      ? t("lastActivity", { when: format.relativeTime(new Date(row.last_activity), now) })
+                      : t("noActivity")}
+                  </p>
+                  <p>{t("openWork", { open: String(row.open_deliverables), overdue: String(row.overdue) })}</p>
+                </div>
+                <MemberHealthBadge status={row.status} />
+              </div>
             </li>
           ))}
         </ul>
