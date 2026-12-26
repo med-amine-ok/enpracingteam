@@ -4,7 +4,6 @@
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
-  CheckCircle2,
   ClipboardList,
   ImageIcon,
   Layers,
@@ -20,15 +19,18 @@ import { useDeferredValue, useState, type FormEvent } from "react";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { DataTable, type Column } from "@/components/ui/data-table";
+import { EmptyState } from "@/components/ui/empty-state";
+import { FilterBar } from "@/components/ui/filter-bar";
 import { PageHeader } from "@/components/ui/page-header";
+import { PageShell } from "@/components/ui/page-shell";
 import { SelectField } from "@/components/ui/select-field";
 import { TextField } from "@/components/ui/text-field";
-import { FinanceTabs, useMoney } from "@/features/finance/finance-parts";
+import { Figures, FinanceTabs, useMoney } from "@/features/finance/finance-parts";
 import { useFinanceSummary } from "@/features/finance/queries";
 import { useMe } from "@/features/auth/use-me";
 import { ApiError } from "@/lib/api/errors";
 import { errorText } from "@/lib/error-text";
-import { cn } from "@/lib/utils";
 import {
   BUDGET_PRIORITIES,
   BUDGET_STATUSES,
@@ -122,7 +124,7 @@ export function BudgetPlanPage() {
     (!statusFilter || rovBlockSummary.contingency_line.status === statusFilter);
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6">
+    <PageShell>
       <PageHeader eyebrow={tShell("groups.logistics")} title={t("title")} description={t("intro")}>
         {canEdit && !adding ? (
           <Button
@@ -155,7 +157,7 @@ export function BudgetPlanPage() {
       ) : (
         <div className="grid gap-4 sm:grid-cols-4" aria-hidden="true">
           {Array.from({ length: 4 }, (_, idx) => (
-            <div key={idx} className="h-24 animate-pulse rounded-xl border border-line bg-surface" />
+            <div key={idx} className="h-24 animate-pulse rounded-lg border border-line bg-surface" />
           ))}
         </div>
       )}
@@ -173,15 +175,20 @@ export function BudgetPlanPage() {
       ) : null}
 
       <section className="space-y-4">
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-          <TextField
-            label={t("filters.search")}
-            type="search"
-            icon={<Search />}
-            placeholder={t("filters.searchPlaceholder")}
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-          />
+        <FilterBar
+          label={t("filters.label")}
+          active={[blockFilter, subBlockFilter, priorityFilter, statusFilter].filter(Boolean).length}
+          search={
+            <TextField
+              label={t("filters.search")}
+              type="search"
+              icon={<Search />}
+              placeholder={t("filters.searchPlaceholder")}
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+            />
+          }
+        >
           <SelectField
             label={t("filters.block")}
             value={blockFilter}
@@ -237,7 +244,7 @@ export function BudgetPlanPage() {
               </option>
             ))}
           </SelectField>
-        </div>
+        </FilterBar>
 
         {removeMutation.isError ? <Alert tone="error">{errorText(removeMutation.error, tErrors)}</Alert> : null}
 
@@ -251,14 +258,14 @@ export function BudgetPlanPage() {
         ) : !itemsQuery.data ? (
           <div className="space-y-2" aria-hidden="true">
             {Array.from({ length: 5 }, (_, idx) => (
-              <div key={idx} className="h-14 animate-pulse rounded-xl border border-line bg-surface" />
+              <div key={idx} className="h-14 animate-pulse rounded-lg border border-line bg-surface" />
             ))}
           </div>
         ) : itemsQuery.data.results.length === 0 && !showContingencyRow ? (
-          <div className="grid place-items-center gap-3 rounded-xl border border-dashed border-line px-6 py-14 text-center">
-            <ClipboardList className="size-8 text-muted" aria-hidden="true" />
-            <p className="font-medium text-ink">{Object.keys(filters).length > 0 ? t("emptyFiltered") : t("empty")}</p>
-          </div>
+          <EmptyState
+            icon={<ClipboardList />}
+            title={Object.keys(filters).length > 0 ? t("emptyFiltered") : t("empty")}
+          />
         ) : (
           <div className="space-y-2">
             <p className="text-sm text-muted" aria-live="polite">
@@ -267,46 +274,29 @@ export function BudgetPlanPage() {
                 shown: String(itemsQuery.data.results.length),
               })}
             </p>
-            <div className="overflow-x-auto rounded-xl border border-line bg-surface shadow-card">
-              <table className="w-full border-collapse text-start text-sm">
-                <thead className="border-b border-line bg-canvas text-xs font-semibold tracking-wider text-muted uppercase">
-                  <tr>
-                    <th className="px-4 py-3 text-start">{t("table.item")}</th>
-                    <th className="px-3 py-3 text-start">{t("table.supplier")}</th>
-                    <th className="px-3 py-3 text-end">{t("table.costBreakdown")}</th>
-                    <th className="px-3 py-3 text-end">{t("table.total")}</th>
-                    <th className="px-3 py-3 text-start">{t("table.priority")}</th>
-                    <th className="px-3 py-3 text-start">{t("table.status")}</th>
-                    {canEdit ? <th className="px-4 py-3 text-end">{t("table.actions")}</th> : null}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-line">
-                  {itemsQuery.data.results.map((item) => (
-                    <BudgetItemRow
-                      key={item.id}
-                      item={item}
-                      canEdit={canEdit}
-                      confirmDelete={confirmDeleteId === item.id}
-                      deleting={removeMutation.isPending && removeMutation.variables === item.id}
-                      onEdit={() => {
-                        setAdding(false);
-                        setEditingItem(item);
-                      }}
-                      onAskDelete={() => setConfirmDeleteId(item.id)}
-                      onCancelDelete={() => setConfirmDeleteId(null)}
-                      onConfirmDelete={() => removeMutation.mutate(item.id)}
-                    />
-                  ))}
-                  {showContingencyRow && rovBlockSummary?.contingency_line ? (
-                    <ContingencyRow line={rovBlockSummary.contingency_line} colSpanActions={canEdit} />
-                  ) : null}
-                </tbody>
-              </table>
-            </div>
+            <PlanTable
+              rows={[
+                ...itemsQuery.data.results.map((item) => ({ item, line: null })),
+                ...(showContingencyRow && rovBlockSummary?.contingency_line
+                  ? [{ item: null, line: rovBlockSummary.contingency_line }]
+                  : []),
+              ]}
+              canEdit={canEdit}
+              deletion={{
+                asked: confirmDeleteId,
+                running: removeMutation.isPending ? removeMutation.variables : null,
+                ask: setConfirmDeleteId,
+                confirm: (id) => removeMutation.mutate(id),
+              }}
+              onEdit={(item) => {
+                setAdding(false);
+                setEditingItem(item);
+              }}
+            />
           </div>
         )}
       </section>
-    </div>
+    </PageShell>
   );
 }
 
@@ -317,63 +307,53 @@ function KpiStrip({ summary }: { summary: BudgetPlanSummary }) {
   const rovRatePct = Math.round((Number(summary.rov_contingency_rate) || 0) * 100);
 
   return (
-    <section aria-label={t("kpi.label")} className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-      <div className="rounded-xl border border-line bg-surface p-4 shadow-card">
-        <p className="text-xs font-semibold tracking-wider text-muted uppercase">{t("kpi.grandTotal")}</p>
-        <p className="mt-1 text-2xl font-semibold text-ink tabular-nums" dir="ltr">
-          {money(summary.grand_total)}
-        </p>
-        <p className="mt-1 text-xs text-muted">
-          {t("itemCount", { count: summary.item_count, shown: String(summary.item_count) })}
-        </p>
-      </div>
-
-      <div className="rounded-xl border border-line bg-surface p-4 shadow-card">
-        <p className="text-xs font-semibold tracking-wider text-muted uppercase">{t("kpi.fsTotal")}</p>
-        <p className="mt-1 text-2xl font-semibold text-ink tabular-nums" dir="ltr">
-          {money(summary.fs_total)}
-        </p>
-        <p className="mt-1 text-xs text-muted">{t("kpi.fsSubtitle")}</p>
-      </div>
-
-      <div className="rounded-xl border border-line bg-surface p-4 shadow-card">
-        <p className="text-xs font-semibold tracking-wider text-muted uppercase">{t("kpi.rovTotal")}</p>
-        <p className="mt-1 text-2xl font-semibold text-ink tabular-nums" dir="ltr">
-          {money(summary.rov_total)}
-        </p>
-        <p className="mt-1 text-xs text-muted">
-          {t("kpi.rovSubtitle", {
+    <Figures
+      label={t("kpi.label")}
+      figures={[
+        {
+          key: "all",
+          label: t("kpi.grandTotal"),
+          value: money(summary.grand_total),
+          hint: t("itemCount", { count: summary.item_count, shown: String(summary.item_count) }),
+        },
+        { key: "fs", label: t("kpi.fsTotal"), value: money(summary.fs_total), hint: t("kpi.fsSubtitle") },
+        {
+          key: "rov",
+          label: t("kpi.rovTotal"),
+          value: money(summary.rov_total),
+          hint: t("kpi.rovSubtitle", {
             base: money(summary.rov_items_total),
             rate: String(rovRatePct),
             contingency: money(summary.rov_contingency_amount),
-          })}
-        </p>
-      </div>
-
-      <div className="rounded-xl border border-line bg-surface p-4 shadow-card">
-        <div className="flex items-center justify-between gap-2">
-          <p className="text-xs font-semibold tracking-wider text-muted uppercase">{t("kpi.secured")}</p>
-          <span className="inline-flex items-center gap-1 text-xs font-semibold text-success tabular-nums">
-            <CheckCircle2 className="size-3.5" aria-hidden="true" />
-            {summary.secured_percentage}%
-          </span>
-        </div>
-        <p className="mt-1 text-2xl font-semibold text-ink tabular-nums" dir="ltr">
-          {money(summary.secured_amount)}
-        </p>
+          }),
+        },
+        {
+          key: "secured",
+          label: t("kpi.secured"),
+          value: money(summary.secured_amount),
+          hint: t("kpi.remaining", { amount: money(summary.remaining_amount) }),
+        },
+      ]}
+    >
+      <div className="flex items-center gap-4">
         <div
           role="meter"
           aria-label={t("kpi.securedBarLabel")}
           aria-valuemin={0}
           aria-valuemax={100}
           aria-valuenow={Math.round(securedPct)}
-          className="mt-2 h-2 overflow-hidden rounded-full bg-canvas ring-1 ring-line ring-inset"
+          className="segments h-2.5 min-w-0 flex-1 overflow-hidden rounded-xs bg-line"
         >
-          <div className="h-full bg-success" style={{ width: `${securedPct}%` }} />
+          <div className="h-full bg-green" style={{ width: `${securedPct}%` }} />
         </div>
-        <p className="mt-1 text-xs text-muted">{t("kpi.remaining", { amount: money(summary.remaining_amount) })}</p>
+        <span className="flex shrink-0 items-baseline gap-2">
+          <span className="text-xs text-muted">{t("kpi.secured")}</span>
+          <span className="font-display text-xl leading-none font-bold text-navy tabular-nums" dir="ltr">
+            {summary.secured_percentage}%
+          </span>
+        </span>
       </div>
-    </section>
+    </Figures>
   );
 }
 
@@ -388,7 +368,7 @@ function BlockCards({
 }) {
   const blocksByCode = new Map(blocks.map((b) => [b.code, b]));
   return (
-    <div className="grid gap-4 lg:grid-cols-2">
+    <div className="grid items-start gap-4 lg:grid-cols-2">
       {summary.blocks.map((blockSummary) => (
         <BlockCard
           key={blockSummary.code}
@@ -439,11 +419,14 @@ function BlockCard({
   const hasContingency = Number(blockSummary.contingency_rate) > 0 || blockSummary.code === "mate_rov";
 
   return (
-    <article className="flex flex-col gap-3 rounded-xl border border-line bg-surface p-5 shadow-card">
-      <div className="flex flex-wrap items-start justify-between gap-2">
+    <article className="flex flex-col gap-3 rounded-lg border border-line bg-surface p-4 shadow-card sm:p-5">
+      <div className="space-y-2.5">
         <div className="min-w-0 space-y-1">
           <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-base font-semibold text-ink">{blockSummary.name}</h2>
+            <h2 className="heading flex items-center gap-2.5 text-lg leading-tight font-bold tracking-wide text-navy">
+              <span className="heading-mark" aria-hidden="true" />
+              {blockSummary.name}
+            </h2>
             {blockSummary.project_code ? (
               <Badge tone="info">
                 <bdi dir="ltr">{blockSummary.project_code}</bdi>
@@ -452,8 +435,8 @@ function BlockCard({
           </div>
           {blockSummary.subtitle ? <p className="text-xs text-muted">{blockSummary.subtitle}</p> : null}
         </div>
-        <div className="text-end">
-          <p className="text-lg font-semibold text-ink tabular-nums" dir="ltr">
+        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          <p className="font-display text-2xl leading-none font-bold whitespace-nowrap text-navy tabular-nums">
             {money(blockSummary.total)}
           </p>
           <p className="text-xs text-muted">
@@ -470,13 +453,11 @@ function BlockCard({
           {blockSummary.sub_blocks.map((sb) => (
             <span
               key={sb.code}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-canvas px-2.5 py-1 text-xs"
+              className="inline-flex max-w-full flex-wrap items-center gap-1.5 rounded border border-line bg-canvas px-2.5 py-1 text-xs"
             >
               <Layers className="size-3.5 text-muted" aria-hidden="true" />
               <span className="font-medium text-ink">{t(`subBlock.${sb.code as BudgetSubBlock}`)}</span>
-              <span className="text-muted tabular-nums" dir="ltr">
-                {money(sb.total)}
-              </span>
+              <span className="whitespace-nowrap text-muted tabular-nums">{money(sb.total)}</span>
             </span>
           ))}
         </div>
@@ -502,7 +483,7 @@ function BlockCard({
 
           {configuring ? (
             <form
-              className="space-y-3 rounded-lg border border-line bg-canvas p-3"
+              className="space-y-3 rounded-md border border-line bg-canvas p-3"
               onSubmit={(event: FormEvent) => {
                 event.preventDefault();
                 saveBlock.mutate();
@@ -548,176 +529,208 @@ function BlockCard({
   );
 }
 
-function BudgetItemRow({
-  item,
+type PlanRow =
+  { item: BudgetItem; line: null } | { item: null; line: NonNullable<BudgetBlockSummary["contingency_line"]> };
+
+/** The lines of the plan, and the contingency the server computes from them. */
+function PlanTable({
+  rows,
   canEdit,
-  confirmDelete,
-  deleting,
+  deletion,
   onEdit,
-  onAskDelete,
-  onCancelDelete,
-  onConfirmDelete,
 }: {
-  item: BudgetItem;
+  rows: PlanRow[];
   canEdit: boolean;
-  confirmDelete: boolean;
-  deleting: boolean;
-  onEdit: () => void;
-  onAskDelete: () => void;
-  onCancelDelete: () => void;
-  onConfirmDelete: () => void;
+  deletion: {
+    /** The line whose removal awaits a confirmation. */
+    asked: number | null;
+    running: number | null;
+    ask: (id: number | null) => void;
+    confirm: (id: number) => void;
+  };
+  onEdit: (item: BudgetItem) => void;
 }) {
   const t = useTranslations("FinancePlan");
   const money = useMoney();
-  const photoSrc = resolvePlanPhotoSrc(item.photo);
-  const statusKey = (item.status || "unsecured") as BudgetSponsorshipStatus;
-
-  return (
-    <tr className="align-top transition-colors hover:bg-canvas/60">
-      <td className="px-4 py-3">
-        <div className="flex items-start gap-3">
-          {photoSrc ? (
-            <img
-              src={photoSrc}
-              alt={item.name}
-              className="size-10 shrink-0 rounded-lg border border-line object-cover"
-            />
-          ) : (
-            <span className="grid size-10 shrink-0 place-items-center rounded-lg border border-dashed border-line bg-canvas text-muted">
-              <ImageIcon className="size-4" aria-hidden="true" />
-            </span>
-          )}
-          <div className="min-w-0 space-y-1">
-            <p dir="auto" className="font-medium text-ink">
-              {item.name}
+  const columns: Column<PlanRow>[] = [
+    {
+      key: "item",
+      header: t("table.item"),
+      cell: ({ item, line }) => (item ? <ItemCell item={item} /> : <ContingencyCell line={line} />),
+    },
+    {
+      key: "supplier",
+      header: t("table.supplier"),
+      className: "@max-3xl:text-end",
+      cell: ({ item, line }) =>
+        item ? (
+          <div className="min-w-0">
+            <p dir="auto" className="break-words rtl:text-right">
+              {item.supplier_ref_name ?? (item.supplier || "—")}
             </p>
-            <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted">
-              <span>{item.category}</span>
-              {item.sub_block ? <Badge tone="neutral">{t(`subBlock.${item.sub_block}`)}</Badge> : null}
-              {item.project_code ? (
-                <Badge tone="info">
-                  <bdi dir="ltr">{item.project_code}</bdi>
-                </Badge>
-              ) : null}
-            </div>
-            {item.description ? (
-              <p dir="auto" className="text-xs text-muted">
-                {item.description}
-              </p>
-            ) : null}
-            {item.notes ? (
-              <p dir="auto" className="text-xs text-muted italic">
-                {item.notes}
-              </p>
+            {item.supplier_ref_name && item.supplier && item.supplier !== item.supplier_ref_name ? (
+              <p className="text-xs text-muted">{item.supplier}</p>
             ) : null}
           </div>
-        </div>
-      </td>
-      <td className="px-3 py-3 text-sm text-ink">
-        <p dir="auto">{item.supplier_ref_name ?? (item.supplier || "—")}</p>
-        {item.supplier_ref_name && item.supplier && item.supplier !== item.supplier_ref_name ? (
-          <p className="text-xs text-muted">{item.supplier}</p>
-        ) : null}
-      </td>
-      <td className="px-3 py-3 text-end text-xs text-muted tabular-nums" dir="ltr">
-        <div>
-          {item.quantity} × {money(item.unit_price ?? "0")}
-        </div>
-        {Number(item.delivery_fee) > 0 ? <div>+ {money(item.delivery_fee ?? "0")}</div> : null}
-      </td>
-      <td className="px-3 py-3 text-end font-semibold text-ink tabular-nums" dir="ltr">
-        {money(item.total_cost)}
-      </td>
-      <td className="px-3 py-3">
-        <Badge tone={item.priority === "P1" ? "danger" : "neutral"}>{item.priority ?? "P1"}</Badge>
-      </td>
-      <td className="px-3 py-3">
-        <Badge tone={statusTone(statusKey)}>
-          {BUDGET_STATUSES.includes(statusKey) ? t(`status.${statusKey}`) : item.status_label}
-        </Badge>
-      </td>
-      {canEdit ? (
-        <td className="px-4 py-3 text-end">
-          {confirmDelete ? (
-            <div className="flex justify-end gap-1.5">
-              <Button
-                size="sm"
-                variant="primary"
-                className="bg-racing hover:bg-racing-strong"
-                loading={deleting}
-                onClick={onConfirmDelete}
-              >
-                {t("actions.confirmDelete")}
-              </Button>
-              <Button size="sm" variant="ghost" onClick={onCancelDelete}>
-                {t("form.cancel")}
-              </Button>
-            </div>
+        ) : (
+          line.supplier || "—"
+        ),
+    },
+    {
+      key: "cost",
+      header: t("table.costBreakdown"),
+      className: "text-end text-xs whitespace-nowrap text-muted tabular-nums",
+      cell: ({ item, line }) => (
+        <div dir="ltr">
+          {item ? (
+            <>
+              <div>
+                {item.quantity} × {money(item.unit_price ?? "0")}
+              </div>
+              {Number(item.delivery_fee) > 0 ? <div>+ {money(item.delivery_fee ?? "0")}</div> : null}
+            </>
           ) : (
-            <div className="flex justify-end gap-1">
-              <Button
-                size="sm"
-                variant="ghost"
-                aria-label={t("actions.editItem", { name: item.name })}
-                onClick={onEdit}
-              >
-                <Pencil className="size-4" aria-hidden="true" />
-              </Button>
-              <Button
-                size="sm"
-                variant="ghost"
-                aria-label={t("actions.deleteItem", { name: item.name })}
-                onClick={onAskDelete}
-              >
-                <Trash2 className="size-4" aria-hidden="true" />
-              </Button>
-            </div>
+            <>{line.rate_percentage}%</>
           )}
-        </td>
-      ) : null}
-    </tr>
+        </div>
+      ),
+    },
+    {
+      key: "total",
+      header: t("table.total"),
+      numeric: true,
+      className: "whitespace-nowrap text-navy",
+      cell: ({ item, line }) => money((item ?? line).total_cost),
+    },
+    {
+      key: "priority",
+      header: t("table.priority"),
+      cell: ({ item, line }) => {
+        const priority = (item ?? line).priority ?? "P1";
+        // P1 comes first: strong, not red, which means late or blocked.
+        return <Badge tone={priority === "P1" ? "strong" : "neutral"}>{priority}</Badge>;
+      },
+    },
+    {
+      key: "status",
+      header: t("table.status"),
+      cell: ({ item, line }) => {
+        const status = ((item ?? line).status || "unsecured") as BudgetSponsorshipStatus;
+        return (
+          <Badge tone={statusTone(status)}>
+            {BUDGET_STATUSES.includes(status) ? t(`status.${status}`) : (item ?? line).status_label}
+          </Badge>
+        );
+      },
+    },
+  ];
+  if (canEdit) {
+    columns.push({
+      key: "actions",
+      header: t("table.actions"),
+      hiddenHeader: true,
+      className: "@max-3xl:justify-end! text-end @max-3xl:empty:hidden",
+      cell: ({ item }) =>
+        !item ? null : deletion.asked === item.id ? (
+          <div className="flex justify-end gap-1.5">
+            <Button size="sm" loading={deletion.running === item.id} onClick={() => deletion.confirm(item.id)}>
+              {t("actions.confirmDelete")}
+            </Button>
+            <Button size="sm" variant="ghost" onClick={() => deletion.ask(null)}>
+              {t("form.cancel")}
+            </Button>
+          </div>
+        ) : (
+          <div className="flex justify-end">
+            <Button
+              size="sm"
+              variant="ghost"
+              aria-label={t("actions.editItem", { name: item.name })}
+              onClick={() => onEdit(item)}
+            >
+              <Pencil className="size-4" aria-hidden="true" />
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              aria-label={t("actions.deleteItem", { name: item.name })}
+              onClick={() => deletion.ask(item.id)}
+            >
+              <Trash2 className="size-4" aria-hidden="true" />
+            </Button>
+          </div>
+        ),
+    });
+  }
+  return (
+    <DataTable
+      label={t("title")}
+      columns={columns}
+      rows={rows}
+      rowKey={({ item }) => item?.id ?? "contingency"}
+      rowProps={({ item }) => (item ? {} : { className: "bg-canvas" })}
+    />
   );
 }
 
-function ContingencyRow({
-  line,
-  colSpanActions,
-}: {
-  line: NonNullable<BudgetBlockSummary["contingency_line"]>;
-  colSpanActions: boolean;
-}) {
+function ItemCell({ item }: { item: BudgetItem }) {
   const t = useTranslations("FinancePlan");
-  const money = useMoney();
+  const photoSrc = resolvePlanPhotoSrc(item.photo);
   return (
-    <tr className={cn("bg-canvas/80 align-top font-medium")}>
-      <td className="px-4 py-3">
-        <div className="flex items-start gap-3">
-          <span className="grid size-10 shrink-0 place-items-center rounded-lg border border-line bg-surface text-navy">
-            <Percent className="size-4" aria-hidden="true" />
-          </span>
-          <div className="space-y-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-ink">{line.name}</span>
-              <Badge tone="info">{t("table.computedBadge")}</Badge>
-            </div>
-            <p className="text-xs text-muted">{line.description || line.category}</p>
-          </div>
+    <div className="flex min-w-0 items-start gap-3">
+      {photoSrc ? (
+        <img src={photoSrc} alt={item.name} className="size-10 shrink-0 rounded-md border border-line object-cover" />
+      ) : (
+        <span className="grid size-10 shrink-0 place-items-center rounded-md border border-dashed border-line bg-canvas text-subtle">
+          <ImageIcon className="size-4" aria-hidden="true" />
+        </span>
+      )}
+      <div className="min-w-0 space-y-1">
+        <p dir="auto" className="font-semibold break-words text-ink rtl:text-right">
+          {item.name}
+        </p>
+        <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted">
+          <span>{item.category}</span>
+          {item.sub_block ? (
+            <Badge tone="neutral" className="shrink whitespace-normal">
+              {t(`subBlock.${item.sub_block}`)}
+            </Badge>
+          ) : null}
+          {item.project_code ? (
+            <Badge tone="info">
+              <bdi dir="ltr">{item.project_code}</bdi>
+            </Badge>
+          ) : null}
         </div>
-      </td>
-      <td className="px-3 py-3 text-sm text-muted">{line.supplier || "—"}</td>
-      <td className="px-3 py-3 text-end text-xs text-muted tabular-nums" dir="ltr">
-        {line.rate_percentage}%
-      </td>
-      <td className="px-3 py-3 text-end font-semibold text-ink tabular-nums" dir="ltr">
-        {money(line.total_cost)}
-      </td>
-      <td className="px-3 py-3">
-        <Badge tone={line.priority === "P1" ? "danger" : "neutral"}>{line.priority}</Badge>
-      </td>
-      <td className="px-3 py-3">
-        <Badge tone={statusTone(line.status)}>{t(`status.${line.status}`)}</Badge>
-      </td>
-      {colSpanActions ? <td className="px-4 py-3 text-end text-xs text-muted">—</td> : null}
-    </tr>
+        {item.description ? (
+          <p dir="auto" className="text-xs break-words text-muted rtl:text-right">
+            {item.description}
+          </p>
+        ) : null}
+        {item.notes ? (
+          <p dir="auto" className="text-xs break-words text-muted italic rtl:text-right">
+            {item.notes}
+          </p>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+function ContingencyCell({ line }: { line: NonNullable<BudgetBlockSummary["contingency_line"]> }) {
+  const t = useTranslations("FinancePlan");
+  return (
+    <div className="flex min-w-0 items-start gap-3">
+      <span className="grid size-10 shrink-0 place-items-center rounded-md border border-line bg-surface text-navy">
+        <Percent className="size-4" aria-hidden="true" />
+      </span>
+      <div className="min-w-0 space-y-1">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="font-semibold text-ink">{line.name}</span>
+          <Badge tone="info">{t("table.computedBadge")}</Badge>
+        </div>
+        <p className="text-xs text-muted">{line.description || line.category}</p>
+      </div>
+    </div>
   );
 }

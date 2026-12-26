@@ -3989,6 +3989,7 @@
       "to_confirm": "To confirm"
     },
     "filters": {
+      "label": "Filters",
       "search": "Search",
       "searchPlaceholder": "Item, category, supplier…",
       "block": "Block",

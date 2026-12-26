@@ -6,7 +6,9 @@ import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { Alert } from "@/components/ui/alert";
 import { Button, buttonClassName } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
+import { PageShell } from "@/components/ui/page-shell";
 import { Segmented } from "@/components/ui/segmented";
 import { SelectField } from "@/components/ui/select-field";
 import { Link } from "@/i18n/navigation";
@@ -55,7 +57,7 @@ export function ExpensesPage() {
   }
 
   return (
-    <div className="mx-auto max-w-5xl space-y-6">
+    <PageShell>
       <PageHeader eyebrow={tShell("groups.logistics")} title={t("expensesPageTitle")} description={t("expensesIntro")}>
         {manage ? (
           <Link href="/finance/expenses/new" className={buttonClassName("primary", "md")}>
@@ -72,12 +74,12 @@ export function ExpensesPage() {
         <Alert tone="info">{t("noAccess.text")}</Alert>
       ) : (
         <>
-          <div className="space-y-4">
+          <div className="flex flex-wrap items-end gap-3">
             <Segmented label={t("views.label")} value={view} onChange={setView} options={views} />
             {view === "to_impute" ? (
-              <p className="text-sm text-muted">{t("toImputeIntro")}</p>
+              <p className="basis-full text-sm text-muted">{t("toImputeIntro")}</p>
             ) : (
-              <div className="grid gap-4 sm:grid-cols-2 lg:max-w-xl">
+              <div className="grid min-w-0 flex-1 basis-72 grid-cols-2 gap-3 sm:max-w-lg">
                 {current ? <YearSelect value={year} current={current} onChange={setChosen} /> : <div />}
                 <SelectField
                   label={t("form.category")}
@@ -105,17 +107,14 @@ export function ExpensesPage() {
           ) : !expenses.data ? (
             <div className="space-y-2" aria-hidden="true">
               {Array.from({ length: 4 }, (_, index) => (
-                <div key={index} className="h-16 animate-pulse rounded-xl border border-line bg-surface" />
+                <div key={index} className="h-16 animate-pulse rounded-lg border border-line bg-surface" />
               ))}
             </div>
           ) : expenses.data.length === 0 ? (
-            <div className="grid place-items-center gap-3 rounded-xl border border-dashed border-line px-6 py-14 text-center">
-              <ReceiptText className="size-8 text-muted" aria-hidden="true" />
-              <p className="font-medium text-ink">{view === "to_impute" ? t("noneToImpute") : t("noExpense")}</p>
-            </div>
+            <EmptyState icon={<ReceiptText />} title={view === "to_impute" ? t("noneToImpute") : t("noExpense")} />
           ) : (
-            <section className="rounded-xl border border-line bg-surface px-4 shadow-card sm:px-5">
-              <p className="border-b border-line py-3 text-sm text-muted">
+            <section className="overflow-hidden rounded-lg border border-line bg-surface shadow-card">
+              <p className="border-b border-line bg-canvas px-4 py-3 text-sm font-semibold text-ink tabular-nums sm:px-5">
                 {t("journalTotal", { count: expenses.data.length, total: money(total) })}
               </p>
               <ul className="divide-y divide-line">
@@ -127,6 +126,6 @@ export function ExpensesPage() {
           )}
         </>
       )}
-    </div>
+    </PageShell>
   );
 }

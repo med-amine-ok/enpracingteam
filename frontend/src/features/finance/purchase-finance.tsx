@@ -22,13 +22,13 @@ export function PurchaseFinance({ purchaseId }: { purchaseId: number }) {
     return null; // its budget is not one the viewer sees
   }
   return (
-    <Card title={t("purchaseCard.title")} description={t("purchaseCard.intro")}>
+    <Card flush title={t("purchaseCard.title")} description={t("purchaseCard.intro")}>
       {expense ? (
-        <ul className="-my-4">
+        <ul>
           <ExpenseRow expense={expense} manage={summary.data.can_manage} />
         </ul>
       ) : (
-        <p className="text-sm text-muted">{t("purchaseCard.noExpense")}</p>
+        <p className="px-4 py-4 text-sm text-muted sm:px-5">{t("purchaseCard.noExpense")}</p>
       )}
     </Card>
   );

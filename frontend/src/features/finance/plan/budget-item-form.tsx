@@ -7,13 +7,15 @@ import { ImageIcon, Trash2, Upload } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useId, useState, type ChangeEvent, type FormEvent } from "react";
 import { Alert } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
+import { Button, buttonClassName } from "@/components/ui/button";
 import { SelectField } from "@/components/ui/select-field";
+import { TextArea } from "@/components/ui/text-area";
 import { TextField } from "@/components/ui/text-field";
-import { textareaClass, useMoney } from "@/features/finance/finance-parts";
+import { useMoney } from "@/features/finance/finance-parts";
 import { useSuppliers } from "@/features/purchasing/queries";
 import { useProjects } from "@/features/work/queries";
 import { errorText } from "@/lib/error-text";
+import { cn } from "@/lib/utils";
 import {
   BUDGET_PRIORITIES,
   BUDGET_STATUSES,
@@ -48,8 +50,6 @@ export function BudgetItemForm({ blocks, item, defaultBlock, onClose }: BudgetIt
   const projects = useProjects();
   const suppliers = useSuppliers();
 
-  const descriptionId = useId();
-  const notesId = useId();
   const photoInputId = useId();
 
   const initialBlock = item?.block ?? defaultBlock ?? blocks[0]?.code ?? "fs_ic_ev";
@@ -169,9 +169,10 @@ export function BudgetItemForm({ blocks, item, defaultBlock, onClose }: BudgetIt
   const resolvedPhotoSrc = resolvePlanPhotoSrc(effectivePhoto);
 
   return (
-    <section className="space-y-5 rounded-xl border border-navy/30 bg-surface p-5 shadow-card sm:p-6">
+    <section className="space-y-5 rounded-lg border border-line bg-surface p-4 shadow-card sm:p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-base font-semibold text-ink">
+        <h2 className="heading flex min-w-0 items-center gap-2.5 text-lg leading-tight font-bold tracking-wide break-words text-navy">
+          <span className="heading-mark" aria-hidden="true" />
           {item ? t("form.editTitle", { name: item.name }) : t("form.newTitle")}
         </h2>
         <p className="text-xs text-muted">{t("form.serverTotalHint")}</p>
@@ -275,11 +276,12 @@ export function BudgetItemForm({ blocks, item, defaultBlock, onClose }: BudgetIt
             value={deliveryFee}
             onChange={(event) => setDeliveryFee(event.target.value)}
           />
-          <div className="flex flex-col justify-end rounded-lg border border-line bg-canvas px-3 py-2">
-            <span className="text-[11px] font-semibold tracking-wider text-muted uppercase">
-              {t("form.previewTotal")}
-            </span>
-            <span className="text-base font-semibold text-ink tabular-nums" dir="ltr">
+          <div className="flex flex-col justify-end rounded-md border border-line bg-canvas px-3 py-2">
+            <span className="eyebrow">{t("form.previewTotal")}</span>
+            <span
+              className="font-display text-xl leading-tight font-bold text-navy tabular-nums rtl:text-right"
+              dir="ltr"
+            >
               {money(previewTotal)}
             </span>
           </div>
@@ -328,32 +330,20 @@ export function BudgetItemForm({ blocks, item, defaultBlock, onClose }: BudgetIt
         </div>
 
         <div className="grid gap-4 sm:grid-cols-2">
-          <div className="space-y-1.5">
-            <label htmlFor={descriptionId} className="block text-xs font-semibold tracking-widest text-muted uppercase">
-              {t("form.description")}
-            </label>
-            <textarea
-              id={descriptionId}
-              rows={2}
-              dir="auto"
-              value={description}
-              onChange={(event) => setDescription(event.target.value)}
-              className={textareaClass}
-            />
-          </div>
-          <div className="space-y-1.5">
-            <label htmlFor={notesId} className="block text-xs font-semibold tracking-widest text-muted uppercase">
-              {t("form.notes")}
-            </label>
-            <textarea
-              id={notesId}
-              rows={2}
-              dir="auto"
-              value={notes}
-              onChange={(event) => setNotes(event.target.value)}
-              className={textareaClass}
-            />
-          </div>
+          <TextArea
+            label={t("form.description")}
+            rows={2}
+            dir="auto"
+            value={description}
+            onChange={(event) => setDescription(event.target.value)}
+          />
+          <TextArea
+            label={t("form.notes")}
+            rows={2}
+            dir="auto"
+            value={notes}
+            onChange={(event) => setNotes(event.target.value)}
+          />
         </div>
 
         <TextField
@@ -366,37 +356,41 @@ export function BudgetItemForm({ blocks, item, defaultBlock, onClose }: BudgetIt
         />
 
         {item ? (
-          <div className="flex flex-wrap items-center gap-4 rounded-lg border border-line bg-canvas p-3">
+          <div className="flex flex-wrap items-center gap-4 rounded-md border border-line bg-canvas p-3">
             {resolvedPhotoSrc ? (
               <img
                 src={resolvedPhotoSrc}
                 alt={item.name}
-                className="size-16 rounded-lg border border-line object-cover"
+                className="size-16 rounded-md border border-line object-cover"
               />
             ) : (
-              <span className="grid size-16 place-items-center rounded-lg border border-dashed border-line bg-surface text-muted">
+              <span className="grid size-16 place-items-center rounded-md border border-dashed border-line bg-surface text-muted">
                 <ImageIcon className="size-6" aria-hidden="true" />
               </span>
             )}
             <div className="min-w-0 flex-1 space-y-1">
-              <p className="text-xs font-semibold tracking-wider text-muted uppercase">{t("photo.title")}</p>
+              <p className="text-sm font-semibold text-ink">{t("photo.title")}</p>
               <p className="text-xs text-muted">{t("photo.hint")}</p>
               <div className="flex flex-wrap items-center gap-2 pt-1">
-                <label
-                  htmlFor={photoInputId}
-                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-line bg-surface px-3 py-1.5 text-xs font-medium text-ink shadow-xs hover:bg-canvas"
-                >
-                  <Upload className="size-3.5" aria-hidden="true" />
-                  {uploadPhoto.isPending ? t("photo.uploading") : t("photo.upload")}
-                </label>
                 <input
                   id={photoInputId}
                   type="file"
                   accept="image/jpeg,image/png,image/webp"
-                  className="sr-only"
+                  className="peer sr-only"
                   onChange={handleFileChange}
                   disabled={uploadPhoto.isPending}
                 />
+                {/* The field itself is hidden: its label shows where the keyboard is. */}
+                <label
+                  htmlFor={photoInputId}
+                  className={cn(
+                    buttonClassName("secondary", "sm"),
+                    "cursor-pointer peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-racing",
+                  )}
+                >
+                  <Upload className="size-3.5" aria-hidden="true" />
+                  {uploadPhoto.isPending ? t("photo.uploading") : t("photo.upload")}
+                </label>
                 {hasLocalPhoto ? (
                   <Button
                     type="button"

@@ -15,15 +15,13 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
+import type { ReactNode } from "react";
 import { Badge } from "@/components/ui/badge";
 import { PageTabs } from "@/components/ui/page-tabs";
 import { SelectField } from "@/components/ui/select-field";
 import { useMe } from "@/features/auth/use-me";
 import { cn } from "@/lib/utils";
 import type { Budget, ExpenseCategory, FinanceSummary } from "./api";
-
-export const textareaClass =
-  "w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink shadow-xs focus:border-navy focus:ring-3 focus:ring-navy/10 focus:outline-none";
 
 const TABS = [
   { key: "budgets", href: "/finance", icon: PiggyBank, right: "budgets" },
@@ -93,10 +91,10 @@ export function YearSelect({
   );
 }
 
-type Figures = Pick<Budget, "allocated_amount" | "spent" | "committed">;
+type Amounts = Pick<Budget, "allocated_amount" | "spent" | "committed">;
 
 /** Spent then committed, in % of the allocation (0 when nothing is allocated). */
-function shares({ allocated_amount, spent, committed }: Figures) {
+function shares({ allocated_amount, spent, committed }: Amounts) {
   const allocated = Number(allocated_amount);
   if (allocated <= 0) {
     return { spent: Number(spent) > 0 ? 100 : 0, committed: 0 };
@@ -105,16 +103,54 @@ function shares({ allocated_amount, spent, committed }: Figures) {
   return { spent: spentShare, committed: Math.min(100 - spentShare, (Number(committed) / allocated) * 100) };
 }
 
+/** Figures that go together, side by side in one card; `children` go under them, in the same card (a bar). */
+export function Figures({
+  label,
+  figures,
+  children,
+}: {
+  label?: string;
+  figures: { key: string; label: string; value: string; hint?: ReactNode; danger?: boolean }[];
+  children?: ReactNode;
+}) {
+  return (
+    <div className="overflow-hidden rounded-lg border border-line bg-surface shadow-card">
+      <dl aria-label={label} className="grid grid-cols-2 gap-px bg-line lg:grid-cols-4">
+        {figures.map(({ key, label: name, value, hint, danger }) => (
+          <div key={key} className="min-w-0 bg-surface px-4 py-3.5 sm:px-5">
+            <dt className="eyebrow">{name}</dt>
+            <dd
+              className={cn(
+                // The Arabic letters are wider: a size less keeps the currency on the line.
+                "mt-1.5 font-display text-2xl leading-none font-bold whitespace-nowrap tabular-nums xl:text-3xl rtl:text-lg xl:rtl:text-2xl",
+                danger ? "text-racing-strong" : "text-navy",
+              )}
+            >
+              {value}
+            </dd>
+            {hint ? <dd className="mt-1.5 text-xs text-muted">{hint}</dd> : null}
+          </div>
+        ))}
+      </dl>
+      {children ? <div className="border-t border-line px-4 py-4 sm:px-5">{children}</div> : null}
+    </div>
+  );
+}
+
 /**
  * How much of a budget is spent (dark) and committed by the orders in progress (light): red when the
- * expenses are above the allocation, orange when the orders in progress will take it above.
+ * expenses are above the allocation, orange orders when they will take it above. Not a progress: it may be red.
  */
 export function BudgetBar({
   budget,
-  className,
+  withState = false,
+  withLegend = false,
 }: {
-  budget: Figures & Pick<Budget, "is_over" | "will_exceed">;
-  className?: string;
+  budget: Amounts & Pick<Budget, "is_over" | "will_exceed">;
+  /** Says "over" or "will be over" beside the percentage. */
+  withState?: boolean;
+  /** Says what the light part is, when there is one. */
+  withLegend?: boolean;
 }) {
   const t = useTranslations("Finance");
   const share = shares(budget);
@@ -123,7 +159,7 @@ export function BudgetBar({
       ? Math.round((Number(budget.spent) / Number(budget.allocated_amount)) * 100)
       : null;
   return (
-    <div className={cn("space-y-1.5", className)}>
+    <div className="min-w-0 space-y-1.5">
       <div
         role="meter"
         aria-label={t("bar.label")}
@@ -131,18 +167,19 @@ export function BudgetBar({
         aria-valuemax={100}
         aria-valuenow={Math.round(share.spent)}
         aria-valuetext={percent === null ? t("bar.nothingAllocated") : t("bar.spent", { percent: String(percent) })}
-        className="flex h-2.5 overflow-hidden rounded-full bg-canvas ring-1 ring-line ring-inset"
+        className="segments flex h-2.5 overflow-hidden rounded-xs bg-line"
       >
+        <div className={cn("h-full", budget.is_over ? "bg-racing" : "bg-navy")} style={{ width: `${share.spent}%` }} />
         <div
-          className={cn("h-full", budget.is_over ? "bg-racing" : budget.will_exceed ? "bg-warning" : "bg-navy")}
-          style={{ width: `${share.spent}%` }}
+          className={cn("h-full", budget.will_exceed ? "bg-amber/60" : "bg-progress/45")}
+          style={{ width: `${share.committed}%` }}
         />
-        <div className="h-full bg-navy/30" style={{ width: `${share.committed}%` }} />
       </div>
-      <p className="flex flex-wrap gap-x-3 text-xs text-muted">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
         <span>{percent === null ? t("bar.nothingAllocated") : t("bar.spent", { percent: String(percent) })}</span>
-        {Number(budget.committed) > 0 ? <span>{t("bar.committed")}</span> : null}
-      </p>
+        {withState ? <BudgetStateBadge budget={budget} /> : null}
+        {withLegend && Number(budget.committed) > 0 ? <span>{t("bar.committed")}</span> : null}
+      </div>
     </div>
   );
 }

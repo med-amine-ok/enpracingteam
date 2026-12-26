@@ -3989,6 +3989,7 @@
       "to_confirm": "للتأكيد"
     },
     "filters": {
+      "label": "عوامل التصفية",
       "search": "بحث",
       "searchPlaceholder": "البند، الفئة، المورد…",
       "block": "الكتلة",

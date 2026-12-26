@@ -177,7 +177,7 @@ describe("BudgetsPage", () => {
     const aero = screen.getByRole("link", { name: "Aérodynamique" }).closest("li")!;
     expect(aero).toHaveTextContent("Dépassé");
     expect(aero).toHaveTextContent("reste -20 000 DA");
-    expect(screen.getByText("Alloué").nextSibling).toHaveTextContent("1 250 000 DA");
+    expect(screen.getByText("Alloué", { selector: "dt" }).nextSibling).toHaveTextContent("1 250 000 DA");
     expect(screen.queryByRole("button", { name: "Nouveau budget" })).not.toBeInTheDocument();
   });
 

@@ -3,16 +3,18 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Mail, Pencil, Plus, Trash2, UserRound } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useId, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { Alert } from "@/components/ui/alert";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
+import { PageShell } from "@/components/ui/page-shell";
 import { SelectField } from "@/components/ui/select-field";
+import { TextArea } from "@/components/ui/text-area";
 import { TextField } from "@/components/ui/text-field";
 import { useMembers } from "@/features/members/use-members";
 import { errorText } from "@/lib/error-text";
+import { cn } from "@/lib/utils";
 import {
   changeSponsor,
   createSponsor,
@@ -23,7 +25,7 @@ import {
   type SponsorshipWrite,
 } from "./api";
 import { PanelButtons, PanelFrame } from "./expense-row";
-import { FinanceTabs, textareaClass, useDay, useMoney } from "./finance-parts";
+import { FinanceTabs, useDay, useMoney } from "./finance-parts";
 import { refreshFinance, useFinanceSummary, useSponsors, useSponsorSummary } from "./queries";
 
 const STAGE_TONES: Record<SponsorshipStatus, BadgeTone> = {
@@ -32,6 +34,15 @@ const STAGE_TONES: Record<SponsorshipStatus, BadgeTone> = {
   negotiating: "warning",
   confirmed: "success",
   declined: "danger",
+};
+
+/** The line on top of a column repeats its stage. */
+const STAGE_LINES: Record<SponsorshipStatus, string> = {
+  prospect: "border-t-subtle",
+  contacted: "border-t-progress",
+  negotiating: "border-t-amber",
+  confirmed: "border-t-green",
+  declined: "border-t-racing",
 };
 
 /** The sponsors, stage by stage, with the total confirmed this budget year. */
@@ -48,7 +59,7 @@ export function SponsorsPage() {
   const [adding, setAdding] = useState(false);
 
   return (
-    <div className="mx-auto max-w-7xl space-y-6">
+    <PageShell>
       <PageHeader eyebrow={tShell("groups.logistics")} title={t("sponsorsTitle")} description={t("sponsorsIntro")}>
         {manage ? (
           <Button onClick={() => setAdding(true)} disabled={adding}>
@@ -66,44 +77,51 @@ export function SponsorsPage() {
       ) : (
         <>
           {totals.data ? (
-            <p className="text-sm text-muted">
+            <p className="rounded-lg border border-line bg-surface px-4 py-3 text-sm text-muted shadow-card sm:px-5">
               {t.rich("sponsorsTotal", {
                 year: totals.data.fiscal_year,
                 total: money(totals.data.confirmed_total),
-                strong: (chunks) => <strong className="font-semibold text-ink tabular-nums">{chunks}</strong>,
+                strong: (chunks) => (
+                  <strong className="font-display text-xl leading-none font-bold text-navy tabular-nums">
+                    {chunks}
+                  </strong>
+                ),
               })}
               {manage ? null : <> {t("contactsHidden")}</>}
             </p>
           ) : null}
-          {adding ? (
-            <Card>
-              <SponsorForm onClose={() => setAdding(false)} />
-            </Card>
-          ) : null}
+          {adding ? <SponsorForm card onClose={() => setAdding(false)} /> : null}
           {sponsors.isError ? (
             <Alert tone="error">{errorText(sponsors.error, tErrors)}</Alert>
           ) : !sponsors.data ? (
-            <div className="grid gap-3 md:grid-cols-5" aria-hidden="true">
+            <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-5" aria-hidden="true">
               {SPONSOR_STAGES.map((stage) => (
-                <div key={stage} className="h-40 animate-pulse rounded-xl border border-line bg-surface" />
+                <div key={stage} className="h-40 animate-pulse rounded-lg border border-line bg-surface" />
               ))}
             </div>
           ) : (
-            <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-5">
+            <div className="grid items-start gap-4 md:grid-cols-2 xl:grid-cols-5 xl:gap-3">
               {SPONSOR_STAGES.map((stage) => {
                 const inStage = sponsors.data.filter((sponsor) => sponsor.status === stage);
                 return (
-                  <section key={stage} aria-labelledby={`stage-${stage}`} className="space-y-3">
-                    <h2 id={`stage-${stage}`} className="flex items-center gap-2 text-sm font-semibold text-ink">
+                  <section
+                    key={stage}
+                    aria-labelledby={`stage-${stage}`}
+                    className={cn(
+                      "min-w-0 space-y-3 rounded-lg border border-t-[3px] border-line bg-canvas p-3",
+                      STAGE_LINES[stage],
+                    )}
+                  >
+                    <h2 id={`stage-${stage}`} className="flex items-center justify-between gap-2 text-sm">
                       <Badge tone={STAGE_TONES[stage]}>{t(`stage.${stage}`)}</Badge>
-                      <span className="text-muted tabular-nums">{inStage.length}</span>
+                      <span className="font-display text-lg leading-none font-bold text-navy tabular-nums">
+                        {inStage.length}
+                      </span>
                     </h2>
                     {inStage.length === 0 ? (
-                      <p className="rounded-lg border border-dashed border-line px-3 py-4 text-center text-xs text-muted">
-                        {t("noSponsor")}
-                      </p>
+                      <p className="py-3 text-center text-xs text-muted">{t("noSponsor")}</p>
                     ) : (
-                      <ul className="space-y-3">
+                      <ul className="space-y-2.5">
                         {inStage.map((sponsor) => (
                           <SponsorCard key={sponsor.id} sponsor={sponsor} manage={manage} />
                         ))}
@@ -116,7 +134,7 @@ export function SponsorsPage() {
           )}
         </>
       )}
-    </div>
+    </PageShell>
   );
 }
 
@@ -127,13 +145,15 @@ function SponsorCard({ sponsor, manage }: { sponsor: Sponsorship; manage: boolea
   const [panel, setPanel] = useState<"edit" | "delete" | null>(null);
   const who = sponsor.managed_by ? `${sponsor.managed_by.first_name} ${sponsor.managed_by.last_name}` : null;
   return (
-    <li className="space-y-2 rounded-xl border border-line bg-surface p-4 text-sm shadow-card">
-      <p className="font-medium text-ink">
+    <li className="space-y-2 rounded-md border border-line bg-surface p-3.5 text-sm shadow-card">
+      <p className="font-semibold break-words text-ink">
         <bdi>{sponsor.sponsor_name}</bdi>
       </p>
-      {sponsor.amount ? <p className="font-semibold text-ink tabular-nums">{money(sponsor.amount)}</p> : null}
+      {sponsor.amount ? (
+        <p className="font-display text-xl leading-none font-bold text-navy tabular-nums">{money(sponsor.amount)}</p>
+      ) : null}
       {sponsor.in_kind_description ? (
-        <p className="text-muted">{t("inKind", { what: sponsor.in_kind_description })}</p>
+        <p className="break-words text-muted">{t("inKind", { what: sponsor.in_kind_description })}</p>
       ) : null}
       {sponsor.confirmed_at ? (
         <p className="text-xs text-success">{t("confirmedOn", { date: day(sponsor.confirmed_at) })}</p>
@@ -145,9 +165,9 @@ function SponsorCard({ sponsor, manage }: { sponsor: Sponsorship; manage: boolea
         </p>
       ) : null}
       {sponsor.contact_name || sponsor.contact_email ? (
-        <p className="flex min-w-0 items-center gap-1.5 text-xs text-muted">
-          <Mail className="size-3.5 shrink-0" aria-hidden="true" />
-          <span className="truncate">
+        <p className="flex min-w-0 items-start gap-1.5 text-xs text-muted">
+          <Mail className="mt-px size-3.5 shrink-0" aria-hidden="true" />
+          <span className="min-w-0 wrap-anywhere">
             {sponsor.contact_name ? <bdi>{sponsor.contact_name}</bdi> : null}
             {sponsor.contact_name && sponsor.contact_email ? " · " : null}
             {sponsor.contact_email ? <bdi dir="ltr">{sponsor.contact_email}</bdi> : null}
@@ -155,17 +175,17 @@ function SponsorCard({ sponsor, manage }: { sponsor: Sponsorship; manage: boolea
         </p>
       ) : null}
       {sponsor.notes ? (
-        <p className="text-xs whitespace-pre-line text-muted">
-          <bdi>{sponsor.notes}</bdi>
+        <p dir="auto" className="text-xs break-words whitespace-pre-line text-muted rtl:text-right">
+          {sponsor.notes}
         </p>
       ) : null}
       {manage && panel === null ? (
-        <div className="flex flex-wrap gap-1 pt-1">
-          <Button variant="ghost" size="sm" onClick={() => setPanel("edit")}>
+        <div className="-mx-2 -mb-1.5 flex flex-wrap border-t border-line pt-1.5">
+          <Button variant="ghost" size="sm" className="px-2" onClick={() => setPanel("edit")}>
             <Pencil className="size-4" aria-hidden="true" />
             {t("actions.edit")}
           </Button>
-          <Button variant="ghost" size="sm" onClick={() => setPanel("delete")}>
+          <Button variant="ghost" size="sm" className="px-2" onClick={() => setPanel("delete")}>
             <Trash2 className="size-4" aria-hidden="true" />
             {t("actions.delete")}
           </Button>
@@ -177,8 +197,11 @@ function SponsorCard({ sponsor, manage }: { sponsor: Sponsorship; manage: boolea
   );
 }
 
+/** A form inside a sponsor's narrow card: from edge to edge. */
+const IN_CARD = "@container -mx-3.5 -mb-3.5 rounded-none rounded-b-md border-x-0 border-b-0 p-3.5";
+
 /** A new sponsor, or the changes of one: its stage, what it gives, its contact, who follows it. */
-function SponsorForm({ sponsor, onClose }: { sponsor?: Sponsorship; onClose: () => void }) {
+function SponsorForm({ sponsor, card, onClose }: { sponsor?: Sponsorship; card?: boolean; onClose: () => void }) {
   const t = useTranslations("Finance");
   const tErrors = useTranslations("Errors");
   const queryClient = useQueryClient();
@@ -191,7 +214,6 @@ function SponsorForm({ sponsor, onClose }: { sponsor?: Sponsorship; onClose: () 
   const [contactEmail, setContactEmail] = useState(sponsor?.contact_email ?? "");
   const [followedBy, setFollowedBy] = useState(sponsor?.managed_by ? String(sponsor.managed_by.id) : "");
   const [notes, setNotes] = useState(sponsor?.notes ?? "");
-  const notesId = useId();
   const valid = name.trim() !== "" && (amount === "" || Number(amount) >= 0);
   const save = useMutation({
     mutationFn: () => {
@@ -221,8 +243,13 @@ function SponsorForm({ sponsor, onClose }: { sponsor?: Sponsorship; onClose: () 
   }
 
   return (
-    <PanelFrame title={sponsor ? t("sponsorForm.editTitle") : t("sponsorForm.newTitle")} onSubmit={submit}>
-      <div className="grid gap-4 sm:grid-cols-2">
+    <PanelFrame
+      card={card}
+      className={card ? "@container" : IN_CARD}
+      title={sponsor ? t("sponsorForm.editTitle") : t("sponsorForm.newTitle")}
+      onSubmit={submit}
+    >
+      <div className="grid gap-4 @md:grid-cols-2">
         <TextField
           label={t("sponsorForm.name")}
           value={name}
@@ -277,19 +304,13 @@ function SponsorForm({ sponsor, onClose }: { sponsor?: Sponsorship; onClose: () 
             ))}
         </SelectField>
       </div>
-      <div className="space-y-1.5">
-        <label htmlFor={notesId} className="block text-xs font-semibold tracking-widest text-muted uppercase">
-          {t("form.notes")}
-        </label>
-        <textarea
-          id={notesId}
-          rows={2}
-          dir="auto"
-          value={notes}
-          onChange={(event) => setNotes(event.target.value)}
-          className={textareaClass}
-        />
-      </div>
+      <TextArea
+        label={t("form.notes")}
+        rows={2}
+        dir="auto"
+        value={notes}
+        onChange={(event) => setNotes(event.target.value)}
+      />
       {stage === "confirmed" && !sponsor?.confirmed_at ? (
         <p className="text-xs text-muted">{t("sponsorForm.dated")}</p>
       ) : null}
@@ -317,6 +338,7 @@ function DeleteSponsor({ sponsor, onClose }: { sponsor: Sponsorship; onClose: ()
   });
   return (
     <PanelFrame
+      className={IN_CARD}
       title={t("deleteSponsor.title")}
       onSubmit={(event) => {
         event.preventDefault();

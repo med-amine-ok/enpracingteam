@@ -3,20 +3,23 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Lock, PiggyBank, Plus } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useId, useMemo, useState, type FormEvent } from "react";
+import { useMemo, useState, type FormEvent } from "react";
 import { Alert } from "@/components/ui/alert";
 import { Button, buttonClassName } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
+import { PageShell } from "@/components/ui/page-shell";
 import { SelectField } from "@/components/ui/select-field";
+import { TextArea } from "@/components/ui/text-area";
 import { TextField } from "@/components/ui/text-field";
 import { useOrgUnits } from "@/features/members/use-members";
 import { Link } from "@/i18n/navigation";
 import { errorText } from "@/lib/error-text";
-import { cn } from "@/lib/utils";
 import { createBudget, type Budget, type FinanceSummary } from "./api";
+import { BudgetList } from "./budget-list";
 import { PanelButtons, PanelFrame } from "./expense-row";
-import { BudgetBar, BudgetStateBadge, FinanceTabs, textareaClass, useMoney, YearSelect } from "./finance-parts";
+import { Figures, FinanceTabs, useMoney, YearSelect } from "./finance-parts";
 import { refreshFinance, useBudgets, useFinanceSummary } from "./queries";
 
 /** The budgets of a year the viewer sees, unit by unit (the units below under theirs), with their figures. */
@@ -34,7 +37,7 @@ export function BudgetsPage() {
   const manage = summary.data?.can_manage ?? false;
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6">
+    <PageShell>
       <PageHeader eyebrow={tShell("groups.logistics")} title={t("title")} description={t("intro")}>
         {manage ? (
           <div className="flex flex-wrap gap-2">
@@ -57,7 +60,7 @@ export function BudgetsPage() {
         <NoBudgets summary={summary.data} />
       ) : (
         <>
-          <div className="grid gap-4 sm:grid-cols-[minmax(0,16rem)_minmax(0,1fr)] sm:items-end">
+          <div className="grid gap-4 sm:grid-cols-[minmax(0,16rem)_minmax(0,1fr)] sm:items-center">
             {current ? <YearSelect value={year} current={current} onChange={setChosen} /> : <div />}
             <Counters summary={summary.data} />
           </div>
@@ -72,15 +75,15 @@ export function BudgetsPage() {
           ) : !budgets.data ? (
             <div className="space-y-2" aria-hidden="true">
               {Array.from({ length: 3 }, (_, index) => (
-                <div key={index} className="h-24 animate-pulse rounded-xl border border-line bg-surface" />
+                <div key={index} className="h-16 animate-pulse rounded-lg border border-line bg-surface" />
               ))}
             </div>
           ) : budgets.data.length === 0 ? (
-            <div className="grid place-items-center gap-3 rounded-xl border border-dashed border-line px-6 py-14 text-center">
-              <PiggyBank className="size-8 text-muted" aria-hidden="true" />
-              <p className="font-medium text-ink">{t("noBudgetYear", { year })}</p>
-              {manage ? <p className="text-sm text-muted">{t("noBudgetYearManager")}</p> : null}
-            </div>
+            <EmptyState
+              icon={<PiggyBank />}
+              title={t("noBudgetYear", { year })}
+              text={manage ? t("noBudgetYearManager") : undefined}
+            />
           ) : (
             <>
               <Totals budgets={budgets.data} />
@@ -89,7 +92,7 @@ export function BudgetsPage() {
           )}
         </>
       )}
-    </div>
+    </PageShell>
   );
 }
 
@@ -97,16 +100,18 @@ export function BudgetsPage() {
 function NoBudgets({ summary }: { summary: FinanceSummary }) {
   const t = useTranslations("Finance");
   return (
-    <div className="grid place-items-center gap-3 rounded-xl border border-dashed border-line px-6 py-14 text-center">
-      <Lock className="size-8 text-muted" aria-hidden="true" />
-      <p className="font-medium text-ink">{t("noAccess.title")}</p>
-      <p className="max-w-xl text-sm text-muted">{t("noAccess.text")}</p>
-      {summary.can_see_sponsors ? (
-        <Link href="/finance/sponsors" className="text-sm font-medium text-navy hover:underline">
-          {t("noAccess.sponsors")}
-        </Link>
-      ) : null}
-    </div>
+    <EmptyState
+      icon={<Lock />}
+      title={t("noAccess.title")}
+      text={t("noAccess.text")}
+      action={
+        summary.can_see_sponsors ? (
+          <Link href="/finance/sponsors" className={buttonClassName("secondary", "sm")}>
+            {t("noAccess.sponsors")}
+          </Link>
+        ) : null
+      }
+    />
   );
 }
 
@@ -119,16 +124,15 @@ function Counters({ summary }: { summary?: FinanceSummary }) {
   return (
     <div className="flex flex-wrap gap-2 sm:justify-end">
       {summary.over_budget > 0 ? (
-        <span className="rounded-full bg-racing-soft px-3 py-1 text-sm font-medium text-racing-strong">
+        <Badge tone="danger" className="px-2.5 py-1">
           {t("overCount", { count: summary.over_budget })}
-        </span>
+        </Badge>
       ) : null}
       {summary.to_impute ? (
-        <Link
-          href="/finance/expenses?view=to_impute"
-          className="rounded-full bg-warning-soft px-3 py-1 text-sm font-medium text-warning hover:underline"
-        >
-          {t("toImputeCount", { count: summary.to_impute })}
+        <Link href="/finance/expenses?view=to_impute" className="rounded hover:underline">
+          <Badge tone="warning" className="px-2.5 py-1">
+            {t("toImputeCount", { count: summary.to_impute })}
+          </Badge>
         </Link>
       ) : null}
     </div>
@@ -142,27 +146,19 @@ function Totals({ budgets }: { budgets: Budget[] }) {
   const sum = (field: "allocated_amount" | "spent" | "committed" | "remaining") =>
     budgets.reduce((total, budget) => total + Number(budget[field]), 0);
   const figures = [
-    { label: t("figures.allocated"), value: sum("allocated_amount") },
-    { label: t("figures.spent"), value: sum("spent") },
-    { label: t("figures.committed"), value: sum("committed") },
-    { label: t("figures.remaining"), value: sum("remaining") },
+    { key: "allocated", label: t("figures.allocated"), value: sum("allocated_amount") },
+    { key: "spent", label: t("figures.spent"), value: sum("spent") },
+    { key: "committed", label: t("figures.committed"), value: sum("committed"), hint: t("committedTitle") },
+    { key: "remaining", label: t("figures.remaining"), value: sum("remaining") },
   ];
   return (
-    <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-      {figures.map(({ label, value }) => (
-        <div key={label} className="rounded-xl border border-line bg-surface px-4 py-3 shadow-card">
-          <dt className="text-xs text-muted">{label}</dt>
-          <dd className={cn("mt-1 text-lg font-semibold tabular-nums", value < 0 ? "text-racing-strong" : "text-ink")}>
-            {money(value)}
-          </dd>
-        </div>
-      ))}
-    </dl>
+    <Figures figures={figures.map((figure) => ({ ...figure, value: money(figure.value), danger: figure.value < 0 }))} />
   );
 }
 
 /** Each budget under the nearest budget of a unit above its unit (the FS team, then its departments). */
 function BudgetTree({ budgets }: { budgets: Budget[] }) {
+  const t = useTranslations("Finance");
   const units = useOrgUnits();
   const ordered = useMemo(() => {
     const parents = new Map(units.data?.map((unit) => [unit.id, unit.parent ?? null]));
@@ -199,42 +195,9 @@ function BudgetTree({ budgets }: { budgets: Budget[] }) {
   }, [budgets, units.data]);
 
   return (
-    <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface shadow-card">
-      {ordered.map(({ budget, depth }) => (
-        <BudgetRow key={budget.id} budget={budget} depth={depth} />
-      ))}
-    </ul>
-  );
-}
-
-function BudgetRow({ budget, depth }: { budget: Budget; depth: number }) {
-  const t = useTranslations("Finance");
-  const money = useMoney();
-  return (
-    <li
-      className="relative grid gap-3 px-4 py-4 transition-colors hover:bg-canvas sm:grid-cols-[minmax(0,1fr)_minmax(0,18rem)] sm:items-center sm:px-5"
-      style={{ paddingInlineStart: `${1 + depth * 1.5}rem` }}
-    >
-      <div className="min-w-0 space-y-1">
-        <div className="flex flex-wrap items-center gap-2">
-          <Link
-            href={`/finance/budgets/${budget.id}`}
-            className="font-medium text-ink after:absolute after:inset-0 hover:underline focus-visible:underline"
-          >
-            <bdi>{budget.org_unit.name}</bdi>
-          </Link>
-          <BudgetStateBadge budget={budget} />
-        </div>
-        <p className="text-sm text-muted">
-          {t("row.spentOf", { spent: money(budget.spent), allocated: money(budget.allocated_amount) })}
-          {" · "}
-          <span className={cn(Number(budget.remaining) < 0 && "font-medium text-racing-strong")}>
-            {t("row.left", { left: money(budget.remaining) })}
-          </span>
-        </p>
-      </div>
-      <BudgetBar budget={budget} />
-    </li>
+    <section className="overflow-hidden rounded-lg border border-line bg-surface shadow-card">
+      <BudgetList label={t("tabs.budgets")} rows={ordered} />
+    </section>
   );
 }
 
@@ -247,7 +210,6 @@ function NewBudgetForm({ year, budgets, onClose }: { year: string; budgets: Budg
   const [unit, setUnit] = useState("");
   const [amount, setAmount] = useState("");
   const [notes, setNotes] = useState("");
-  const notesId = useId();
   const taken = new Set(budgets.map((budget) => budget.org_unit.id));
   const choices = (units.data ?? [])
     .filter((option) => option.is_active && !taken.has(option.id))
@@ -270,44 +232,36 @@ function NewBudgetForm({ year, budgets, onClose }: { year: string; budgets: Budg
   }
 
   return (
-    <Card>
-      <PanelFrame title={t("newBudgetTitle", { year })} onSubmit={submit}>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <SelectField label={t("form.unit")} value={unit} onChange={(event) => setUnit(event.target.value)} autoFocus>
-            <option value="">{t("form.chooseUnit")}</option>
-            {choices.map((option) => (
-              <option key={option.id} value={option.id}>
-                {option.name}
-              </option>
-            ))}
-          </SelectField>
-          <TextField
-            label={t("form.allocated")}
-            type="number"
-            min={0}
-            step="1"
-            inputMode="decimal"
-            value={amount}
-            onChange={(event) => setAmount(event.target.value)}
-          />
-        </div>
-        <div className="space-y-1.5">
-          <label htmlFor={notesId} className="block text-xs font-semibold tracking-widest text-muted uppercase">
-            {t("form.notes")}
-          </label>
-          <textarea
-            id={notesId}
-            rows={2}
-            dir="auto"
-            value={notes}
-            onChange={(event) => setNotes(event.target.value)}
-            placeholder={t("form.notesPlaceholder")}
-            className={textareaClass}
-          />
-        </div>
-        {create.isError ? <Alert tone="error">{errorText(create.error, tErrors)}</Alert> : null}
-        <PanelButtons confirm={t("form.createBudget")} pending={create.isPending} disabled={!valid} onClose={onClose} />
-      </PanelFrame>
-    </Card>
+    <PanelFrame card title={t("newBudgetTitle", { year })} onSubmit={submit}>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <SelectField label={t("form.unit")} value={unit} onChange={(event) => setUnit(event.target.value)} autoFocus>
+          <option value="">{t("form.chooseUnit")}</option>
+          {choices.map((option) => (
+            <option key={option.id} value={option.id}>
+              {option.name}
+            </option>
+          ))}
+        </SelectField>
+        <TextField
+          label={t("form.allocated")}
+          type="number"
+          min={0}
+          step="1"
+          inputMode="decimal"
+          value={amount}
+          onChange={(event) => setAmount(event.target.value)}
+        />
+      </div>
+      <TextArea
+        label={t("form.notes")}
+        rows={2}
+        dir="auto"
+        value={notes}
+        onChange={(event) => setNotes(event.target.value)}
+        placeholder={t("form.notesPlaceholder")}
+      />
+      {create.isError ? <Alert tone="error">{errorText(create.error, tErrors)}</Alert> : null}
+      <PanelButtons confirm={t("form.createBudget")} pending={create.isPending} disabled={!valid} onClose={onClose} />
+    </PanelFrame>
   );
 }
