@@ -11,7 +11,7 @@ export function UnitMark({ color, className, children }: { color: string; classN
         style={{ background: color }}
         aria-hidden="true"
       />
-      <bdi className="min-w-0">{children}</bdi>
+      <bdi className="min-w-0 rtl:text-right">{children}</bdi>
     </span>
   );
 }

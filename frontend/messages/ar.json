@@ -1859,7 +1859,12 @@
     "filesCount": "{count, plural, zero {لا ملفات} one {ملف واحد} two {ملفان} few {# ملفات} many {# ملفًا} other {# ملف}}",
     "seasonLabel": "الموسم",
     "allSeasons": "كل المواسم",
-    "season": "موسم {season}"
+    "season": "موسم {season}",
+    "columns": {
+      "document": "المستند",
+      "version": "النسخة"
+    },
+    "filtersLabel": "عوامل التصفية"
   },
   "Workshop": {
     "title": "الورشة",

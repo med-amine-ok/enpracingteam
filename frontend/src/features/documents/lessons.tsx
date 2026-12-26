@@ -4,20 +4,25 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Lightbulb, Pencil, Search, Trash2 } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { useParams } from "next/navigation";
-import { useDeferredValue, useId, useState, type FormEvent } from "react";
+import { useDeferredValue, useState, type FormEvent } from "react";
 import { Alert } from "@/components/ui/alert";
 import { BackLink } from "@/components/ui/back-link";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonClassName } from "@/components/ui/button";
 import { Card, LinesPlaceholder } from "@/components/ui/card";
+import { EmptyState } from "@/components/ui/empty-state";
+import { FilterBar } from "@/components/ui/filter-bar";
 import { PageHeader } from "@/components/ui/page-header";
+import { PageShell } from "@/components/ui/page-shell";
 import { SelectField } from "@/components/ui/select-field";
+import { TextArea } from "@/components/ui/text-area";
 import { TextField } from "@/components/ui/text-field";
-import { useOrgUnits } from "@/features/members/use-members";
+import { UnitMark } from "@/components/ui/unit-mark";
+import { useOrgUnits, useUnitLivery } from "@/features/members/use-members";
 import { Link, useRouter } from "@/i18n/navigation";
 import { errorText } from "@/lib/error-text";
 import { CATEGORIES, createLesson, deleteLesson, updateLesson, type KnowledgeCategory, type Lesson } from "./api";
-import { KnowledgeTabs, textareaClass } from "./document-parts";
+import { KnowledgeTabs } from "./document-parts";
 import { documentKeys, refreshDocuments, useLesson, useLessons } from "./queries";
 
 /** The texts of a lesson learned, in the order of Team Manager – ERP Requirements §10. */
@@ -30,22 +35,25 @@ export function LessonsPage() {
   const tShell = useTranslations("Shell");
   const tErrors = useTranslations("Errors");
   const format = useFormatter();
+  const liveryOf = useUnitLivery();
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState<KnowledgeCategory | "">("");
   const words = useDeferredValue(query.trim());
   const lessons = useLessons({ ...(words ? { q: words } : {}), ...(category ? { category } : {}) });
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6">
+    <PageShell>
       <PageHeader eyebrow={tShell("groups.execution")} title={t("title")} description={t("intro")}>
-        <Link href="/documents/lessons/new" className={buttonClassName("primary", "sm")}>
+        <Link href="/documents/lessons/new" className={buttonClassName()}>
           <Lightbulb className="size-4" aria-hidden="true" />
           {t("newLesson")}
         </Link>
       </PageHeader>
       <KnowledgeTabs current="lessons" />
-      <div className="flex flex-wrap items-end gap-3">
-        <div className="min-w-56 flex-1">
+      <FilterBar
+        label={t("filtersLabel")}
+        active={category ? 1 : 0}
+        search={
           <TextField
             label={t("search")}
             type="search"
@@ -53,8 +61,9 @@ export function LessonsPage() {
             value={query}
             onChange={(event) => setQuery(event.target.value)}
           />
-        </div>
-        <div className="w-48">
+        }
+      >
+        <div className="md:w-56">
           <SelectField
             label={t("categoryLabel")}
             value={category}
@@ -68,35 +77,42 @@ export function LessonsPage() {
             ))}
           </SelectField>
         </div>
-      </div>
+      </FilterBar>
       {lessons.isError ? (
         <Alert tone="error">{errorText(lessons.error, tErrors)}</Alert>
       ) : !lessons.data ? (
         <LinesPlaceholder lines={4} />
       ) : lessons.data.length === 0 ? (
-        <p className="rounded-xl border border-dashed border-line px-6 py-14 text-center text-sm text-muted">
-          {t("noLessons")}
-        </p>
+        <EmptyState icon={<Lightbulb />} title={t("noLessons")} />
       ) : (
-        <ul className="grid gap-3 md:grid-cols-2">
+        <ul className="grid gap-4 md:grid-cols-2">
           {lessons.data.map((lesson) => (
             <li key={lesson.id}>
               <Link
                 href={`/documents/lessons/${lesson.id}`}
-                className="block h-full space-y-2 rounded-xl border border-line bg-surface p-4 shadow-xs hover:border-navy/30"
+                className="group flex h-full flex-col gap-2 rounded-lg border border-line bg-surface p-4 shadow-card transition-colors hover:border-navy/30 sm:p-5"
               >
-                <span dir="auto" className="block font-medium text-ink">
+                <span
+                  dir="auto"
+                  className="block font-semibold break-words text-navy group-hover:text-racing rtl:text-right"
+                >
                   {lesson.title}
                 </span>
-                <span dir="auto" className="line-clamp-2 block text-sm text-muted">
+                <span dir="auto" className="line-clamp-2 block text-sm text-muted rtl:text-right">
                   {lesson.problem}
                 </span>
-                <span className="flex flex-wrap items-center gap-1.5 text-xs text-muted">
+                <span className="mt-auto flex flex-wrap items-center gap-x-3 gap-y-1.5 pt-1 text-xs text-muted">
                   {lesson.category ? <Badge tone="neutral">{t(`category.${lesson.category}`)}</Badge> : null}
-                  {lesson.org_unit ? <bdi>{lesson.org_unit.name}</bdi> : null}
+                  {lesson.org_unit ? (
+                    <UnitMark color={liveryOf(lesson.org_unit.code, lesson.org_unit.type).color}>
+                      {lesson.org_unit.name}
+                    </UnitMark>
+                  ) : null}
                   <span>
-                    {lesson.author.first_name} {lesson.author.last_name} ·{" "}
-                    {format.dateTime(new Date(lesson.created_at), { dateStyle: "medium", numberingSystem: "latn" })}
+                    <bdi>
+                      {lesson.author.first_name} {lesson.author.last_name}
+                    </bdi>{" "}
+                    · {format.dateTime(new Date(lesson.created_at), { dateStyle: "medium", numberingSystem: "latn" })}
                   </span>
                 </span>
               </Link>
@@ -104,7 +120,7 @@ export function LessonsPage() {
           ))}
         </ul>
       )}
-    </div>
+    </PageShell>
   );
 }
 
@@ -122,7 +138,6 @@ export function LessonForm({
   const tErrors = useTranslations("Errors");
   const queryClient = useQueryClient();
   const units = useOrgUnits();
-  const ids = useId();
   const [title, setTitle] = useState(lesson?.title ?? "");
   const [texts, setTexts] = useState<Record<Text, string>>(
     Object.fromEntries(TEXTS.map((key) => [key, lesson?.[key] ?? ""])) as Record<Text, string>,
@@ -175,19 +190,14 @@ export function LessonForm({
         </SelectField>
       </div>
       {TEXTS.map((key) => (
-        <div key={key} className="space-y-1.5">
-          <label htmlFor={`${ids}-${key}`} className="block text-xs font-semibold tracking-widest text-muted uppercase">
-            {t(`lesson.${key}`)}
-          </label>
-          <textarea
-            id={`${ids}-${key}`}
-            rows={key === "problem" ? 3 : 2}
-            required={key === "problem"}
-            value={texts[key]}
-            onChange={(event) => setTexts((current) => ({ ...current, [key]: event.target.value }))}
-            className={textareaClass}
-          />
-        </div>
+        <TextArea
+          key={key}
+          label={t(`lesson.${key}`)}
+          rows={key === "problem" ? 3 : 2}
+          required={key === "problem"}
+          value={texts[key]}
+          onChange={(event) => setTexts((current) => ({ ...current, [key]: event.target.value }))}
+        />
       ))}
       <div className="flex flex-wrap gap-2">
         <Button type="submit" loading={save.isPending} disabled={!title.trim() || !texts.problem.trim()}>
@@ -208,13 +218,13 @@ export function NewLesson() {
   const tShell = useTranslations("Shell");
   const router = useRouter();
   return (
-    <div className="mx-auto max-w-3xl space-y-6">
+    <PageShell className="max-w-3xl">
       <BackLink href="/documents/lessons">{t("lessonsTab")}</BackLink>
       <PageHeader eyebrow={tShell("groups.execution")} title={t("newLessonTitle")} description={t("newLessonIntro")} />
       <Card>
         <LessonForm onSaved={(lesson) => router.replace(`/documents/lessons/${lesson.id}`)} />
       </Card>
-    </div>
+    </PageShell>
   );
 }
 
@@ -223,6 +233,7 @@ export function LessonView() {
   const tErrors = useTranslations("Errors");
   const format = useFormatter();
   const router = useRouter();
+  const liveryOf = useUnitLivery();
   const queryClient = useQueryClient();
   const { id } = useParams<{ id: string }>();
   const lesson = useLesson(Number(id));
@@ -238,23 +249,25 @@ export function LessonView() {
 
   if (lesson.isError) {
     return (
-      <div className="mx-auto max-w-4xl">
+      <PageShell>
+        <BackLink href="/documents/lessons">{t("lessonsTab")}</BackLink>
         <Alert tone="error">{errorText(lesson.error, tErrors)}</Alert>
-      </div>
+      </PageShell>
     );
   }
   if (!lesson.data) {
     return (
-      <div className="mx-auto max-w-4xl" aria-hidden="true">
+      <PageShell>
+        <BackLink href="/documents/lessons">{t("lessonsTab")}</BackLink>
         <Card>
           <LinesPlaceholder lines={5} />
         </Card>
-      </div>
+      </PageShell>
     );
   }
   const data = lesson.data;
   return (
-    <div className="mx-auto max-w-4xl space-y-6">
+    <PageShell>
       <BackLink href="/documents/lessons">{t("lessonsTab")}</BackLink>
       {editing ? (
         <Card title={t("editLesson")}>
@@ -268,24 +281,18 @@ export function LessonView() {
           />
         </Card>
       ) : (
-        <section className="space-y-5 rounded-xl border border-line bg-surface p-5 shadow-card sm:p-6">
-          <div className="flex flex-wrap items-start justify-between gap-4">
-            <div className="min-w-0 space-y-2">
-              <span className="flex flex-wrap items-center gap-1.5">
-                {data.category ? <Badge tone="neutral">{t(`category.${data.category}`)}</Badge> : null}
-                {data.org_unit ? <Badge tone="info">{data.org_unit.name}</Badge> : null}
-              </span>
-              <h1 dir="auto" className="text-2xl font-semibold tracking-tight text-ink rtl:text-right">
+        <>
+          <PageHeader
+            eyebrow={t("lessonsTab")}
+            title={
+              <span dir="auto" className="block break-words rtl:text-right">
                 {data.title}
-              </h1>
-              <p className="text-sm text-muted">
-                {data.author.first_name} {data.author.last_name} ·{" "}
-                {format.dateTime(new Date(data.created_at), { dateStyle: "medium", numberingSystem: "latn" })}
-              </p>
-            </div>
-            <div className="flex flex-wrap gap-2">
+              </span>
+            }
+          >
+            <div className="flex flex-wrap items-center gap-2">
               {data.permissions.edit ? (
-                <Button variant="secondary" size="sm" onClick={() => setEditing(true)}>
+                <Button variant="secondary" onClick={() => setEditing(true)}>
                   <Pencil className="size-4" aria-hidden="true" />
                   {t("edit")}
                 </Button>
@@ -293,35 +300,49 @@ export function LessonView() {
               {data.permissions.delete ? (
                 confirmDelete ? (
                   <>
-                    <Button size="sm" onClick={() => remove.mutate()} loading={remove.isPending} autoFocus>
+                    <Button onClick={() => remove.mutate()} loading={remove.isPending} autoFocus>
                       {t("confirmDelete")}
                     </Button>
-                    <Button variant="ghost" size="sm" onClick={() => setConfirmDelete(false)}>
+                    <Button variant="ghost" onClick={() => setConfirmDelete(false)}>
                       {t("cancel")}
                     </Button>
                   </>
                 ) : (
-                  <Button variant="ghost" size="sm" onClick={() => setConfirmDelete(true)}>
+                  <Button variant="ghost" onClick={() => setConfirmDelete(true)}>
                     <Trash2 className="size-4" aria-hidden="true" />
                     {t("delete")}
                   </Button>
                 )
               ) : null}
             </div>
+          </PageHeader>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-muted">
+            {data.category ? <Badge tone="neutral">{t(`category.${data.category}`)}</Badge> : null}
+            {data.org_unit ? (
+              <UnitMark color={liveryOf(data.org_unit.code, data.org_unit.type).color} className="text-ink">
+                {data.org_unit.name}
+              </UnitMark>
+            ) : null}
+            <span>
+              <bdi>
+                {data.author.first_name} {data.author.last_name}
+              </bdi>{" "}
+              · {format.dateTime(new Date(data.created_at), { dateStyle: "medium", numberingSystem: "latn" })}
+            </span>
           </div>
           {remove.isError ? <Alert tone="error">{errorText(remove.error, tErrors)}</Alert> : null}
-          <dl className="space-y-4">
+          <dl className="divide-y divide-line rounded-lg border border-line bg-surface shadow-card">
             {TEXTS.filter((key) => data[key]).map((key) => (
-              <div key={key} className="space-y-1">
-                <dt className="text-sm font-semibold text-ink">{t(`lesson.${key}`)}</dt>
-                <dd dir="auto" className="text-sm whitespace-pre-line text-ink">
+              <div key={key} className="grid gap-x-6 gap-y-1 px-4 py-4 sm:px-5 lg:grid-cols-[14rem_minmax(0,1fr)]">
+                <dt className="text-sm font-semibold text-navy">{t(`lesson.${key}`)}</dt>
+                <dd dir="auto" className="max-w-3xl text-sm break-words whitespace-pre-line text-ink rtl:text-right">
                   {data[key]}
                 </dd>
               </div>
             ))}
           </dl>
-        </section>
+        </>
       )}
-    </div>
+    </PageShell>
   );
 }

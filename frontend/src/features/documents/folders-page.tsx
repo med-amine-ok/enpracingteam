@@ -1,20 +1,25 @@
 "use client";
 
-import { ChevronRight, FilePlus, Folder as FolderIcon } from "lucide-react";
+import { ChevronRight, FilePlus, FileText, Folder as FolderIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useSearchParams } from "next/navigation";
 import { Alert } from "@/components/ui/alert";
+import { buttonClassName } from "@/components/ui/button";
 import { LinesPlaceholder } from "@/components/ui/card";
+import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
+import { PageShell } from "@/components/ui/page-shell";
+import { UnitMark } from "@/components/ui/unit-mark";
+import { useUnitLivery } from "@/features/members/use-members";
 import { Link } from "@/i18n/navigation";
 import { errorText } from "@/lib/error-text";
 import type { Folder } from "./api";
+import { DocumentList } from "./document-list";
 import { KnowledgeTabs, seasonName } from "./document-parts";
-import { DocumentRow } from "./documents-page";
 import { useDocuments, useFolders } from "./queries";
-import { buttonClassName } from "@/components/ui/button";
 
-type Entry = { key: string; label: string; count: number };
+/** `unit`: the unit of the folder, for its mark (on the first level only). */
+type Entry = { key: string; label: string; count: number; unit?: Folder["unit"] };
 
 function unitKey(folder: Folder) {
   return folder.unit ? String(folder.unit.id) : "none";
@@ -55,6 +60,7 @@ export function FoldersPage() {
   const project = unit ? (params.get("project") ?? "") : "";
   const season = project ? (params.get("season") ?? "") : "";
   const folders = useFolders();
+  const liveryOf = useUnitLivery();
   const all = folders.data ?? [];
   const inUnit = all.filter((folder) => unitKey(folder) === unit);
   const inProject = inUnit.filter((folder) => projectKey(folder) === project);
@@ -76,7 +82,10 @@ export function FoldersPage() {
 
   let level: Entry[] | null = null;
   if (!unit) {
-    level = entries(all, unitKey, (folder) => folder.unit?.name ?? t("wholeTeam"));
+    level = entries(all, unitKey, (folder) => folder.unit?.name ?? t("wholeTeam")).map((entry) => ({
+      ...entry,
+      unit: all.find((folder) => unitKey(folder) === entry.key)?.unit,
+    }));
   } else if (!project) {
     level = entries(inUnit, projectKey, (folder) => folder.project?.name ?? t("noProject"));
   } else if (!season) {
@@ -88,9 +97,9 @@ export function FoldersPage() {
   }
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6">
+    <PageShell>
       <PageHeader eyebrow={tShell("groups.execution")} title={t("title")} description={t("foldersIntro")}>
-        <Link href={newHref} className={buttonClassName("primary", "sm")}>
+        <Link href={newHref} className={buttonClassName()}>
           <FilePlus className="size-4" aria-hidden="true" />
           {unit ? t("addHere") : t("new")}
         </Link>
@@ -102,7 +111,7 @@ export function FoldersPage() {
             <li key={crumb.href} className="flex items-center gap-1">
               {index > 0 ? <ChevronRight className="size-4 text-muted rtl:rotate-180" aria-hidden="true" /> : null}
               {index === crumbs.length - 1 ? (
-                <span aria-current="page" className="font-medium text-ink">
+                <span aria-current="page" className="font-semibold text-navy">
                   <bdi>{crumb.label}</bdi>
                 </span>
               ) : (
@@ -120,9 +129,7 @@ export function FoldersPage() {
         <LinesPlaceholder lines={4} />
       ) : level ? (
         level.length === 0 ? (
-          <p className="rounded-xl border border-dashed border-line px-6 py-14 text-center text-sm text-muted">
-            {t("noFolders")}
-          </p>
+          <EmptyState icon={<FolderIcon />} title={t("noFolders")} />
         ) : (
           <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {level.map((entry) => (
@@ -135,14 +142,25 @@ export function FoldersPage() {
                         ? folderHref(unit, entry.key)
                         : folderHref(unit, project, entry.key)
                   }
-                  className="flex items-center gap-3 rounded-xl border border-line bg-surface p-4 shadow-xs transition-colors hover:border-navy/30"
+                  className="group flex h-full items-center gap-3 rounded-lg border border-line bg-surface p-4 shadow-card transition-colors hover:border-navy/30"
                 >
-                  <FolderIcon className="size-5 shrink-0 text-navy" aria-hidden="true" />
-                  <span className="min-w-0 flex-1">
-                    <bdi className="block truncate font-medium text-ink">{entry.label}</bdi>
+                  <span
+                    className="slant grid h-10 w-12 shrink-0 place-items-center bg-info-soft text-navy"
+                    aria-hidden="true"
+                  >
+                    <FolderIcon className="size-5" />
+                  </span>
+                  <span className="min-w-0 flex-1 space-y-0.5">
+                    <span className="block font-semibold break-words text-navy group-hover:text-racing">
+                      {entry.unit ? (
+                        <UnitMark color={liveryOf(entry.unit.code, entry.unit.type).color}>{entry.label}</UnitMark>
+                      ) : (
+                        <bdi>{entry.label}</bdi>
+                      )}
+                    </span>
                     <span className="block text-xs text-muted">{t("filesCount", { count: entry.count })}</span>
                   </span>
-                  <ChevronRight className="size-4 text-muted rtl:rotate-180" aria-hidden="true" />
+                  <ChevronRight className="size-4 shrink-0 text-subtle rtl:rotate-180" aria-hidden="true" />
                 </Link>
               </li>
             ))}
@@ -151,7 +169,7 @@ export function FoldersPage() {
       ) : (
         <FolderFiles unit={unit} project={project} season={Number(season)} />
       )}
-    </div>
+    </PageShell>
   );
 }
 
@@ -166,17 +184,7 @@ function FolderFiles({ unit, project, season }: { unit: string; project: string;
     return <LinesPlaceholder lines={3} />;
   }
   if (documents.data.length === 0) {
-    return (
-      <p className="rounded-xl border border-dashed border-line px-6 py-14 text-center text-sm text-muted">
-        {t("empty")}
-      </p>
-    );
+    return <EmptyState icon={<FileText />} title={t("empty")} />;
   }
-  return (
-    <ul className="space-y-3">
-      {documents.data.map((document) => (
-        <DocumentRow key={document.id} document={document} />
-      ))}
-    </ul>
-  );
+  return <DocumentList documents={documents.data} />;
 }

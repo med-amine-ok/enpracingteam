@@ -4,9 +4,6 @@ import { FileText, FolderTree, Lightbulb } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { PageTabs } from "@/components/ui/page-tabs";
 
-export const textareaClass =
-  "w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink shadow-xs focus:border-navy focus:ring-3 focus:ring-navy/10 focus:outline-none";
-
 /** "2026-2027": a season, from the year it starts (September 1st). */
 export function seasonName(season: number) {
   return `${season}-${season + 1}`;

@@ -9,7 +9,9 @@ import { BackLink } from "@/components/ui/back-link";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
+import { PageShell } from "@/components/ui/page-shell";
 import { SelectField } from "@/components/ui/select-field";
+import { TextArea } from "@/components/ui/text-area";
 import { TextField } from "@/components/ui/text-field";
 import { useOrgUnits } from "@/features/members/use-members";
 import { useProjects, useSubsystems } from "@/features/work/queries";
@@ -24,7 +26,7 @@ import {
   type DocumentType,
   type KnowledgeCategory,
 } from "./api";
-import { seasonName, seasonOf, textareaClass } from "./document-parts";
+import { seasonName, seasonOf } from "./document-parts";
 import { refreshDocuments } from "./queries";
 
 /** A new file of the team, visible at once to its department's or project's members; prefilled from a folder
@@ -38,7 +40,6 @@ export function NewDocument() {
   const units = useOrgUnits();
   const projects = useProjects();
   const params = useSearchParams();
-  const descriptionId = useId();
   const linkHintId = useId();
   // Read once the address is known (inside Suspense): "today" is never frozen at build time.
   const current = seasonOf(clubToday(new Date()));
@@ -84,7 +85,7 @@ export function NewDocument() {
   }
 
   return (
-    <div className="mx-auto max-w-3xl space-y-6">
+    <PageShell className="max-w-3xl">
       <BackLink href="/documents">{t("title")}</BackLink>
       <PageHeader eyebrow={tShell("groups.execution")} title={t("newTitle")} description={t("newIntro")} />
       <Card>
@@ -166,22 +167,13 @@ export function NewDocument() {
               </SelectField>
             ) : null}
           </div>
-          <div className="space-y-1.5">
-            <label htmlFor={descriptionId} className="block text-xs font-semibold tracking-widest text-muted uppercase">
-              {t("descriptionLabel")}
-            </label>
-            <textarea
-              id={descriptionId}
-              rows={3}
-              value={description}
-              onChange={(event) => setDescription(event.target.value)}
-              className={textareaClass}
-            />
-          </div>
-          <fieldset className="space-y-3 rounded-xl border border-line p-4">
-            <legend className="px-1 text-2xs font-semibold tracking-widest text-muted uppercase">
-              {t("firstVersion")}
-            </legend>
+          <TextArea
+            label={t("descriptionLabel")}
+            value={description}
+            onChange={(event) => setDescription(event.target.value)}
+          />
+          <fieldset className="space-y-4 rounded-md border border-line bg-canvas p-4">
+            <legend className="eyebrow px-1">{t("firstVersion")}</legend>
             <div className="space-y-1.5">
               <TextField
                 label={t("linkLabel")}
@@ -205,6 +197,6 @@ export function NewDocument() {
           </Button>
         </form>
       </Card>
-    </div>
+    </PageShell>
   );
 }

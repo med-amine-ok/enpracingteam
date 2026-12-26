@@ -1859,7 +1859,12 @@
     "filesCount": "{count, plural, one {# fichier} other {# fichiers}}",
     "seasonLabel": "Saison",
     "allSeasons": "Toutes les saisons",
-    "season": "Saison {season}"
+    "season": "Saison {season}",
+    "columns": {
+      "document": "Document",
+      "version": "Version"
+    },
+    "filtersLabel": "Filtres"
   },
   "Workshop": {
     "title": "Atelier",
