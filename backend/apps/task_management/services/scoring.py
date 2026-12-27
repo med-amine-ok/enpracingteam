@@ -84,21 +84,26 @@ def evaluate(deliverable, formula, at=None):
     quality = QualityInput.objects.filter(deliverable=deliverable).first()
     if quality is None or quality.raw_quality is None or quality.data_status not in USABLE_QUALITY:
         return {"level": "warning", "message": "The Head's quality mark is missing or not confirmed.", **base}
-    penalty, rounds = formulas.revision_penalty(revision_rounds(deliverable), formula)
-    quality_factor = formulas.quality_factor(quality.raw_quality, penalty)
+    penalty_raw, rounds = formulas.revision_penalty(revision_rounds(deliverable), formula, quantize_result=False)
+    quality_factor_raw = formulas.quality_factor(quality.raw_quality, penalty_raw, quantize_result=False)
     members = list(first.members.values_list("member_id", flat=True))
     if not members:
         return {"level": "error", "message": "Nobody was assigned at the first complete submission.", **base}
+    earned_raw = formulas.earned_points(
+        work_order.budget_tier, deliverable.weight, quality_factor_raw, time.factor, quantize_result=False
+    )
     return {
         **base, "level": "ok", "members": members, "raw_quality": quality.raw_quality,
-        "quality_factor": quality_factor, "revision_penalty": penalty, "rounds": rounds,
-        "earned": formulas.earned_points(work_order.budget_tier, deliverable.weight, quality_factor, time.factor),
+        "quality_factor": formulas.q(quality_factor_raw),
+        "revision_penalty": formulas.q(penalty_raw), "rounds": rounds,
+        "earned": earned_raw,
     }
 
 
 def record_time(deliverable, result, formula):
     time = result.get("time")
     TimeInput.objects.update_or_create(deliverable=deliverable, defaults={
+        "snapshot": result.get("first"),
         "start_date": deliverable.start_date, "original_deadline": deliverable.original_deadline,
         "effective_deadline": deliverable.effective_deadline, "first_submission_at": result.get("first_submission_at"),
         "total_relief_days": deliverable.relief_days, "delay_ratio": time.delay_ratio if time else None,
@@ -213,6 +218,37 @@ def run_rankings(calculation, department_id=None):
     for unit in departments.values():
         unit["member_count"] = len(unit.pop("members"))
     return ranked(list(members.values())), ranked(list(departments.values()))
+
+
+def department_ranking_dashboard(department, season=None):
+    """Department leaderboard from active (non-superseded) snapshots or latest completed run for a season."""
+    qs = ScoreSnapshot.objects.filter(department=department, is_superseded=False).select_related(
+        "member", "deliverable__work_order", "calculation_run"
+    )
+    if season is not None:
+        qs = qs.filter(deliverable__work_order__season=season)
+    members = defaultdict(lambda: {"total": Decimal("0"), "deliverables": 0})
+    total_points = Decimal("0")
+    deliverable_ids = set()
+    for snap in qs:
+        row = members[snap.member_id]
+        row["member_id"] = snap.member_id
+        row["name"] = str(snap.member)
+        row["total"] += snap.earned_points
+        row["deliverables"] += 1
+        total_points += snap.earned_points
+        deliverable_ids.add(snap.deliverable_id)
+    leaderboard = ranked(list(members.values()))
+    for row in leaderboard:
+        row["total"] = str(row["total"])
+    return {
+        "department": {"id": department.pk, "code": department.code, "name": department.name},
+        "season_id": season.pk if season is not None else None,
+        "total_points": str(total_points),
+        "deliverables_scored": len(deliverable_ids),
+        "member_count": len(leaderboard),
+        "members": leaderboard,
+    }
 
 
 def validation_issues(season):

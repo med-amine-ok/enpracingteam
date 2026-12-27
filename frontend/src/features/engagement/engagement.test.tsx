@@ -313,7 +313,7 @@ describe("EngagementTeamPage", () => {
       {
         membership_id: 8,
         member: NOUR,
-        unit: { id: 4, code: null, name: "Aerodynamics", type: "fs_department" },
+        unit: { id: 4, code: null, name: "Aerodynamics", type: "technical_department" },
         role: "Engineer",
         problems: ["Art. 13 : un étudiant de classes préparatoires n'appartient qu'au Département Médias."],
       },
@@ -335,11 +335,11 @@ describe("MemberSheetView", () => {
       season: 2026,
       health: { status: "at_risk", last_activity: "2026-10-01T10:00:00Z", idle_days: 21 },
       objectives: [goal(3, { member: RAYAN, permissions: { progress: false, assess: true } })],
-      tasks: {
+      deliverables: {
         open: 3,
         overdue: 1,
         validated_recently: 2,
-        current: [{ id: 40, title: "Usiner les moyeux", status: "in_progress", due_date: "2026-10-10", overdue: true }],
+        current: [{ id: 40, title: "Usiner les moyeux", status: "in_progress", deadline: "2026-10-10", overdue: true }],
       },
       presence: {
         month: 75,
@@ -363,7 +363,7 @@ describe("MemberSheetView", () => {
     expect(screen.getByText("À risque")).toBeInTheDocument();
     expect(screen.getByText(/^4e année/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Évaluer" })).toBeInTheDocument(); // the head assesses from here
-    expect(screen.getByRole("link", { name: "Usiner les moyeux" })).toHaveAttribute("href", "/fr/tasks/40");
+    expect(screen.getByRole("link", { name: "Usiner les moyeux" })).toHaveAttribute("href", "/fr/work/deliverables/40");
     expect(screen.getByText("83 %")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Avertissement n° 1" })).toHaveAttribute(
       "href",
@@ -379,11 +379,13 @@ describe("MemberSheetView", () => {
   it("lets the Board and the Team Manager edit the member (decision D-025)", async () => {
     vi.mocked(fetchMemberAdding).mockResolvedValue(adding(true));
     vi.mocked(fetchMemberSheet).mockResolvedValue({
-      member: member(2, "Rayan", "Demo", { projects: [{ id: 7, name: "EV 2027", category: "ev", manages: true }] }),
+      member: member(2, "Rayan", "Demo", {
+        projects: [{ id: 7, name: "EV 2027", project_type: "technical", hierarchy_role: "part", manages: true }],
+      }),
       season: 2026,
       health: { status: null, last_activity: null, idle_days: null },
       objectives: [],
-      tasks: { open: 0, overdue: 0, validated_recently: 0, current: [] },
+      deliverables: { open: 0, overdue: 0, validated_recently: 0, current: [] },
       presence: { month: null, season: null, recent: [] },
       contributions: { season_points: 0, scores: [] },
       warnings: [],
@@ -413,7 +415,7 @@ describe("MemberSheetView", () => {
       season: 2026,
       health: { status: null, last_activity: null, idle_days: null },
       objectives: [],
-      tasks: { open: 0, overdue: 0, validated_recently: 0, current: [] },
+      deliverables: { open: 0, overdue: 0, validated_recently: 0, current: [] },
       presence: { month: null, season: null, recent: [] },
       contributions: { season_points: 0, scores: [] },
       warnings: [],

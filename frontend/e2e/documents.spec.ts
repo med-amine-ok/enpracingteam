@@ -1,8 +1,7 @@
-import { readFile } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
 import { sessionFile } from "./support/env";
 
-const PDF = Buffer.from("%PDF-1.4\n% Fictitious file of the end-to-end tests\n");
+const DRIVE_LINK = "https://drive.google.com/drive/folders/1AbC-Rayan-BMS-E2E";
 
 /** "2026-2027": the season of today, as the ERP counts it (September 1st). */
 function currentSeason() {
@@ -11,9 +10,9 @@ function currentSeason() {
   return `${start}-${start + 1}`;
 }
 
-// Rayan and Lina work in Electronics, Mehdi in Operations (seed_demo): a file of Electronics is published at once
-// (nothing is reviewed since D-020) and seen by its members only. Nobody is notified, so Lina's notifications stay
-// as the other tests expect them. The fields are found by their role: the page left behind stays in the document.
+// Rayan and Lina work in Electronics, Mehdi in Operations (seed_demo): a document of Electronics is published at once
+// (nothing is reviewed since D-020; versions store Google Drive links since documents.0005) and seen by its members
+// only. Nobody is notified, so Lina's notifications stay as the other tests expect them.
 test("Rayan adds a file of his department; Lina finds it in its folder; Mehdi does not see it", async ({ browser }) => {
   const rayan = await (await browser.newContext({ storageState: sessionFile("rayan") })).newPage();
   const lina = await (await browser.newContext({ storageState: sessionFile("lina") })).newPage();
@@ -25,27 +24,19 @@ test("Rayan adds a file of his department; Lina finds it in its folder; Mehdi do
   await rayan.getByRole("combobox", { name: "Type", exact: true }).selectOption("drawing");
   await rayan.getByRole("combobox", { name: "Unité", exact: true }).selectOption({ label: "Electronics" });
   await expect(rayan.getByRole("combobox", { name: "Saison", exact: true })).toHaveValue(currentSeason().slice(0, 4));
-  await rayan.getByLabel("Fichier", { exact: true }).setInputFiles({
-    name: "schema-bms.pdf",
-    mimeType: "application/pdf",
-    buffer: PDF,
-  });
+  await rayan.getByLabel("Lien Google Drive", { exact: true }).fill(DRIVE_LINK);
   await rayan.getByRole("button", { name: "Ajouter le document" }).click();
   await expect(rayan.getByRole("heading", { level: 1, name: "Schéma du BMS (E2E)" })).toBeVisible();
-  await expect(rayan.getByRole("button", { name: "Télécharger", exact: true })).toBeVisible(); // published at once
+  await expect(rayan.getByRole("link", { name: "Ouvrir dans Drive" }).first()).toHaveAttribute("href", DRIVE_LINK);
   await expect(rayan.getByRole("button", { name: "Approuver" })).toHaveCount(0);
 
-  // Lina opens the folders: Electronics, no project, this season; then downloads the very file sent.
+  // Lina opens the folders: Electronics, no project, this season; then sees the Drive link Rayan added.
   await lina.goto("/fr/documents/folders");
   await lina.getByRole("link", { name: /^Electronics/ }).click();
   await lina.getByRole("link", { name: /^Aucun projet/ }).click();
   await lina.getByRole("link", { name: new RegExp(`^${currentSeason()}`) }).click();
   await lina.getByRole("link", { name: /Schéma du BMS \(E2E\)/ }).click();
-  const download = lina.waitForEvent("download");
-  await lina.getByRole("button", { name: "Télécharger", exact: true }).click();
-  const file = await download;
-  expect(file.suggestedFilename()).toBe("schema-bms.pdf");
-  expect(await readFile(await file.path())).toEqual(PDF);
+  await expect(lina.getByRole("link", { name: "Ouvrir dans Drive" }).first()).toHaveAttribute("href", DRIVE_LINK);
 
   // Mehdi, of Operations, sees no folder at all.
   await mehdi.goto("/fr/documents/folders");

@@ -35,8 +35,10 @@ def standing(member, today=None):
 # --- Reports (art. 27.3) ---
 
 
-def report(member, ground, facts, actor):
-    created = Report.objects.create(member=member, ground=ground, facts=facts, reported_by=actor)
+def report(member, ground, facts, actor, org_unit=None, project=None):
+    created = Report.objects.create(
+        member=member, ground=ground, facts=facts, reported_by=actor, org_unit=org_unit, project=project,
+    )
     notify.breach_reported(created, actor)
     return created
 
@@ -99,7 +101,7 @@ def schedule_council(member, project, actor, council):
     return meeting
 
 
-def issue(member, data, actor, project=None, report_=None, council=None):
+def issue(member, data, actor, project=None, report_=None, council=None, org_unit=None):
     """A warning numbered in the season; the second calls a council, the third prepares an exclusion."""
     if report_ is not None:
         check_open(report_)
@@ -113,8 +115,8 @@ def issue(member, data, actor, project=None, report_=None, council=None):
         raise ValidationError({"detail": _("This member already has three warnings this season: see the exclusion.")})
     meeting = schedule_council(member, project, actor, council or {}) if level == COUNCIL_LEVEL else None
     warning = MemberWarning.objects.create(
-        member=member, level=level, season=season, project=project, report=report_, issued_by=actor, council=meeting,
-        **data,
+        member=member, level=level, season=season, project=project, org_unit=org_unit, report=report_,
+        issued_by=actor, council=meeting, **data,
     )
     if report_ is not None:
         report_.status, report_.handled_by, report_.handled_at = ReportStatus.WARNED, actor, timezone.now()
@@ -187,14 +189,20 @@ def check_pending(exclusion):
 
 
 def confirm(exclusion, actor):
-    """Applied: the account is deactivated and the memberships end today; the history stays."""
+    """Applied: the account is deactivated, all memberships/project/subsystem assignments end today,
+    and all active JWT/session tokens are immediately revoked; the history stays."""
+    from apps.projects.models import ProjectMember
+    from apps.subsystems.models import MemberSubsystem
+
     check_pending(exclusion)
     member = Member.objects.select_for_update().get(pk=exclusion.member_id)
     member.is_active = False
     member.save(update_fields=["is_active"])
     member.memberships.filter(end_date__isnull=True).update(end_date=timezone.localdate())
-    # update() sends no signal: bring the Executive Bureau and the Admins/Department Heads groups up to date, so
-    # an excluded leader does not get their rights back if the account is ever reactivated.
+    ProjectMember.objects.filter(member=member, is_active=True).update(is_active=False)
+    MemberSubsystem.objects.filter(member=member, end_date__isnull=True).update(end_date=timezone.localdate())
+    # update() sends no signal: bring the Executive Bureau and Django groups up to date, and
+    # bump token_version + blacklist all active JWTs + wipe sessions via revoke_rights().
     sync_executive_bureau()
     revoke_rights(member)
     exclusion.status, exclusion.decided_by, exclusion.decided_at = ExclusionStatus.CONFIRMED, actor, timezone.now()

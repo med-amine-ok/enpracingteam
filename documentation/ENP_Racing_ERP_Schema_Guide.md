@@ -116,7 +116,8 @@ An **enum** restricts a column to a fixed list of values, so typos such as `"act
 | `member_status`       | `active`, `alumni`, `on_leave`                                                                                                                        | `member.status`                                    | Current state of a person                                                                    |
 | `member_level`        | `main`, `junior`                                                                                                                                      | `membership`, `member_subsystem`                   | Seniority of a regular member                                                                |
 | `org_unit_type`       | `governing_body`, `club_department`, `club_pole`, `fs_team`, `fs_department`                                                                          | `org_unit.type`                                    | What kind of unit it is (see tree in 1.3)                                                    |
-| `project_category`    | `IC`, `EV`, `complementary_competition`, `club_project`                                                                                               | `project.category`                                 | Kind of project                                                                              |
+| `project_type`        | `club`, `technical`                                                                                                                                   | `project.project_type`                             | Domain type: `club` for club departments/poles, `technical` for all other units              |
+| `project_hierarchy`   | `program`, `part` *(nullable for `club`)*                                                                                                             | `project.hierarchy_role`                           | Technical project hierarchy: `program` (executable or parent of Parts) or `part` (child of a Program); `NULL` for Club projects |
 | `project_status`      | `planned`, `active`, `completed`, `on_hold`                                                                                                           | `project.status`                                   | Project lifecycle                                                                            |
 | `task_status`         | `todo`, `in_progress`, `blocked`, `done`                                                                                                              | `task.status`                                      | Task progress                                                                                |
 | `task_priority`       | `low`, `medium`, `high`                                                                                                                               | `task.priority`, `purchase_request.priority`       | Urgency                                                                                      |
@@ -148,6 +149,8 @@ An **enum** restricts a column to a fixed list of values, so typos such as `"act
 | `scope`                  | `role_scope`       |  ✔   | `club` (club-wide) or `fs_team` (Formula Student team)                                                                      | `fs_team`            |
 | `is_leadership`          | boolean            |  ✔   | `true` for leadership roles (Head, Lead, Team Lead...). Leadership roles have **no** `member_level`. Default `false`        | `true`               |
 | `can_be_project_manager` | boolean            |  ✔   | Whether holders may be named official Project Manager of a project. Final eligibility is checked in Django. Default `false` | `true`               |
+| `org_unit_id`            | integer            |      | Optional FK → `org_unit.id` · `SET NULL`. Scopes a custom role to a specific department (`NULL` for shared catalog roles)   | `15` (`Electronics`) |
+| `subsystem_id`           | integer            |      | Optional FK → `subsystem.id` · `SET NULL`. Scopes a custom role to a specific subsystem (requires `org_unit_id` to be set)  | `18` (`HV Battery`)  |
 | `created_at`             | timestamp          |  ✔   | Creation time                                                                                                               | `2026-09-01 10:00`   |
 
 **Indexes & constraints**
@@ -316,38 +319,47 @@ _"Who is above Electronics?"_ → parent 9 (Formula Student Team) → parent 3 (
 
 **Purpose:** a project of the club: the two Formula Student cars (IC and EV), the complementary competition, or an internal club project such as the ERP platform. Every project is **owned** by an org unit and has one **official Project Manager**.
 
-| Column                      | Type               | Req. | Meaning                                                                                                                                                                                | Example                                                                                                                                                       |
-| --------------------------- | ------------------ | :--: | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------ | --- |
-| `id`                        | integer            |  ✔   | Primary key                                                                                                                                                                            | `1`                                                                                                                                                           |
-| `name`                      | varchar            |  ✔   | Project name                                                                                                                                                                           | `EV 2027`                                                                                                                                                     |
-| `category`                  | `project_category` |  ✔   | `IC`, `EV`, `complementary_competition`, `club_project`                                                                                                                                | `EV`                                                                                                                                                          |
-| `org_unit_id`               | integer            |  ✔   | FK → `org_unit.id` · `RESTRICT`. **Owning unit.** `club_project` → the club department; `IC` / `EV` / `complementary_competition` → the Projet department or Formula Student Team unit | `9`                                                                                                                                                           |
-| `description`               | text               |      |                                                                                                                                                                                        | Free description                                                                                                                                              | `Electric Formula Student car` |
-| `start_date` / `end_date`   | date               |      |                                                                                                                                                                                        | Planned or actual dates                                                                                                                                       | `2026-09-01` / `2027-07-31`    |
-| `status`                    | `project_status`   |  ✔   | `planned`, `active`, `completed`, `on_hold`                                                                                                                                            | `active`                                                                                                                                                      |
-| `project_manager_id`        | integer            |      |                                                                                                                                                                                        | FK → `member.id` · `RESTRICT`. The **official** Project Manager (not automatically the "team lead"). Eligibility is checked in Django; no person is hardcoded | `3` (Youcef Bengoumida)        |
-| `created_at` / `updated_at` | timestamp          | ✔ /  |                                                                                                                                                                                        | Creation / last modification                                                                                                                                  |                                |     |
+| Column                      | Type                | Req. | Meaning                                                                                                                                                              | Example                                |
+| --------------------------- | ------------------- | :--: | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| `id`                        | integer             |  ✔   | Primary key                                                                                                                                                          | `1`                                    |
+| `name`                      | varchar             |  ✔   | Project name                                                                                                                                                         | `Formula Student EV 2027`              |
+| `project_type`              | `project_type`      |  ✔   | `club` (for projects under club departments/poles) or `technical` (for all other units such as technical teams)                                                      | `technical`                            |
+| `hierarchy_role`            | `project_hierarchy` |      | Conditional hierarchy: `NULL` for `club` projects; `program` (executable Program or parent of Parts) or `part` (child of a Technical Program) for `technical` projects | `part`                                 |
+| `parent_project_id`            | integer             |      | FK → `project.id` · `PROTECT`. Required iff `project_type = 'technical'` and `hierarchy_role = 'part'`; must point to a Technical `program` with the same `org_unit`  | `1` (`Formula Student 2026-2027`)      |
+| `related_technical_project_id` | integer             |      | FK → `project.id` · `SET NULL`. Optional link for **Club** projects associated with any Technical project (`program` or `part`)                                      | `3` (`Formula Student EV 2027`)        |
+| `org_unit_id`               | integer             |  ✔   | FK → `org_unit.id` · `PROTECT`. **Owning unit.** Club department/pole for `club` projects; technical team (`fs_team` / `technical_team`) for `technical` projects    | `10` (`Formula Student Team`)          |
+| `description`               | text                |      | Free description                                                                                                                                                     | `Formula Student Electric Vehicle (EV)` |
+| `start_date` / `end_date`   | date                |      | Planned or actual dates                                                                                                                                              | `2026-09-01` / `2027-07-31`            |
+| `status`                    | `project_status`    |  ✔   | `planned`, `active`, `completed`, `on_hold`                                                                                                                          | `active`                               |
+| `project_manager_id`        | integer             |      | FK → `member.id` · `PROTECT`. Official Project Manager; eligibility is checked in Django                                                                             | `6` (Youcef Bengoumida)                |
+| `created_at` / `updated_at` | timestamp           |  ✔   | Creation / last modification                                                                                                                                         |                                        |
 
 **Indexes & constraints**
 
-| Name                             | On                       | Why it exists                     |
-| -------------------------------- | ------------------------ | --------------------------------- |
-| `ck_project_dates` (check)       | `end_date >= start_date` | Coherent dates                    |
-| `idx_project_category`           | `category`               | "Show all EV projects"            |
-| `idx_project_status`             | `status`                 | "Show all active projects"        |
-| `idx_project_org_unit_id`        | `org_unit_id`            | "Projects owned by this unit"     |
-| `idx_project_project_manager_id` | `project_manager_id`     | "Projects managed by this person" |
+| Name                                     | On                                                                    | Why it exists                                                 |
+| ---------------------------------------- | --------------------------------------------------------------------- | ------------------------------------------------------------- |
+| `ck_project_dates` (check)               | `end_date >= start_date`                                              | Coherent dates                                                |
+| `ck_project_not_own_parent` (check)      | `parent_project_id != id`                                             | Prevents self-parenting                                       |
+| `ck_project_related_tech_not_self`       | `related_technical_project_id != id`                                  | Prevents linking a project to itself                          |
+| `ck_project_related_tech_club_only`      | `related_technical_project_id IS NULL OR project_type = 'club'`       | Restricts `related_technical_project` strictly to Club projects |
+| `ck_project_type_hierarchy_consistency`  | `(club & hierarchy IS NULL & parent IS NULL) OR (technical & program & parent IS NULL) OR (technical & part & parent IS NOT NULL)` | Enforces conditional Club (`NULL`) vs Technical (`program` / `part`) hierarchy in DB |
+| `idx_project_type`                       | `project_type`                                                        | Filter Club vs Technical projects                             |
+| `idx_project_hierarchy_role`             | `hierarchy_role`                                                      | Filter Technical Programs and Parts                           |
+| `idx_project_parent`                     | `parent_project_id`                                                   | Fetch child Parts of a Program                                |
+| `idx_project_related_tech`               | `related_technical_project_id`                                        | Fetch Club projects associated with a Technical project       |
+| `idx_project_status`                     | `status`                                                              | "Show all active projects"                                    |
+| `idx_project_org_unit_id`                | `org_unit_id`                                                         | "Projects owned by this unit"                                 |
+| `idx_project_project_manager_id`         | `project_manager_id`                                                  | "Projects managed by this person"                             |
 
 **Example rows**
 
-| id  | name                            | category                  | org_unit                 | status  | project_manager   |
-| --- | ------------------------------- | ------------------------- | ------------------------ | ------- | ----------------- |
-| 1   | EV 2027                         | EV                        | 9 Formula Student Team   | active  | Youcef Bengoumida |
-| 2   | IC 2027                         | IC                        | 9 Formula Student Team   | planned | Youcef Bengoumida |
-| 3   | Complementary competition (TBD) | complementary_competition | 3 Département Projet     | planned | _(empty)_         |
-| 4   | ERP Platform                    | club_project              | 6 Systèmes d'Information | active  | _(to be named)_   |
-
-The org chart's "Projet de compétition complémentaire: TBD" is simply a row with category `complementary_competition` whose name and manager are filled in later.
+| id  | name                         | project_type | hierarchy_role | parent_project | org_unit                         | status | project_manager   |
+| --- | ---------------------------- | ------------ | -------------- | -------------- | -------------------------------- | ------ | ----------------- |
+| 1   | Formula Student 2026-2027    | `technical`  | `program`      | _(null)_       | 10 Formula Student Team          | active | Youcef Bengoumida |
+| 2   | Formula Student IC 2027      | `technical`  | `part`         | `1`            | 10 Formula Student Team          | active | Youcef Bengoumida |
+| 3   | Formula Student EV 2027      | `technical`  | `part`         | `1`            | 10 Formula Student Team          | active | Youcef Bengoumida |
+| 4   | MATE ROV Pioneer 2027        | `technical`  | `program`      | _(null)_       | 16 MATE ROV Team                 | active | Youcef Bengoumida |
+| 5   | ERP Platform                 | `club`       | _(null)_       | _(null)_       | 7 Information Systems Department | active | _(to be named)_   |
 
 ---
 
@@ -360,19 +372,26 @@ The org chart's "Projet de compétition complémentaire: TBD" is simply a row wi
 | `id`                      | integer   |  ✔   | Primary key                                                                       | `1`                     |
 | `project_id`              | integer   |  ✔   | FK → `project.id` · `CASCADE` (deleting a project removes its participation rows) | `1`                     |
 | `member_id`               | integer   |  ✔   | FK → `member.id` · `RESTRICT`                                                     | `21`                    |
-| `role`                    | varchar   |      |                                                                                   | Free-text project role  | `HV battery lead`    |
-| `start_date` / `end_date` | date      |      |                                                                                   | Period of participation | `2026-09-15` / empty |
-| `is_active`               | boolean   |  ✔   | Currently participating. Default `true`                                           | `true`                  |
-| `created_at`              | timestamp |  ✔   | Creation time                                                                     |                         |                      |
+| `role`                    | varchar   |      | Free-text / synced project role label                                              | `HV battery lead`       |
+| `role_ref_id`             | integer   |      | FK → `role.id` · `PROTECT`. Typed RBAC role reference                              | `32`                    |
+| `scope_type`              | varchar   |  ✔   | Assignment scope: `project`, `department`, or `subsystem`                          | `subsystem`             |
+| `org_unit_id`             | integer   |      | FK → `org_unit.id` · `PROTECT`. Scoped department (required for dept/subsystem)    | `15` (`Electronics`)    |
+| `subsystem_id`            | integer   |      | FK → `subsystem.id` · `PROTECT`. Scoped subsystem (allows multi-subsystem roles!)  | `18` (`HV Battery`)     |
+| `is_project_manager`      | boolean   |  ✔   | Marks the single active Project Manager (`uq_project_one_active_pm`)               | `false`                 |
+| `start_date` / `end_date` | date      |      | Period of participation                                                            | `2026-09-15` / empty    |
+| `is_active`               | boolean   |  ✔   | Currently participating. Default `true`                                            | `true`                  |
+| `created_at`              | timestamp |  ✔   | Creation time                                                                      |                         |
 
 **Indexes & constraints**
 
-| Name                                        | On                        | Why it exists                          |
-| ------------------------------------------- | ------------------------- | -------------------------------------- |
-| `uq_project_member_project_member` (unique) | `(project_id, member_id)` | A person appears only once per project |
-| `ck_project_member_dates` (check)           | `end_date >= start_date`  | Coherent dates                         |
-| `idx_project_member_project_id`             | `project_id`              | "Team of this project"                 |
-| `idx_project_member_member_id`              | `member_id`               | "Projects of this person"              |
+| Name                                              | On                                                                                | Why it exists                                                           |
+| ------------------------------------------------- | --------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| `uq_project_one_active_pm` (unique, partial)      | `project_id` where `is_project_manager AND is_active`                             | Guarantees at most 1 active Project Manager per project                 |
+| `uq_pm_active_proj_mem_role_unit_nosub` (partial) | `(project_id, member_id, role_ref_id, org_unit_id)` where `subsystem_id IS NULL`  | Prevents duplicate active department-scoped roles                       |
+| `uq_pm_active_proj_mem_role_unit_sub` (partial)   | `(project_id, member_id, role_ref_id, org_unit_id, subsystem_id)` where NOT NULL  | Allows one member to hold roles across multiple subsystems without clash |
+| `ck_pm_subsystem_requires_org_unit` (check)       | `subsystem_id IS NULL OR org_unit_id IS NOT NULL`                                 | Subsystem-scoped assignment always carries its owning department        |
+| `ck_project_member_dates` (check)                 | `end_date >= start_date`                                                          | Coherent dates                                                          |
+| `idx_pm_subsystem`                                | `subsystem_id`                                                                    | Fast lookup of project roles assigned to a subsystem                    |
 
 **Example:** `(project 1 "EV 2027", member 21 "Yanir Louni", role "HV battery lead", is_active true)`.
 

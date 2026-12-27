@@ -56,6 +56,14 @@ class Report(models.Model):
     )
     ground = models.CharField(_("ground"), max_length=20, choices=Ground.choices)
     facts = models.TextField(_("facts"))
+    org_unit = models.ForeignKey(
+        "members.OrgUnit", on_delete=models.SET_NULL, null=True, blank=True, related_name="+",
+        verbose_name=_("organisational unit"),
+    )
+    project = models.ForeignKey(
+        "projects.Project", on_delete=models.SET_NULL, null=True, blank=True, related_name="+",
+        verbose_name=_("project"),
+    )
     reported_by = models.ForeignKey(
         "members.Member", on_delete=models.SET_NULL, null=True, related_name="+", verbose_name=_("reported by")
     )
@@ -72,6 +80,9 @@ class Report(models.Model):
         verbose_name = _("breach report")
         verbose_name_plural = _("breach reports")
         ordering = ["-created_at"]
+        indexes = [
+            models.Index(fields=["org_unit", "project"], name="idx_disc_report_scope"),
+        ]
 
     def __str__(self):
         return f"{self.member} — {self.get_ground_display()}"
@@ -95,6 +106,10 @@ class MemberWarning(models.Model):
     rule = models.CharField(_("rule concerned"), max_length=255, blank=True)
     facts = models.TextField(_("facts"))
     expected = models.TextField(_("what is expected to correct it"), blank=True)
+    org_unit = models.ForeignKey(
+        "members.OrgUnit", on_delete=models.SET_NULL, null=True, blank=True, related_name="+",
+        verbose_name=_("organisational unit"),
+    )
     project = models.ForeignKey(
         "projects.Project", on_delete=models.SET_NULL, null=True, blank=True, related_name="+",
         verbose_name=_("project"),
@@ -130,6 +145,9 @@ class MemberWarning(models.Model):
         verbose_name = _("warning")
         verbose_name_plural = _("warnings")
         ordering = ["-issued_at"]
+        indexes = [
+            models.Index(fields=["org_unit", "project"], name="idx_disc_warning_scope"),
+        ]
 
     def __str__(self):
         return f"{self.member} — {self.level}"

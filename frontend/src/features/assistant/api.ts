@@ -14,6 +14,8 @@ export type Citation = Schemas["Citation"];
 export type Answer = Schemas["Answer"];
 export type Source = Schemas["Source"];
 export type SourceStatus = Schemas["SourceStatusEnum"];
+export type SourceVisibility = Schemas["SourceVisibilityEnum"];
+export const SOURCE_VISIBILITIES: SourceVisibility[] = ["public", "leaders", "finance", "team", "system_admin"];
 
 /** What the assistant reads (backend/apps/assistant/reading.py ALLOWED_EXTENSIONS). */
 export const ACCEPTED_SOURCES = ".pdf,.docx,.txt,.md,.png,.jpg,.jpeg";
@@ -61,10 +63,20 @@ export async function fetchSources() {
 }
 
 /** A source with its file, sent as a form (multipart): the browser sets its boundary. */
-export async function addSource(fields: { title: string; season: number; file: File }) {
+export async function addSource(fields: {
+  title: string;
+  season: number;
+  visibility: SourceVisibility;
+  org_unit_id?: number | null;
+  file: File;
+}) {
   const form = new FormData();
   form.append("title", fields.title);
   form.append("season", String(fields.season));
+  form.append("visibility", fields.visibility);
+  if (fields.visibility === "team" && fields.org_unit_id) {
+    form.append("org_unit_id", String(fields.org_unit_id));
+  }
   form.append("file", fields.file);
   return dataOf(await call(() => api.POST("/api/assistant/sources/", { body: form as never })));
 }

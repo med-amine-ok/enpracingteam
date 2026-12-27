@@ -2,15 +2,17 @@
 
 import {
   AlertTriangle,
-  ArrowRight,
   Bell,
   Bot,
   Boxes,
   CalendarDays,
+  ClipboardList,
+  Clock,
   FileText,
   FolderKanban,
   HandHeart,
   ListChecks,
+  MapPin,
   Network,
   OctagonX,
   ShieldAlert,
@@ -22,105 +24,108 @@ import {
   Wrench,
 } from "lucide-react";
 import { useTranslations } from "next-intl";
-import Image from "next/image";
 import type { ReactNode } from "react";
-import { Badge, type BadgeTone } from "@/components/ui/badge";
+import { Badge } from "@/components/ui/badge";
 import { Card, LinesPlaceholder } from "@/components/ui/card";
-import { KpiCard } from "@/components/ui/kpi-card";
+import { CarStage } from "@/components/ui/car-stage";
+import { DateTile } from "@/components/ui/date-tile";
+import { PageShell } from "@/components/ui/page-shell";
+import { ProgressBar } from "@/components/ui/progress-bar";
+import { LiveryLogo } from "@/components/ui/livery-logo";
 import { LoadError } from "@/components/ui/load-error";
+import { MoreLink } from "@/components/ui/more-link";
+import { StatStrip } from "@/components/ui/stat-strip";
 import { useMe } from "@/features/auth/use-me";
+import { useMemberLivery } from "@/features/members/use-member-livery";
 import { MeetingBadges, useWhen } from "@/features/meetings/meeting-parts";
 import { useMeetings } from "@/features/meetings/queries";
-import type { Project, Task } from "@/features/work/api";
-import { useProjects, useTasks } from "@/features/work/queries";
+import { progressOf } from "@/features/projects/project-roadmap";
+import type { Project } from "@/features/work/api";
+import { useProjects } from "@/features/work/queries";
+import type { Deliverable } from "@/features/workflow/api";
+import { DeliverableStates } from "@/features/workflow/badges";
+import { deadlineOf, isoDay } from "@/features/workflow/hub/parts";
+import { useWorkDashboard } from "@/features/workflow/queries";
 import { Link } from "@/i18n/navigation";
-import { clubToday } from "@/lib/dates";
-import { useOrgUnits } from "@/features/members/use-members";
-import { livery, liveryOfMemberships } from "@/lib/livery";
+import { livery } from "@/lib/livery";
+import { cn } from "@/lib/utils";
 
-const OPEN_STATUSES = ["planned", "in_progress", "needs_revision"];
-
-/** The share of a project's tasks done, in %. */
-function progressOf(project: Project) {
-  return project.tasks_total ? Math.round((project.tasks_done / project.tasks_total) * 100) : 0;
-}
-
-/** Red under half, amber under three quarters, green above, as in the Figma. */
-function progressColour(value: number) {
-  return value < 50 ? "var(--color-racing)" : value < 75 ? "var(--color-amber)" : "var(--color-green)";
-}
-
-/** The home page, as the Figma's dashboard: the command centre, key figures, my tasks, sessions, projects. */
+/** The home page, as the Figma's dashboard: the command centre, key figures, my deliverables, sessions, projects. */
 export function HomeDashboard() {
   const t = useTranslations("Home");
-  const tasks = useTasks({ assignee: "me" });
+  const me = useMe();
+  const work = useWorkDashboard();
   const projects = useProjects();
-  const open = tasks.data?.filter((task) => OPEN_STATUSES.includes(task.status)) ?? [];
+  const canAccessRanking = Boolean(me.data?.capabilities?.ranking?.can_access_monthly);
+  const canAccessFinance = Boolean(me.data?.capabilities?.can_access_finance);
+  const mine = work.data?.member;
+  const blocked = mine?.deliverables.filter((item) => item.execution_state !== "normal").length ?? 0;
   const active = projects.data?.filter((project) => project.status === "active") ?? [];
-  const average = active.length
-    ? Math.round(active.reduce((sum, project) => sum + progressOf(project), 0) / active.length)
+  // A project with nothing planned yet has no progress: it is left out, as in the season's own progress.
+  const planned = active.filter((project) => project.work_progress !== null);
+  const average = planned.length
+    ? Math.round(planned.reduce((sum, project) => sum + progressOf(project), 0) / planned.length)
     : 0;
 
   return (
-    <div className="mx-auto max-w-7xl space-y-8">
-      <Hero openTasks={tasks.data ? String(open.length) : "—"} progress={projects.data ? `${average}%` : "—"} />
+    <PageShell>
+      <Hero progress={projects.data ? average : null} />
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <KpiCard
-          label={t("kpiOpen")}
-          value={tasks.data ? open.length : "—"}
-          hint={t("kpiOpenHint")}
-          icon={<ListChecks />}
-          href="/tasks"
-        />
-        <KpiCard
-          label={t("kpiOverdue")}
-          value={tasks.data ? open.filter((task) => task.is_overdue).length : "—"}
-          hint={t("kpiOverdueHint")}
-          icon={<AlertTriangle />}
-          accent="var(--color-amber)"
-          href="/tasks"
-        />
-        <KpiCard
-          label={t("kpiBlocked")}
-          value={tasks.data ? open.filter((task) => task.is_blocked).length : "—"}
-          hint={t("kpiBlockedHint")}
-          icon={<OctagonX />}
-          href="/tasks"
-        />
-        <KpiCard
-          label={t("kpiProjects")}
-          value={projects.data ? active.length : "—"}
-          hint={projects.data ? t("kpiProjectsHint", { count: projects.data.length }) : undefined}
-          icon={<FolderKanban />}
-          accent="var(--color-green)"
-          href="/projects"
-        />
-      </div>
+      <StatStrip
+        label={t("figures")}
+        stats={[
+          {
+            key: "open",
+            label: t("kpiOpen"),
+            value: mine ? mine.cards.active : "—",
+            hint: t("kpiOpenHint"),
+            icon: <ListChecks />,
+            href: "/work/my",
+          },
+          {
+            key: "overdue",
+            label: t("kpiOverdue"),
+            value: mine ? mine.cards.overdue : "—",
+            hint: t("kpiOverdueHint"),
+            icon: <AlertTriangle />,
+            tone: mine && mine.cards.overdue > 0 ? "danger" : "neutral",
+            href: "/work/my",
+          },
+          {
+            key: "blocked",
+            label: t("kpiBlocked"),
+            value: mine ? blocked : "—",
+            hint: t("kpiBlockedHint"),
+            icon: <OctagonX />,
+            tone: blocked > 0 ? "warning" : "neutral",
+            href: "/work/my",
+          },
+          {
+            key: "projects",
+            label: t("kpiProjects"),
+            value: projects.data ? active.length : "—",
+            hint: projects.data ? t("kpiProjectsHint", { count: projects.data.length }) : undefined,
+            icon: <FolderKanban />,
+            href: "/projects",
+          },
+        ]}
+      />
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-5">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-5">
         <div className="lg:col-span-3">
-          <MyTasks
-            tasks={tasks.data ? open : undefined}
-            error={tasks.error}
-            overdue={open.filter((task) => task.is_overdue).length}
-          />
+          <MyDeliverables items={mine?.deliverables} error={work.error} overdue={mine?.cards.overdue ?? 0} />
         </div>
-        <div className="space-y-6 lg:col-span-2">
+        <div className="space-y-5 lg:col-span-2">
           <NextMeeting />
           <ProjectsProgress projects={projects.data ? active : undefined} error={projects.error} />
         </div>
       </div>
 
-      <section className="space-y-4" aria-labelledby="shortcuts-title">
-        <h2
-          id="shortcuts-title"
-          className="flex items-center gap-2.5 font-display text-xl font-bold tracking-wider text-navy uppercase"
-        >
-          <span className="h-5 w-1 rounded-full bg-racing" aria-hidden="true" />
+      <section className="space-y-3 pt-1" aria-labelledby="shortcuts-title">
+        <h2 id="shortcuts-title" className="heading text-xl font-bold tracking-wide text-navy">
           {t("shortcutsTitle")}
         </h2>
-        <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <ul className="grid grid-cols-2 gap-2.5 lg:grid-cols-3 xl:grid-cols-4">
           <Shortcut href="/profile" icon={<UserRound />} title={t("shortcutProfile")} text={t("shortcutProfileText")} />
           <Shortcut
             href="/directory"
@@ -140,7 +145,7 @@ export function HomeDashboard() {
             title={t("shortcutProjects")}
             text={t("shortcutProjectsText")}
           />
-          <Shortcut href="/tasks" icon={<ListChecks />} title={t("shortcutTasks")} text={t("shortcutTasksText")} />
+          <Shortcut href="/work/my" icon={<ClipboardList />} title={t("shortcutWork")} text={t("shortcutWorkText")} />
           <Shortcut
             href="/meetings"
             icon={<CalendarDays />}
@@ -154,7 +159,9 @@ export function HomeDashboard() {
             text={t("shortcutDocumentsText")}
           />
           <Shortcut href="/workshop" icon={<Wrench />} title={t("shortcutWorkshop")} text={t("shortcutWorkshopText")} />
-          <Shortcut href="/ranking" icon={<Trophy />} title={t("shortcutRanking")} text={t("shortcutRankingText")} />
+          {canAccessRanking ? (
+            <Shortcut href="/ranking" icon={<Trophy />} title={t("shortcutRanking")} text={t("shortcutRankingText")} />
+          ) : null}
           <Shortcut
             href="/discipline"
             icon={<ShieldAlert />}
@@ -175,7 +182,9 @@ export function HomeDashboard() {
             text={t("shortcutPurchasingText")}
           />
           <Shortcut href="/stock" icon={<Boxes />} title={t("shortcutStock")} text={t("shortcutStockText")} />
-          <Shortcut href="/finance" icon={<Wallet />} title={t("shortcutFinance")} text={t("shortcutFinanceText")} />
+          {canAccessFinance ? (
+            <Shortcut href="/finance" icon={<Wallet />} title={t("shortcutFinance")} text={t("shortcutFinanceText")} />
+          ) : null}
           <Shortcut
             href="/notifications"
             icon={<Bell />}
@@ -184,153 +193,146 @@ export function HomeDashboard() {
           />
         </ul>
       </section>
-    </div>
+    </PageShell>
   );
 }
 
-/** The Figma's "command centre": night blue, a circuit, the car of the member's department. */
-function Hero({ openTasks, progress }: { openTasks: string; progress: string }) {
+/** The Figma's "command centre": the member's department and its car, and how far the projects are. */
+function Hero({ progress }: { progress: number | null }) {
   const t = useTranslations("Home");
   const { data: member } = useMe();
-  const units = useOrgUnits();
-  // Once the member is known, in the browser: "today" is never frozen at build time.
-  const colours = member
-    ? liveryOfMemberships(member.memberships, clubToday(new Date()), units.data)
-    : livery("projet");
-  const car = colours.car ?? "/racing/ferrari-car.webp";
+  const mine = useMemberLivery();
+  // The club's night blue and red, without a car, until the member's department is known.
+  const colours = mine?.colours ?? livery("team");
+  const lit = Math.round((progress ?? 0) / 10);
   return (
-    <section className="relative min-h-64 overflow-hidden rounded-lg bg-navy p-6 text-white shadow-card sm:p-8">
-      <Image
-        src="/racing/circuit-grey.svg"
-        alt=""
-        width={630}
-        height={201}
-        className="pointer-events-none absolute -end-8 top-4 hidden w-[58%] opacity-35 lg:block rtl:-scale-x-100"
-      />
-      <Image
-        src="/racing/circuit-sign.svg"
-        alt=""
-        width={630}
-        height={201}
-        className="pointer-events-none absolute -end-8 top-4 hidden w-[58%] opacity-55 lg:block rtl:-scale-x-100"
-      />
-      <Image
-        src={car}
-        alt=""
-        width={1018}
-        height={224}
-        priority
-        className="pointer-events-none absolute end-5 -bottom-2 hidden w-[46%] object-contain drop-shadow-2xl md:block"
-      />
-      <div className="relative z-10 max-w-xl">
-        <p className="mb-5 flex items-center gap-3">
-          <span
-            className="size-1.5 rounded-full bg-racing shadow-[0_0_0_5px_rgb(190_30_45_/_18%)]"
-            aria-hidden="true"
-          />
-          <span className="text-2xs font-semibold tracking-[0.24em] text-white/50 uppercase">{t("heroEyebrow")}</span>
+    <CarStage
+      livery={{ color: colours.color, shade: colours.shade, car: mine?.car.car ?? null }}
+      size="hero"
+      className="flex min-h-68 flex-col justify-between gap-8 p-6 sm:px-8"
+    >
+      <div className="md:max-w-[48%]">
+        <p className="flex min-h-9 items-center gap-3 text-sm font-semibold text-white/90">
+          {mine ? (
+            <>
+              <LiveryLogo livery={colours} />
+              <bdi>{mine.unit ?? t("heroEyebrow")}</bdi>
+            </>
+          ) : null}
         </p>
         {member ? (
-          <h1 className="font-display text-3xl leading-tight font-bold tracking-wide uppercase sm:text-4xl">
+          <h1 className="heading mt-4 text-4xl leading-none font-extrabold break-words sm:text-5xl sm:leading-none rtl:leading-tight">
             {t("greeting", { name: member.first_name })}
           </h1>
         ) : (
-          <div className="h-9 w-56 animate-pulse rounded bg-white/10" aria-hidden="true" />
+          <div className="mt-4 h-12 w-64 max-w-full animate-pulse rounded bg-white/10" aria-hidden="true" />
         )}
-        <p className="mt-4 max-w-md text-sm leading-relaxed text-white/55">{t("intro")}</p>
-        <div className="mt-7 flex items-center gap-5">
-          <div>
-            <p className="font-display text-4xl font-bold">{progress}</p>
-            <p className="text-2xs tracking-widest text-white/40 uppercase">{t("projectsProgress")}</p>
-          </div>
-          <div className="h-10 w-px bg-white/10" aria-hidden="true" />
-          <div>
-            <p className="font-display text-4xl font-bold">{openTasks}</p>
-            <p className="text-2xs tracking-widest text-white/40 uppercase">{t("myOpenTasks")}</p>
-          </div>
+        <p className="mt-2.5 max-w-md text-sm leading-relaxed text-steel">{t("intro")}</p>
+      </div>
+      <div className="flex items-center gap-4">
+        <p className="heading text-4xl leading-none font-bold tabular-nums">
+          {progress === null ? "—" : `${progress}%`}
+        </p>
+        <div className="space-y-1.5">
+          <p className="text-sm leading-tight text-steel">{t("projectsProgress")}</p>
+          {/* Shift lights: white, whatever the department (the figure beside them says the same). */}
+          <span className="flex gap-1" aria-hidden="true">
+            {Array.from({ length: 10 }, (_, index) => (
+              <span
+                key={index}
+                className={cn(
+                  "h-2 w-4 -skew-x-[18deg] sm:w-5",
+                  index < lit ? "bg-white shadow-[0_0_8px_rgb(255_255_255/0.45)]" : "bg-white/15",
+                )}
+              />
+            ))}
+          </span>
         </div>
       </div>
-    </section>
+    </CarStage>
   );
 }
 
-const STATUS_TONES: Record<string, BadgeTone> = {
-  planned: "neutral",
-  in_progress: "info",
-  submitted: "warning",
-  needs_revision: "danger",
-  validated: "success",
-};
-
-const PRIORITY_TONES: Record<string, BadgeTone> = { high: "danger", medium: "warning", low: "neutral" };
-
-/** My open tasks, the late ones first, as the Figma's "recent tasks". */
-function MyTasks({ tasks, error, overdue }: { tasks: Task[] | undefined; error: Error | null; overdue: number }) {
+/** The deliverables assigned to me, the same list as "My work", the nearest deadlines (so the late ones) first. */
+function MyDeliverables({
+  items,
+  error,
+  overdue,
+}: {
+  items: Deliverable[] | undefined;
+  error: Error | null;
+  overdue: number;
+}) {
   const t = useTranslations("Home");
-  const tWork = useTranslations("Work");
-  const shown = [...(tasks ?? [])].sort((a, b) => Number(b.is_overdue) - Number(a.is_overdue)).slice(0, 6);
+  const shown = [...(items ?? [])]
+    .sort((a, b) => (deadlineOf(a) ?? "9999").localeCompare(deadlineOf(b) ?? "9999"))
+    .slice(0, 6);
   return (
     <Card
-      title={t("myTasks")}
-      action={
-        <Link
-          href="/tasks"
-          className="shrink-0 text-2xs font-bold tracking-widest text-muted uppercase hover:text-racing"
-        >
-          {t("openBoard")}
-        </Link>
+      flush
+      className="flex h-full flex-col"
+      title={t("myDeliverables")}
+      badge={
+        overdue > 0 ? (
+          <Badge tone="danger">{t("overdueDeliverables", { count: overdue, shown: String(overdue) })}</Badge>
+        ) : null
       }
-      className="p-0 sm:p-0 [&>header]:px-5 [&>header]:pt-5"
+      action={<MoreLink href="/work/my">{t("openMyWork")}</MoreLink>}
     >
       {error ? (
-        <div className="px-5 pb-5">
+        <div className="p-4 sm:p-5">
           <LoadError error={error} />
         </div>
-      ) : !tasks ? (
-        <div className="px-5 pb-5">
+      ) : !items ? (
+        <div className="p-4 sm:p-5">
           <LinesPlaceholder lines={4} />
         </div>
       ) : shown.length === 0 ? (
-        <p className="px-5 pb-5 text-sm text-muted">{t("noOpenTasks")}</p>
+        <div className="grid flex-1 place-content-center justify-items-center gap-3 px-5 py-10 text-center text-sm text-muted">
+          <ListChecks className="size-8 text-subtle" aria-hidden="true" />
+          {t("noOpenDeliverables")}
+        </div>
       ) : (
-        <>
-          <ul>
-            {shown.map((task) => (
-              <li key={task.id} className="border-t border-line first:border-t-0">
-                <Link
-                  href={`/tasks/${task.id}`}
-                  className="flex flex-wrap items-center gap-3 px-5 py-3.5 transition-colors hover:bg-canvas"
-                >
-                  <span className="min-w-0 flex-1">
-                    <span dir="auto" className="block truncate text-sm font-medium text-navy">
-                      {task.title}
-                    </span>
-                    <span className="mt-0.5 block truncate text-xs text-muted">
-                      <bdi>{task.project.name}</bdi>
-                    </span>
-                  </span>
-                  <span className="flex flex-wrap items-center gap-1.5">
-                    {task.priority ? (
-                      <Badge tone={PRIORITY_TONES[task.priority] ?? "neutral"}>
-                        {tWork(`priority.${task.priority}`)}
-                      </Badge>
-                    ) : null}
-                    <Badge tone={task.is_overdue ? "danger" : (STATUS_TONES[task.status] ?? "neutral")}>
-                      {tWork(`taskStatus.${task.status}`)}
-                    </Badge>
-                  </span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-          {overdue > 0 ? (
-            <p className="border-t border-line px-5 py-3 text-sm font-medium text-racing-strong">
-              {t("overdueTasks", { count: overdue, shown: String(overdue) })}
-            </p>
-          ) : null}
-        </>
+        <ul className="divide-y divide-line">
+          {shown.map((item) => (
+            <DeliverableRow key={item.id} item={item} />
+          ))}
+        </ul>
       )}
     </Card>
+  );
+}
+
+function DeliverableRow({ item }: { item: Deliverable }) {
+  const t = useTranslations("Home");
+  const deadline = deadlineOf(item);
+  const late = deadline !== null && deadline < isoDay() && item.status !== "submitted";
+  return (
+    <li>
+      <Link
+        href={`/work/deliverables/${item.id}`}
+        className="flex items-center gap-4 px-4 py-2.5 transition-colors hover:bg-canvas focus-visible:-outline-offset-2 sm:px-5"
+      >
+        <DateTile date={deadline} tone={late ? "late" : "plain"} />
+        <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-1.5">
+          {/* Written whole: cut short on an Arabic page, a French title would lose its beginning. */}
+          <span className="min-w-0 flex-1 basis-44">
+            <span className="block text-sm leading-snug font-semibold break-words text-navy">
+              <bdi>{item.title}</bdi>
+            </span>
+            <span className="mt-0.5 block text-xs text-muted">
+              <bdi>{item.work_order.project?.name ?? item.work_order.title}</bdi>
+              {late ? <span className="font-semibold text-racing-strong"> · {t("kpiOverdue")}</span> : null}
+            </span>
+          </span>
+          <DeliverableStates
+            status={item.status ?? "draft"}
+            depState={item.dep_state ?? "no_blocking_dependencies"}
+            executionState={item.execution_state ?? "normal"}
+          />
+        </span>
+      </Link>
+    </li>
   );
 }
 
@@ -338,61 +340,44 @@ function MyTasks({ tasks, error, overdue }: { tasks: Task[] | undefined; error: 
 function ProjectsProgress({ projects, error }: { projects: Project[] | undefined; error: Error | null }) {
   const t = useTranslations("Home");
   return (
-    <Card
-      title={t("projectsTitle")}
-      action={
-        <Link
-          href="/projects"
-          className="shrink-0 text-2xs font-bold tracking-widest text-muted uppercase hover:text-racing"
-        >
-          {t("allProjects")}
-        </Link>
-      }
-    >
+    <Card flush title={t("projectsTitle")} action={<MoreLink href="/projects">{t("allProjects")}</MoreLink>}>
       {error ? (
-        <LoadError error={error} />
+        <div className="p-4 sm:p-5">
+          <LoadError error={error} />
+        </div>
       ) : !projects ? (
-        <LinesPlaceholder lines={3} />
+        <div className="p-4 sm:p-5">
+          <LinesPlaceholder lines={3} />
+        </div>
       ) : projects.length === 0 ? (
-        <p className="text-sm text-muted">{t("noProjects")}</p>
+        <p className="p-4 text-sm text-muted sm:p-5">{t("noProjects")}</p>
       ) : (
-        <ul className="space-y-4">
+        <ul className="divide-y divide-line">
           {projects.map((project) => {
             const value = progressOf(project);
             return (
               <li key={project.id}>
-                <Link href={`/projects/${project.id}`} className="block space-y-2 rounded-md hover:bg-canvas">
-                  <span className="flex items-start justify-between gap-3">
-                    <span className="min-w-0">
-                      <bdi className="block truncate font-display text-sm font-bold tracking-wide text-navy uppercase">
+                <Link
+                  href={`/projects/${project.id}`}
+                  className="block space-y-2 px-4 py-3 transition-colors hover:bg-canvas focus-visible:-outline-offset-2 sm:px-5"
+                >
+                  <span className="flex items-center justify-between gap-3">
+                    <span className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
+                      <bdi className="max-w-full font-display text-base leading-tight font-bold tracking-wide text-navy uppercase">
                         {project.name}
                       </bdi>
                       {project.project_manager ? (
-                        <span className="block text-xs text-muted">
+                        <bdi className="text-xs text-muted">
                           {project.project_manager.first_name} {project.project_manager.last_name}
-                        </span>
+                        </bdi>
+                      ) : null}
+                      {project.deliverables_blocked > 0 ? (
+                        <Badge tone="danger">{t("blockedCount", { count: project.deliverables_blocked })}</Badge>
                       ) : null}
                     </span>
-                    {project.tasks_blocked > 0 ? (
-                      <Badge tone="danger">{t("blockedCount", { count: project.tasks_blocked })}</Badge>
-                    ) : null}
+                    <span className="font-display text-xl leading-none font-bold text-navy tabular-nums">{value}%</span>
                   </span>
-                  <span className="flex items-center gap-3">
-                    <span
-                      className="h-1.5 w-full overflow-hidden rounded-full bg-line"
-                      role="progressbar"
-                      aria-label={t("progressOf", { name: project.name })}
-                      aria-valuemin={0}
-                      aria-valuemax={100}
-                      aria-valuenow={value}
-                    >
-                      <span
-                        className="block h-full rounded-full"
-                        style={{ width: `${value}%`, background: progressColour(value) }}
-                      />
-                    </span>
-                    <span className="w-10 text-end text-xs font-semibold text-muted tabular-nums">{value}%</span>
-                  </span>
+                  <ProgressBar value={value} label={t("progressOf", { name: project.name })} className="block" />
                 </Link>
               </li>
             );
@@ -410,36 +395,40 @@ function NextMeeting() {
   const meetings = useMeetings("upcoming");
   const next = meetings.data?.find((meeting) => meeting.status === "planned");
   return (
-    <Card
-      title={t("nextMeeting")}
-      action={
-        <Link
-          href="/meetings"
-          className="shrink-0 text-2xs font-bold tracking-widest text-muted uppercase hover:text-racing"
-        >
-          {t("allMeetings")}
-        </Link>
-      }
-    >
+    <Card flush title={t("nextMeeting")} action={<MoreLink href="/meetings">{t("allMeetings")}</MoreLink>}>
       {meetings.error ? (
-        <LoadError error={meetings.error} />
+        <div className="p-4 sm:p-5">
+          <LoadError error={meetings.error} />
+        </div>
       ) : !meetings.data ? (
-        <LinesPlaceholder lines={2} />
+        <div className="p-4 sm:p-5">
+          <LinesPlaceholder lines={2} />
+        </div>
       ) : next ? (
-        <Link href={`/meetings/${next.id}`} className="block space-y-2 rounded-lg hover:bg-canvas">
-          <span dir="auto" className="block font-medium text-ink">
-            {next.title}
-          </span>
-          <MeetingBadges meeting={next} />
-          <span className="block text-sm text-muted">{when(next.starts_at, next.ends_at)}</span>
-          {next.location ? (
-            <span dir="auto" className="block text-sm text-muted">
-              {next.location}
+        <Link
+          href={`/meetings/${next.id}`}
+          className="flex items-start gap-4 p-4 transition-colors hover:bg-canvas focus-visible:-outline-offset-2 sm:px-5"
+        >
+          <DateTile date={next.starts_at} tone="solid" />
+          <span className="min-w-0 flex-1 space-y-1.5">
+            <span dir="auto" className="block leading-snug font-semibold text-ink">
+              {next.title}
             </span>
-          ) : null}
+            <span className="flex items-center gap-1.5 text-sm text-muted">
+              <Clock className="size-3.5 shrink-0" aria-hidden="true" />
+              {when(next.starts_at, next.ends_at)}
+            </span>
+            {next.location ? (
+              <span className="flex items-center gap-1.5 text-sm text-muted">
+                <MapPin className="size-3.5 shrink-0" aria-hidden="true" />
+                <bdi className="min-w-0 truncate">{next.location}</bdi>
+              </span>
+            ) : null}
+            <MeetingBadges meeting={next} />
+          </span>
         </Link>
       ) : (
-        <p className="text-sm text-muted">{t("noMeeting")}</p>
+        <p className="p-4 text-sm text-muted sm:p-5">{t("noMeeting")}</p>
       )}
     </Card>
   );
@@ -450,20 +439,16 @@ function Shortcut({ href, icon, title, text }: { href: string; icon: ReactNode; 
     <li>
       <Link
         href={href}
-        className="group flex h-full items-start gap-4 rounded-lg border border-line bg-surface p-5 shadow-card transition-all duration-200 hover:-translate-y-0.5 hover:border-racing/30 hover:shadow-card-hover"
+        className="group flex h-full min-h-14 items-center gap-3 rounded-lg border border-line bg-surface px-3 py-2.5 transition-colors hover:border-racing/40 hover:bg-white hover:shadow-card"
       >
-        <span className="grid size-10 shrink-0 place-items-center rounded-md bg-navy text-white [&>svg]:size-5">
+        <span className="slant grid size-9 shrink-0 place-items-center bg-navy text-white transition-colors group-hover:bg-racing [&>svg]:size-[18px]">
           {icon}
         </span>
-        <span className="min-w-0 flex-1 space-y-1">
-          <span className="flex items-center gap-1.5 font-display text-base font-bold tracking-wide text-navy uppercase">
+        <span className="min-w-0 flex-1">
+          <span className="block font-display text-[0.9375rem] leading-tight font-bold tracking-wide break-words text-navy uppercase">
             {title}
-            <ArrowRight
-              className="size-4 text-subtle transition-transform group-hover:translate-x-0.5 group-hover:text-racing rtl:rotate-180 rtl:group-hover:-translate-x-0.5"
-              aria-hidden="true"
-            />
-          </span>
-          <span className="block text-sm text-muted">{text}</span>
+          </span>{" "}
+          <span className="hidden text-xs leading-snug text-muted sm:block">{text}</span>
         </span>
       </Link>
     </li>

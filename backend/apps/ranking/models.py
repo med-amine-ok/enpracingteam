@@ -1,6 +1,6 @@
 """
 The monthly ranking (decision D-017, knowledge base: PROJECTS/ERP/ranking_design.md, from the team's "Ranking
-System"). The scores are computed from the tasks, blockers, history and attendance (scoring.py); stored here are
+System"). The scores are computed from the deliverables, blockers, history and attendance (scoring.py); stored here are
 only what people give: the contribution points, the department head's marks out of 5, and the published months.
 """
 
@@ -110,14 +110,23 @@ class MonthlyAssessment(models.Model):
         return f"{self.member} {self.month:%Y-%m}"
 
 
+class ScoreBasis(models.TextChoices):
+    TASKS = "tasks", _("Tasks")
+    DELIVERABLES = "deliverables", _("Deliverables")
+
+
 class RankingPublication(models.Model):
-    """A month published by the Team Manager: the scores of that day are kept (MonthlyScore)."""
+    """A month published by the Team Manager: the scores of that day are kept (MonthlyScore) and shown as they are.
+    A month published when tasks were scored (`basis`) is closed: calculating it again would replace its scores."""
 
     month = models.DateField(_("month"), unique=True, help_text=_("Its first day."))
     published_by = models.ForeignKey(
         "members.Member", on_delete=models.SET_NULL, null=True, related_name="+", verbose_name=_("published by")
     )
     published_at = models.DateTimeField(_("published at"))
+    basis = models.CharField(
+        _("work scored"), max_length=20, choices=ScoreBasis.choices, default=ScoreBasis.DELIVERABLES
+    )
 
     class Meta:
         verbose_name = _("published ranking")
@@ -126,6 +135,10 @@ class RankingPublication(models.Model):
 
     def __str__(self):
         return f"{self.month:%Y-%m}"
+
+    @property
+    def is_closed(self):
+        return self.basis == ScoreBasis.TASKS
 
 
 class Category(models.TextChoices):

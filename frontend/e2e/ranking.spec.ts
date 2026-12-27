@@ -3,32 +3,25 @@ import { sessionFile } from "./support/env";
 
 const HELP = "Réglage de la géométrie avec l'équipe (E2E)";
 
-// The demo units have no leader: the Team Manager (Omar, e2e_reset) decides the points and assesses, as the Board
-// would (decision D-025). The publication is tested by the backend (apps/ranking/tests.py).
+// Option B (backend/apps/ranking/access.py): the monthly ranking exists only for the Ranking Admins, the Team Leads and
+// the Team Managers, here Omar (e2e_reset). The publication is tested by the backend (apps/ranking/tests.py).
 // The fields are found by their role: the page left behind stays in the document, hidden.
-test("Rayan proposes points for Yacine; the Team Manager validates them and assesses Yacine; Yacine reads it", async ({
+test("the Team Manager gives Yacine points and assesses his month; the members never see the ranking", async ({
   browser,
 }) => {
-  const rayan = await (await browser.newContext({ storageState: sessionFile("rayan") })).newPage();
   const omar = await (await browser.newContext({ storageState: sessionFile("omar") })).newPage();
-  const yacine = await (await browser.newContext({ storageState: sessionFile("yacine") })).newPage();
 
-  // The person helped proposes the points.
-  await rayan.goto("/fr/ranking/contributions");
-  await rayan.getByRole("combobox", { name: "Pour qui", exact: true }).selectOption({ label: "Yacine Demo" });
-  await rayan.getByRole("combobox", { name: "Points", exact: true }).selectOption("2");
-  await rayan.getByRole("textbox", { name: "Ce qui a été fait", exact: true }).fill(HELP);
-  await rayan.getByRole("button", { name: "Proposer" }).click();
-  const proposed = rayan.getByRole("listitem").filter({ hasText: HELP });
-  await expect(proposed.getByText("Proposés", { exact: true })).toBeVisible();
-
-  // The Team Manager validates them, then assesses Yacine's month.
+  // Omar decides for his team: the points he gives are validated at once.
   await omar.goto("/fr/ranking/contributions");
-  const toDecide = omar.getByRole("listitem").filter({ hasText: HELP });
-  await toDecide.getByRole("button", { name: "Valider" }).click();
+  await omar.getByRole("combobox", { name: "Pour qui", exact: true }).selectOption({ label: "Yacine Demo" });
+  await omar.getByRole("combobox", { name: "Points", exact: true }).selectOption("2");
+  await omar.getByRole("textbox", { name: "Ce qui a été fait", exact: true }).fill(HELP);
+  await omar.getByRole("button", { name: "Proposer" }).click();
   await expect(
     omar.getByRole("listitem").filter({ hasText: HELP }).getByText("Validés", { exact: true }),
   ).toBeVisible();
+
+  // Then he assesses Yacine's month.
   await omar.getByRole("link", { name: "Équipe", exact: true }).click();
   await omar.getByRole("link", { name: "Yacine Demo", exact: true }).click();
   await expect(omar.getByRole("heading", { level: 1, name: "Yacine Demo" })).toBeVisible();
@@ -41,12 +34,16 @@ test("Rayan proposes points for Yacine; the Team Manager validates them and asse
   await expect(omar.getByText("Évaluation enregistrée.")).toBeVisible();
   await expect(omar.getByText("Événements : N/A (Aucun événement)")).toBeVisible();
 
-  // Yacine reads the score of the month and the points.
-  await yacine.goto("/fr/ranking");
-  await expect(yacine.getByText("Note du mois")).toBeVisible();
-  await expect(yacine.getByText(/ne déclenche jamais de sanction automatique/)).toBeVisible();
-  await yacine.getByRole("link", { name: "Contributions", exact: true }).click();
-  await expect(
-    yacine.getByRole("listitem").filter({ hasText: HELP }).getByText("Validés", { exact: true }),
-  ).toBeVisible();
+  // Neither the person assessed nor the others know about it: no link, and the pages do not exist for them.
+  for (const person of ["yacine", "rayan"] as const) {
+    const page = await (await browser.newContext({ storageState: sessionFile(person) })).newPage();
+    await page.goto("/fr");
+    await expect(page.getByRole("link", { name: "Projets", exact: true })).toBeVisible();
+    await expect(page.getByRole("link", { name: /Classement/ })).toHaveCount(0);
+    for (const address of ["/fr/ranking", "/fr/ranking/contributions"]) {
+      await page.goto(address);
+      await expect(page.getByText("Élément introuvable : il a peut-être été supprimé.")).toBeVisible();
+      await expect(page.getByText(HELP)).toHaveCount(0);
+    }
+  }
 });

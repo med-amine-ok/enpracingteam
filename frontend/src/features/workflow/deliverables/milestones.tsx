@@ -151,7 +151,7 @@ function MilestoneItem({ deliverable, milestone }: { deliverable: DeliverableDet
   }
 
   return (
-    <li className="space-y-3 rounded-lg border border-line p-4">
+    <li className="space-y-3 rounded-md border border-line p-4">
       <div className="flex items-start gap-3">
         <span className="mt-0.5 flex size-5 items-center justify-center">
           {toggle.isPending ? (
@@ -163,7 +163,7 @@ function MilestoneItem({ deliverable, milestone }: { deliverable: DeliverableDet
               checked={milestone.is_completed}
               disabled={!canToggle}
               onChange={(event) => toggle.mutate(event.target.checked)}
-              className="size-4 accent-racing"
+              className="size-4 accent-navy"
             />
           )}
         </span>

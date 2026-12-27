@@ -3,7 +3,7 @@ exclusion is pending, a cancelled earlier warning, the rights of an excluded lea
 
 from apps.communication.models import NotificationKind as Kind
 from apps.members.access import DEPARTMENT_HEADS_GROUP
-from apps.projects.models import Project, ProjectCategory, ProjectMember, ProjectStatus
+from apps.projects.models import Project, ProjectMember, ProjectStatus, ProjectType
 
 from .models import Exclusion, ExclusionStatus, MemberWarning
 from .tests import DisciplineTestCase, notified
@@ -18,7 +18,8 @@ class ExclusionTwoPeopleTests(DisciplineTestCase):
                             status=201)
         url = f"/api/discipline/exclusions/{exclusion['id']}/confirm/"
         self.assertEqual(self.send(t.chair, "post", url).status_code, 403)
-        self.ok(t.tm, "post", url)  # another member of the Bureau
+        self.assertEqual(self.send(t.tm, "post", url).status_code, 403)  # Decision 1: team-manager is not SysAdmin
+        self.ok(t.admin, "post", url)  # System Admin confirms
         t.outsider.refresh_from_db()
         self.assertFalse(t.outsider.is_active)
 
@@ -36,7 +37,7 @@ class ExclusionTwoPeopleTests(DisciplineTestCase):
         type(t.lead).objects.filter(pk=t.lead.pk).update(is_staff=True)
         exclusion = self.ok(t.chair, "post", "/api/discipline/exclusions/", {"member_id": t.lead.id, **THEFT},
                             status=201)
-        self.ok(t.tm, "post", f"/api/discipline/exclusions/{exclusion['id']}/confirm/")
+        self.ok(t.admin, "post", f"/api/discipline/exclusions/{exclusion['id']}/confirm/")
         t.lead.refresh_from_db()
         self.assertFalse(t.lead.is_staff)
         self.assertFalse(t.lead.groups.filter(name=DEPARTMENT_HEADS_GROUP).exists())
@@ -69,9 +70,30 @@ class ThirdWarningTests(DisciplineTestCase):
 class ReportRecipientsTests(DisciplineTestCase):
     def test_a_member_who_manages_their_own_project_is_not_told_of_the_report_about_them(self):
         t = self.t
-        own = Project.objects.create(name="Own", category=ProjectCategory.EV, org_unit=t.fs_team,
+        own = Project.objects.create(name="Own", project_type=ProjectType.TECHNICAL, org_unit=t.fs_team,
                                      status=ProjectStatus.ACTIVE, project_manager=t.engineer)
         ProjectMember.objects.create(project=own, member=t.engineer, role="Member")
         self.ok(t.lead, "post", "/api/discipline/reports/",
                 {"member_id": t.engineer.id, "ground": "commitments", "facts": "Late"}, status=201)
         self.assertNotIn("Engineer", notified(Kind.WARNING_REPORTED))
+
+    def test_sec12_synced_bureau_leader_is_not_notified_of_pending_exclusion(self):
+        from apps.members.access import BUREAU_MEMBER_ROLE, BUREAU_UNIT
+        from apps.members.models import MemberRoleType, Membership, OrgUnit, Role, RoleScope
+
+        t = self.t
+        bureau = OrgUnit.objects.get(code=BUREAU_UNIT)
+        synced, _ = Role.objects.get_or_create(
+            code=BUREAU_MEMBER_ROLE,
+            defaults={
+                "name": "Executive Bureau Member",
+                "role_type": MemberRoleType.ADMIN,
+                "scope": RoleScope.CLUB,
+                "is_leadership": True,
+            },
+        )
+        self.assertTrue(
+            Membership.objects.filter(member=t.lead, org_unit=bureau, role=synced, end_date__isnull=True).exists()
+        )
+        self.ok(t.chair, "post", "/api/discipline/exclusions/", {"member_id": t.teammate.id, **THEFT}, status=201)
+        self.assertNotIn("Lead", notified(Kind.EXCLUSION_PENDING))

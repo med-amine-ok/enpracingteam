@@ -88,10 +88,9 @@ const LIVERIES = {
 
 export type LiveryKey = keyof typeof LIVERIES;
 
-/** Department code (seed_org_units) → livery; the Formula Student Team and its departments are the Project's. */
+/** Department code (seed_org_units) → livery; technical teams and departments inherit their parent's livery via tree walk. */
 const UNIT_LIVERIES: Record<string, LiveryKey> = {
   "dept-projet": "projet",
-  "fs-team": "projet",
   "dept-training-industry": "formation",
   "dept-media": "medias",
   "dept-information-systems": "si",
@@ -104,67 +103,77 @@ export function livery(key: LiveryKey): Livery {
 }
 
 /** A unit as the org units list gives it: enough to climb to its department. */
-export type UnitInTree = { id: number; code: string | null; parent?: number | null };
+export type UnitInTree = { id: number; code?: string | null; parent?: number | null };
 
 /** The livery of a unit, from its code: its department's, the club's for the others (or a unit without code).
  * With the org units list, a unit added later under a department (any code) wears that department's livery. */
-export function liveryKeyOfUnit(code: string | null | undefined, units?: UnitInTree[]): LiveryKey {
-  if (!code) {
-    return "team";
-  }
-  if (code.startsWith("fs-")) {
-    return "projet";
-  }
-  if (UNIT_LIVERIES[code]) {
+export function liveryKeyOfUnit(
+  code: string | null | undefined,
+  units?: UnitInTree[],
+  type?: string | null,
+): LiveryKey {
+  if (code && UNIT_LIVERIES[code]) {
     return UNIT_LIVERIES[code];
   }
-  const byId = new Map((units ?? []).map((unit) => [unit.id, unit]));
-  let unit = (units ?? []).find((item) => item.code === code);
-  for (let steps = 0; unit && steps < 10; steps += 1) {
-    const known = unit.code ? UNIT_LIVERIES[unit.code] : undefined;
-    if (known) {
-      return known;
+  if (code && units?.length) {
+    const byId = new Map(units.map((unit) => [unit.id, unit]));
+    let unit = units.find((item) => item.code === code);
+    for (let steps = 0; unit && steps < 10; steps += 1) {
+      const known = unit.code ? UNIT_LIVERIES[unit.code] : undefined;
+      if (known) {
+        return known;
+      }
+      unit = unit.parent == null ? undefined : byId.get(unit.parent);
     }
-    unit = unit.parent == null ? undefined : byId.get(unit.parent);
+  }
+  if (type === "technical_team" || type === "technical_department") {
+    return "projet";
   }
   return "team";
 }
 
-export function liveryOfUnit(code: string | null | undefined, units?: UnitInTree[]): Livery {
-  return LIVERIES[liveryKeyOfUnit(code, units)];
+export function liveryOfUnit(code: string | null | undefined, units?: UnitInTree[], type?: string | null): Livery {
+  return LIVERIES[liveryKeyOfUnit(code, units, type)];
 }
 
 type MembershipLike = {
   is_primary?: boolean;
   start_date?: string | null;
   end_date?: string | null;
-  org_unit: { code: string | null };
+  org_unit: { code?: string | null; type?: string | null };
 };
 
-/** A member's livery: the one of their main current membership (else their first current one). `today` is the
- * club's day ("2026-10-23", lib/dates clubToday): a membership ending later still counts, one not started yet
- * does not. */
-export function liveryOfMemberships(
-  memberships: MembershipLike[] | undefined,
-  today: string,
-  units?: UnitInTree[],
-): Livery {
+/** A member's main current membership (else their first current one). `today` is the club's day ("2026-10-23",
+ * lib/dates clubToday): a membership ending later still counts, one not started yet does not. */
+export function mainMembership<T extends MembershipLike>(memberships: T[] | undefined, today: string): T | undefined {
   const current = (memberships ?? []).filter(
     (membership) =>
       (!membership.start_date || membership.start_date <= today) &&
       (!membership.end_date || membership.end_date >= today),
   );
-  const main = current.find((membership) => membership.is_primary) ?? current[0];
-  return liveryOfUnit(main?.org_unit.code, units);
+  return current.find((membership) => membership.is_primary) ?? current[0];
 }
 
-/** The livery shown in the top bar of each section, as in the Figma (home and projects: Ferrari…). */
+/** A member's livery: the one of the unit of their main membership (see mainMembership). */
+export function liveryOfMemberships(
+  memberships: MembershipLike[] | undefined,
+  today: string,
+  units?: UnitInTree[],
+): Livery {
+  const main = mainMembership(memberships, today);
+  return liveryOfUnit(main?.org_unit.code, units, main?.org_unit.type);
+}
+
+/** The livery shown in the top bar of each section, as in the Figma (projects: Ferrari…). On the home page, the top
+ * bar shows the member's own (features/members/use-member-livery): `home` is only what they see before it is known. */
 export const SECTION_LIVERIES: Record<string, LiveryKey> = {
   home: "projet",
   profile: "medias",
   directory: "medias",
   orgChart: "formation",
+  roles: "si",
   projects: "projet",
+  subsystems: "projet",
   tasks: "si",
   work: "projet",
   scoring: "business",

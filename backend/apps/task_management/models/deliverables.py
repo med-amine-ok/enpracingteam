@@ -23,6 +23,14 @@ class Deliverable(models.Model):
     work_order = models.ForeignKey(
         WorkOrder, on_delete=models.PROTECT, related_name="deliverables", verbose_name=_("work order")
     )
+    subsystem = models.ForeignKey(
+        "subsystems.Subsystem", null=True, blank=True, on_delete=models.PROTECT, related_name="deliverables",
+        verbose_name=_("subsystem"),
+    )
+    lifecycle_step = models.ForeignKey(
+        "subsystems.LifecycleStep", null=True, blank=True, on_delete=models.PROTECT, related_name="deliverables",
+        verbose_name=_("lifecycle step"),
+    )
     title = models.CharField(_("title"), max_length=255)
     description = models.TextField(_("description"), blank=True)
     acceptance_criteria = models.TextField(_("acceptance criteria"), blank=True)
@@ -69,6 +77,9 @@ class Deliverable(models.Model):
         verbose_name_plural = _("deliverables")
         ordering = ["work_order_id", "id"]
         indexes = [
+            models.Index(fields=["work_order", "status"], name="idx_del_wo_status"),
+            models.Index(fields=["subsystem"], name="idx_del_subsystem"),
+            models.Index(fields=["lifecycle_step"], name="idx_del_lifecycle_step"),
             models.Index(fields=["status"], name="idx_del_status"),
             models.Index(fields=["dep_state"], name="idx_del_dep_state"),
             models.Index(fields=["original_deadline"], name="idx_del_deadline"),
@@ -118,6 +129,27 @@ class DeliverableProgressLog(models.Model):
         verbose_name_plural = _("progress updates")
         ordering = ["-recorded_at", "-id"]
         constraints = [models.CheckConstraint(condition=Q(progress_pct__lte=100), name="ck_dpl_progress")]
+
+
+class DeliverableComment(models.Model):
+    """What the members say about a Deliverable. Deleted by its author or a club admin, never edited."""
+
+    deliverable = models.ForeignKey(
+        Deliverable, on_delete=models.CASCADE, related_name="comments", verbose_name=_("deliverable")
+    )
+    author = models.ForeignKey(
+        MEMBER, on_delete=models.PROTECT, related_name="deliverable_comments", verbose_name=_("author")
+    )
+    content = models.TextField(_("comment"), max_length=5000)
+    created_at = models.DateTimeField(_("created at"), auto_now_add=True)
+
+    class Meta:
+        verbose_name = _("deliverable comment")
+        verbose_name_plural = _("deliverable comments")
+        ordering = ["created_at", "id"]
+
+    def __str__(self):
+        return f"{self.author} / {self.deliverable}"
 
 
 class DeliverableWeightSnapshot(models.Model):
@@ -226,7 +258,10 @@ class Assignment(models.Model):
         verbose_name_plural = _("assignments")
         ordering = ["deliverable_id", "-role", "member__last_name", "member__first_name"]
         constraints = [models.UniqueConstraint(fields=["deliverable", "member"], name="uq_assign_del_member")]
-        indexes = [models.Index(fields=["member", "is_active"], name="idx_assign_member_active")]
+        indexes = [
+            models.Index(fields=["member", "is_active"], name="idx_assign_member_active"),
+            models.Index(fields=["deliverable", "is_active"], name="idx_assign_del_active"),
+        ]
 
 
 class AssignmentHistory(models.Model):

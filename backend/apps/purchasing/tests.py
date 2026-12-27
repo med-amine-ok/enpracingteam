@@ -595,6 +595,24 @@ class PurchaseNotificationTests(PurchasingApiTestCase):
         self.done(purchase_id, "receive", self.t.coordinator)
         self.assertEqual(self.kinds(self.t.engineer)[-2:], [(K.PURCHASE_UPDATED, "ordered"), (K.PURCHASE_UPDATED, "received")])
 
+    def test_the_head_of_operations_own_request_is_told_to_someone_who_may_approve_it(self):
+        asked = (NotificationKind.PURCHASE_APPROVAL_REQUESTED, "operations")
+        own = {"subsystem_id": OMIT, "org_unit_id": self.t.operations.id}
+        first = self.asked(self.t.ops_head, **own)
+        self.assertEqual(self.detail(first)["status"], "a_valider_operations")
+        self.assertEqual(self.kinds(self.t.ops_head), [])  # never their own (SEC-H09)
+        self.assertEqual(self.kinds(self.t.admin), [asked])
+        self.assertEqual(self.done(first, "approve", self.t.admin)["status"], "a_commander")
+
+        # A second head of Operations is asked instead of the administrators.
+        other = person("opshead2")
+        Membership.objects.create(
+            member=other, org_unit=self.t.operations, role=Role.objects.get(code="t-operations-lead")
+        )
+        self.asked(self.t.ops_head, **own)
+        self.assertEqual(self.kinds(other), [asked])
+        self.assertEqual(self.kinds(self.t.admin), [asked])
+
     def test_a_refusal_tells_the_requester_why(self):
         purchase_id = self.asked()
         self.done(purchase_id, "refuse", self.t.lead, reason="Already in the workshop")

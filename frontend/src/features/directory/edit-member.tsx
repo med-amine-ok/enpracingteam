@@ -12,15 +12,16 @@ import { Button } from "@/components/ui/button";
 import { Card, LinesPlaceholder } from "@/components/ui/card";
 import { LoadError } from "@/components/ui/load-error";
 import { PageHeader } from "@/components/ui/page-header";
+import { PageShell } from "@/components/ui/page-shell";
 import { SelectField } from "@/components/ui/select-field";
 import { TextField } from "@/components/ui/text-field";
 import { STUDY_LEVELS, type StudyLevel } from "@/features/auth/api";
 import { engagementKeys } from "@/features/engagement/queries";
 import {
   addMembership,
+  allowedScopesOfUnit,
   changeMember,
   endMembership,
-  scopeOfUnit,
   type MemberAdding,
   type MemberManage,
   type MemberStatus,
@@ -34,6 +35,7 @@ import {
   useMemberManage,
   useOrgUnits,
 } from "@/features/members/use-members";
+import { DepartmentName } from "@/features/workflow/rows";
 import { errorText } from "@/lib/error-text";
 import { PositionField, ProjectsField } from "./add-member";
 
@@ -51,7 +53,7 @@ export function EditMember() {
   const error = manage.error ?? adding.error ?? units.error;
 
   return (
-    <div className="mx-auto max-w-3xl space-y-6">
+    <PageShell className="max-w-4xl">
       <BackLink href={`/members/${memberId}`}>{t("editBack")}</BackLink>
       {error ? (
         <LoadError error={error} />
@@ -70,7 +72,7 @@ export function EditMember() {
           <MembershipsCard member={manage.data} adding={adding.data} units={units.data} />
         </>
       )}
-    </div>
+    </PageShell>
   );
 }
 
@@ -225,14 +227,21 @@ function MembershipsCard({ member, adding, units }: { member: MemberManage; addi
               const label = `${membership.role.name} · ${membership.org_unit.name}`;
               return (
                 <li key={membership.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
-                  <div className="min-w-0 flex-1">
+                  <div className="min-w-0 flex-1 basis-44">
                     <p className="text-sm font-semibold text-ink">{membership.role.name}</p>
-                    <p className="text-xs text-muted">
-                      {membership.org_unit.name}
-                      {membership.member_level ? ` · ${tMember(`levels.${membership.member_level}`)}` : ""}
+                    <p className="mt-0.5 text-xs text-muted">
+                      <DepartmentName
+                        id={membership.org_unit.id}
+                        name={[
+                          membership.org_unit.name,
+                          membership.member_level ? tMember(`levels.${membership.member_level}`) : null,
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      />
                     </p>
                   </div>
-                  {membership.is_primary ? <Badge tone="neutral">{t("editPrimary")}</Badge> : null}
+                  {membership.is_primary ? <Badge tone="info">{t("editPrimary")}</Badge> : null}
                   {ending === membership.id ? (
                     <div className="flex gap-2">
                       <Button
@@ -294,7 +303,7 @@ function AddMembershipForm({
     .filter((unit) => adding.unit_ids.includes(unit.id))
     .sort((a, b) => a.name.localeCompare(b.name));
   const unit = allowed.find((item) => String(item.id) === unitId);
-  const roles = unit ? adding.roles.filter((item) => item.scope === scopeOfUnit(unit.type)) : [];
+  const roles = unit ? adding.roles.filter((item) => allowedScopesOfUnit(unit.type).includes(item.scope)) : [];
   const role = roles.find((item) => String(item.id) === roleId);
 
   const add = useMutation({
@@ -311,7 +320,7 @@ function AddMembershipForm({
     add.mutate({
       org_unit_id: Number(unitId),
       role_id: Number(roleId),
-      member_level: role?.is_leadership ? null : level,
+      member_level: role && !role.is_leadership && role.role_type === "member" ? level : null,
     });
   }
 
@@ -349,7 +358,7 @@ function AddMembershipForm({
             </option>
           ))}
         </SelectField>
-        {role && !role.is_leadership ? (
+        {role && !role.is_leadership && role.role_type === "member" ? (
           <SelectField
             label={t("levelLabel")}
             value={level}

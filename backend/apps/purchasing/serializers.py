@@ -9,7 +9,6 @@ from apps.members.models import Member, OrgUnit
 from apps.members.serializers import MemberSummarySerializer, OrgUnitSummarySerializer
 from apps.projects.serializers import ProjectSummarySerializer
 from apps.subsystems.models import Subsystem
-from apps.tasks.serializers import SubsystemSummarySerializer
 
 from .access import purchasing_access_for
 from .models import (
@@ -19,6 +18,12 @@ from .models import (
 
 # Seen only by Operations, club admins and unit leaders (access.py): people outside the club.
 SUPPLIER_CONTACT_FIELDS = ("address", "contact_name", "contact_role", "email", "phone")
+
+
+class SubsystemSummarySerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Subsystem
+        fields = ["id", "name"]
 
 
 # --- Suppliers, parts, shipping addresses ---
@@ -41,7 +46,8 @@ class SupplierSerializer(serializers.ModelSerializer):
         model = Supplier
         fields = [
             "id", "name", "type", "status", "technical_capabilities", "city", "country", *SUPPLIER_CONTACT_FIELDS,
-            "contacted_by", "average_lead_time_days", "comments", "can_edit", "created_at", "updated_at",
+            "contacted_by", "average_lead_time_days", "partner_since", "categories", "comments", "can_edit",
+            "created_at", "updated_at",
         ]
         read_only_fields = fields  # output only: every field is always present
         extra_kwargs = {field: {"allow_null": True} for field in SUPPLIER_CONTACT_FIELDS}
@@ -65,13 +71,21 @@ class SupplierWriteSerializer(serializers.ModelSerializer):
         source="contacted_by", queryset=Member.objects.filter(is_active=True), allow_null=True, required=False
     )
 
+    categories = serializers.ListField(
+        child=serializers.CharField(max_length=100), required=False, default=list
+    )
+
     class Meta:
         model = Supplier
         fields = [
             "name", "type", "status", "technical_capabilities", "city", "country", *SUPPLIER_CONTACT_FIELDS,
-            "contacted_by_id", "average_lead_time_days", "comments",
+            "contacted_by_id", "average_lead_time_days", "partner_since", "categories", "comments",
         ]
-        extra_kwargs = {"technical_capabilities": {"max_length": 5000}, "comments": {"max_length": 5000}}
+        extra_kwargs = {
+            "technical_capabilities": {"max_length": 5000},
+            "comments": {"max_length": 5000},
+            "partner_since": {"min_value": 1950, "max_value": 2100},
+        }
 
     def validate_name(self, name):
         name = " ".join(name.split())

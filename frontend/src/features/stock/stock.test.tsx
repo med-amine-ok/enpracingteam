@@ -1,10 +1,12 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { fetchMe } from "@/features/auth/api";
 import { fetchMembers } from "@/features/members/api";
-import { fetchTasks } from "@/features/work/api";
+import { fetchDeliverables } from "@/features/workflow/api";
+import { deliverable } from "@/features/workflow/hub/hub-fixtures";
 import { ApiError } from "@/lib/api/errors";
-import { member, stockItem, stockMovement, task } from "@/test/fixtures";
+import { me, member, stockItem, stockMovement } from "@/test/fixtures";
 import { renderWithProviders } from "@/test/render";
 import {
   addToStock,
@@ -15,14 +17,16 @@ import {
   fetchStock,
   fetchStockItem,
   fetchStockSummary,
+  giveBackToStock,
   takeFromStock,
   type StockItemDetail,
   type StockSummary,
 } from "./api";
-import { JournalPage, TaskStock } from "./journal-page";
+import { DeliverableStock, JournalPage } from "./journal-page";
 import { NewStockLine } from "./new-stock-line";
 import { StockItemView } from "./stock-item-view";
 import { StockPage } from "./stock-page";
+import { StockGauge } from "./stock-parts";
 
 const router = { push: vi.fn() };
 
@@ -34,13 +38,17 @@ vi.mock("@/i18n/navigation", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/i18n/navigation")>()),
   useRouter: () => router,
 }));
+vi.mock("@/features/auth/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/features/auth/api")>()),
+  fetchMe: vi.fn(),
+}));
 vi.mock("@/features/members/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/features/members/api")>()),
   fetchMembers: vi.fn(),
 }));
-vi.mock("@/features/work/api", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/features/work/api")>()),
-  fetchTasks: vi.fn(),
+vi.mock("@/features/workflow/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/features/workflow/api")>()),
+  fetchDeliverables: vi.fn(),
 }));
 vi.mock("./api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./api")>()),
@@ -51,6 +59,7 @@ vi.mock("./api", async (importOriginal) => ({
   createStockLine: vi.fn(),
   changeStockLine: vi.fn(),
   takeFromStock: vi.fn(),
+  giveBackToStock: vi.fn(),
   addToStock: vi.fn(),
   countStock: vi.fn(),
 }));
@@ -72,7 +81,7 @@ const EMPTY = stockItem(3, "Câble silicone 2,5 mm²", {
 });
 
 function summary(overrides: Partial<StockSummary> = {}): StockSummary {
-  return { lines: 3, low: 2, can_manage: false, ...overrides };
+  return { lines: 3, low: 2, can_manage: false, can_take: true, ...overrides };
 }
 
 describe("StockPage", () => {
@@ -100,9 +109,9 @@ describe("StockPage", () => {
   it("shows the low lines only, searches without accents and filters by category", async () => {
     const user = userEvent.setup();
     renderWithProviders(<StockPage />);
-    await user.click(await screen.findByRole("button", { name: "Sous le seuil (2)" }));
+    await user.click(await screen.findByRole("button", { name: /^Sous le seuil\s*2$/ }));
     expect(fetchStock).toHaveBeenLastCalledWith({ low: true });
-    await user.click(screen.getByRole("button", { name: "Toutes (3)" }));
+    await user.click(screen.getByRole("button", { name: /^Toutes\s*3$/ }));
     expect(fetchStock).toHaveBeenLastCalledWith({});
     await user.type(screen.getByRole("searchbox", { name: "Rechercher" }), "gaine thermo");
     await waitFor(() => expect(screen.queryByRole("link", { name: "Vis M8 × 30" })).not.toBeInTheDocument());
@@ -122,6 +131,22 @@ describe("StockPage", () => {
   });
 });
 
+describe("StockGauge", () => {
+  it("is amber at the threshold or below, green above, and full at three times the threshold", () => {
+    const { container, unmount } = renderWithProviders(<StockGauge quantity={3} threshold={4} low />);
+    expect(container.querySelector(".bg-amber")).toHaveStyle({ width: "25%" });
+    expect(container.querySelector(".bg-racing")).toBeNull();
+    unmount();
+    const enough = renderWithProviders(<StockGauge quantity={40} threshold={5} low={false} />);
+    expect(enough.container.querySelector(".bg-green")).toHaveStyle({ width: "100%" });
+  });
+
+  it("is not drawn for a line without a threshold", () => {
+    renderWithProviders(<StockGauge quantity={12} threshold={0} low={false} />);
+    expect(screen.queryByTestId("stock-gauge")).not.toBeInTheDocument();
+  });
+});
+
 describe("StockItemView", () => {
   function show(item: StockItemDetail, manage: boolean) {
     vi.mocked(fetchStockItem).mockResolvedValue(item);
@@ -134,8 +159,9 @@ describe("StockItemView", () => {
   }
 
   beforeEach(() => {
+    vi.mocked(fetchMe).mockResolvedValue(me({ id: 2, first_name: "Rayan", last_name: "Demo" }));
     vi.mocked(fetchMembers).mockResolvedValue([member(2, "Rayan", "Demo")]);
-    vi.mocked(fetchTasks).mockResolvedValue([task(7, "Câbler le BMS")]);
+    vi.mocked(fetchDeliverables).mockResolvedValue([deliverable(7, "Câbler le BMS")]);
   });
 
   it("shows how many are left and the history, and lets every member ask for a purchase", async () => {
@@ -148,11 +174,16 @@ describe("StockItemView", () => {
             quantity: 8,
             change: -8,
             handed_to: RAYAN,
-            task: { id: 7, title: "Câbler le BMS" },
             notes: "Pour le boîtier",
           }),
           stockMovement(2, { movement_type: "adjustment", quantity: -1, change: -1, notes: "Une vis abîmée" }),
           stockMovement(1, { purchase_request_id: 5 }),
+          stockMovement(4, {
+            movement_type: "out",
+            quantity: 2,
+            change: -2,
+            deliverable: { id: 9, code: "D-9", title: "Boîtier du pack" },
+          }),
         ],
       }),
       false,
@@ -164,13 +195,19 @@ describe("StockItemView", () => {
       "href",
       "/fr/purchasing/requests/new?part=201",
     );
-    // Not a manager (once the rights are known): how to get a part, and no button.
-    await waitFor(() => expect(block).toHaveTextContent("demandez-la à un gestionnaire du stock"));
-    expect(within(block).queryByRole("button")).not.toBeInTheDocument();
+    // Not a manager (once the rights are known): takes parts in their own name, and nothing else.
+    await waitFor(() => expect(block).toHaveTextContent("Les pièces sortent à votre nom."));
+    expect(within(block).getAllByRole("button")).toEqual([
+      within(block).getByRole("button", { name: "Sortir des pièces" }),
+    ]);
     const history = screen.getByRole("heading", { name: "Historique" }).closest("section")!;
     const items = within(history).getAllByRole("listitem");
     expect(items[0]).toHaveTextContent("-8 sortie enregistrée par Mehdi Demo · remise à Rayan Demo");
-    expect(within(items[0]).getByRole("link", { name: "Câbler le BMS" })).toHaveAttribute("href", "/fr/tasks/7");
+    // An exit of before the work orders keeps the name of its task, without a link.
+    expect(within(items[3]).getByRole("link", { name: "Livrable D-9 — Boîtier du pack" })).toHaveAttribute(
+      "href",
+      "/fr/work/deliverables/9",
+    );
     expect(items[0]).toHaveTextContent("« Pour le boîtier »");
     expect(items[1]).toHaveTextContent("-1 inventaire par Mehdi Demo");
     expect(items[2]).toHaveTextContent("+20 entrée enregistrée par Mehdi Demo");
@@ -180,7 +217,74 @@ describe("StockItemView", () => {
     );
   });
 
-  it("lets a manager take parts out, for a task, handed to a member", async () => {
+  it("lets a member take parts out in their own name only", async () => {
+    const user = userEvent.setup();
+    const taken = stockMovement(9, {
+      movement_type: "out",
+      quantity: 3,
+      change: -3,
+      moved_by: RAYAN,
+      handed_to: RAYAN,
+    });
+    vi.mocked(takeFromStock).mockResolvedValue(
+      stockItem(1, "Vis M8 × 30", { quantity_available: 17, held_by_viewer: 3, movements: [taken] }),
+    );
+    show(BOLTS, false);
+    await user.click(await within(await header()).findByRole("button", { name: "Sortir des pièces" }));
+    const name = screen.getByRole("textbox", { name: "Remise à" });
+    await waitFor(() => expect(name).toHaveValue("Rayan Demo"));
+    expect(name).toHaveAttribute("readonly");
+    expect(screen.queryByRole("combobox", { name: "Remise à" })).not.toBeInTheDocument();
+    await user.type(name, "Mehdi");
+    expect(name).toHaveValue("Rayan Demo");
+    const quantity = screen.getByRole("spinbutton", { name: "Quantité (disponible : 20)" });
+    await user.clear(quantity);
+    await user.type(quantity, "3");
+    await user.click(screen.getByRole("button", { name: "Enregistrer la sortie" }));
+    expect(takeFromStock).toHaveBeenLastCalledWith(1, { quantity: 3, deliverable_id: null, notes: "" });
+  });
+
+  it("lets a member put back what they took, and no more", async () => {
+    const user = userEvent.setup();
+    vi.mocked(giveBackToStock).mockResolvedValue(BOLTS);
+    const back = stockMovement(9, { quantity: 1, change: 1, moved_by: RAYAN, handed_to: RAYAN });
+    const taken = stockMovement(8, {
+      movement_type: "out",
+      quantity: 4,
+      change: -4,
+      moved_by: RAYAN,
+      handed_to: RAYAN,
+    });
+    show(stockItem(1, "Vis M8 × 30", { held_by_viewer: 3, movements: [back, taken] }), false);
+    const block = await header();
+    expect(block).toHaveTextContent("Prises par vous et pas encore rendues : 3.");
+    const items = within(screen.getByRole("heading", { name: "Historique" }).closest("section")!).getAllByRole(
+      "listitem",
+    );
+    expect(items[0]).toHaveTextContent("+1 pièces rendues par Rayan Demo");
+    expect(items[1]).toHaveTextContent("-4 pièces prises par Rayan Demo");
+    expect(items[1]).not.toHaveTextContent("remise à");
+    await user.click(await within(block).findByRole("button", { name: "Rendre des pièces" }));
+    const quantity = screen.getByRole("spinbutton", { name: "Quantité rendue (à rendre : 3)" });
+    await user.type(quantity, "4");
+    expect(screen.getByRole("button", { name: "Enregistrer le retour" })).toBeDisabled();
+    expect(screen.getByText("Entre 1 et 3 pièces.")).toBeInTheDocument();
+    await user.clear(quantity);
+    await user.type(quantity, "2");
+    await user.click(screen.getByRole("button", { name: "Enregistrer le retour" }));
+    expect(giveBackToStock).toHaveBeenCalledWith(1, { quantity: 2, notes: "" });
+  });
+
+  it("sends those who cannot take parts to a stock manager", async () => {
+    vi.mocked(fetchStockItem).mockResolvedValue(BOLTS);
+    vi.mocked(fetchStockSummary).mockResolvedValue(summary({ can_take: false }));
+    renderWithProviders(<StockItemView />);
+    const block = await header();
+    await waitFor(() => expect(block).toHaveTextContent("demandez-la à un gestionnaire du stock"));
+    expect(within(block).queryByRole("button")).not.toBeInTheDocument();
+  });
+
+  it("lets a manager take parts out, for a deliverable, handed to a member", async () => {
     const user = userEvent.setup();
     vi.mocked(takeFromStock).mockResolvedValue(stockItem(1, "Vis M8 × 30", { quantity_available: 12 }));
     show(BOLTS, true);
@@ -194,14 +298,17 @@ describe("StockItemView", () => {
     await user.type(quantity, "8");
     await screen.findByRole("option", { name: "Rayan Demo" });
     await user.selectOptions(screen.getByRole("combobox", { name: "Remise à" }), "2");
-    await user.type(screen.getByRole("searchbox", { name: "Tâche (facultatif)" }), "bms");
+    await user.type(screen.getByRole("searchbox", { name: "Livrable (facultatif)" }), "bms");
     await user.click(await screen.findByRole("button", { name: /Câbler le BMS/ }));
-    expect(fetchTasks).toHaveBeenLastCalledWith({ search: "bms" });
+    expect(fetchDeliverables).toHaveBeenLastCalledWith({
+      search: "bms",
+      status: "draft,ready,in_progress,submitted,revision_requested,validated",
+    });
     await user.type(screen.getByRole("textbox", { name: "Remarques (facultatif)" }), "Pour le boîtier");
     await user.click(screen.getByRole("button", { name: "Enregistrer la sortie" }));
     expect(takeFromStock).toHaveBeenCalledWith(1, {
       quantity: 8,
-      task_id: 7,
+      deliverable_id: 7,
       handed_to_id: 2,
       notes: "Pour le boîtier",
     });
@@ -250,7 +357,7 @@ describe("StockItemView", () => {
   });
 });
 
-describe("JournalPage and TaskStock", () => {
+describe("JournalPage and DeliverableStock", () => {
   beforeEach(() => {
     vi.mocked(fetchJournal)
       .mockReset()
@@ -272,34 +379,43 @@ describe("JournalPage and TaskStock", () => {
     expect(screen.getByRole("link", { name: "Journal" })).toHaveAttribute("aria-current", "page");
   });
 
-  it("shows on a task's page what was taken for it, and nothing when there is none", async () => {
-    const { unmount } = renderWithProviders(<TaskStock taskId={7} />);
+  it("shows on a deliverable's page what was taken for it, and nothing when there is none", async () => {
+    const { unmount } = renderWithProviders(<DeliverableStock deliverableId={7} />);
     expect(await screen.findByRole("heading", { name: "Pièces sorties du stock" })).toBeInTheDocument();
-    expect(fetchJournal).toHaveBeenLastCalledWith({ task: 7, type: "out" });
+    expect(fetchJournal).toHaveBeenLastCalledWith({ deliverable: 7, type: "out" });
     unmount();
     vi.mocked(fetchJournal).mockResolvedValue([]);
-    renderWithProviders(<TaskStock taskId={8} />);
-    await waitFor(() => expect(fetchJournal).toHaveBeenLastCalledWith({ task: 8, type: "out" }));
+    renderWithProviders(<DeliverableStock deliverableId={8} />);
+    await waitFor(() => expect(fetchJournal).toHaveBeenLastCalledWith({ deliverable: 8, type: "out" }));
     expect(screen.queryByRole("heading", { name: "Pièces sorties du stock" })).not.toBeInTheDocument();
   });
 
-  it("does not repeat the task on the task's own page", async () => {
+  it("does not repeat the deliverable on its own page", async () => {
     vi.mocked(fetchJournal).mockResolvedValue([
-      stockMovement(3, { movement_type: "out", quantity: 8, change: -8, task: { id: 7, title: "Câbler le BMS" } }),
+      stockMovement(3, {
+        movement_type: "out",
+        quantity: 8,
+        change: -8,
+        deliverable: { id: 7, code: "D-7", title: "Câbler le BMS" },
+      }),
     ]);
-    renderWithProviders(<TaskStock taskId={7} />);
+    renderWithProviders(<DeliverableStock deliverableId={7} />);
     const card = (await screen.findByRole("heading", { name: "Pièces sorties du stock" })).closest("section")!;
     expect(within(card).getByRole("link", { name: "Vis M8 × 30" })).toHaveAttribute("href", "/fr/stock/1");
-    expect(card).not.toHaveTextContent("Pour la tâche");
+    expect(card).not.toHaveTextContent("Câbler le BMS");
   });
 });
 
 describe("NewStockLine", () => {
+  beforeEach(() => {
+    vi.mocked(fetchStockSummary).mockResolvedValue({ lines: 1, low: 0, can_manage: true, can_take: true });
+  });
+
   it("creates a line for a new part with the stock already there", async () => {
     const user = userEvent.setup();
     vi.mocked(createStockLine).mockResolvedValue(stockItem(4, "Colliers de serrage"));
     renderWithProviders(<NewStockLine />);
-    await user.click(screen.getByRole("button", { name: "Nouvelle pièce" }));
+    await user.click(await screen.findByRole("button", { name: "Nouvelle pièce" }));
     await user.type(screen.getByRole("textbox", { name: "Nom de la pièce" }), "Colliers de serrage");
     await user.selectOptions(screen.getByRole("combobox", { name: "Catégorie" }), "workshop");
     await user.type(screen.getByRole("textbox", { name: "Emplacement" }), "Atelier — bac A1");
@@ -322,7 +438,7 @@ describe("NewStockLine", () => {
     const user = userEvent.setup();
     vi.mocked(createStockLine).mockClear();
     renderWithProviders(<NewStockLine />);
-    await user.click(screen.getByRole("button", { name: "Créer la ligne" }));
+    await user.click(await screen.findByRole("button", { name: "Créer la ligne" }));
     expect(screen.getByRole("alert")).toHaveTextContent("Choisissez une pièce déjà connue");
     expect(createStockLine).not.toHaveBeenCalled();
   });

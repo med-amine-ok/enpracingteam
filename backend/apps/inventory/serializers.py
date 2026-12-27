@@ -7,7 +7,8 @@ from apps.members.models import Member
 from apps.members.serializers import MemberSummarySerializer
 from apps.purchasing.models import Part
 from apps.purchasing.serializers import NewPartSerializer, PartSerializer
-from apps.tasks.models import Task
+from apps.task_management.models import Deliverable
+from apps.task_management.services import figures
 
 from .models import StockItem, StockMovement
 from .movements import is_low
@@ -22,7 +23,10 @@ class StockItemSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = StockItem
-        fields = ["id", "part", "location", "quantity_available", "min_threshold", "is_low", "last_moved_at", "updated_at"]
+        fields = [
+            "id", "part", "unit", "location", "quantity_available", "min_threshold", "is_low",
+            "last_moved_at", "updated_at",
+        ]
         read_only_fields = fields
 
     @extend_schema_field(serializers.BooleanField(help_text="At its threshold or below (to buy again)."))
@@ -30,10 +34,10 @@ class StockItemSerializer(serializers.ModelSerializer):
         return is_low(item.quantity_available, item.min_threshold)
 
 
-class TaskSummarySerializer(serializers.ModelSerializer):
+class DeliverableSummarySerializer(serializers.ModelSerializer):
     class Meta:
-        model = Task
-        fields = ["id", "title"]
+        model = Deliverable
+        fields = ["id", "code", "title"]
         read_only_fields = fields
 
 
@@ -44,16 +48,18 @@ class StockLineSummarySerializer(serializers.ModelSerializer):
 
     class Meta:
         model = StockItem
-        fields = ["id", "part", "location"]
+        fields = ["id", "part", "unit", "location"]
         read_only_fields = fields
 
 
 class StockMovementSerializer(serializers.ModelSerializer):
-    """One movement: an entry, an exit (for a task, handed to a member) or a count."""
+    """One movement: an entry, an exit (for a deliverable, handed to a member) or a count."""
 
     moved_by = MemberSummarySerializer(read_only=True)
-    handed_to = MemberSummarySerializer(read_only=True, allow_null=True)
-    task = TaskSummarySerializer(source="related_task", read_only=True, allow_null=True)
+    handed_to = MemberSummarySerializer(
+        read_only=True, allow_null=True, help_text="Who received the parts; on an entry, who put them back."
+    )
+    deliverable = DeliverableSummarySerializer(read_only=True, allow_null=True)
     purchase_request_id = serializers.IntegerField(
         source="related_purchase_order.purchase_request_id", read_only=True, allow_null=True,
         help_text="The purchase request whose order brought the parts in.",
@@ -64,8 +70,8 @@ class StockMovementSerializer(serializers.ModelSerializer):
     class Meta:
         model = StockMovement
         fields = [
-            "id", "stock_item", "movement_type", "quantity", "change", "moved_by", "moved_at", "handed_to", "task",
-            "purchase_request_id", "notes", "created_at",
+            "id", "stock_item", "movement_type", "quantity", "change", "moved_by", "moved_at", "handed_to",
+            "deliverable", "purchase_request_id", "notes", "created_at",
         ]
         read_only_fields = fields
 
@@ -78,9 +84,12 @@ class StockItemDetailSerializer(StockItemSerializer):
     """A stock line with its latest movements (the view sets them as `recent_movements`)."""
 
     movements = serializers.SerializerMethodField()
+    held_by_viewer = serializers.IntegerField(
+        read_only=True, help_text="How many parts of this line the viewer took and has not put back."
+    )
 
     class Meta(StockItemSerializer.Meta):
-        fields = StockItemSerializer.Meta.fields + ["movements"]
+        fields = StockItemSerializer.Meta.fields + ["held_by_viewer", "movements"]
         read_only_fields = fields
 
     @extend_schema_field(StockMovementSerializer(many=True))
@@ -99,8 +108,8 @@ class StockItemCreateSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = StockItem
-        fields = ["part_id", "new_part", "location", "min_threshold", "initial_quantity", "notes"]
-        extra_kwargs = {"min_threshold": {"min_value": 0}}
+        fields = ["part_id", "new_part", "unit", "location", "min_threshold", "initial_quantity", "notes"]
+        extra_kwargs = {"min_threshold": {"min_value": 0}, "unit": {"required": False}}
         # One line per part and place: checked in validate(), on the place written the usual way
         # (DRF's own check would require part_id, even with a new part).
         validators = []
@@ -118,7 +127,7 @@ class StockItemCreateSerializer(serializers.ModelSerializer):
 class StockItemChangeSerializer(serializers.ModelSerializer):
     class Meta:
         model = StockItem
-        fields = ["location", "min_threshold"]
+        fields = ["unit", "location", "min_threshold"]
         extra_kwargs = {"min_threshold": {"min_value": 0}}
         validators = []  # one line per part and place: checked in validate_location()
 
@@ -143,13 +152,25 @@ class MovementInputSerializer(serializers.Serializer):
 
 
 class StockTakeSerializer(MovementInputSerializer):
-    """An exit, recorded by a stock manager: how many, for which task, handed to whom (both optional)."""
+    """An exit: how many, for which deliverable (optional). A stock manager says to whom the parts are handed;
+    for anyone else they are always handed to themselves, now."""
 
     quantity = serializers.IntegerField(min_value=1)
-    task_id = serializers.PrimaryKeyRelatedField(source="task", queryset=Task.objects.all(), required=False, allow_null=True)
-    handed_to_id = serializers.PrimaryKeyRelatedField(
-        source="handed_to", queryset=Member.objects.filter(is_active=True), required=False, allow_null=True
+    deliverable_id = serializers.PrimaryKeyRelatedField(
+        source="deliverable", queryset=figures.official_deliverables(), required=False, allow_null=True,
+        help_text="An official one: neither cancelled nor only proposed.",
     )
+    handed_to_id = serializers.PrimaryKeyRelatedField(
+        source="handed_to", queryset=Member.objects.filter(is_active=True), required=False, allow_null=True,
+        help_text="Stock managers only: for anyone else, the viewer.",
+    )
+
+
+class StockGiveBackSerializer(serializers.Serializer):
+    """Parts the viewer took and puts back: how many, and a word about them (optional)."""
+
+    quantity = serializers.IntegerField(min_value=1)
+    notes = serializers.CharField(max_length=1000, required=False, allow_blank=True)
 
 
 class StockAddSerializer(MovementInputSerializer):
@@ -170,3 +191,4 @@ class StockSummarySerializer(serializers.Serializer):
     lines = serializers.IntegerField(help_text="Stock lines.")
     low = serializers.IntegerField(help_text="Lines at their threshold or below.")
     can_manage = serializers.BooleanField(help_text="The viewer manages the stock.")
+    can_take = serializers.BooleanField(help_text="The viewer may take parts out, in their own name at least.")

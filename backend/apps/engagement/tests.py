@@ -13,6 +13,8 @@ from apps.meetings.access import TEAM_MANAGER_ROLE
 from apps.meetings.models import Meeting, MeetingKind
 from apps.members.models import MemberRoleType, Membership, Role, RoleScope
 from apps.projects.work_fixtures import build_team, person
+from apps.task_management.models import Assignment, DeliverableStatus, ProposalStatus
+from apps.task_management.tests.fixtures import official_deliverable
 
 from .models import Objective, ObjectiveStatus, Training, TrainingStatus, VolunteeringActivity, VolunteeringStatus
 
@@ -24,7 +26,7 @@ def build_engagement_team():
     """
     t = build_team()
     role = Role.objects.create(code=TEAM_MANAGER_ROLE, name="Team Manager",
-                               role_type=MemberRoleType.HEAD_OF_DEPARTMENT, scope=RoleScope.FS_TEAM)
+                               role_type=MemberRoleType.HEAD_OF_DEPARTMENT, scope=RoleScope.TECHNICAL)
     t.tm = person("tm")
     Membership.objects.create(member=t.tm, org_unit=t.fs_team, role=role)
     return t
@@ -80,8 +82,9 @@ class ObjectiveTests(EngagementTestCase):
         t = self.t
         Objective.objects.create(member=t.engineer, season=season_of(timezone.localdate()), title="BMS")
         Objective.objects.create(member=t.lead, season=season_of(timezone.localdate()) - 1, title="Last season")
-        data = self.ok(t.tm, "get", "/api/reporting/dashboard/")
-        self.assertEqual(data["indicators"]["members_without_objectives"]["value"], 5)  # 6 members, 1 with a goal
+        # Decision 1: tm is scoped to FS team (5 members, 1 with a goal -> 4); admin sees all 6 members (-> 5)
+        self.assertEqual(self.ok(t.tm, "get", "/api/reporting/dashboard/")["indicators"]["members_without_objectives"]["value"], 4)
+        self.assertEqual(self.ok(t.admin, "get", "/api/reporting/dashboard/")["indicators"]["members_without_objectives"]["value"], 5)
 
 
 class TrainingTests(EngagementTestCase):
@@ -98,7 +101,7 @@ class TrainingTests(EngagementTestCase):
         session = Meeting.objects.create(title="SolidWorks", kind=MeetingKind.TRAINING, starts_at=start,
                                          ends_at=start + timedelta(hours=2), organiser=t.lead, created_by=t.lead)
         url = f"/api/trainings/{wish['id']}"
-        self.assertEqual(self.send(t.teammate, "post", f"{url}/plan/", {"session_id": session.id}).status_code, 404)
+        self.assertEqual(self.send(t.teammate, "post", f"{url}/plan/", {"session_id": session.id}).status_code, 403)
         self.assertEqual(self.ok(t.lead, "post", f"{url}/plan/", {"session_id": session.id})["status"], "planned")
         self.assertEqual(notified(Kind.TRAINING_PLANNED), ["Engineer"])
         followed = self.ok(t.lead, "post", f"{url}/follow/", {"followed_on": "2026-10-20"})
@@ -129,8 +132,11 @@ class VolunteeringTests(EngagementTestCase):
         self.assertEqual(self.ok(t.tm, "post", f"{url}/validate/")["status"], VolunteeringStatus.VALIDATED)
         self.assertEqual(notified(Kind.VOLUNTEERING_DECIDED), ["Engineer", "Outsider", "Teammate"])
         month = today.strftime("%Y-%m")
-        missing = [row["first_name"] for row in self.ok(t.tm, "get", f"/api/volunteering/missing/?month={month}")]
-        self.assertEqual(missing, ["Lead", "Manager", "Tm"])
+        # Decision 1: tm sees FS team members only (Lead, Tm); admin sees club-wide including Club Manager
+        missing_tm = [row["first_name"] for row in self.ok(t.tm, "get", f"/api/volunteering/missing/?month={month}")]
+        self.assertEqual(missing_tm, ["Lead", "Tm"])
+        missing_admin = [row["first_name"] for row in self.ok(t.admin, "get", f"/api/volunteering/missing/?month={month}")]
+        self.assertEqual(missing_admin, ["Lead", "Manager", "Tm"])
         missing = [row["first_name"] for row in self.ok(t.lead, "get", f"/api/volunteering/missing/?month={month}")]
         self.assertEqual(missing, ["Lead"])  # Electronics: the lead, the engineer (covered)
         self.assertEqual(self.send(t.engineer, "get", "/api/volunteering/missing/").status_code, 403)
@@ -175,24 +181,96 @@ class SheetAndRightsTests(EngagementTestCase):
         url = f"/api/engagement/sheet/{t.engineer.id}/"
         for member in (t.teammate, t.outsider):
             self.assertEqual(self.send(member, "get", url).status_code, 403, member.first_name)
-        for member in (t.engineer, t.lead, t.tm):
+        for member in (t.engineer, t.lead):
             sheet = self.ok(member, "get", url)
             self.assertEqual(sheet["member"]["id"], t.engineer.id)
+            # Option B: regular members & dept heads must NEVER see ranking/contributions on member sheets
+            self.assertIsNone(sheet["contributions"])
+        sheet = self.ok(t.tm, "get", url)
+        self.assertEqual(sheet["member"]["id"], t.engineer.id)
+        self.assertIsNotNone(sheet["contributions"])
         self.assertEqual([row["title"] for row in sheet["objectives"]], ["Wire the BMS"])
         self.assertEqual([row["topic"] for row in sheet["trainings"]], ["SolidWorks"])
         self.assertEqual(sheet["volunteering"]["months_covered"], [timezone.localdate().strftime("%Y-%m")])
         self.assertIn(sheet["health"]["status"], ("active", "at_risk", "inactive"))
-        for key in ("tasks", "presence", "contributions", "warnings"):
+        for key in ("deliverables", "presence", "contributions", "warnings"):
             self.assertIn(key, sheet)
+
+    def test_the_sheet_lists_the_members_official_deliverables(self):
+        t, today, now = self.t, timezone.localdate(), timezone.now()
+
+        def item(title, people=(t.engineer,), **fields):
+            return official_deliverable(t.ev, t.electronics, title, people=people, **fields)
+
+        late = item("Late", original_deadline=today - timedelta(days=2))
+        relieved = item("Relieved", original_deadline=today - timedelta(days=2),
+                        effective_deadline=today + timedelta(days=5))
+        item("Handed in", original_deadline=today - timedelta(days=1), status=DeliverableStatus.SUBMITTED)
+        item("Done", validated_at=now - timedelta(days=3))
+        item("Done long ago", validated_at=now - timedelta(days=60))
+        item("Cancelled", status=DeliverableStatus.CANCELLED)
+        item("Proposed", status=DeliverableStatus.DRAFT, proposal_status=ProposalStatus.PENDING_REVIEW)
+        item("Somebody else's", people=[t.teammate])
+        Assignment.objects.filter(deliverable=item("Taken away")).update(is_active=False)
+        work = self.ok(t.lead, "get", f"/api/engagement/sheet/{t.engineer.id}/")["deliverables"]
+        self.assertEqual((work["open"], work["overdue"], work["validated_recently"]), (3, 1, 1))
+        self.assertEqual([(row["title"], row["overdue"]) for row in work["current"]],
+                         [("Late", True), ("Handed in", False), ("Relieved", False)])
+        self.assertEqual(work["current"][0], {"id": late.id, "title": "Late", "status": "in_progress",
+                                              "deadline": str(today - timedelta(days=2)), "overdue": True})
+        self.assertEqual(work["current"][2]["deadline"], str(relieved.effective_deadline))
 
     def test_the_rights_and_the_members_each_one_follows(self):
         t = self.t
-        for member, rights in ((t.engineer, (False, False)), (t.lead, (True, False)), (t.tm, (True, True))):
+        # Decision 1: tm leads FS team (leads=True, sees_all=False); admin sees all club-wide (leads=True, sees_all=True)
+        for member, rights in (
+            (t.engineer, (False, False)), (t.lead, (True, False)), (t.tm, (True, False)), (t.admin, (True, True)),
+        ):
             data = self.ok(member, "get", "/api/engagement/rights/")
             self.assertEqual((data["leads"], data["sees_all"]), rights, member.first_name)
         self.assertEqual([row["first_name"] for row in self.ok(t.lead, "get", "/api/engagement/members/")],
                          ["Engineer"])
-        self.assertEqual(len(self.ok(t.tm, "get", "/api/engagement/members/")), 5)  # everyone but the TM
+        self.assertEqual(len(self.ok(t.tm, "get", "/api/engagement/members/")), 4)  # FS team members except Tm
+        self.assertEqual(len(self.ok(t.admin, "get", "/api/engagement/members/")), 6)
         self.assertEqual(self.send(t.engineer, "get", "/api/engagement/charter-issues/").status_code, 403)
-        self.assertEqual(self.ok(t.tm, "get", "/api/engagement/charter-issues/"), [])
+        self.assertEqual(self.send(t.tm, "get", "/api/engagement/charter-issues/").status_code, 403)
+        self.assertEqual(self.ok(t.admin, "get", "/api/engagement/charter-issues/"), [])
+
+    def test_sec12_synced_bureau_membership_does_not_grant_teamwide_engagement_access(self):
+        from apps.members.access import BUREAU_MEMBER_ROLE, BUREAU_UNIT
+        from apps.members.models import OrgUnit, OrgUnitType
+
+        t = self.t
+        bureau, _ = OrgUnit.objects.get_or_create(
+            code=BUREAU_UNIT, defaults={"name": "Executive Bureau", "type": OrgUnitType.GOVERNING_BODY}
+        )
+        bureau_role, _ = Role.objects.get_or_create(
+            code=BUREAU_MEMBER_ROLE,
+            defaults={
+                "name": "Executive Bureau Member",
+                "role_type": MemberRoleType.ADMIN,
+                "scope": RoleScope.CLUB,
+                "is_leadership": True,
+            },
+        )
+        self.assertTrue(
+            Membership.objects.filter(member=t.lead, org_unit=bureau, role=bureau_role, end_date__isnull=True).exists()
+        )
+        rights = self.ok(t.lead, "get", "/api/engagement/rights/")
+        self.assertEqual((rights["leads"], rights["sees_all"]), (True, False))
+        # Lead of Electronics still cannot inspect Aerodynamics outsider or team charter issues.
+        self.assertEqual(self.send(t.lead, "get", f"/api/engagement/sheet/{t.outsider.id}/").status_code, 403)
+        self.assertEqual(self.send(t.lead, "get", "/api/engagement/charter-issues/").status_code, 403)
+
+    def test_member_cannot_patch_progress_on_closed_objective(self):
+        t = self.t
+        goal = Objective.objects.create(
+            member=t.engineer,
+            season=season_of(timezone.localdate()),
+            title="Closed goal",
+            status=ObjectiveStatus.ACHIEVED,
+            progress=100,
+        )
+        resp = self.send(t.engineer, "patch", f"/api/objectives/{goal.id}/", {"progress": 50})
+        self.assertEqual(resp.status_code, 403)
 

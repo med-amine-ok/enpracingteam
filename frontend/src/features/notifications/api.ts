@@ -8,14 +8,14 @@ export type NotificationKind = components["schemas"]["NotificationKindEnum"];
 
 /** What `data` holds, depending on the kind (apps/communication/notify.py in the backend). */
 export type NotificationData = {
-  task?: string;
   project?: string;
   subsystem?: string;
   project_id?: number;
   step?: string;
   excerpt?: string;
   due_date?: string;
-  primary_id?: number | null;
+  // What a manager wrote when asking for the return of a loan.
+  message?: string;
   // Purchases (apps/communication/notify.py purchase_moved).
   part?: string;
   quantity?: number;
@@ -43,9 +43,6 @@ export type NotificationData = {
   fiscal_year?: string;
   allocated?: string;
   spent?: string;
-  // The steps of a task and its blockers (notify.task_validated, blocker_declared, blocker_updated).
-  quality_mark?: number;
-  severity?: "low" | "medium" | "high" | "critical";
   // Sessions (notify.meeting_data and the like): its title, start, place, and what happened.
   meeting?: string;
   starts_at?: string;
@@ -81,13 +78,25 @@ export type NotificationData = {
   objective?: string;
   training?: string;
   volunteering?: string;
+  // Sponsors (notify.sponsor_data): the name only; an agreement that ends (`due_date`): 30 or 7 days before, or ended (0).
+  sponsor?: string;
+  notice?: number;
   // The work module (apps/task_management/services/notify.py): which event, about which Work Order or Deliverable.
   event?: string;
   title?: string;
   code?: string;
+  work_order?: string;
   work_order_id?: number;
   deliverable_id?: number;
   blocker_id?: number;
+  days_left?: number;
+  days_overdue?: number;
+  /** Told to the leaders: why nobody assigned could act. */
+  issue?: "unassigned" | "draft";
+  dedupe_key?: string;
+  // Engineering BOM workflow (apps/communication/notify.py bom_*).
+  bom?: string;
+  revision?: string;
 };
 
 /** An API call with the session renewed if needed, a network failure becoming ApiError(0). */
@@ -95,11 +104,16 @@ function call<T extends { response: Response }>(request: () => Promise<T>) {
   return send(() => withSessionRefresh(request));
 }
 
-/** My 50 newest notifications (or only the unread ones). */
-export async function fetchNotifications(unread = false) {
-  const page = dataOf(
-    await call(() => api.GET("/api/notifications/", { params: { query: unread ? { unread: true } : {} } })),
-  );
+/** My 50 newest notifications (optionally unread-only and/or filtered by related entity type). */
+export async function fetchNotifications(unread = false, entityType?: string) {
+  const query: { unread?: boolean; entity_type?: string } = {};
+  if (unread) {
+    query.unread = true;
+  }
+  if (entityType) {
+    query.entity_type = entityType;
+  }
+  const page = dataOf(await call(() => api.GET("/api/notifications/", { params: { query } })));
   return page.results;
 }
 

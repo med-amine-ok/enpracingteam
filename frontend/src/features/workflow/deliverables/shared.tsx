@@ -8,12 +8,12 @@ import { Button } from "@/components/ui/button";
 import { errorText } from "@/lib/error-text";
 import { cn } from "@/lib/utils";
 import type { Deliverable, Member } from "../api";
+import { TextArea, labelClass } from "../fields";
 import { refreshWorkflow } from "../queries";
+import { isLate } from "../rows";
+import { Fact } from "../summary-card";
 
-export const textareaClass =
-  "w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink shadow-xs focus:border-navy focus:ring-3 focus:ring-navy/10 focus:outline-none";
-
-export const labelClass = "block text-xs font-semibold tracking-widest text-muted uppercase";
+export { Fact as Detail, TextArea, labelClass };
 
 /** Today in Algiers, as the API's dates (YYYY-MM-DD). */
 export function today() {
@@ -64,48 +64,6 @@ export function MutationError({ error }: { error: unknown }) {
   return <Alert tone="error">{errorText(error, tErrors)}</Alert>;
 }
 
-/** A labelled multi-line field (user-typed text: its direction follows what is written). */
-export function TextArea({
-  label,
-  value,
-  onChange,
-  rows = 3,
-  required = false,
-  hint,
-}: {
-  label: string;
-  value: string;
-  onChange: (value: string) => void;
-  rows?: number;
-  required?: boolean;
-  hint?: string;
-}) {
-  const id = useId();
-  const hintId = useId();
-  return (
-    <div className="space-y-1.5">
-      <label htmlFor={id} className={labelClass}>
-        {label}
-      </label>
-      <textarea
-        id={id}
-        dir="auto"
-        rows={rows}
-        required={required}
-        aria-describedby={hint ? hintId : undefined}
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        className={textareaClass}
-      />
-      {hint ? (
-        <p id={hintId} className="text-xs text-muted">
-          {hint}
-        </p>
-      ) : null}
-    </div>
-  );
-}
-
 /** A labelled checkbox with an optional explanation under it. */
 export function CheckField({
   label,
@@ -127,7 +85,7 @@ export function CheckField({
           type="checkbox"
           checked={checked}
           onChange={(event) => onChange(event.target.checked)}
-          className="mt-0.5 size-4 accent-racing"
+          className="mt-0.5 size-4 accent-navy"
         />
         <span>{label}</span>
       </label>
@@ -153,11 +111,11 @@ export function Panel({
   return (
     <form
       onSubmit={onSubmit}
-      className={cn("space-y-4 rounded-lg border border-line bg-canvas p-4", className)}
+      className={cn("space-y-4 rounded-md border border-line bg-canvas p-4", className)}
       noValidate
     >
       <div className="space-y-1">
-        <h3 className="text-sm font-semibold text-ink">{title}</h3>
+        <h3 className="heading text-base leading-tight font-bold tracking-wide text-navy">{title}</h3>
         {description ? <p className="text-xs text-muted">{description}</p> : null}
       </div>
       {children}
@@ -226,7 +184,7 @@ export function ConfirmDialog({
     return () => document.removeEventListener("keydown", onKey);
   }, [onClose, pending]);
   return (
-    <div className="fixed inset-0 z-50 grid place-items-center bg-navy/40 p-4">
+    <div className="fixed inset-0 z-50 grid place-items-center bg-navy-950/60 p-4">
       <div
         ref={box}
         role="alertdialog"
@@ -235,7 +193,7 @@ export function ConfirmDialog({
         tabIndex={-1}
         className="max-h-[90vh] w-full max-w-lg space-y-4 overflow-y-auto rounded-lg border border-line bg-surface p-5 shadow-card focus:outline-none"
       >
-        <h2 id={titleId} className="font-display text-lg font-bold tracking-wide text-navy uppercase">
+        <h2 id={titleId} className="heading text-xl leading-tight font-bold tracking-wide text-navy">
           {title}
         </h2>
         {children ? <div className="space-y-3 text-sm text-ink">{children}</div> : null}
@@ -253,29 +211,23 @@ export function ConfirmDialog({
   );
 }
 
-/** A label and its value, in a description list. */
-export function Detail({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="space-y-0.5">
-      <dt className="text-xs text-muted">{label}</dt>
-      <dd className="text-sm text-ink">{children}</dd>
-    </div>
-  );
-}
-
 /** Original deadline always; the effective one and the approved relief only when the backend says they differ. */
 export function DeadlineText({ deliverable }: { deliverable: Deliverable }) {
   const t = useTranslations("Deliverables");
+  const tHub = useTranslations("WorkHub");
   const { day } = useDates();
   if (!deliverable.original_deadline) {
     return <span className="text-muted">—</span>;
   }
   const shifted = !!deliverable.effective_deadline && deliverable.effective_deadline !== deliverable.original_deadline;
   return (
-    <span className="inline-flex flex-col">
+    <span className="inline-flex flex-col @max-3xl:items-end">
       <span>{day(deliverable.original_deadline)}</span>
       {shifted ? (
         <span className="text-xs text-muted">{t("effectiveOn", { date: day(deliverable.effective_deadline) })}</span>
+      ) : null}
+      {isLate(deliverable) ? (
+        <span className="text-xs font-semibold text-racing-strong">{tHub("dashboard.cards.overdue")}</span>
       ) : null}
     </span>
   );

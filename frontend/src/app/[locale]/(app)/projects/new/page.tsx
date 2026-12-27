@@ -1,12 +1,7 @@
-import type { Metadata } from "next";
-import { getTranslations } from "next-intl/server";
-import { NewProject } from "@/features/projects/new-project";
+import { getLocale } from "next-intl/server";
+import { redirect } from "@/i18n/navigation";
 
-export async function generateMetadata(): Promise<Metadata> {
-  const t = await getTranslations("Projects");
-  return { title: t("newTitle") };
-}
-
-export default function Page() {
-  return <NewProject />;
+/** Projects are created in one place; this address stays for links people kept. */
+export default async function Page() {
+  redirect({ href: "/projects/wizard", locale: await getLocale() });
 }

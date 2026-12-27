@@ -106,14 +106,28 @@ class ReportViewSet(mixins.ListModelMixin, mixins.CreateModelMixin, viewsets.Gen
         return reports.filter(status=status) if status else reports
 
     def create(self, request, *args, **kwargs):
+        access = discipline_access_for(request)
         serializer = BreachReportCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
         member = data["member_id"]
-        require(discipline_access_for(request).can_report(member),
-                _("Only the member's department heads, project managers and the Bureau report a breach."))
+        require(access.can_report(member),
+                _("Only the member's department heads, project managers and System Administrators report a breach."))
+        scope_unit = access.scope_org_unit_for(member)
+        scope_project = None
+        if not access.sees_all():
+            scope_project = Project.objects.filter(
+                pk__in=access.managed_project_ids(), members__member=member, members__is_active=True
+            ).first()
         with transaction.atomic():
-            report = workflow.report(member, data["ground"], data["facts"], request.user)
+            report = workflow.report(
+                member,
+                data["ground"],
+                data["facts"],
+                request.user,
+                org_unit=scope_unit,
+                project=scope_project,
+            )
         return Response(BreachReportSerializer(report, context=self.get_serializer_context()).data, status=201)
 
     @extend_schema(summary="Dismiss a report, saying why (the authority over the member)", parameters=[ID],
@@ -185,15 +199,18 @@ class WarningViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.Cr
             report = None
             if report_id:
                 report = get_object_or_404(Report.objects.select_for_update(), pk=report_id)
-            warning = workflow.issue(member, data, request.user, project=project, report_=report, council=council)
+                require(access.handles(report), _("You do not have permission to act on this report."))
+            scope_unit = report.org_unit if (report and report.org_unit_id) else access.scope_org_unit_for(member)
+            warning = workflow.issue(
+                member, data, request.user, project=project, report_=report, council=council, org_unit=scope_unit,
+            )
         fresh = self.get_queryset().get(pk=warning.pk)
         return Response(MemberWarningSerializer(fresh, context=self.get_serializer_context()).data, status=201)
 
     def project(self, access, member, project_id):
-        """A project manager's warning is about their project; the Bureau may name one."""
+        """A project manager's warning is about their project; System Administrators may name one."""
         managed = Project.objects.filter(
-            project_manager=access.viewer, status__in=OPEN_PROJECTS, members__member=member,
-            members__is_active=True,
+            pk__in=access.managed_project_ids(), members__member=member, members__is_active=True,
         ).first()
         if not access.sees_all() or project_id is None:
             return managed
@@ -270,30 +287,37 @@ class ExclusionViewSet(mixins.ListModelMixin, mixins.CreateModelMixin, viewsets.
 
     def create(self, request, *args, **kwargs):
         access = discipline_access_for(request)
-        require(access.sees_all(), _("Only the Bureau proposes an immediate exclusion."))
+        require(access.sees_all(), _("Only System Administrators propose an immediate exclusion."))
         serializer = ExclusionCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
-        if access.is_viewer(data["member_id"].pk):
+        target = data["member_id"]
+        if access.is_viewer(target.pk):
             raise ValidationError({"member_id": [_("Not oneself.")]})
-        if not access.is_admin and is_club_admin(data["member_id"]):
-            raise ValidationError({"member_id": [_("Only an admin proposes the exclusion of a club admin.")]})
+        if target.is_superuser:
+            raise PermissionDenied(_("A superuser account cannot be excluded through discipline."))
+        if not request.user.is_superuser and is_club_admin(target):
+            raise PermissionDenied(_("Only a superuser may propose the exclusion of a club administrator."))
         with transaction.atomic():
-            exclusion = workflow.propose_exclusion(data["member_id"], data["serious_ground"], data["facts"],
-                                                   request.user)
+            exclusion = workflow.propose_exclusion(target, data["serious_ground"], data["facts"], request.user)
         return Response(ExclusionSerializer(exclusion, context=self.get_serializer_context()).data, status=201)
 
     def decide(self, request, pk, apply, confirming=False):
         access = discipline_access_for(request)
-        require(access.sees_all(), _("Only the Bureau confirms or abandons an exclusion."))
+        require(access.sees_all(), _("Only System Administrators confirm or abandon an exclusion."))
         with transaction.atomic():
             exclusion = get_object_or_404(Exclusion.objects.select_for_update(), pk=pk)
             require(not access.is_viewer(exclusion.member_id), _("Not oneself."))
-            # Two people for an exclusion: who proposed it does not confirm it alone (the admins excepted).
-            if confirming and not access.is_admin:
-                require(exclusion.proposed_by_id != request.user.pk,
-                        _("Another member of the Bureau confirms the exclusion you proposed."))
-                require(not is_club_admin(exclusion.member), _("Only an admin excludes a club admin."))
+            if exclusion.member.is_superuser:
+                raise PermissionDenied(_("A superuser account cannot be excluded through discipline."))
+            if not request.user.is_superuser and is_club_admin(exclusion.member):
+                raise PermissionDenied(_("Only a superuser may decide an exclusion of a club administrator."))
+            # SEC-C06: Two-person rule applies to ALL non-superuser System Administrators.
+            if confirming and not request.user.is_superuser:
+                require(
+                    exclusion.proposed_by_id != request.user.pk,
+                    _("A second System Administrator must confirm an exclusion you proposed."),
+                )
             apply(exclusion)
         fresh = self.get_queryset().get(pk=exclusion.pk)
         return Response(ExclusionSerializer(fresh, context=self.get_serializer_context()).data)

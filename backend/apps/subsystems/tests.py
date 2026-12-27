@@ -79,13 +79,7 @@ class SubsystemApiTests(APITestCase):
         )
         self.assertEqual(len(battery["steps"]), 7)
         self.assertFalse(any(state["is_complete"] for state in battery["steps"]))
-        self.assertEqual(battery["permissions"], {"edit": False, "validate": False, "estimate_tasks": False})
-
-    def test_the_leaders_of_a_subsystem_set_the_points_and_dates_of_its_tasks(self):
-        for member, estimates in ((self.t.lead, True), (self.t.manager, True), (self.t.engineer, False)):
-            self.as_member(member)
-            battery = self.client.get(f"/api/subsystems/?project={self.t.ev.id}").json()["results"][0]
-            self.assertIs(battery["permissions"]["estimate_tasks"], estimates, member.first_name)
+        self.assertEqual(battery["permissions"], {"edit": False, "validate": False})
 
     def test_assigned_members_tick_the_steps(self):
         self.as_member(self.t.engineer)
@@ -133,11 +127,15 @@ class SubsystemApiTests(APITestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIsNone(self.step_state(response, 5)["waiting_for"])
 
-    def test_steps_that_do_not_apply_to_the_car_are_refused(self):
-        ic_only = LifecycleStep.objects.create(step_order=8, name="Engine bench test", applies_to_ev=False)
+    def test_steps_that_do_not_apply_to_the_project_are_refused(self):
+        other_project_step = LifecycleStep.objects.create(
+            step_order=8, name="Engine bench test", project=self.t.ic
+        )
         self.as_member(self.t.lead)
         response = self.client.patch(
-            f"/api/subsystems/{self.t.battery.id}/steps/{ic_only.id}/", {"is_complete": True}, format="json"
+            f"/api/subsystems/{self.t.battery.id}/steps/{other_project_step.id}/",
+            {"is_complete": True},
+            format="json",
         )
         self.assertEqual(response.status_code, 400)
         steps = self.client.get(f"/api/subsystems/{self.t.battery.id}/").json()["steps"]

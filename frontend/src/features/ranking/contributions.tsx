@@ -3,13 +3,15 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Check, X } from "lucide-react";
 import { useFormatter, useNow, useTranslations } from "next-intl";
-import { useId, useMemo, useState, type FormEvent } from "react";
+import { useMemo, useState, type FormEvent } from "react";
 import { Alert } from "@/components/ui/alert";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, LinesPlaceholder } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
+import { PageShell } from "@/components/ui/page-shell";
 import { SelectField } from "@/components/ui/select-field";
+import { TextArea } from "@/components/ui/text-area";
 import { TextField } from "@/components/ui/text-field";
 import { useMe } from "@/features/auth/use-me";
 import { useMembers } from "@/features/members/use-members";
@@ -23,7 +25,7 @@ import {
   type ContributionStatus,
 } from "./api";
 import { refreshRanking, useContributions } from "./queries";
-import { RankingTabs, textareaClass } from "./ranking-parts";
+import { RankingGate, RankingNotFound, RankingTabs, isRankingNotFound } from "./ranking-parts";
 
 const STATUS_TONES: Record<ContributionStatus, BadgeTone> = {
   proposed: "warning",
@@ -31,28 +33,39 @@ const STATUS_TONES: Record<ContributionStatus, BadgeTone> = {
   rejected: "danger",
 };
 
-/** Propose contribution points (for oneself, or for a member who helped); decide them (the department heads). */
+/** Propose/decide contribution points: strictly gated under Option B confidentiality. */
 export function ContributionsPage() {
+  return (
+    <RankingGate>
+      <ContributionsContent />
+    </RankingGate>
+  );
+}
+
+function ContributionsContent() {
   const t = useTranslations("Ranking");
   const tShell = useTranslations("Shell");
   const tErrors = useTranslations("Errors");
   const points = useContributions();
+  if (points.isError && isRankingNotFound(points.error)) {
+    return <RankingNotFound />;
+  }
   const toDecide = points.data?.filter((point) => point.permissions.decide) ?? [];
   const others = points.data?.filter((point) => !point.permissions.decide) ?? [];
 
   return (
-    <div className="mx-auto max-w-5xl space-y-6">
+    <PageShell>
       <PageHeader
         eyebrow={tShell("groups.team")}
         title={t("contributionsTitle")}
         description={t("contributionsIntro")}
       />
       <RankingTabs current="contributions" />
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
+      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
         <Card title={t("proposeTitle")}>
           <ProposeForm />
         </Card>
-        <div className="space-y-6">
+        <div className="space-y-5">
           {points.isError ? (
             <Alert tone="error">{errorText(points.error, tErrors)}</Alert>
           ) : !points.data ? (
@@ -62,18 +75,18 @@ export function ContributionsPage() {
           ) : (
             <>
               {toDecide.length > 0 ? (
-                <Card title={t("toDecideTitle")}>
+                <Card flush title={t("toDecideTitle")}>
                   <ContributionList contributions={toDecide} empty="" />
                 </Card>
               ) : null}
-              <Card title={t("allTitle")}>
+              <Card flush title={t("allTitle")}>
                 <ContributionList contributions={others} empty={t("noContributions")} />
               </Card>
             </>
           )}
         </div>
       </div>
-    </div>
+    </PageShell>
   );
 }
 
@@ -85,7 +98,6 @@ function ProposeForm() {
   const members = useMembers();
   const now = useNow();
   const today = clubToday(now);
-  const descriptionId = useId();
   const [member, setMember] = useState("");
   const [count, setCount] = useState("1");
   const [description, setDescription] = useState("");
@@ -137,19 +149,12 @@ function ProposeForm() {
           </option>
         ))}
       </SelectField>
-      <div className="space-y-1.5">
-        <label htmlFor={descriptionId} className="block text-xs font-semibold tracking-widest text-muted uppercase">
-          {t("descriptionLabel")}
-        </label>
-        <textarea
-          id={descriptionId}
-          rows={3}
-          required
-          value={description}
-          onChange={(event) => setDescription(event.target.value)}
-          className={textareaClass}
-        />
-      </div>
+      <TextArea
+        label={t("descriptionLabel")}
+        required
+        value={description}
+        onChange={(event) => setDescription(event.target.value)}
+      />
       <TextField
         label={t("dateLabel")}
         type="date"
@@ -166,10 +171,10 @@ function ProposeForm() {
 
 export function ContributionList({ contributions, empty }: { contributions: Contribution[]; empty: string }) {
   if (contributions.length === 0) {
-    return empty ? <p className="text-sm text-muted">{empty}</p> : null;
+    return empty ? <p className="px-4 py-4 text-sm text-muted sm:px-5">{empty}</p> : null;
   }
   return (
-    <ul className="space-y-3">
+    <ul className="divide-y divide-line">
       {contributions.map((point) => (
         <ContributionRow key={point.id} point={point} />
       ))}
@@ -182,7 +187,6 @@ function ContributionRow({ point }: { point: Contribution }) {
   const tErrors = useTranslations("Errors");
   const format = useFormatter();
   const queryClient = useQueryClient();
-  const noteId = useId();
   const [refusing, setRefusing] = useState(false);
   const [note, setNote] = useState("");
   const decide = useMutation({
@@ -195,9 +199,9 @@ function ContributionRow({ point }: { point: Contribution }) {
   const date = format.dateTime(new Date(point.occurred_on), { dateStyle: "medium", numberingSystem: "latn" });
 
   return (
-    <li className="space-y-2 rounded-lg border border-line p-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm font-medium text-ink">
+    <li className="space-y-2 px-4 py-4 sm:px-5">
+      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1.5">
+        <p className="min-w-0 flex-1 basis-56 text-sm font-semibold break-words text-navy">
           {t("contributionLine", {
             count: point.points,
             name: `${point.member.first_name} ${point.member.last_name}`,
@@ -206,7 +210,7 @@ function ContributionRow({ point }: { point: Contribution }) {
         </p>
         <Badge tone={STATUS_TONES[point.status]}>{t(`contributionStatus.${point.status}`)}</Badge>
       </div>
-      <p dir="auto" className="text-sm whitespace-pre-line text-ink">
+      <p dir="auto" className="text-sm break-words whitespace-pre-line text-ink rtl:text-right">
         {point.description}
       </p>
       {point.proposed_by ? (
@@ -230,22 +234,13 @@ function ContributionRow({ point }: { point: Contribution }) {
       ) : null}
       {refusing ? (
         <form
-          className="space-y-3 rounded-lg border border-line bg-canvas p-3"
+          className="space-y-3 rounded-md border border-line bg-canvas p-3 sm:p-4"
           onSubmit={(event: FormEvent) => {
             event.preventDefault();
             decide.mutate(false);
           }}
         >
-          <label htmlFor={noteId} className="block text-xs font-semibold tracking-widest text-muted uppercase">
-            {t("rejectReason")}
-          </label>
-          <textarea
-            id={noteId}
-            rows={2}
-            value={note}
-            onChange={(event) => setNote(event.target.value)}
-            className={textareaClass}
-          />
+          <TextArea label={t("rejectReason")} rows={2} value={note} onChange={(event) => setNote(event.target.value)} />
           <div className="flex flex-wrap gap-2">
             <Button type="submit" size="sm" disabled={!note.trim()} loading={decide.isPending}>
               {t("rejectConfirm")}

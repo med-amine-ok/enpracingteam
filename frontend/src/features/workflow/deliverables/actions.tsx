@@ -26,9 +26,6 @@ import {
   useWorkMutation,
 } from "./shared";
 
-/** Work Order statuses in which an official change no longer needs a reason. */
-const PLANNING = new Set(["draft", "planning"]);
-
 /** The workflow actions the backend allows this viewer (rights), each confirmed when consequential. */
 export function DeliverableActions({ deliverable, onEdit }: { deliverable: DeliverableDetail; onEdit: () => void }) {
   const t = useTranslations("Deliverables");
@@ -38,9 +35,10 @@ export function DeliverableActions({ deliverable, onEdit }: { deliverable: Deliv
   const close = () => setMode(null);
   const markReady = useWorkMutation(() => deliverableAction(deliverable.id, "mark-ready"));
   const start = useWorkMutation(() => deliverableAction(deliverable.id, "start"));
+  const resumeWork = useWorkMutation(() => deliverableAction(deliverable.id, "resume"));
   const cancel = useWorkMutation(() => deliverableAction(deliverable.id, "cancel", reason.trim()), close);
   const reopen = useWorkMutation(() => deliverableAction(deliverable.id, "reopen", reason.trim()), close);
-  const any = rights.mark_ready || rights.start || rights.cancel || rights.reopen || rights.edit;
+  const any = rights.mark_ready || rights.start || rights.resume || rights.cancel || rights.reopen || rights.edit;
   if (!any) {
     return null;
   }
@@ -50,14 +48,20 @@ export function DeliverableActions({ deliverable, onEdit }: { deliverable: Deliv
     reopen.reset();
     setMode(next);
   }
-  const resume = deliverable.status === "revision_requested";
+  const showResume = Boolean(rights.resume);
+  const resumeLabel = deliverable.status === "revision_requested";
   return (
-    <div className="space-y-2">
-      <div className="flex flex-wrap gap-2">
-        {rights.start ? (
+    <div className="max-w-xl space-y-2">
+      <div className="flex flex-wrap gap-2 sm:justify-end">
+        {showResume ? (
+          <Button size="sm" loading={resumeWork.isPending} onClick={() => resumeWork.mutate()}>
+            <Play className="size-4" aria-hidden="true" />
+            {t("resume")}
+          </Button>
+        ) : rights.start ? (
           <Button size="sm" loading={start.isPending} onClick={() => start.mutate()}>
             <Play className="size-4" aria-hidden="true" />
-            {t(resume ? "resume" : "start")}
+            {t(resumeLabel ? "resume" : "start")}
           </Button>
         ) : null}
         {rights.mark_ready ? (
@@ -85,7 +89,7 @@ export function DeliverableActions({ deliverable, onEdit }: { deliverable: Deliv
           </Button>
         ) : null}
       </div>
-      <MutationError error={start.error ?? markReady.error} />
+      <MutationError error={resumeWork.error ?? start.error ?? markReady.error} />
       {mode === "cancel" ? (
         <ConfirmDialog
           title={t("cancelTitle")}
@@ -129,7 +133,8 @@ export function EditDetails({ deliverable, onClose }: { deliverable: Deliverable
   const [weight, setWeight] = useState(deliverable.weight != null ? decimal(deliverable.weight) : "");
   const [reason, setReason] = useState("");
   const official = !deliverable.proposal_status || deliverable.proposal_status === "approved";
-  const needsReason = official && !PLANNING.has(deliverable.work_order.status ?? "draft");
+  // Once its Work Order is active, an official change needs a reason.
+  const needsReason = official && (deliverable.work_order.status ?? "draft") !== "draft";
   const valid = !!title.trim() && (!needsReason || !!reason.trim());
   const save = useWorkMutation(() => {
     const body: DeliverableChange = {
@@ -347,13 +352,13 @@ function ApproveDialog({ deliverable, onClose }: { deliverable: DeliverableDetai
         />
       </div>
       <fieldset className="space-y-1.5">
-        <legend className="text-xs font-semibold tracking-widest text-muted uppercase">{t("members")}</legend>
+        <legend className="text-xs font-semibold text-muted">{t("members")}</legend>
         <div className="max-h-40 space-y-1 overflow-y-auto rounded-md border border-line p-2">
           {people.map((person) => (
             <label key={person.id} className="flex items-center gap-2 text-sm text-ink">
               <input
                 type="checkbox"
-                className="size-4 accent-racing"
+                className="size-4 accent-navy"
                 checked={chosen.includes(person.id)}
                 onChange={(event) =>
                   setChosen((current) =>

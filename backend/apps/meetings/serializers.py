@@ -4,7 +4,8 @@ from rest_framework import serializers
 
 from apps.members.models import Member, OrgUnit
 from apps.members.serializers import MemberSummarySerializer, OrgUnitSummarySerializer
-from apps.projects.models import Project
+from apps.task_management.access import access_for as work_order_access_for
+from apps.task_management.models import ProposalStatus
 
 from . import workflow
 from .access import meeting_access_for
@@ -82,7 +83,7 @@ class MeetingSerializer(serializers.ModelSerializer):
         mine = self.mine(meeting)
         open_ = meeting.status == MeetingStatus.PLANNED
         return {
-            "edit": open_ and access.can_schedule(),
+            "edit": open_ and access.can_manage_meeting(meeting),
             "run": open_ and access.can_run(meeting),
             "check_in": bool(
                 open_ and mine is not None and mine.checked_in_at is None and meeting.attendance_confirmed_at is None
@@ -109,6 +110,15 @@ class AttendanceSerializer(serializers.ModelSerializer):
         ]
         read_only_fields = fields
 
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        request = self.context.get("request")
+        if request is not None and not meeting_access_for(request).sees_private_excuse(instance):
+            data["excuse_reason"] = ""
+            data["excuse_note"] = ""
+            data["excuse_decision_note"] = ""
+        return data
+
 
 class DecisionSerializer(serializers.ModelSerializer):
     created_by = MemberSummarySerializer(read_only=True, allow_null=True)
@@ -119,23 +129,34 @@ class DecisionSerializer(serializers.ModelSerializer):
         read_only_fields = ["id", "created_by", "created_at"]
 
 
-class ActionTaskSerializer(serializers.Serializer):
+class ActionWorkOrderSerializer(serializers.Serializer):
     id = serializers.IntegerField()
-    title = serializers.CharField()
+    title = serializers.CharField(help_text="Empty when the viewer may not open it.")
+    proposal_status = serializers.ChoiceField(choices=ProposalStatus.choices, allow_null=True)
+    can_open = serializers.BooleanField(help_text="A proposal opens only for its author and the Heads.")
 
 
 class ActionSerializer(serializers.ModelSerializer):
     responsible = MemberSummarySerializer(read_only=True, allow_null=True)
-    task = serializers.SerializerMethodField()
+    work_order = serializers.SerializerMethodField()
 
     class Meta:
         model = MeetingAction
-        fields = ["id", "description", "responsible", "due_date", "is_done", "done_at", "task", "created_at"]
+        fields = [
+            "id", "description", "responsible", "due_date", "is_done", "done_at", "work_order", "created_at",
+        ]
         read_only_fields = fields
 
-    @extend_schema_field(ActionTaskSerializer(allow_null=True))
-    def get_task(self, action):
-        return {"id": action.task.pk, "title": action.task.title} if action.task_id else None
+    @extend_schema_field(ActionWorkOrderSerializer(allow_null=True))
+    def get_work_order(self, action):
+        work_order = action.work_order
+        if work_order is None:
+            return None
+        can_open = work_order_access_for(self.context["request"]).sees_work_order(work_order)
+        return {
+            "id": work_order.pk, "title": work_order.title if can_open else "",
+            "proposal_status": work_order.proposal_status or None, "can_open": can_open,
+        }
 
 
 class MeetingDetailSerializer(MeetingSerializer):
@@ -154,12 +175,12 @@ class MeetingDetailSerializer(MeetingSerializer):
 
     @extend_schema_field(AttendanceSerializer(many=True))
     def get_attendances(self, meeting):
-        """Everyone's for those who run it (and the bureau), else the viewer's own."""
+        """Everyone's for those who run it (and authorized leaders), else the viewer's own."""
         rows = meeting.attendances.all()
         if not meeting_access_for(self.context["request"]).sees_everyone(meeting):
             viewer = self.context["request"].user
             rows = [row for row in rows if row.member_id == viewer.pk]
-        return AttendanceSerializer(rows, many=True).data
+        return AttendanceSerializer(rows, many=True, context=self.context).data
 
 
 class MeetingWriteSerializer(serializers.ModelSerializer):
@@ -273,10 +294,6 @@ class ActionWriteSerializer(serializers.ModelSerializer):
     class Meta:
         model = MeetingAction
         fields = ["description", "responsible_id", "due_date", "is_done"]
-
-
-class ActionToTaskSerializer(serializers.Serializer):
-    project_id = serializers.PrimaryKeyRelatedField(source="project", queryset=Project.objects.all())
 
 
 class PresenceMeetingSerializer(serializers.ModelSerializer):

@@ -1,0 +1,14 @@
+{% extends "emails/base.txt" %}
+{% block content %}{% autoescape off %}
+{{ greeting }}
+
+{% for line in lines %}{{ line }}
+{% endfor %}{% if reason %}
+{{ reason_label }} {{ reason }}
+{% endif %}{% if extra_note %}
+{{ extra_note }}
+{% endif %}{% if meta_rows %}
+{% for label, value in meta_rows %}- {{ label }} : {{ value }}
+{% endfor %}{% endif %}
+{{ open_erp_line }}
+{% endautoescape %}{% endblock %}

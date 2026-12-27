@@ -79,7 +79,9 @@ def committed_orders(imputation=None):
 
 def spent_by_budget(budget_ids):
     return dict(
-        Expense.objects.filter(budget_id__in=budget_ids).values_list("budget_id").annotate(total=Sum("amount"))
+        Expense.objects.filter(budget_id__in=budget_ids, is_voided=False)
+        .values_list("budget_id")
+        .annotate(total=Sum("amount"))
     )
 
 
@@ -105,7 +107,7 @@ def set_figures(budget, spent, committed):
 
 
 def spent_on(budget):
-    return budget.expenses.aggregate(total=Sum("amount"))["total"] or ZERO
+    return budget.expenses.filter(is_voided=False).aggregate(total=Sum("amount"))["total"] or ZERO
 
 
 def tell_if_exceeded(budget, spent_before, actor):

@@ -1,20 +1,21 @@
 "use client";
 
-import { MapPin, Plus, Search, ShieldCheck } from "lucide-react";
+import { MapPin, Plus, QrCode, Search, Wrench } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useDeferredValue, useState } from "react";
 import { Alert } from "@/components/ui/alert";
-import { Badge } from "@/components/ui/badge";
 import { Button, buttonClassName } from "@/components/ui/button";
-import { LinesPlaceholder } from "@/components/ui/card";
+import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
+import { PageShell } from "@/components/ui/page-shell";
 import { SelectField } from "@/components/ui/select-field";
 import { TextField } from "@/components/ui/text-field";
 import { Link } from "@/i18n/navigation";
 import { errorText } from "@/lib/error-text";
+import { cn } from "@/lib/utils";
 import { CATEGORIES, STATUSES, type Equipment, type EquipmentCategory, type EquipmentStatus } from "./api";
-import { useEquipmentList, useWorkshopRights } from "./queries";
-import { EquipmentStatusBadge, WorkshopTabs } from "./workshop-parts";
+import { useEquipmentPages, useWorkshopRights } from "./queries";
+import { CategoryIcon, EquipmentRules, EquipmentStatusBadge, WorkshopTabs } from "./workshop-parts";
 
 /** The workshop's machines and tools: search, category, status. */
 export function WorkshopPage() {
@@ -26,25 +27,32 @@ export function WorkshopPage() {
   const [category, setCategory] = useState<EquipmentCategory | "">("");
   const [status, setStatus] = useState<EquipmentStatus | "">("");
   const words = useDeferredValue(query.trim());
-  const items = useEquipmentList({
+  const items = useEquipmentPages({
     ...(words ? { q: words } : {}),
     ...(category ? { category } : {}),
     ...(status ? { status } : {}),
   });
+  const list = items.data?.pages.flatMap((page) => page.results);
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6">
+    <PageShell>
       <PageHeader eyebrow={tShell("groups.logistics")} title={t("title")} description={t("intro")}>
         {rights.data?.manage ? (
-          <Link href="/workshop/new" className={buttonClassName("primary", "sm")}>
-            <Plus className="size-4" aria-hidden="true" />
-            {t("newEquipment")}
-          </Link>
+          <div className="flex flex-wrap gap-2">
+            <Link href="/workshop/labels" className={buttonClassName("secondary", "md")}>
+              <QrCode className="size-4" aria-hidden="true" />
+              {t("labels.title")}
+            </Link>
+            <Link href="/workshop/new" className={buttonClassName("primary", "md")}>
+              <Plus className="size-4" aria-hidden="true" />
+              {t("newEquipment")}
+            </Link>
+          </div>
         ) : null}
       </PageHeader>
       <WorkshopTabs current="equipment" />
       <div className="flex flex-wrap items-end gap-3">
-        <div className="min-w-56 flex-1">
+        <div className="min-w-0 flex-1 max-sm:basis-full">
           <TextField
             label={t("search")}
             type="search"
@@ -53,7 +61,7 @@ export function WorkshopPage() {
             onChange={(event) => setQuery(event.target.value)}
           />
         </div>
-        <div className="w-52">
+        <div className="min-w-0 flex-1 sm:max-w-56">
           <SelectField
             label={t("categoryLabel")}
             value={category}
@@ -67,7 +75,7 @@ export function WorkshopPage() {
             ))}
           </SelectField>
         </div>
-        <div className="w-44">
+        <div className="min-w-0 flex-1 sm:max-w-48">
           <SelectField
             label={t("statusLabel")}
             value={status}
@@ -89,22 +97,44 @@ export function WorkshopPage() {
             {t("retry")}
           </Button>
         </div>
-      ) : !items.data ? (
-        <LinesPlaceholder lines={5} />
-      ) : items.data.length === 0 ? (
-        <p className="rounded-xl border border-dashed border-line px-6 py-14 text-center text-sm text-muted">
-          {t("empty")}
-        </p>
-      ) : (
-        <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {items.data.map((item) => (
-            <EquipmentCard key={item.id} item={item} />
+      ) : !list ? (
+        <div className={GRID} aria-hidden="true">
+          {Array.from({ length: 6 }, (_, index) => (
+            <div key={index} className="h-40 animate-pulse rounded-lg border border-line bg-surface" />
           ))}
-        </ul>
+        </div>
+      ) : list.length === 0 ? (
+        <EmptyState icon={<Wrench />} title={t("empty")} />
+      ) : (
+        <>
+          <ul className={GRID}>
+            {list.map((item) => (
+              <EquipmentCard key={item.id} item={item} />
+            ))}
+          </ul>
+          {items.hasNextPage ? (
+            <div className="text-center">
+              <Button variant="secondary" loading={items.isFetchingNextPage} onClick={() => items.fetchNextPage()}>
+                {t("showMore")}
+              </Button>
+            </div>
+          ) : null}
+        </>
       )}
-    </div>
+    </PageShell>
   );
 }
+
+const GRID = "grid gap-4 sm:grid-cols-2 xl:grid-cols-3";
+
+/** The line on top of a card repeats its state, always written beside the name too. */
+const STATUS_LINES: Record<EquipmentStatus, string> = {
+  available: "border-t-green",
+  borrowed: "border-t-progress",
+  maintenance: "border-t-amber",
+  out_of_service: "border-t-racing",
+  retired: "border-t-muted",
+};
 
 function EquipmentCard({ item }: { item: Equipment }) {
   const t = useTranslations("Workshop");
@@ -112,30 +142,36 @@ function EquipmentCard({ item }: { item: Equipment }) {
     <li>
       <Link
         href={`/workshop/${item.id}`}
-        className="block h-full space-y-2 rounded-xl border border-line bg-surface p-4 shadow-xs transition-colors hover:border-navy/30"
+        className={cn(
+          "group flex h-full flex-col gap-3 rounded-lg border border-t-[3px] border-line bg-surface p-4 shadow-card transition-shadow hover:shadow-card-hover sm:p-5",
+          STATUS_LINES[item.status],
+        )}
       >
-        <span className="flex items-start justify-between gap-2">
-          <span dir="auto" className="min-w-0 font-medium text-ink">
-            {item.name}
+        <span className="flex items-start gap-3">
+          <CategoryIcon category={item.category} />
+          <span className="flex min-w-0 flex-1 flex-wrap items-start justify-between gap-x-3 gap-y-1.5">
+            <span className="min-w-0 flex-1 basis-36">
+              <bdi className="heading block text-lg leading-tight font-bold tracking-wide break-words text-navy group-hover:text-racing rtl:text-right">
+                {item.name}
+              </bdi>
+              <span className="mt-0.5 flex flex-wrap gap-x-1.5 text-xs text-muted">
+                <span>{t(`category.${item.category}`)}</span>
+                <bdi dir="ltr">{item.code}</bdi>
+              </span>
+            </span>
+            <EquipmentStatusBadge status={item.status} />
           </span>
-          <EquipmentStatusBadge status={item.status} />
-        </span>
-        <span className="flex flex-wrap items-center gap-1.5">
-          <Badge tone="neutral">{t(`category.${item.category}`)}</Badge>
-          {item.requires_certification ? (
-            <Badge tone={item.certified ? "success" : "warning"}>
-              <ShieldCheck className="size-3.5" aria-hidden="true" />
-              {item.certified ? t("certified") : t("certificationRequired")}
-            </Badge>
-          ) : null}
-          {!item.loanable ? <Badge tone="neutral">{t("staysInWorkshop")}</Badge> : null}
         </span>
         {item.location ? (
-          <span className="flex items-center gap-1.5 text-xs text-muted">
-            <MapPin className="size-3.5" aria-hidden="true" />
-            <bdi>{item.location}</bdi>
+          <span className="flex items-start gap-1.5 text-sm text-muted">
+            <MapPin className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+            <bdi className="min-w-0 break-words rtl:text-right">{item.location}</bdi>
           </span>
         ) : null}
+        {/* At the foot of every card, at the same place. */}
+        <span className="mt-auto flex flex-wrap gap-1.5 empty:hidden">
+          <EquipmentRules item={item} />
+        </span>
       </Link>
     </li>
   );

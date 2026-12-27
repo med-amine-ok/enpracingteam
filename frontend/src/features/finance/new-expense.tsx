@@ -3,22 +3,25 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 import { useSearchParams } from "next/navigation";
-import { useId, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { Alert } from "@/components/ui/alert";
 import { BackLink } from "@/components/ui/back-link";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
+import { Card, LinesPlaceholder } from "@/components/ui/card";
+import { PageHeader } from "@/components/ui/page-header";
+import { PageShell } from "@/components/ui/page-shell";
 import { SelectField } from "@/components/ui/select-field";
+import { TextArea } from "@/components/ui/text-area";
 import { TextField } from "@/components/ui/text-field";
 import { useRouter } from "@/i18n/navigation";
 import { clubToday } from "@/lib/dates";
 import { errorText } from "@/lib/error-text";
 import { createExpense, MANUAL_CATEGORIES, type ExpenseCategory } from "./api";
-import { textareaClass, YearSelect } from "./finance-parts";
+import { YearSelect } from "./finance-parts";
 import { refreshFinance, useBudget, useBudgets, useFinanceSummary } from "./queries";
 
 /**
- * An expense that is not a purchase (registration, transport...), entered by the treasurer or an
+ * An expense that is not a purchase (registration, transport...), entered by an
  * admin: the budget it is taken from, how much, when, and why. ?budget=<id> chooses the budget.
  */
 export function NewExpense() {
@@ -39,7 +42,6 @@ export function NewExpense() {
   const [amount, setAmount] = useState("");
   const [day, setDay] = useState(() => clubToday(new Date()));
   const [description, setDescription] = useState("");
-  const descriptionId = useId();
   const valid = budget !== "" && amount !== "" && Number(amount) >= 0 && day !== "" && description.trim() !== "";
 
   const create = useMutation({
@@ -59,10 +61,15 @@ export function NewExpense() {
   }
 
   return (
-    <div className="mx-auto max-w-3xl space-y-6">
+    <PageShell className="max-w-4xl">
       <BackLink href="/finance/expenses">{t("expensesPageTitle")}</BackLink>
-      <Card title={t("newExpenseTitle")} description={t("newExpenseIntro")}>
-        {summary.data && !summary.data.can_manage ? (
+      <PageHeader eyebrow={t("title")} title={t("newExpenseTitle")} description={t("newExpenseIntro")} />
+      <Card>
+        {summary.isPending ? (
+          <LinesPlaceholder lines={4} />
+        ) : summary.isError ? (
+          <Alert tone="error">{errorText(summary.error, tErrors)}</Alert>
+        ) : !summary.data?.can_manage ? (
           <Alert tone="info">{t("onlyManagers")}</Alert>
         ) : (
           <form onSubmit={submit} className="space-y-5" noValidate>
@@ -121,23 +128,14 @@ export function NewExpense() {
                 onChange={(event) => setDay(event.target.value)}
               />
             </div>
-            <div className="space-y-1.5">
-              <label
-                htmlFor={descriptionId}
-                className="block text-xs font-semibold tracking-widest text-muted uppercase"
-              >
-                {t("form.reason")}
-              </label>
-              <textarea
-                id={descriptionId}
-                rows={3}
-                dir="auto"
-                value={description}
-                onChange={(event) => setDescription(event.target.value)}
-                placeholder={t("form.reasonPlaceholder")}
-                className={textareaClass}
-              />
-            </div>
+            <TextArea
+              label={t("form.reason")}
+              rows={3}
+              dir="auto"
+              value={description}
+              onChange={(event) => setDescription(event.target.value)}
+              placeholder={t("form.reasonPlaceholder")}
+            />
             {create.isError ? <Alert tone="error">{errorText(create.error, tErrors)}</Alert> : null}
             <Button type="submit" loading={create.isPending} disabled={!valid}>
               {t("form.createExpense")}
@@ -145,6 +143,6 @@ export function NewExpense() {
           </form>
         )}
       </Card>
-    </div>
+    </PageShell>
   );
 }

@@ -9,7 +9,6 @@ from django.utils.translation import gettext_lazy as _, pgettext_lazy
 
 class WorkOrderStatus(models.TextChoices):
     DRAFT = "draft", _("Draft")
-    PLANNING = "planning", _("Planning")
     ACTIVE = "active", _("Active")
     IN_PROGRESS = "in_progress", _("In progress")
     COMPLETED = "completed", _("Completed")
@@ -17,8 +16,10 @@ class WorkOrderStatus(models.TextChoices):
 
 
 # Before activation the budget and the weights may change freely (specification §7.2).
-UNLOCKED_WO_STATUSES = (WorkOrderStatus.DRAFT, WorkOrderStatus.PLANNING)
+UNLOCKED_WO_STATUSES = (WorkOrderStatus.DRAFT,)
 RUNNING_WO_STATUSES = (WorkOrderStatus.ACTIVE, WorkOrderStatus.IN_PROGRESS)
+# A step between draft and active until migration 0009: only the history still names it.
+WO_HISTORY_CHOICES = [*WorkOrderStatus.choices, ("planning", _("Planning"))]
 
 
 class ProposalStatus(models.TextChoices):
@@ -26,10 +27,16 @@ class ProposalStatus(models.TextChoices):
     PENDING_REVIEW = "pending_review", _("Pending review")
     APPROVED = "approved", _("Approved")
     REJECTED = "rejected", _("Rejected")
+    CANCELLED = "cancelled", _("Cancelled")
 
 
 # A record proposed and not approved is not official work (specification §3.1, §4.2).
-NOT_OFFICIAL = (ProposalStatus.DRAFT, ProposalStatus.PENDING_REVIEW, ProposalStatus.REJECTED)
+NOT_OFFICIAL = (
+    ProposalStatus.DRAFT,
+    ProposalStatus.PENDING_REVIEW,
+    ProposalStatus.REJECTED,
+    ProposalStatus.CANCELLED,
+)
 
 
 class Priority(models.TextChoices):
@@ -78,6 +85,12 @@ class LinkStatus(models.TextChoices):
     CANCELLED = "cancelled", _("Cancelled")
 
 
+class DepProposalAction(models.TextChoices):
+    ADD = "add", _("Add")
+    REMOVE = "remove", _("Remove")
+    CHANGE = "change", _("Change")
+
+
 class BlockerOrigin(models.TextChoices):
     TECHNICAL = "technical", _("Technical")
     RESOURCE = "resource", _("Resource")
@@ -88,7 +101,6 @@ class BlockerOrigin(models.TextChoices):
 
 
 class BlockerSeverity(models.TextChoices):
-    # The same labels as the tasks' blocker severities (apps/tasks/models.py), already translated: one enum.
     LOW = "low", pgettext_lazy("blocker severity", "Low")
     MEDIUM = "medium", pgettext_lazy("blocker severity", "Medium")
     HIGH = "high", pgettext_lazy("blocker severity", "High")

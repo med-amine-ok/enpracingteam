@@ -3,11 +3,14 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { CalendarDays, GraduationCap, Plus } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
-import { useId, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, LinesPlaceholder } from "@/components/ui/card";
+import { EmptyState } from "@/components/ui/empty-state";
+import { PageShell } from "@/components/ui/page-shell";
 import { SelectField } from "@/components/ui/select-field";
+import { TextArea } from "@/components/ui/text-area";
 import { TextField } from "@/components/ui/text-field";
 import { useMe } from "@/features/auth/use-me";
 import { useMeetings } from "@/features/meetings/queries";
@@ -15,14 +18,7 @@ import { Link } from "@/i18n/navigation";
 import { clubToday } from "@/lib/dates";
 import { errorText } from "@/lib/error-text";
 import { createTraining, dropTraining, followTraining, planTraining, withdrawTraining, type Training } from "./api";
-import {
-  EngagementHeader,
-  TrainingStatusBadge,
-  panelClass,
-  personName,
-  textareaClass,
-  useDay,
-} from "./engagement-parts";
+import { EngagementHeader, TrainingStatusBadge, panelClass, personName, useDay } from "./engagement-parts";
 import { refreshEngagement, useFollowedMembers, useLeads, useTrainings } from "./queries";
 
 /** The trainings a member wishes, their heads plan (maybe through a "Training" session), then mark followed. */
@@ -37,16 +33,16 @@ export function TrainingsPage() {
   const team = trainings.data?.filter((training) => training.member.id !== me.data?.id) ?? [];
 
   return (
-    <div className="mx-auto max-w-5xl space-y-6">
+    <PageShell>
       <EngagementHeader current="trainings">
         {adding === null ? (
           <div className="flex flex-wrap gap-2">
             {leads ? (
-              <Button size="sm" variant="secondary" onClick={() => setAdding("followed")}>
+              <Button variant="secondary" onClick={() => setAdding("followed")}>
                 {t("recordFollowed")}
               </Button>
             ) : null}
-            <Button size="sm" onClick={() => setAdding("wish")}>
+            <Button onClick={() => setAdding("wish")}>
               <Plus className="size-4" aria-hidden="true" />
               {t("wishTraining")}
             </Button>
@@ -55,13 +51,15 @@ export function TrainingsPage() {
       </EngagementHeader>
       {adding ? <TrainingForm followed={adding === "followed"} onDone={() => setAdding(null)} /> : null}
       {trainings.isError ? <Alert tone="error">{errorText(trainings.error, tErrors)}</Alert> : null}
-      <Card title={t("myTrainingsTitle")} description={t("myTrainingsIntro")}>
+      <Card flush title={t("myTrainingsTitle")} description={t("myTrainingsIntro")}>
         {!trainings.data ? (
-          <LinesPlaceholder lines={2} />
+          <div className="p-4 sm:p-5">
+            <LinesPlaceholder lines={2} />
+          </div>
         ) : mine.length === 0 ? (
-          <p className="text-sm text-muted">{t("noTrainings")}</p>
+          <EmptyState className="border-0" icon={<GraduationCap />} title={t("noTrainings")} />
         ) : (
-          <ul className="space-y-3">
+          <ul className="divide-y divide-line">
             {mine.map((training) => (
               <TrainingRow key={training.id} training={training} />
             ))}
@@ -69,13 +67,15 @@ export function TrainingsPage() {
         )}
       </Card>
       {leads ? (
-        <Card title={t("teamTrainingsTitle")}>
+        <Card flush title={t("teamTrainingsTitle")}>
           {!trainings.data ? (
-            <LinesPlaceholder lines={2} />
+            <div className="p-4 sm:p-5">
+              <LinesPlaceholder lines={2} />
+            </div>
           ) : team.length === 0 ? (
-            <p className="text-sm text-muted">{t("noTeamTrainings")}</p>
+            <EmptyState className="border-0" icon={<GraduationCap />} title={t("noTeamTrainings")} />
           ) : (
-            <ul className="space-y-3">
+            <ul className="divide-y divide-line">
               {team.map((training) => (
                 <TrainingRow key={training.id} training={training} showMember />
               ))}
@@ -83,7 +83,7 @@ export function TrainingsPage() {
           )}
         </Card>
       ) : null}
-    </div>
+    </PageShell>
   );
 }
 
@@ -93,7 +93,6 @@ function TrainingRow({ training, showMember = false }: { training: Training; sho
   const queryClient = useQueryClient();
   const day = useDay();
   const when = useWhen();
-  const noteId = useId();
   const [step, setStep] = useState<"plan" | "follow" | "drop" | null>(null);
   const [session, setSession] = useState("");
   const [followedOn, setFollowedOn] = useState(clubToday(new Date()));
@@ -118,28 +117,35 @@ function TrainingRow({ training, showMember = false }: { training: Training; sho
   });
 
   return (
-    <li className="space-y-2 rounded-lg border border-line p-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <GraduationCap className="size-4 text-navy" aria-hidden="true" />
-        <span dir="auto" className="font-medium text-ink">
-          {training.topic}
-        </span>
+    <li className="space-y-2 px-4 py-4 sm:px-5">
+      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1.5">
+        <div className="min-w-0 flex-1 basis-56 space-y-0.5">
+          <p dir="auto" className="font-semibold break-words text-navy rtl:text-right">
+            {training.topic}
+          </p>
+          {showMember ? (
+            <Link
+              href={`/members/${training.member.id}`}
+              className="text-sm text-muted underline-offset-2 hover:text-racing hover:underline"
+            >
+              <bdi>{personName(training.member)}</bdi>
+            </Link>
+          ) : null}
+        </div>
         <TrainingStatusBadge status={training.status} />
-        {showMember ? (
-          <Link href={`/members/${training.member.id}`} className="text-sm text-muted hover:text-ink hover:underline">
-            {personName(training.member)}
-          </Link>
-        ) : null}
       </div>
       {training.reason ? (
-        <p dir="auto" className="text-sm whitespace-pre-line text-ink">
+        <p dir="auto" className="text-sm break-words whitespace-pre-line text-ink rtl:text-right">
           {training.reason}
         </p>
       ) : null}
       {training.session ? (
         <p className="inline-flex flex-wrap items-center gap-1.5 text-sm text-ink">
           <CalendarDays className="size-4 text-muted" aria-hidden="true" />
-          <Link href={`/meetings/${training.session.id}`} className="text-navy hover:underline">
+          <Link
+            href={`/meetings/${training.session.id}`}
+            className="font-medium text-navy underline-offset-2 hover:text-racing hover:underline"
+          >
             {t("sessionOn", { title: training.session.title, when: when(training.session.starts_at) })}
           </Link>
         </p>
@@ -148,7 +154,7 @@ function TrainingRow({ training, showMember = false }: { training: Training; sho
         <p className="text-xs text-muted">{t("followedOn", { date: day(training.followed_on) })}</p>
       ) : null}
       {training.note ? (
-        <p dir="auto" className="text-sm text-muted">
+        <p dir="auto" className="text-sm break-words text-muted rtl:text-right">
           {t("headNote", { note: training.note })}
         </p>
       ) : null}
@@ -195,18 +201,7 @@ function TrainingRow({ training, showMember = false }: { training: Training; sho
               onChange={(event) => setFollowedOn(event.target.value)}
             />
           ) : null}
-          <div className="space-y-1.5">
-            <label htmlFor={noteId} className="block text-xs font-semibold tracking-widest text-muted uppercase">
-              {t("noteLabel")}
-            </label>
-            <textarea
-              id={noteId}
-              rows={2}
-              value={note}
-              onChange={(event) => setNote(event.target.value)}
-              className={textareaClass}
-            />
-          </div>
+          <TextArea label={t("noteLabel")} rows={2} value={note} onChange={(event) => setNote(event.target.value)} />
           <div className="flex flex-wrap gap-2">
             <Button type="submit" size="sm" disabled={step === "follow" && !followedOn} loading={change.isPending}>
               {t(step === "plan" ? "confirmPlan" : step === "follow" ? "confirmFollowed" : "confirmDrop")}
@@ -259,7 +254,6 @@ export function TrainingForm({ followed, onDone }: { followed: boolean; onDone: 
   const tErrors = useTranslations("Errors");
   const queryClient = useQueryClient();
   const members = useFollowedMembers(followed);
-  const reasonId = useId();
   const today = clubToday(new Date());
   const [member, setMember] = useState("");
   const [topic, setTopic] = useState("");
@@ -320,18 +314,12 @@ export function TrainingForm({ followed, onDone }: { followed: boolean; onDone: 
             onChange={(event) => setFollowedOn(event.target.value)}
           />
         ) : null}
-        <div className="space-y-1.5">
-          <label htmlFor={reasonId} className="block text-xs font-semibold tracking-widest text-muted uppercase">
-            {t("reasonLabel")}
-          </label>
-          <textarea
-            id={reasonId}
-            rows={2}
-            value={reason}
-            onChange={(event) => setReason(event.target.value)}
-            className={textareaClass}
-          />
-        </div>
+        <TextArea
+          label={t("reasonLabel")}
+          rows={2}
+          value={reason}
+          onChange={(event) => setReason(event.target.value)}
+        />
         <div className="flex flex-wrap gap-2">
           <Button type="submit" size="sm" disabled={!ready} loading={save.isPending}>
             {t(followed ? "saveFollowed" : "sendWish")}

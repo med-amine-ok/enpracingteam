@@ -4,10 +4,10 @@ scoring_views.py. Every change goes through a service (services/), which checks 
 from collections import Counter
 from datetime import timedelta
 
-from django.db.models import Prefetch, Q
+from django.db import transaction
+from django.db.models import Case, Prefetch, Q, Value, When
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
-from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import mixins, status, viewsets
 from rest_framework.decorators import action
@@ -22,11 +22,11 @@ from apps.projects.models import Project
 from . import serializers as s
 from .access import access_for
 from .models import (
-    ActivityLog, Assignment, Blocker, BlockerStatus, Deliverable, DeliverableStatus, DependencyLink,
-    DependencyProposal, DependencyState, LinkStatus, Milestone, NOT_OFFICIAL, ProjectDepartment, ProposalStatus,
-    ReliefInterval, Season, Submission, WorkOrder, WorkOrderStatus,
+    ActivityLog, Assignment, Blocker, BlockerInvolvement, BlockerStatus, Deliverable, DeliverableStatus,
+    DepProposalAction, DependencyLink, DependencyProposal, DependencyState, LinkStatus, Milestone, NOT_OFFICIAL,
+    ProjectDepartment, ProposalStatus, ReliefInterval, Season, Submission, WorkOrder, WorkOrderStatus,
 )
-from .services import blockers, deliverables, dependencies, progress, submissions, work_orders
+from .services import blockers, deliverables, dependencies, progress, small_jobs, submissions, work_orders
 
 
 def number(params, name):
@@ -67,16 +67,47 @@ def params(*names, ints=()):
     return [OpenApiParameter(name, int if name in ints else str) for name in (*names, *ints)]
 
 
-WORK_ORDER_FILTERS = params("status", "proposals", "mine", "search", ints=("season", "department", "project"))
+WORK_ORDER_FILTERS = params("status", "proposals", "mine", "search", ints=("season", "department", "project", "subsystem"))
 DELIVERABLE_FILTERS = params(
     "status", "dep_state", "execution_state", "assignee", "deadline_before", "deadline_after", "proposals", "search",
-    ints=("work_order", "department", "season", "project"),
+    ints=("work_order", "department", "season", "project", "subsystem"),
 )
 DEPENDENCY_FILTERS = params("state", "all", ints=("deliverable", "work_order", "department"))
 BLOCKER_FILTERS = params("status", "mine", ints=("deliverable", "work_order", "department"))
+ACTIVITY_FILTERS = params("entity_type", "action", ints=("deliverable", "work_order"))
 
 ASSIGNMENTS = Prefetch("assignments", queryset=Assignment.objects.select_related("member"))
-DELIVERABLE_LIST = ("work_order__department", "work_order__project", "proposed_by")
+INVOLVEMENTS = Prefetch("involvements", queryset=BlockerInvolvement.objects.select_related("member"))
+DELIVERABLE_LIST = ("work_order__department", "work_order__project", "subsystem", "lifecycle_step", "proposed_by")
+
+
+def _wo_list_serializer(access):
+    return s.WorkOrderSerializer if (access.is_head or access.is_scoring_admin) else s.WorkOrderMemberSerializer
+
+
+def _wo_detail_serializer(access, work_order):
+    return (
+        s.WorkOrderDetailSerializer
+        if access.sees_budget(work_order.department_id)
+        else s.WorkOrderMemberDetailSerializer
+    )
+
+
+def _del_list_serializer(access):
+    return s.DeliverableSerializer if (access.is_head or access.is_scoring_admin) else s.DeliverableMemberSerializer
+
+
+def _del_detail_serializer(access, deliverable):
+    return (
+        s.DeliverableDetailSerializer
+        if access.sees_budget(deliverable.work_order.department_id)
+        else s.DeliverableMemberDetailSerializer
+    )
+
+
+def _season_serializer(access):
+    # Option B Strict Confidentiality: only users with scoring/ranking access see `scoring_cutoff_at`.
+    return s.SeasonSerializer if access.can_access_scoring_workspace else s.SeasonMemberSerializer
 
 
 class Base(viewsets.GenericViewSet):
@@ -87,9 +118,13 @@ class Base(viewsets.GenericViewSet):
         return access_for(self.request)
 
     def done(self, instance, serializer_class=None, code=status.HTTP_200_OK):
-        serializer_class = serializer_class or self.detail_serializer
         instance = self.get_queryset().get(pk=instance.pk)
+        if serializer_class is None:
+            serializer_class = self.detail_serializer_for(instance)
         return Response(serializer_class(instance, context=self.get_serializer_context()).data, status=code)
+
+    def detail_serializer_for(self, instance):
+        return self.detail_serializer
 
 
 # --- Me, seasons, projects ---
@@ -98,13 +133,14 @@ class Base(viewsets.GenericViewSet):
 class MeView(APIView):
     permission_classes = [IsAuthenticated]
 
-    @extend_schema(responses=OpenApiTypes.OBJECT, summary="What the viewer may do in the work module, and the current season")
+    @extend_schema(responses=s.WorkMeSerializer, summary="What the viewer may do in the work module, and the current season")
     def get(self, request):
         access = access_for(request)
         season = Season.objects.filter(is_active=True).first()
+        season_cls = _season_serializer(access)
         return Response({
             **access.capabilities(),
-            "current_season": s.SeasonSerializer(season, context={"request": request}).data if season else None,
+            "current_season": season_cls(season, context={"request": request}).data if season else None,
         })
 
 
@@ -114,32 +150,48 @@ class SeasonViewSet(Base, mixins.ListModelMixin, mixins.RetrieveModelMixin, mixi
     queryset = Season.objects.all()
     pagination_class = None
 
+    def get_serializer_class(self):
+        if getattr(self, "swagger_fake_view", False) or self.action in ("create", "update", "partial_update"):
+            return s.SeasonSerializer
+        return _season_serializer(self.access)
+
     def check_admin(self):
         if not self.access.is_admin:
             raise PermissionDenied("Only the club admins manage the seasons.")
 
+    def _check_scoring_cutoff_write(self, serializer):
+        # SEC-M07 / Option B: only Ranking Config Admins (or Superuser) may set or alter `scoring_cutoff_at`.
+        if "scoring_cutoff_at" in serializer.validated_data:
+            new_val = serializer.validated_data["scoring_cutoff_at"]
+            old_val = getattr(serializer.instance, "scoring_cutoff_at", None) if serializer.instance is not None else None
+            if new_val != old_val and not self.access.is_scoring_config_admin:
+                raise PermissionDenied("Only a Ranking Configuration Administrator may modify scoring_cutoff_at.")
+
     def perform_create(self, serializer):
         self.check_admin()
+        self._check_scoring_cutoff_write(serializer)
         serializer.save()
 
     def perform_update(self, serializer):
         self.check_admin()
+        self._check_scoring_cutoff_write(serializer)
         serializer.save()
 
-    @extend_schema(responses=OpenApiTypes.OBJECT, summary="A season's progress: the plain average of its projects, each with its departments")
+    @extend_schema(responses=s.SeasonOverviewSerializer, summary="A season's progress: the plain average of its executable projects, each with its departments")
     @action(detail=True)
     def overview(self, request, pk=None):
         season = self.get_object()
-        total, by_project = progress.season_progress(season)
+        total, _ = progress.season_progress(season)
         projects = []
-        for project in season.projects.order_by("name"):
+        for project in progress.executable_season_projects(season).order_by("name"):
             value, by_department = progress.project_progress(project)
             projects.append({
                 "id": project.pk, "name": project.name, "status": project.status, "progress": as_float(value),
                 "departments": department_rows(by_department),
             })
+        season_cls = _season_serializer(self.access)
         return Response({
-            "season": s.SeasonSerializer(season, context={"request": request}).data,
+            "season": season_cls(season, context={"request": request}).data,
             "progress": as_float(total), "projects": projects,
         })
 
@@ -157,9 +209,15 @@ def department_rows(by_department):
 class ProjectProgressViewSet(Base):
     """The projects seen through the work hierarchy (Season → Project → Department)."""
 
-    queryset = Project.objects.select_related("season").order_by("name")
+    pagination_class = None
+    queryset = Project.objects.select_related("season", "parent_project").order_by("name")
 
-    @extend_schema(responses=OpenApiTypes.OBJECT, operation_id="work_projects_list", summary="The projects, their season, participating departments and progress")
+    @extend_schema(
+        parameters=params(ints=("season",)),
+        responses=s.WorkProjectProgressSerializer(many=True),
+        operation_id="work_projects_list",
+        summary="The projects, their season, participating departments and progress",
+    )
     def list(self, request):
         season = number(request.query_params, "season")
         rows = []
@@ -174,33 +232,59 @@ class ProjectProgressViewSet(Base):
             })
         return Response(rows)
 
-    @extend_schema(responses=OpenApiTypes.OBJECT, operation_id="work_projects_retrieve", summary="A project's departments, their Work Orders and progress")
+    @extend_schema(
+        responses=s.ProjectOverviewSerializer,
+        operation_id="work_projects_retrieve",
+        summary="A project's departments, their Work Orders and progress",
+    )
     def retrieve(self, request, pk=None):
         project = get_object_or_404(self.get_queryset(), pk=pk)
         value, by_department = progress.project_progress(project)
+        wo_filter = (
+            Q(project=project) | Q(project__parent_project=project)
+            if project.is_program
+            else Q(project=project)
+        )
         work_orders_ = self.access.visible_work_orders(
-            WorkOrder.objects.filter(project=project).select_related("department", "project", "coordinator", "proposed_by")
-            .prefetch_related("deliverables")
+            WorkOrder.objects.filter(wo_filter).select_related(
+                "department", "project", "subsystem", "coordinator", "proposed_by", "small_job"
+            ).prefetch_related("deliverables")
+        )
+        wo_cls = _wo_list_serializer(self.access)
+        is_pm = project.project_manager_id == request.user.pk or (
+            project.parent_project_id is not None
+            and project.parent_project.project_manager_id == request.user.pk
         )
         return Response({
             "id": project.pk, "name": project.name, "status": project.status, "season": project.season_id,
             "progress": as_float(value), "departments": department_rows(by_department),
-            "work_orders": s.WorkOrderSerializer(work_orders_, many=True, context=self.get_serializer_context()).data,
-            "can_manage": self.access.is_admin or project.project_manager_id == request.user.pk,
+            "work_orders": wo_cls(work_orders_, many=True, context=self.get_serializer_context()).data,
+            "can_manage": self.access.is_admin or is_pm,
         })
 
-    @extend_schema(request=OpenApiTypes.OBJECT, responses=OpenApiTypes.OBJECT, summary="Set the project's season and participating departments (club admins, its manager)")
+    @extend_schema(
+        request=s.ProjectSetupSerializer,
+        responses=s.ProjectOverviewSerializer,
+        summary="Set the project's season and participating departments (club admins, its manager)",
+    )
     @action(detail=True, methods=["post"])
     def setup(self, request, pk=None):
         project = get_object_or_404(self.get_queryset(), pk=pk)
-        if not (self.access.is_admin or project.project_manager_id == request.user.pk):
+        is_pm = project.project_manager_id == request.user.pk or (
+            project.parent_project_id is not None
+            and project.parent_project.project_manager_id == request.user.pk
+        )
+        if not (self.access.is_admin or is_pm):
             raise PermissionDenied("Only the club admins and the project manager set this.")
-        if "season" in request.data:
-            season = request.data["season"]
+        serializer = s.ProjectSetupSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        validated = serializer.validated_data
+        if "season" in validated:
+            season = validated["season"]
             project.season = get_object_or_404(Season, pk=season) if season else None
             project.save(update_fields=["season", "updated_at"])
-        if "departments" in request.data:
-            wanted = {int(pk) for pk in request.data["departments"]}
+        if "departments" in validated:
+            wanted = {int(uid) for uid in validated["departments"]}
             ProjectDepartment.objects.filter(project=project).exclude(org_unit_id__in=wanted).delete()
             for unit in wanted:
                 ProjectDepartment.objects.get_or_create(project=project, org_unit_id=unit)
@@ -214,46 +298,64 @@ class WorkOrderViewSet(Base, mixins.ListModelMixin, mixins.RetrieveModelMixin):
     serializer_class = s.WorkOrderSerializer
     detail_serializer = s.WorkOrderDetailSerializer
 
+    def detail_serializer_for(self, instance):
+        return _wo_detail_serializer(self.access, instance)
+
     def get_queryset(self):
-        if getattr(self, "swagger_fake_view", False):  # the API schema's generation
+        if getattr(self, "swagger_fake_view", False):
             return WorkOrder.objects.none()
-        queryset = WorkOrder.objects.select_related(
-            "department", "project", "coordinator", "proposed_by", "proposal_decided_by", "created_by", "season",
-            "budget_rubric",
-        ).prefetch_related(Prefetch("deliverables", queryset=Deliverable.objects.prefetch_related(ASSIGNMENTS)))
+        if self.action == "list":
+            queryset = WorkOrder.objects.select_related(
+                "department", "project", "subsystem", "coordinator", "proposed_by", "season", "small_job",
+            ).prefetch_related("deliverables")
+        else:
+            queryset = WorkOrder.objects.select_related(
+                "department", "project", "subsystem", "coordinator", "proposed_by", "proposal_decided_by",
+                "created_by", "season", "budget_rubric", "small_job__person",
+            ).prefetch_related(Prefetch("deliverables", queryset=Deliverable.objects.prefetch_related(ASSIGNMENTS)))
         return self.access.visible_work_orders(queryset)
 
     def get_serializer_class(self):
         return self.detail_serializer if self.action == "retrieve" else s.WorkOrderSerializer
 
+    def retrieve(self, request, *args, **kwargs):
+        instance = self.get_object()
+        cls = self.detail_serializer_for(instance)
+        return Response(cls(instance, context=self.get_serializer_context()).data)
+
     @extend_schema(parameters=WORK_ORDER_FILTERS, summary="Work Orders (official ones for everybody; proposals for their author and Heads)")
     def list(self, request, *args, **kwargs):
-        params = request.query_params
+        params_ = request.query_params
         queryset = self.get_queryset()
-        for name in ("season", "department", "project"):
-            value = number(params, name)
+        for name in ("season", "department", "project", "subsystem"):
+            value = number(params_, name)
             if value:
                 queryset = queryset.filter(**{f"{name}_id": value})
-        if params.get("status"):
-            queryset = queryset.filter(status__in=params["status"].split(","))
-        proposals = params.get("proposals")
+        if params_.get("status"):
+            queryset = queryset.filter(status__in=params_["status"].split(","))
+        proposals = params_.get("proposals")
         if proposals == "only":
             queryset = queryset.filter(proposal_status__in=NOT_OFFICIAL)
         elif proposals != "include":
             queryset = queryset.exclude(proposal_status__in=NOT_OFFICIAL)
-        if params.get("mine"):
+        if params_.get("mine"):
             queryset = queryset.filter(
                 Q(deliverables__assignments__member=request.user, deliverables__assignments__is_active=True)
                 | Q(coordinator=request.user) | Q(proposed_by=request.user)
             ).distinct()
-        if params.get("search"):
-            words = params["search"].strip()
+        if params_.get("search"):
+            words = params_["search"].strip()
             queryset = queryset.filter(Q(title__icontains=words) | Q(code__icontains=words))
         page = self.paginate_queryset(queryset)
-        return self.get_paginated_response(s.WorkOrderSerializer(page, many=True, context=self.get_serializer_context()).data)
+        cls = _wo_list_serializer(self.access)
+        return self.get_paginated_response(cls(page, many=True, context=self.get_serializer_context()).data)
 
-    @extend_schema(request=s.WorkOrderWriteSerializer, responses=s.WorkOrderDetailSerializer,
-                   summary="A Head creates an official Work Order; anybody else's is a proposal (submit=false: a draft)")
+    @extend_schema(
+        parameters=[OpenApiParameter("proposal", str, description="Set to '1' to force creating a proposal.")],
+        request=s.WorkOrderWriteSerializer,
+        responses=s.WorkOrderDetailSerializer,
+        summary="A Head creates an official Work Order; anybody else's is a proposal (submit=false: a draft)",
+    )
     def create(self, request):
         serializer = s.WorkOrderWriteSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -267,6 +369,18 @@ class WorkOrderViewSet(Base, mixins.ListModelMixin, mixins.RetrieveModelMixin):
             work_order = work_orders.create(request.user, data)
         return self.done(work_order, code=status.HTTP_201_CREATED)
 
+    @extend_schema(
+        request=s.SmallJobWriteSerializer,
+        responses={201: s.WorkOrderDetailSerializer},
+        summary="A small job (a Work Order with one Deliverable): a Head's starts at once, anybody else's is a proposal",
+    )
+    @action(detail=False, methods=["post"], url_path="small-job")
+    def small_job(self, request):
+        serializer = s.SmallJobWriteSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        work_order = small_jobs.submit(self.access, dict(serializer.validated_data))
+        return self.done(work_order, code=status.HTTP_201_CREATED)
+
     @extend_schema(request=s.WorkOrderUpdateSerializer, responses=s.WorkOrderDetailSerializer,
                    summary="Edit (Heads; the author while the proposal is pending)")
     def partial_update(self, request, pk=None):
@@ -278,25 +392,41 @@ class WorkOrderViewSet(Base, mixins.ListModelMixin, mixins.RetrieveModelMixin):
         serializer.is_valid(raise_exception=True)
         data = dict(serializer.validated_data)
         reason = data.pop("reason", "")
+        terms = data.pop("small_job", None)
         if "budget_tier" in data and not self.access.heads(work_order.department_id):
             raise PermissionDenied("Only the Head sets the budget.")
-        work_order = work_orders.update(request.user, work_order, data, reason=reason)
+        if terms is not None or small_jobs.pending(work_order) is not None:
+            work_order = small_jobs.update(request.user, work_order, data, terms or {}, reason=reason)
+        else:
+            work_order = work_orders.update(request.user, work_order, data, reason=reason)
         return self.done(work_order)
 
     def head_only(self, work_order):
         self.access.require_head(work_order.department_id)
 
-    @extend_schema(request=None, responses=s.WorkOrderDetailSerializer, summary="Submit a draft proposal")
+    @extend_schema(request=None, responses=s.WorkOrderDetailSerializer, summary="Submit a draft proposal, or a rejected one once corrected")
     @action(detail=True, methods=["post"], url_path="submit-proposal")
     def submit_proposal(self, request, pk=None):
-        return self.done(work_orders.submit_proposal(request.user, self.get_object()))
+        work_order = self.get_object()
+        service = work_orders if small_jobs.pending(work_order) is None else small_jobs
+        return self.done(service.submit_proposal(request.user, work_order))
 
-    @extend_schema(request=s.WorkNoteSerializer, responses=s.WorkOrderDetailSerializer, summary="Approve the proposal")
+    @extend_schema(request=s.WorkOrderApproveSerializer(partial=True), responses=s.WorkOrderDetailSerializer,
+                   summary="Approve the proposal; a small job starts at once, with what the Head decides")
     @action(detail=True, methods=["post"])
     def approve(self, request, pk=None):
         work_order = self.get_object()
         self.head_only(work_order)
-        return self.done(work_orders.approve(request.user, work_order, request.data.get("note", "")))
+        if small_jobs.pending(work_order) is None:
+            return self.done(work_orders.approve(request.user, work_order, request.data.get("note", "")))
+        serializer = s.WorkOrderApproveSerializer(data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        terms = dict(serializer.validated_data)
+        note = terms.pop("note", "")
+        budget_tier = terms.pop("budget_tier", None)
+        if not self.access.sees_budget(work_order.department_id):
+            budget_tier = None
+        return self.done(small_jobs.approve(request.user, work_order, terms, budget_tier=budget_tier, note=note))
 
     @extend_schema(request=s.WorkNoteSerializer, responses=s.WorkOrderDetailSerializer, summary="Reject the proposal")
     @action(detail=True, methods=["post"])
@@ -304,13 +434,6 @@ class WorkOrderViewSet(Base, mixins.ListModelMixin, mixins.RetrieveModelMixin):
         work_order = self.get_object()
         self.head_only(work_order)
         return self.done(work_orders.reject(request.user, work_order, request.data.get("note", "")))
-
-    @extend_schema(request=None, responses=s.WorkOrderDetailSerializer, summary="Draft → planning")
-    @action(detail=True, methods=["post"], url_path="to-planning")
-    def to_planning(self, request, pk=None):
-        work_order = self.get_object()
-        self.head_only(work_order)
-        return self.done(work_orders.to_planning(request.user, work_order))
 
     @extend_schema(request=None, responses=s.WorkOrderDetailSerializer,
                    summary="Activate: the credit plan must be valid (budget, dates, weights = 100 %)")
@@ -320,12 +443,33 @@ class WorkOrderViewSet(Base, mixins.ListModelMixin, mixins.RetrieveModelMixin):
         self.head_only(work_order)
         return self.done(work_orders.activate(request.user, work_order))
 
+    @extend_schema(
+        request=s.WorkReasonSerializer,
+        responses=s.WorkOrderDetailSerializer,
+        summary="Explicitly complete an active/in-progress Work Order once all active Deliverables are validated",
+    )
+    @action(detail=True, methods=["post"])
+    def complete(self, request, pk=None):
+        work_order = self.get_object()
+        self.head_only(work_order)
+        return self.done(work_orders.complete(request.user, work_order, request.data.get("reason", "")))
+
     @extend_schema(request=s.WorkReasonSerializer, responses=s.WorkOrderDetailSerializer, summary="Cancel (reason required)")
     @action(detail=True, methods=["post"])
     def cancel(self, request, pk=None):
         work_order = self.get_object()
         self.head_only(work_order)
         return self.done(work_orders.cancel(request.user, work_order, request.data.get("reason", "")))
+
+    @extend_schema(
+        responses=s.WorkOrderStatusHistorySerializer(many=True),
+        summary="Status transition history of this Work Order",
+    )
+    @action(detail=True, pagination_class=None)
+    def history(self, request, pk=None):
+        work_order = self.get_object()
+        rows = work_order.status_history.select_related("changed_by")
+        return Response(s.WorkOrderStatusHistorySerializer(rows, many=True).data)
 
     @extend_schema(request=s.RubricSerializer, responses=s.WorkOrderDetailSerializer,
                    summary="The four budget ratings; the suggested budget comes back in `rubric`")
@@ -339,7 +483,7 @@ class WorkOrderViewSet(Base, mixins.ListModelMixin, mixins.RetrieveModelMixin):
         return self.done(work_order)
 
     @extend_schema(request=s.WeightsSerializer, responses=s.WorkOrderDetailSerializer,
-                   summary="Set the Deliverables' official weights (once active: total 100 % and a reason)")
+                   summary="Set the Deliverables' official weights (hard-locked once active; superuser override with reason)")
     @action(detail=True, methods=["post"])
     def weights(self, request, pk=None):
         work_order = self.get_object()
@@ -354,8 +498,19 @@ class WorkOrderViewSet(Base, mixins.ListModelMixin, mixins.RetrieveModelMixin):
     @action(detail=True)
     def activity(self, request, pk=None):
         work_order = self.get_object()
-        rows = visible_activity(self.access, ActivityLog.objects.filter(work_order=work_order).select_related(
-            "actor", "work_order"))
+        rows = visible_activity(
+            self.access,
+            ActivityLog.objects.filter(work_order=work_order).select_related("actor", "work_order", "deliverable__work_order"),
+        )
+        # SEC-H12: Hide unapproved Deliverable proposal activity inside WorkOrder activity feed.
+        if not self.access.is_admin:
+            rows = rows.filter(
+                Q(deliverable__isnull=True)
+                | Q(deliverable__proposal_status__isnull=True)
+                | Q(deliverable__proposal_status=ProposalStatus.APPROVED)
+                | Q(deliverable__proposed_by=self.request.user)
+                | Q(deliverable__work_order__department_id__in=self.access.led_unit_ids)
+            )
         page = self.paginate_queryset(rows)
         return self.get_paginated_response(s.ActivitySerializer(page, many=True, context=self.get_serializer_context()).data)
 
@@ -374,6 +529,9 @@ class WorkOrderViewSet(Base, mixins.ListModelMixin, mixins.RetrieveModelMixin):
 class DeliverableViewSet(Base, mixins.ListModelMixin, mixins.RetrieveModelMixin):
     serializer_class = s.DeliverableSerializer
     detail_serializer = s.DeliverableDetailSerializer
+
+    def detail_serializer_for(self, instance):
+        return _del_detail_serializer(self.access, instance)
 
     def get_queryset(self):
         if getattr(self, "swagger_fake_view", False):
@@ -395,39 +553,50 @@ class DeliverableViewSet(Base, mixins.ListModelMixin, mixins.RetrieveModelMixin)
     def get_serializer_class(self):
         return self.detail_serializer if self.action == "retrieve" else s.DeliverableSerializer
 
+    def retrieve(self, request, *args, **kwargs):
+        instance = self.get_object()
+        cls = self.detail_serializer_for(instance)
+        return Response(cls(instance, context=self.get_serializer_context()).data)
+
     @extend_schema(parameters=DELIVERABLE_FILTERS, summary="Deliverables across Work Orders, with filters (My Work: assignee=me)")
     def list(self, request, *args, **kwargs):
-        params = request.query_params
+        params_ = request.query_params
         queryset = self.get_queryset()
-        for name, field in (("work_order", "work_order_id"), ("department", "work_order__department_id"),
-                            ("season", "work_order__season_id"), ("project", "work_order__project_id")):
-            value = number(params, name)
+        for name, field in (
+            ("work_order", "work_order_id"),
+            ("department", "work_order__department_id"),
+            ("season", "work_order__season_id"),
+            ("project", "work_order__project_id"),
+            ("subsystem", "subsystem_id"),
+        ):
+            value = number(params_, name)
             if value:
                 queryset = queryset.filter(**{field: value})
         for name, field in (("status", "status__in"), ("dep_state", "dep_state__in"),
                             ("execution_state", "execution_state__in")):
-            if params.get(name):
-                queryset = queryset.filter(**{field: params[name].split(",")})
-        assignee = params.get("assignee")
+            if params_.get(name):
+                queryset = queryset.filter(**{field: params_[name].split(",")})
+        assignee = params_.get("assignee")
         if assignee:
-            member = request.user.pk if assignee == "me" else number(params, "assignee")
+            member = request.user.pk if assignee == "me" else number(params_, "assignee")
             queryset = queryset.filter(assignments__member_id=member, assignments__is_active=True).distinct()
-        before, after = date_param(params, "deadline_before"), date_param(params, "deadline_after")
+        before, after = date_param(params_, "deadline_before"), date_param(params_, "deadline_after")
         if before:
             queryset = queryset.filter(original_deadline__lte=before)
         if after:
             queryset = queryset.filter(original_deadline__gte=after)
-        proposals = params.get("proposals")
+        proposals = params_.get("proposals")
         if proposals == "only":
             queryset = queryset.filter(proposal_status__in=NOT_OFFICIAL)
         elif proposals != "include":
             queryset = queryset.exclude(proposal_status__in=NOT_OFFICIAL)
-        if params.get("search"):
-            words = params["search"].strip()
+        if params_.get("search"):
+            words = params_["search"].strip()
             queryset = queryset.filter(Q(title__icontains=words) | Q(code__icontains=words))
         queryset = queryset.order_by("original_deadline", "pk")
         page = self.paginate_queryset(queryset)
-        return self.get_paginated_response(s.DeliverableSerializer(page, many=True, context=self.get_serializer_context()).data)
+        cls = _del_list_serializer(self.access)
+        return self.get_paginated_response(cls(page, many=True, context=self.get_serializer_context()).data)
 
     def work_order_for_create(self, request):
         work_order = get_object_or_404(
@@ -436,13 +605,18 @@ class DeliverableViewSet(Base, mixins.ListModelMixin, mixins.RetrieveModelMixin)
         )
         return work_order
 
-    @extend_schema(request=s.DeliverableWriteSerializer, responses=s.DeliverableDetailSerializer,
-                   summary="A Head creates an official Deliverable; anybody else's is a proposal. Body: work_order + fields")
+    @extend_schema(
+        parameters=[OpenApiParameter("proposal", str, description="Set to '1' to force creating a proposal.")],
+        request=s.DeliverableWriteSerializer,
+        responses=s.DeliverableDetailSerializer,
+        summary="A Head creates an official Deliverable; anybody else's is a proposal. Body: work_order + fields",
+    )
     def create(self, request):
         work_order = self.work_order_for_create(request)
         serializer = s.DeliverableWriteSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = dict(serializer.validated_data)
+        data.pop("work_order", None)
         members = data.pop("member_ids", [])
         justification = data.pop("justification", "")
         submit = data.pop("submit", True)
@@ -450,16 +624,17 @@ class DeliverableViewSet(Base, mixins.ListModelMixin, mixins.RetrieveModelMixin)
         for name in ("reason", "note"):
             data.pop(name, None)
         if self.access.heads(work_order.department_id) and request.query_params.get("proposal") != "1":
-            deliverable = deliverables.create(request.user, work_order, data, members)
-            if weight is not None:
-                deliverables.set_weights(request.user, work_order, {deliverable.pk: weight},
-                                         reason=request.data.get("reason", ""), partial=True)
+            with transaction.atomic():  # a refused weight leaves no Deliverable behind
+                deliverable = deliverables.create(request.user, work_order, data, members)
+                if weight is not None:
+                    deliverables.set_weights(request.user, work_order, {deliverable.pk: weight},
+                                             reason=request.data.get("reason", ""), partial=True)
         else:
             deliverable = deliverables.propose(request.user, work_order, data, justification=justification, submit=submit)
         return self.done(deliverable, code=status.HTTP_201_CREATED)
 
     @extend_schema(request=s.DeliverableWriteSerializer, responses=s.DeliverableDetailSerializer,
-                   summary="Edit the official details (Head; reason once its Work Order is active)")
+                   summary="Edit the official details (Head; dates hard-locked once active except superuser override)")
     def partial_update(self, request, pk=None):
         deliverable = self.get_object()
         rights = s.deliverable_rights(self.access, deliverable)
@@ -468,11 +643,13 @@ class DeliverableViewSet(Base, mixins.ListModelMixin, mixins.RetrieveModelMixin)
         serializer = s.DeliverableWriteSerializer(data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
         data = {key: value for key, value in serializer.validated_data.items() if key in deliverables.OFFICIAL_FIELDS}
-        if serializer.validated_data.get("weight") is not None:
-            self.access.require_head(deliverable.work_order.department_id)
-            deliverables.set_weights(request.user, deliverable.work_order, {deliverable.pk: serializer.validated_data["weight"]},
-                                     reason=serializer.validated_data.get("reason", ""), partial=True)
-        deliverables.update(request.user, deliverable, data, reason=serializer.validated_data.get("reason", ""))
+        weight, reason = serializer.validated_data.get("weight"), serializer.validated_data.get("reason", "")
+        with transaction.atomic():  # the weight and the details, or neither
+            if weight is not None:
+                self.access.require_head(deliverable.work_order.department_id)
+                deliverables.set_weights(request.user, deliverable.work_order, {deliverable.pk: weight},
+                                         reason=reason, partial=True)
+            deliverables.update(request.user, deliverable, data, reason=reason)
         return self.done(deliverable)
 
     def head_only(self, deliverable):
@@ -483,7 +660,7 @@ class DeliverableViewSet(Base, mixins.ListModelMixin, mixins.RetrieveModelMixin)
     def submit_proposal(self, request, pk=None):
         return self.done(deliverables.submit_proposal(request.user, self.get_object()))
 
-    @extend_schema(request=s.DeliverableWriteSerializer, responses=s.DeliverableDetailSerializer,
+    @extend_schema(request=s.DeliverableWriteSerializer(partial=True), responses=s.DeliverableDetailSerializer,
                    summary="Approve the proposal, setting its official criteria, dates, weight and members")
     @action(detail=True, methods=["post"])
     def approve(self, request, pk=None):
@@ -492,6 +669,7 @@ class DeliverableViewSet(Base, mixins.ListModelMixin, mixins.RetrieveModelMixin)
         serializer = s.DeliverableWriteSerializer(data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
         data = dict(serializer.validated_data)
+        data.pop("work_order", None)
         members = data.pop("member_ids", [])
         note = data.pop("note", "")
         for name in ("justification", "submit", "reason"):
@@ -519,6 +697,14 @@ class DeliverableViewSet(Base, mixins.ListModelMixin, mixins.RetrieveModelMixin)
         deliverable = self.get_object()
         self.access.require_works_on(deliverable)
         return self.done(deliverables.start(request.user, deliverable))
+
+    @extend_schema(request=None, responses=s.DeliverableDetailSerializer,
+                   summary="Explicitly resume work after a revision request (REVISION_REQUESTED → IN_PROGRESS)")
+    @action(detail=True, methods=["post"])
+    def resume(self, request, pk=None):
+        deliverable = self.get_object()
+        self.access.require_works_on(deliverable)
+        return self.done(deliverables.resume(request.user, deliverable))
 
     @extend_schema(request=s.WorkReasonSerializer, responses=s.DeliverableDetailSerializer,
                    summary="Cancel; its weight goes equally to the other active Deliverables")
@@ -548,7 +734,8 @@ class DeliverableViewSet(Base, mixins.ListModelMixin, mixins.RetrieveModelMixin)
                                      serializer.validated_data["note"])
         return self.done(deliverable)
 
-    @extend_schema(request=s.AssignSerializer, responses=s.DeliverableDetailSerializer, summary="Assign a member (Head)")
+    @extend_schema(request=s.AssignSerializer, responses=s.DeliverableDetailSerializer,
+                   summary="Assign a member (Head; frozen once FCSS exists)")
     @action(detail=True, methods=["post"])
     def assign(self, request, pk=None):
         deliverable = self.get_object()
@@ -558,6 +745,16 @@ class DeliverableViewSet(Base, mixins.ListModelMixin, mixins.RetrieveModelMixin)
         data = serializer.validated_data
         deliverables.assign(request.user, deliverable, data["member"], data["role"], data["reason"])
         return self.done(deliverable)
+
+    @extend_schema(
+        responses=s.AssignmentHistorySerializer(many=True),
+        summary="Assignment history of this Deliverable",
+    )
+    @action(detail=True, url_path="assignments/history", pagination_class=None)
+    def assignment_history(self, request, pk=None):
+        deliverable = self.get_object()
+        rows = deliverable.assignment_history.select_related("member", "changed_by")
+        return Response(s.AssignmentHistorySerializer(rows, many=True).data)
 
     @extend_schema(request=s.MilestoneWriteSerializer, responses=s.MilestoneSerializer,
                    summary="Add a Milestone (assigned members, Head)")
@@ -571,16 +768,21 @@ class DeliverableViewSet(Base, mixins.ListModelMixin, mixins.RetrieveModelMixin)
         return Response(s.MilestoneSerializer(milestone, context=self.get_serializer_context()).data,
                         status=status.HTTP_201_CREATED)
 
-    @extend_schema(request=s.WorkSubmitSerializer, responses=s.DeliverableDetailSerializer,
-                   summary="Submit the work with its evidence (assigned members)")
+    @extend_schema(
+        request=s.WorkSubmitSerializer,
+        responses={200: s.DeliverableDetailSerializer, 201: s.DeliverableDetailSerializer},
+        summary="Submit the work with its evidence (assigned members; idempotent 200 on duplicate pending submit)",
+    )
     @action(detail=True, methods=["post"])
     def submit(self, request, pk=None):
         deliverable = self.get_object()
         serializer = s.WorkSubmitSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
-        submissions.submit(request.user, deliverable, data["submission_note"], data["evidence"], data["declares_complete"])
-        return self.done(deliverable, code=status.HTTP_201_CREATED)
+        _submission, created = submissions.submit(
+            request.user, deliverable, data["submission_note"], data["evidence"], data["declares_complete"]
+        )
+        return self.done(deliverable, code=status.HTTP_201_CREATED if created else status.HTTP_200_OK)
 
     @extend_schema(request=s.ReliefIntervalSerializer, responses=s.DeliverableDetailSerializer,
                    summary="Claim deadline relief for a period the work was genuinely prevented")
@@ -593,6 +795,32 @@ class DeliverableViewSet(Base, mixins.ListModelMixin, mixins.RetrieveModelMixin)
         dependencies.claim(request.user, deliverable, dict(serializer.validated_data))
         return self.done(deliverable, code=status.HTTP_201_CREATED)
 
+    @extend_schema(methods=["GET"], responses=s.DeliverableCommentSerializer(many=True),
+                   summary="The comments, the oldest first")
+    @extend_schema(methods=["POST"], request=s.DeliverableCommentSerializer,
+                   responses={201: s.DeliverableCommentSerializer}, summary="Comment on a Deliverable (any member)")
+    @action(detail=True, methods=["get", "post"], pagination_class=None)
+    def comments(self, request, pk=None):
+        deliverable = self.get_object()
+        context = self.get_serializer_context()
+        if request.method == "GET":
+            rows = deliverable.comments.select_related("author")
+            return Response(s.DeliverableCommentSerializer(rows, many=True, context=context).data)
+        serializer = s.DeliverableCommentSerializer(data=request.data, context=context)
+        serializer.is_valid(raise_exception=True)
+        row = deliverables.comment(request.user, deliverable, serializer.validated_data["content"])
+        return Response(s.DeliverableCommentSerializer(row, context=context).data, status=status.HTTP_201_CREATED)
+
+    @extend_schema(parameters=[OpenApiParameter("comment_id", int, OpenApiParameter.PATH)], request=None,
+                   responses={204: None}, summary="Delete a comment (its author or a club admin)")
+    @action(detail=True, methods=["delete"], url_path=r"comments/(?P<comment_id>\d+)")
+    def delete_comment(self, request, pk=None, comment_id=None):
+        comment = get_object_or_404(self.get_object().comments, pk=comment_id)
+        if not (self.access.is_admin or comment.author_id == request.user.pk):
+            raise PermissionDenied("Only its author deletes a comment.")
+        comment.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
     @extend_schema(responses=s.ActivitySerializer(many=True), summary="The Deliverable's activity")
     @action(detail=True)
     def activity(self, request, pk=None):
@@ -602,8 +830,8 @@ class DeliverableViewSet(Base, mixins.ListModelMixin, mixins.RetrieveModelMixin)
         page = self.paginate_queryset(rows)
         return self.get_paginated_response(s.ActivitySerializer(page, many=True, context=self.get_serializer_context()).data)
 
-    @extend_schema(responses=OpenApiTypes.OBJECT, summary="The progress updates of a Deliverable")
-    @action(detail=True, url_path="progress-log")
+    @extend_schema(responses=s.ProgressLogEntrySerializer(many=True), summary="The progress updates of a Deliverable")
+    @action(detail=True, url_path="progress-log", pagination_class=None)
     def progress_log(self, request, pk=None):
         deliverable = self.get_object()
         rows = deliverable.progress_log.select_related("recorded_by")[:100]
@@ -672,7 +900,7 @@ class MilestoneViewSet(Base, mixins.RetrieveModelMixin):
 class AssignmentViewSet(Base):
     queryset = Assignment.objects.select_related("deliverable__work_order", "member")
 
-    @extend_schema(request=s.WorkReasonSerializer, responses=None, summary="Unassign (Head, audited)")
+    @extend_schema(request=s.WorkReasonSerializer, responses=None, summary="Unassign (Head, audited; frozen once FCSS exists)")
     @action(detail=True, methods=["post"])
     def unassign(self, request, pk=None):
         assignment = self.get_object()
@@ -719,8 +947,8 @@ def links_queryset():
 def blockers_queryset():
     return Blocker.objects.select_related(
         "deliverable__work_order", "work_order", "reported_by", "resolved_by", "resolver", "responsible_unit",
-        "validation__validated_by",
-    )
+        "validation__validated_by", "resolution__resolved_by",
+    ).prefetch_related(INVOLVEMENTS)
 
 
 class DependencyViewSet(Base, mixins.ListModelMixin, mixins.RetrieveModelMixin):
@@ -732,21 +960,21 @@ class DependencyViewSet(Base, mixins.ListModelMixin, mixins.RetrieveModelMixin):
 
     @extend_schema(parameters=DEPENDENCY_FILTERS, summary="Dependencies (filters: deliverable, work_order, department, state=waiting|released, all=1)")
     def list(self, request, *args, **kwargs):
-        params = request.query_params
+        params_ = request.query_params
         queryset = self.get_queryset()
-        if not params.get("all"):
+        if not params_.get("all"):
             queryset = queryset.filter(link_status=LinkStatus.ACTIVE)
-        deliverable = number(params, "deliverable")
+        deliverable = number(params_, "deliverable")
         if deliverable:
             queryset = queryset.filter(Q(prerequisite_id=deliverable) | Q(dependent_id=deliverable))
-        work_order = number(params, "work_order")
+        work_order = number(params_, "work_order")
         if work_order:
             queryset = queryset.filter(Q(prerequisite__work_order_id=work_order) | Q(dependent__work_order_id=work_order))
-        department = number(params, "department")
+        department = number(params_, "department")
         if department:
             queryset = queryset.filter(Q(prerequisite__work_order__department_id=department)
                                        | Q(dependent__work_order__department_id=department))
-        state = params.get("state")
+        state = params_.get("state")
         if state == "waiting":
             queryset = queryset.filter(link_type="blocks", released_at__isnull=True)
         elif state == "released":
@@ -760,15 +988,20 @@ class DependencyViewSet(Base, mixins.ListModelMixin, mixins.RetrieveModelMixin):
         serializer = s.DependencyCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
-        if not dependencies.involved_heads(self.access, data["prerequisite"], data["dependent"]):
-            raise PermissionDenied("Only a Head of an involved department creates a dependency; propose it instead.")
+        if not data.get("prerequisite") or not data.get("dependent"):
+            raise ValidationError({"prerequisite": ["Choose both prerequisite and dependent Deliverables."]})
+        # SEC-H14: Require Head of the DEPENDENT department (prevents foreign dept unilaterally blocking another team).
+        dep_dept_id = data["dependent"].work_order.department_id
+        if not self.access.heads(dep_dept_id):
+            raise PermissionDenied("Only a Head of the dependent department creates a blocking dependency; propose it instead.")
         link = dependencies.create(request.user, data["prerequisite"], data["dependent"], data["link_type"],
                                    data["release_condition"], data.get("release_milestone"), data["reason"])
         return self.done(link, code=status.HTTP_201_CREATED)
 
     def involved(self, link):
-        if not self.access.heads_any(link.prerequisite.work_order.department_id, link.dependent.work_order.department_id):
-            raise PermissionDenied("Only a Head of an involved department may do this.")
+        # SEC-H14: Canceling or manually releasing a dependency requires Head of the dependent department.
+        if not self.access.heads(link.dependent.work_order.department_id):
+            raise PermissionDenied("Only a Head of the dependent department may do this.")
 
     @extend_schema(request=s.WorkReasonSerializer, responses=s.DependencyLinkSerializer, summary="Cancel the link")
     @action(detail=True, methods=["post"])
@@ -784,6 +1017,16 @@ class DependencyViewSet(Base, mixins.ListModelMixin, mixins.RetrieveModelMixin):
         link = self.get_object()
         self.involved(link)
         return self.done(dependencies.manual_release(request.user, link, request.data.get("reason", "")))
+
+    @extend_schema(
+        responses=s.ManualReleaseAuditSerializer(many=True),
+        summary="Audit records for manual release(s) on this dependency link",
+    )
+    @action(detail=True, url_path="manual-release-audit", pagination_class=None)
+    def manual_release_audit(self, request, pk=None):
+        link = self.get_object()
+        rows = link.manual_releases.select_related("released_by")
+        return Response(s.ManualReleaseAuditSerializer(rows, many=True).data)
 
 
 class DependencyProposalViewSet(Base, mixins.ListModelMixin):
@@ -812,16 +1055,22 @@ class DependencyProposalViewSet(Base, mixins.ListModelMixin):
         return self.get_paginated_response(self.get_serializer(page, many=True).data)
 
     @extend_schema(request=s.DependencyCreateSerializer, responses=s.DependencyProposalSerializer,
-                   summary="Propose a dependency (any member); a Head of an involved department decides")
+                   summary="Propose adding, removing, or changing a dependency (any member); an involved Head decides")
     def create(self, request):
         serializer = s.DependencyCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
-        for deliverable in (data["prerequisite"], data["dependent"]):
-            if not self.access.sees_deliverable(deliverable):
+        prop_action = data.get("action", DepProposalAction.ADD)
+        dep_link = data.get("dependency_link")
+        prereq = data.get("prerequisite") or (dep_link.prerequisite if dep_link else None)
+        dep = data.get("dependent") or (dep_link.dependent if dep_link else None)
+        for deliverable in (prereq, dep):
+            if deliverable is None or not self.access.sees_deliverable(deliverable):
                 raise PermissionDenied()
-        proposal = dependencies.propose(request.user, data["prerequisite"], data["dependent"], data["link_type"],
-                                        data["release_condition"], data.get("release_milestone"), data["reason"])
+        proposal = dependencies.propose(
+            request.user, prereq, dep, data["link_type"], data["release_condition"],
+            data.get("release_milestone"), data["reason"], action=prop_action, dependency_link=dep_link,
+        )
         return Response(self.get_serializer(self.get_queryset().get(pk=proposal.pk)).data, status=status.HTTP_201_CREATED)
 
     def decide(self, request, approve):
@@ -853,6 +1102,12 @@ class ReliefViewSet(Base):
         interval = self.get_object()
         self.access.require_head(interval.deliverable.work_order.department_id,
                                  "Only the Head of Department approves deadline relief.")
+        # SEC-M05 Separation of Duties: a Head assigned to the Deliverable or who claimed the relief cannot self-approve.
+        if not request.user.is_superuser and (
+            interval.claimed_by_id == request.user.pk
+            or self.access.is_assigned(interval.deliverable)
+        ):
+            raise PermissionDenied("You cannot decide deadline relief on a Deliverable you are assigned to or claimed.")
         serializer = s.ReliefDecisionSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
@@ -868,24 +1123,36 @@ class ReliefViewSet(Base):
 
 
 class BlockerViewSet(Base, mixins.ListModelMixin, mixins.RetrieveModelMixin):
+    queryset = Blocker.objects.all()
     serializer_class = s.WorkBlockerSerializer
     detail_serializer = s.WorkBlockerSerializer
 
     def get_queryset(self):
-        return blockers_queryset()
+        qs = blockers_queryset()
+        if getattr(self, "swagger_fake_view", False):
+            return qs.none()
+        if self.access.is_admin:
+            return qs
+        # SEC-H12: Hide blockers attached to private unapproved proposals of other users.
+        visible_wos = self.access.visible_work_orders(WorkOrder.objects.all()).values("pk")
+        visible_dels = self.access.visible_deliverables(Deliverable.objects.all()).values("pk")
+        return qs.filter(
+            (Q(deliverable__isnull=True) | Q(deliverable_id__in=visible_dels))
+            & (Q(work_order__isnull=True) | Q(work_order_id__in=visible_wos))
+        )
 
     @extend_schema(parameters=BLOCKER_FILTERS, summary="Blockers (filters: status, deliverable, work_order, department, mine=1)")
     def list(self, request, *args, **kwargs):
-        params = request.query_params
+        params_ = request.query_params
         queryset = self.get_queryset()
-        if params.get("status"):
-            queryset = queryset.filter(status__in=params["status"].split(","))
+        if params_.get("status"):
+            queryset = queryset.filter(status__in=params_["status"].split(","))
         for name, field in (("deliverable", "deliverable_id"), ("work_order", "work_order_id"),
                             ("department", "work_order__department_id")):
-            value = number(params, name)
+            value = number(params_, name)
             if value:
                 queryset = queryset.filter(**{field: value})
-        if params.get("mine"):
+        if params_.get("mine"):
             queryset = queryset.filter(
                 Q(reported_by=request.user) | Q(resolver=request.user)
                 | Q(deliverable__assignments__member=request.user, deliverable__assignments__is_active=True)
@@ -893,15 +1160,22 @@ class BlockerViewSet(Base, mixins.ListModelMixin, mixins.RetrieveModelMixin):
         page = self.paginate_queryset(queryset)
         return self.get_paginated_response(self.get_serializer(page, many=True).data)
 
-    @extend_schema(request=s.WorkBlockerWriteSerializer, responses=s.WorkBlockerSerializer, summary="Report a blocker (anybody)")
+    @extend_schema(request=s.WorkBlockerWriteSerializer, responses=s.WorkBlockerSerializer, summary="Report a blocker (assigned members or department Head)")
     def create(self, request):
         serializer = s.WorkBlockerWriteSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = {key: value for key, value in serializer.validated_data.items() if value is not None}
-        target = data.get("deliverable") or data.get("work_order")
-        visible = self.access.sees_deliverable(target) if data.get("deliverable") else self.access.sees_work_order(target)
-        if not visible:
-            raise PermissionDenied()
+        if data.get("deliverable") is not None:
+            target = data["deliverable"]
+            # SEC-H14: Only assigned members or the department Head may report a blocker that alters execution state.
+            if not self.access.works_on(target):
+                raise PermissionDenied("Only assigned members or the department Head may report a blocker on this Deliverable.")
+        elif data.get("work_order") is not None:
+            wo = data["work_order"]
+            if not (self.access.heads(wo.department_id) or wo.coordinator_id == request.user.pk or wo.proposed_by_id == request.user.pk):
+                raise PermissionDenied("Only the department Head or Work Order coordinator may report a Work Order blocker.")
+        else:
+            raise ValidationError({"deliverable": ["Choose a Deliverable or Work Order."]})
         return self.done(blockers.report(request.user, data), code=status.HTTP_201_CREATED)
 
     def department(self, blocker):
@@ -942,27 +1216,66 @@ class BlockerViewSet(Base, mixins.ListModelMixin, mixins.RetrieveModelMixin):
     def validate_impact(self, request, pk=None):
         blocker = self.get_object()
         self.access.require_head(self.department(blocker))
+        # SEC-M05 Separation of Duties: a Head who reported the blocker or is assigned to the Deliverable cannot self-validate impact.
+        if not request.user.is_superuser and (
+            blocker.reported_by_id == request.user.pk
+            or (blocker.deliverable_id is not None and self.access.is_assigned(blocker.deliverable))
+        ):
+            raise PermissionDenied("You cannot validate the impact of a blocker you reported or on your own Deliverable.")
         serializer = s.ImpactSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
-        blockers.validate_impact(request.user, blocker, data["impact_confirmed"], data["impact_note"])
+        blockers.validate_impact(
+            request.user, blocker, data["impact_confirmed"], data["impact_note"],
+            relief_approved=data["relief_approved"], relief_days=data["relief_days"],
+            **{name: data[name] for name in ("known_since",) if name in data},
+        )
+        return self.done(blocker)
+
+    @extend_schema(
+        request=s.BlockerInvolvementWriteSerializer,
+        responses=s.WorkBlockerSerializer,
+        summary="Add or update a member's involvement on an open blocker (Head)",
+    )
+    @action(detail=True, methods=["post"], url_path="involvement")
+    def involvement(self, request, pk=None):
+        blocker = self.get_object()
+        self.access.require_head(self.department(blocker))
+        serializer = s.BlockerInvolvementWriteSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        blockers.add_involvement(request.user, blocker, data["member"], data["involvement_role"], data["note"])
+        return self.done(blocker, code=status.HTTP_201_CREATED)
+
+    @extend_schema(
+        parameters=[OpenApiParameter("member_id", int, OpenApiParameter.PATH)],
+        responses=s.WorkBlockerSerializer,
+        summary="Remove a member's involvement from an open blocker (Head)",
+    )
+    @action(detail=True, methods=["delete"], url_path=r"involvement/(?P<member_id>\d+)")
+    def remove_involvement(self, request, pk=None, member_id=None):
+        blocker = self.get_object()
+        self.access.require_head(self.department(blocker))
+        blockers.remove_involvement(request.user, blocker, int(member_id))
         return self.done(blocker)
 
 
-# --- Proposals inbox, dashboard, reports, search ---
+# --- Proposals inbox, dashboard, reports, search, global operational activity ---
 
 
 class ProposalsView(APIView):
     permission_classes = [IsAuthenticated]
 
-    @extend_schema(responses=OpenApiTypes.OBJECT, summary="Proposals: those awaiting my decision (Heads) and mine")
+    @extend_schema(responses=s.ProposalsInboxSerializer, summary="Proposals: those awaiting my decision (Heads) and mine")
     def get(self, request):
         access = access_for(request)
         context = {"request": request}
         pending = ProposalStatus.PENDING_REVIEW
-        work_order_qs = WorkOrder.objects.select_related("department", "project", "proposed_by", "season").prefetch_related(
-            "deliverables"
-        )
+        wo_cls = _wo_list_serializer(access)
+        del_cls = _del_list_serializer(access)
+        work_order_qs = WorkOrder.objects.select_related(
+            "department", "project", "subsystem", "coordinator", "proposed_by", "season", "small_job"
+        ).prefetch_related("deliverables")
         deliverable_qs = Deliverable.objects.select_related(*DELIVERABLE_LIST).prefetch_related(ASSIGNMENTS)
         to_decide_wo = work_order_qs.filter(proposal_status=pending).exclude(proposed_by=request.user)
         to_decide_del = deliverable_qs.filter(proposal_status=pending).exclude(proposed_by=request.user)
@@ -980,15 +1293,15 @@ class ProposalsView(APIView):
         )[:50]
         return Response({
             "to_decide": {
-                "work_orders": s.WorkOrderSerializer(to_decide_wo, many=True, context=context).data,
-                "deliverables": s.DeliverableSerializer(to_decide_del, many=True, context=context).data,
+                "work_orders": wo_cls(to_decide_wo, many=True, context=context).data,
+                "deliverables": del_cls(to_decide_del, many=True, context=context).data,
                 "dependencies": s.DependencyProposalSerializer(to_decide_dep, many=True, context=context).data,
             },
             "mine": {
-                "work_orders": s.WorkOrderSerializer(
+                "work_orders": wo_cls(
                     work_order_qs.filter(proposed_by=request.user).order_by("-created_at")[:50], many=True, context=context
                 ).data,
-                "deliverables": s.DeliverableSerializer(
+                "deliverables": del_cls(
                     deliverable_qs.filter(proposed_by=request.user).order_by("-created_at")[:50], many=True, context=context
                 ).data,
                 "dependencies": s.DependencyProposalSerializer(mine_dep, many=True, context=context).data,
@@ -1005,10 +1318,15 @@ def open_deliverables(queryset):
 class DashboardView(APIView):
     permission_classes = [IsAuthenticated]
 
-    @extend_schema(responses=OpenApiTypes.OBJECT, summary="My work, and for a Head the department's decisions and risks (guide §5)")
+    @extend_schema(
+        parameters=params(ints=("department",)),
+        responses=s.WorkDashboardSerializer,
+        summary="My work, and for a Head the department's decisions and risks (guide §5)",
+    )
     def get(self, request):
         access = access_for(request)
         context = {"request": request}
+        del_cls = _del_list_serializer(access)
         today = timezone.localdate()
         soon = today + timedelta(days=7)
         mine = open_deliverables(
@@ -1034,7 +1352,7 @@ class DashboardView(APIView):
                     assignments__member=request.user, status=DeliverableStatus.VALIDATED
                 ).distinct().count(),
             },
-            "deliverables": s.DeliverableSerializer(mine, many=True, context=context).data,
+            "deliverables": del_cls(mine, many=True, context=context).data,
             "recent": s.ActivitySerializer(
                 visible_activity(access, ActivityLog.objects.filter(deliverable__in=[item.pk for item in mine]))
                 .select_related("actor", "work_order")[:15], many=True, context=context,
@@ -1074,11 +1392,11 @@ class DashboardView(APIView):
                         deadline(item) and deadline(item) < today and item.status != DeliverableStatus.SUBMITTED
                     ) or item.execution_state == "fully_blocked"),
                 },
-                "to_review": s.DeliverableSerializer(
+                "to_review": del_cls(
                     [item for item in deliverables_ if item.status == DeliverableStatus.SUBMITTED], many=True,
                     context=context,
                 ).data,
-                "attention": s.DeliverableSerializer(
+                "attention": del_cls(
                     [item for item in deliverables_ if (deadline(item) and deadline(item) < today
                                                         and item.status != DeliverableStatus.SUBMITTED)
                      or item.execution_state == "fully_blocked"][:20], many=True, context=context,
@@ -1098,13 +1416,18 @@ class DashboardView(APIView):
 class ReportView(APIView):
     permission_classes = [IsAuthenticated]
 
-    @extend_schema(responses=OpenApiTypes.OBJECT, summary="Operational report: progress by level, counts, overdue work, workload. No scoring.")
+    @extend_schema(
+        parameters=params(ints=("season", "department", "project")),
+        responses=s.OperationalReportSerializer,
+        summary="Operational report: progress by level, counts, overdue work, workload. No scoring.",
+    )
     def get(self, request):
         access = access_for(request)
-        params = request.query_params
+        del_cls = _del_list_serializer(access)
+        params_ = request.query_params
         work_orders_ = progress.official_work_orders().select_related("department", "project")
         for name in ("season", "department", "project"):
-            value = number(params, name)
+            value = number(params_, name)
             if value:
                 work_orders_ = work_orders_.filter(**{f"{name}_id": value})
         work_orders_ = list(work_orders_.prefetch_related(Prefetch("deliverables", queryset=Deliverable.objects.prefetch_related(ASSIGNMENTS))))
@@ -1142,7 +1465,7 @@ class ReportView(APIView):
                  **({"budget_tier": wo.budget_tier} if access.sees_budget(wo.department_id) else {})}
                 for wo in work_orders_
             ],
-            "overdue": s.DeliverableSerializer(
+            "overdue": del_cls(
                 Deliverable.objects.filter(pk__in=[item.pk for item in overdue]).select_related(*DELIVERABLE_LIST)
                 .prefetch_related(ASSIGNMENTS), many=True, context=context,
             ).data,
@@ -1160,7 +1483,11 @@ class ReportView(APIView):
 class SearchView(APIView):
     permission_classes = [IsAuthenticated]
 
-    @extend_schema(responses=OpenApiTypes.OBJECT, summary="Search the accessible Work Orders, Deliverables, Milestones and blockers")
+    @extend_schema(
+        parameters=[OpenApiParameter("q", str, description="Search query (minimum 2 characters).")],
+        responses=s.WorkSearchResultsSerializer,
+        summary="Search the accessible Work Orders, Deliverables, Milestones and blockers",
+    )
     def get(self, request):
         access = access_for(request)
         words = (request.query_params.get("q") or "").strip()
@@ -1170,8 +1497,19 @@ class SearchView(APIView):
         deliverables_ = access.visible_deliverables(
             Deliverable.objects.filter(Q(title__icontains=words) | Q(code__icontains=words)).select_related("work_order")
         )
+        # The one with this exact code first: it must not be lost among the ten shown ("D-1" also matches "D-10").
+        exact_first = Case(When(code__iexact=words, then=Value(0)), default=Value(1))
+        work_orders_ = work_orders_.order_by(exact_first, *WorkOrder._meta.ordering)
+        deliverables_ = deliverables_.order_by(exact_first, *Deliverable._meta.ordering)
         milestones = Milestone.objects.filter(title__icontains=words, is_cancelled=False).select_related("deliverable__work_order")
-        found_blockers = Blocker.objects.filter(description__icontains=words).select_related("deliverable", "work_order")
+        found_blockers = Blocker.objects.filter(description__icontains=words).select_related(
+            "deliverable__work_order", "work_order"
+        )
+        visible_found_blockers = [
+            b for b in found_blockers
+            if (b.deliverable is not None and access.sees_deliverable(b.deliverable))
+            or (b.deliverable is None and b.work_order is not None and access.sees_work_order(b.work_order))
+        ]
         return Response({
             "work_orders": [{"id": wo.pk, "code": wo.code, "title": wo.title, "status": wo.status} for wo in work_orders_[:10]],
             "deliverables": [{"id": d.pk, "code": d.code, "title": d.title, "status": d.status} for d in deliverables_[:10]],
@@ -1182,6 +1520,54 @@ class SearchView(APIView):
             "blockers": [
                 {"id": b.pk, "description": b.description[:120], "status": b.status,
                  "deliverable": b.deliverable_id, "work_order": b.work_order_id}
-                for b in found_blockers[:10]
+                for b in visible_found_blockers[:10]
             ],
         })
+
+
+class GlobalActivityView(Base, mixins.ListModelMixin):
+    """Global operational activity feed with strict confidential ranking-key scrubbing."""
+
+    serializer_class = s.ActivitySerializer
+
+    def get_queryset(self):
+        if getattr(self, "swagger_fake_view", False):
+            return ActivityLog.objects.none()
+        qs = visible_activity(self.access, ActivityLog.objects.select_related("actor", "work_order", "deliverable__work_order"))
+        # SEC-H12: Hide activity belonging to private unapproved WO OR Deliverable proposals of other users.
+        if not self.access.is_admin:
+            qs = qs.filter(
+                (
+                    Q(work_order__isnull=True)
+                    | Q(work_order__proposal_status__isnull=True)
+                    | Q(work_order__proposal_status=ProposalStatus.APPROVED)
+                    | Q(work_order__proposed_by=self.request.user)
+                    | Q(work_order__department_id__in=self.access.led_unit_ids)
+                )
+                & (
+                    Q(deliverable__isnull=True)
+                    | Q(deliverable__proposal_status__isnull=True)
+                    | Q(deliverable__proposal_status=ProposalStatus.APPROVED)
+                    | Q(deliverable__proposed_by=self.request.user)
+                    | Q(deliverable__work_order__department_id__in=self.access.led_unit_ids)
+                )
+            )
+        return qs
+
+    @extend_schema(
+        parameters=ACTIVITY_FILTERS,
+        summary="Global operational activity feed (confidential budget/ranking keys scrubbed for members)",
+    )
+    def list(self, request, *args, **kwargs):
+        params_ = request.query_params
+        qs = self.get_queryset()
+        if params_.get("entity_type"):
+            qs = qs.filter(entity_type=params_["entity_type"])
+        if params_.get("action"):
+            qs = qs.filter(action=params_["action"])
+        for name in ("deliverable", "work_order"):
+            val = number(params_, name)
+            if val:
+                qs = qs.filter(**{f"{name}_id": val})
+        page = self.paginate_queryset(qs)
+        return self.get_paginated_response(self.get_serializer(page, many=True).data)

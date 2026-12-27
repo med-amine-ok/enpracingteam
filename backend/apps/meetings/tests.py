@@ -7,16 +7,18 @@ from unittest.mock import patch
 from django.core import mail
 from django.core.management import call_command
 from django.utils import timezone
+from rest_framework.exceptions import PermissionDenied
 from rest_framework.test import APITestCase
 
 from apps.communication.models import Notification, NotificationKind as Kind
 from apps.members.models import MemberRoleType, MemberStatus, Membership, OrgUnit, OrgUnitType, Role, RoleScope
 from apps.projects.work_fixtures import build_team, person
-from apps.tasks.models import Task
+from apps.task_management.models import WorkOrder
 
 from .access import BUREAU_UNIT, TEAM_MANAGER_ROLE
-from .models import Attendance, AttendanceStatus, ExcuseStatus, Meeting, MeetingAction
+from .models import Attendance, AttendanceStatus, ExcuseStatus, Meeting, MeetingAction, MeetingKind
 from .scores import presence_score
+from .workflow import action_to_small_job
 
 START = timezone.now().replace(microsecond=0) + timedelta(days=2)
 
@@ -37,7 +39,7 @@ def build_meetings_team():
         code="t-bureau", name="Bureau Member", role_type=MemberRoleType.ADMIN, scope=RoleScope.CLUB, is_leadership=True
     )
     tm_role = Role.objects.create(
-        code=TEAM_MANAGER_ROLE, name="Team Manager", role_type=MemberRoleType.ADMIN, scope=RoleScope.FS_TEAM,
+        code=TEAM_MANAGER_ROLE, name="Team Manager", role_type=MemberRoleType.ADMIN, scope=RoleScope.TECHNICAL,
         is_leadership=True,
     )
     t.chair = person("chair")  # in the Executive Bureau: schedules the sessions
@@ -379,26 +381,127 @@ class MinutesTests(MeetingsTestCase):
         self.assertEqual(detail["minutes"], "We chose supplier A.")
         self.assertEqual([row["text"] for row in detail["decisions"]], ["Order the BMS from supplier A"])
 
-    def test_an_action_becomes_a_task_of_a_project(self):
-        t = self.t
-        meeting = self.schedule(organiser_id=t.manager.id)  # the EV project manager runs it
-        base = f"/api/meetings/{meeting.id}"
-        action = self.ok(t.manager, "post", f"{base}/actions/", {
-            "description": "Wire the BMS harness", "responsible_id": t.engineer.id,
+
+class SmallJobFromActionTests(MeetingsTestCase):
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        call_command("seed_task_management", stdout=StringIO())
+
+    def action(self, runner, meeting, **data):
+        return self.ok(runner, "post", f"/api/meetings/{meeting.id}/actions/", {
+            "description": "Wire the BMS harness\nWith the new connectors", "responsible_id": self.t.engineer.id,
+            "due_date": "2026-11-30", **data,
         }, status=201)
-        self.assertEqual(
-            self.send(t.chair, "post", f"{base}/actions/{action['id']}/task/", {"project_id": t.ev.id}).status_code,
-            403,  # the chair is not involved in the project
-        )
-        created = self.ok(t.manager, "post", f"{base}/actions/{action['id']}/task/", {"project_id": t.ev.id},
-                          status=201)
-        task = Task.objects.get(pk=created["task"]["id"])
-        self.assertEqual(task.title, "Wire the BMS harness")
-        self.assertEqual([row.member for row in task.assignees.all()], [t.engineer])
-        self.assertEqual(
-            self.send(t.manager, "post", f"{base}/actions/{action['id']}/task/", {"project_id": t.ev.id}).status_code,
-            400,  # already a task
-        )
+
+    def body(self, **data):
+        t = self.t
+        return {
+            "title": "Wire the BMS harness", "project": t.ev.id, "department": t.electronics.id,
+            "person": t.engineer.id, "start_date": "2026-11-01", "deadline": "2026-11-30",
+            "acceptance_criteria": "Continuity checked", **data,
+        }
+
+    def url(self, meeting, action):
+        return f"/api/meetings/{meeting.id}/actions/{action['id']}/small-job/"
+
+    def meeting_of(self, member, work_order):
+        return self.ok(member, "get", f"/api/work/work-orders/{work_order.pk}/")["meeting"]
+
+    def test_a_heads_action_starts_at_once_and_links_back(self):
+        t = self.t
+        meeting = self.schedule(organiser_id=t.lead.id)
+        action = self.action(t.lead, meeting)
+        self.assertEqual(self.send(t.engineer, "post", self.url(meeting, action), self.body()).status_code, 403)
+        made = self.ok(t.lead, "post", self.url(meeting, action), self.body(), status=201)["work_order"]
+        work_order = WorkOrder.objects.get()
+        self.assertEqual(made, {"id": work_order.pk, "title": "Wire the BMS harness", "proposal_status": None,
+                                "can_open": True})
+        self.assertEqual(work_order.status, "active")
+        self.assertEqual(work_order.description, "Wire the BMS harness\nWith the new connectors")
+        self.assertEqual([row.member for row in work_order.deliverables.get().assignments.all()], [t.engineer])
+        # Back to the session, only for whoever may see it; its title is nowhere else in the work order.
+        self.assertEqual(self.meeting_of(t.engineer, work_order), {"id": meeting.id, "title": meeting.title})
+        self.assertIsNone(self.meeting_of(t.outsider, work_order))
+        page = self.send(t.outsider, "get", f"/api/work/work-orders/{work_order.pk}/").content.decode()
+        self.assertNotIn(meeting.title, page)
+
+    def test_an_action_is_made_a_small_job_once(self):
+        t = self.t
+        meeting = self.schedule(organiser_id=t.lead.id)
+        action = self.action(t.lead, meeting)
+        self.ok(t.lead, "post", self.url(meeting, action), self.body(), status=201)
+        self.assertEqual(self.send(t.lead, "post", self.url(meeting, action), self.body()).status_code, 400)
+        self.assertEqual(WorkOrder.objects.count(), 1)
+
+    def test_anybody_elses_awaits_the_heads_approval(self):
+        t = self.t
+        meeting = self.schedule(organiser_id=t.manager.id)
+        action = self.action(t.manager, meeting)
+        made = self.ok(t.manager, "post", self.url(meeting, action), self.body(), status=201)["work_order"]
+        self.assertEqual((made["proposal_status"], made["can_open"]), ("pending_review", True))
+        # An invitee sees that it awaits the approval, not the proposal itself.
+        seen = self.ok(t.engineer, "get", f"/api/meetings/{meeting.id}/")["actions"][0]["work_order"]
+        self.assertEqual((seen["title"], seen["proposal_status"], seen["can_open"]), ("", "pending_review", False))
+        self.ok(t.lead, "post", f"/api/work/work-orders/{made['id']}/approve/", {"deadline": "2026-12-05"})
+        self.assertEqual(str(WorkOrder.objects.get().deliverables.get().original_deadline), "2026-12-05")
+        seen = self.ok(t.engineer, "get", f"/api/meetings/{meeting.id}/")["actions"][0]["work_order"]
+        self.assertEqual((seen["proposal_status"], seen["can_open"]), ("approved", True))
+
+    def test_a_refused_small_job_leaves_the_action_as_it_was(self):
+        t = self.t
+        meeting = self.schedule(organiser_id=t.lead.id)
+        action = self.action(t.lead, meeting, due_date=None)
+        self.assertEqual(self.send(t.lead, "post", self.url(meeting, action), self.body(deadline=None)).status_code, 400)
+        self.assertIsNone(MeetingAction.objects.get().work_order)
+        self.assertFalse(WorkOrder.objects.exists())
+
+    def test_what_a_council_decides_never_leaves_its_session(self):
+        t = self.t
+        meeting = self.schedule(organiser_id=t.lead.id)
+        action = self.action(t.lead, meeting)
+        Meeting.objects.filter(pk=meeting.id).update(kind=MeetingKind.COUNCIL)
+        for member in (t.lead, t.admin):  # who runs it, and an admin
+            self.assertEqual(self.send(member, "post", self.url(meeting, action), self.body()).status_code, 403)
+        with self.assertRaises(PermissionDenied):  # nor by calling the service
+            action_to_small_job(MeetingAction.objects.get(), None, {})
+        self.assertFalse(WorkOrder.objects.exists())
+        # The rest of a council's actions is unchanged.
+        self.ok(t.engineer, "patch", f"/api/meetings/{meeting.id}/actions/{action['id']}/", {"is_done": True})
+        self.action(t.lead, meeting)
+
+
+class CouncilActionTests(MeetingsTestCase):
+    def test_a_councils_action_goes_only_to_the_people_it_invites(self):
+        t = self.t
+        meeting = self.schedule(organiser_id=t.chair.id)  # Electronics: the lead and the engineer are invited
+        Meeting.objects.filter(pk=meeting.id).update(kind=MeetingKind.COUNCIL, title="Council: Engineer Test")
+        base = f"/api/meetings/{meeting.id}/actions/"
+        Notification.objects.all().delete()
+        mail.outbox.clear()
+        for member in (t.chair, t.admin):  # who runs it, and an admin
+            self.assertEqual(
+                self.send(member, "post", base, {"description": "x", "responsible_id": t.outsider.id}).status_code, 400
+            )
+        self.assertFalse(MeetingAction.objects.exists())
+        action = self.ok(t.chair, "post", base, {"description": "x", "responsible_id": t.engineer.id}, status=201)
+        url = f"{base}{action['id']}/"
+        self.assertEqual(self.send(t.chair, "patch", url, {"responsible_id": t.outsider.id}).status_code, 400)
+        self.assertEqual(MeetingAction.objects.get().responsible, t.engineer)
+        self.assertFalse(Notification.objects.filter(member=t.outsider).exists())
+        self.assertEqual([to for sent in mail.outbox for to in sent.to], [t.engineer.email])
+        self.ok(t.chair, "patch", url, {"responsible_id": t.chair.id})  # who runs it
+        self.ok(t.chair, "patch", url, {"responsible_id": None})
+        # Given before this rule: still ticked and reworded.
+        MeetingAction.objects.update(responsible=t.outsider)
+        self.ok(t.chair, "patch", url, {"description": "y", "responsible_id": t.outsider.id})
+        self.ok(t.outsider, "patch", url, {"is_done": True})
+
+    def test_any_other_sessions_action_goes_to_anybody(self):
+        t = self.t
+        meeting = self.schedule(organiser_id=t.chair.id)
+        self.ok(t.chair, "post", f"/api/meetings/{meeting.id}/actions/",
+                {"description": "x", "responsible_id": t.outsider.id}, status=201)
 
 
 class ReminderTests(MeetingsTestCase):
@@ -416,3 +519,13 @@ class ReminderTests(MeetingsTestCase):
             {"Mandatory"},
         )
         self.assertEqual(Notification.objects.filter(member=t.engineer, kind=Kind.MEETING_REMINDER).count(), 1)
+
+
+class AdminSelfExcuseVisibilityTests(MeetingsTestCase):
+    def test_admin_own_pending_excuse_is_excluded_from_queue_and_count(self):
+        t = self.t
+        meeting = self.schedule(start=timezone.now() - timedelta(hours=2), end=timezone.now() - timedelta(hours=1))
+        Attendance.objects.get_or_create(meeting=meeting, member=t.admin)
+        self.ok(t.admin, "post", f"/api/meetings/{meeting.id}/excuse/", {"reason": "exam", "note": "Final exam"})
+        self.assertEqual(self.ok(t.admin, "get", "/api/meetings/excuses/")["results"], [])
+        self.assertEqual(self.ok(t.admin, "get", "/api/meetings/rights/")["pending_excuses"], 0)

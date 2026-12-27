@@ -8,7 +8,9 @@ import { Alert } from "@/components/ui/alert";
 import { BackLink } from "@/components/ui/back-link";
 import { Button } from "@/components/ui/button";
 import { Card, LinesPlaceholder } from "@/components/ui/card";
+import { DataTable, type Column } from "@/components/ui/data-table";
 import { PageHeader } from "@/components/ui/page-header";
+import { PageShell } from "@/components/ui/page-shell";
 import { Segmented } from "@/components/ui/segmented";
 import { SelectField } from "@/components/ui/select-field";
 import { TextField } from "@/components/ui/text-field";
@@ -49,14 +51,14 @@ export function ReportsPage() {
   });
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6">
+    <PageShell>
       <BackLink href="/team">{t("title")}</BackLink>
       <PageHeader eyebrow={tShell("groups.team")} title={t("reportsTitle")} description={t("reportsIntro")} />
       {rights.data && !allowed ? (
         <Alert tone="info">{t("reportsForbidden")}</Alert>
       ) : (
         <>
-          <div className="flex flex-wrap items-end gap-4">
+          <Card className="flex flex-wrap items-end gap-4">
             <Segmented
               label={t("reportKind")}
               value={kind}
@@ -87,7 +89,7 @@ export function ReportsPage() {
                 <option value="en">English</option>
               </SelectField>
             </div>
-            <div className="flex flex-wrap gap-2">
+            <div className="ms-auto flex flex-wrap gap-2 max-lg:ms-0">
               <Button
                 onClick={() => download.mutate("pdf")}
                 loading={download.isPending && download.variables === "pdf"}
@@ -104,13 +106,15 @@ export function ReportsPage() {
                 {t("downloadXlsx")}
               </Button>
             </div>
-          </div>
+            {kind === "weekly" ? <p className="basis-full text-sm text-muted">{t("weeklyByMail")}</p> : null}
+          </Card>
           {download.isError ? <Alert tone="error">{errorText(download.error, tErrors)}</Alert> : null}
-          {kind === "weekly" ? <p className="text-sm text-muted">{t("weeklyByMail")}</p> : null}
           {current.isError ? (
             <Alert tone="error">{errorText(current.error, tErrors)}</Alert>
           ) : !current.data ? (
-            <LinesPlaceholder lines={6} />
+            <Card>
+              <LinesPlaceholder lines={6} />
+            </Card>
           ) : kind === "weekly" ? (
             <WeeklyPreview report={current.data as WeeklyReport} />
           ) : (
@@ -118,15 +122,15 @@ export function ReportsPage() {
           )}
         </>
       )}
-    </div>
+    </PageShell>
   );
 }
 
 function Section({ title, count, children }: { title: string; count: number; children: ReactNode }) {
   const t = useTranslations("Team");
   return (
-    <Card title={`${title} (${count})`}>
-      {count === 0 ? <p className="text-sm text-muted">{t("nothing")}</p> : children}
+    <Card flush title={`${title} (${count})`}>
+      {count === 0 ? <p className="px-4 py-4 text-sm text-muted sm:px-5">{t("nothing")}</p> : children}
     </Card>
   );
 }
@@ -135,7 +139,7 @@ function Lines({ items }: { items: ReactNode[] }) {
   return (
     <ul className="divide-y divide-line">
       {items.map((item, index) => (
-        <li key={index} className="py-2 text-sm text-ink first:pt-0 last:pb-0">
+        <li key={index} className="px-4 py-3 text-sm break-words text-ink sm:px-5">
           {item}
         </li>
       ))}
@@ -161,25 +165,25 @@ function WeeklyPreview({ report }: { report: WeeklyReport }) {
   const day = (value: string | null | undefined) =>
     value ? format.dateTime(new Date(value), { day: "numeric", month: "short", numberingSystem: "latn" }) : "—";
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-3">
-        <h2 className="text-lg font-semibold text-ink">{report.title}</h2>
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <h2 className="heading text-2xl leading-tight font-bold text-navy">{report.title}</h2>
         <ColourBadge colour={report.overall} />
         <span className="text-sm text-muted">{period(report.start, report.end)}</span>
       </div>
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid items-start gap-5 lg:grid-cols-2">
         <Section title={t("section.achievements")} count={report.achievements.length}>
-          <Lines items={report.achievements.map((row) => `${row.title} · ${row.project}`)} />
+          <Lines items={report.achievements.map((row) => [row.title, row.project].filter(Boolean).join(" · "))} />
         </Section>
         <Section title={t("section.delayed")} count={report.delayed.length}>
           <Lines
             items={report.delayed.map((row) =>
-              t("delayedLine", { title: row.title, date: day(row.due_date), days: String(row.days_late ?? 0) }),
+              t("delayedLine", { title: row.title, date: day(row.deadline), days: String(row.days_late ?? 0) }),
             )}
           />
         </Section>
         <Section title={t("section.criticalBlockers")} count={report.critical_blockers.length}>
-          <Lines items={report.critical_blockers.map((row) => `${row.task.title} : ${row.description}`)} />
+          <Lines items={report.critical_blockers.map((row) => `${row.target.title} : ${row.description}`)} />
         </Section>
         <Section title={t("section.attention")} count={report.attention.length}>
           <Lines
@@ -192,7 +196,7 @@ function WeeklyPreview({ report }: { report: WeeklyReport }) {
           />
         </Section>
         <Section title={t("section.priorities")} count={report.priorities.length}>
-          <Lines items={report.priorities.map((row) => `${row.title} · ${day(row.due_date)}`)} />
+          <Lines items={report.priorities.map((row) => `${row.title} · ${day(row.deadline)}`)} />
         </Section>
         <Section title={t("section.risks")} count={report.risks.length + report.workload.length}>
           <Lines items={[...report.risks, ...report.workload].map((row) => text(row))} />
@@ -208,54 +212,49 @@ function MonthlyPreview({ report }: { report: MonthlyReport }) {
   const period = usePeriod();
   const number = (value: number | null) =>
     value === null ? "—" : format.number(value, { maximumFractionDigits: 1, numberingSystem: "latn" });
+  const columns: Column<MonthlyReport["members"][number]>[] = [
+    {
+      key: "member",
+      header: t("member"),
+      className: "font-semibold text-ink",
+      cell: (row) => (
+        <bdi>
+          {row.member.first_name} {row.member.last_name}
+        </bdi>
+      ),
+    },
+    { key: "validated", header: t("column.validated"), numeric: true, cell: (row) => row.validated },
+    {
+      key: "presence",
+      header: t("column.presence"),
+      numeric: true,
+      cell: (row) => (row.presence === null ? "—" : <span dir="ltr">{`${number(row.presence)} %`}</span>),
+    },
+    { key: "open", header: t("column.in_progress"), numeric: true, cell: (row) => row.open_deliverables },
+    { key: "status", header: t("column.status"), cell: (row) => <MemberHealthBadge status={row.status} /> },
+  ];
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-3">
-        <h2 className="text-lg font-semibold text-ink">{report.title}</h2>
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <h2 className="heading text-2xl leading-tight font-bold text-navy">{report.title}</h2>
         <span className="text-sm text-muted">{period(report.start, report.end)}</span>
       </div>
-      <Card title={t("section.members")}>
-        <div className="-mx-2 overflow-x-auto">
-          <table className="w-full min-w-[560px] text-sm">
-            <thead>
-              <tr className="text-xs text-muted">
-                <th className="px-2 py-2 text-start font-medium">{t("member")}</th>
-                <th className="px-2 py-2 text-end font-medium">{t("column.validated")}</th>
-                <th className="px-2 py-2 text-end font-medium">{t("column.delivered")}</th>
-                <th className="px-2 py-2 text-end font-medium">{t("column.presence")}</th>
-                <th className="px-2 py-2 text-end font-medium">{t("column.in_progress")}</th>
-                <th className="px-2 py-2 text-start font-medium">{t("column.status")}</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-line">
-              {report.members.map((row) => (
-                <tr key={row.member.id}>
-                  <th scope="row" className="px-2 py-2 text-start font-medium text-ink">
-                    {row.member.first_name} {row.member.last_name}
-                  </th>
-                  <td className="px-2 py-2 text-end tabular-nums">{row.validated}</td>
-                  <td className="px-2 py-2 text-end tabular-nums">{number(row.delivered_points)}</td>
-                  <td className="px-2 py-2 text-end tabular-nums">
-                    {row.presence === null ? "—" : `${number(row.presence)} %`}
-                  </td>
-                  <td className="px-2 py-2 text-end tabular-nums">{row.open_tasks}</td>
-                  <td className="px-2 py-2">
-                    <MemberHealthBadge status={row.status} />
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+      <Card flush title={t("section.members")}>
+        <DataTable
+          label={t("section.members")}
+          columns={columns}
+          rows={report.members}
+          rowKey={(row) => row.member.id}
+          className="rounded-none border-0 shadow-none"
+        />
       </Card>
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid items-start gap-5 lg:grid-cols-2">
         <Section title={t("section.departments")} count={report.departments.length}>
           <Lines
             items={report.departments.map((row) =>
               t("departmentLine", {
                 name: row.unit.name,
                 validated: String(row.validated),
-                points: number(row.delivered_points),
                 overdue: String(row.overdue),
               }),
             )}
@@ -274,12 +273,12 @@ function MonthlyPreview({ report }: { report: MonthlyReport }) {
           />
         </Section>
         <Section title={t("section.majorBlockers")} count={report.major_blockers.length}>
-          <Lines items={report.major_blockers.map((row) => `${row.task.title} : ${row.description}`)} />
+          <Lines items={report.major_blockers.map((row) => `${row.target.title} : ${row.description}`)} />
         </Section>
         <Section title={t("section.projects")} count={report.projects.length}>
           <Lines
             items={report.projects.map(
-              (row) => `${row.project.name} · ${row.validated}/${row.tasks} (${number(row.progress)} %)`,
+              (row) => `${row.project.name} · ${row.validated}/${row.deliverables} (${number(row.progress)} %)`,
             )}
           />
         </Section>

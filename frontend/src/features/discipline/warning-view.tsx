@@ -1,20 +1,23 @@
 "use client";
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { CalendarDays, ShieldAlert } from "lucide-react";
+import { CalendarDays } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { useParams } from "next/navigation";
-import { useId, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { Alert } from "@/components/ui/alert";
 import { BackLink } from "@/components/ui/back-link";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, LinesPlaceholder } from "@/components/ui/card";
+import { PageShell } from "@/components/ui/page-shell";
+import { TextArea } from "@/components/ui/text-area";
 import { Link } from "@/i18n/navigation";
 import { errorText } from "@/lib/error-text";
 import { cancelWarning, recordCouncil, respondToWarning, type MemberWarning } from "./api";
-import { personName, textareaClass } from "./discipline-page";
+import { personName } from "./discipline-page";
 import { disciplineKeys, refreshDiscipline, useWarning } from "./queries";
+import { WarningMarks } from "./warning-marks";
 
 /** A warning: what it is about, the member's version, the council of a second one, its cancellation. */
 export function WarningView() {
@@ -26,46 +29,50 @@ export function WarningView() {
 
   if (warning.isError) {
     return (
-      <div className="mx-auto max-w-4xl">
+      <PageShell className="max-w-4xl">
         <Alert tone="error">{errorText(warning.error, tErrors)}</Alert>
-      </div>
+      </PageShell>
     );
   }
   if (!warning.data) {
     return (
-      <div className="mx-auto max-w-4xl" aria-hidden="true">
+      <PageShell className="max-w-4xl">
         <Card>
           <LinesPlaceholder lines={5} />
         </Card>
-      </div>
+      </PageShell>
     );
   }
   const data = warning.data;
   const day = (value: string) => format.dateTime(new Date(value), { dateStyle: "medium", numberingSystem: "latn" });
   return (
-    <div className="mx-auto max-w-4xl space-y-6">
+    <PageShell className="max-w-4xl">
       <BackLink href="/discipline">{t("back")}</BackLink>
-      <section className="space-y-4 rounded-xl border border-line bg-surface p-5 shadow-card sm:p-6">
-        <div className="space-y-2">
-          <span className="flex flex-wrap items-center gap-1.5">
-            <Badge tone="danger">
-              <ShieldAlert className="size-3.5" aria-hidden="true" />
-              {t("warningNumber", { level: String(data.level) })}
-            </Badge>
-            <Badge tone="neutral">{t(`ground.${data.ground}`)}</Badge>
-            {data.status === "cancelled" ? <Badge tone="warning">{t("cancelled")}</Badge> : null}
-          </span>
-          <h1 className="text-2xl font-semibold tracking-tight text-ink">{personName(data.member)}</h1>
-          <p className="text-sm text-muted">
-            {t("givenBy", { name: personName(data.issued_by), date: day(data.issued_at) })}
-          </p>
+      <section className="overflow-hidden rounded-lg border border-line bg-surface shadow-card">
+        <div className="space-y-4 border-b border-line p-4 sm:p-6">
+          <div className="flex items-start gap-4">
+            <WarningMarks level={data.level} cancelled={data.status === "cancelled"} />
+            <div className="min-w-0 space-y-1.5">
+              <h1 className="font-display text-3xl leading-none font-bold break-words text-navy">
+                <bdi>{personName(data.member)}</bdi>
+              </h1>
+              <p className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-sm text-ink">
+                <span className="font-semibold">{t("warningNumber", { level: String(data.level) })}</span>
+                <span>{t(`ground.${data.ground}`)}</span>
+                {data.status === "cancelled" ? <Badge tone="neutral">{t("cancelled")}</Badge> : null}
+              </p>
+              <p className="text-sm text-muted">
+                {t("givenBy", { name: personName(data.issued_by), date: day(data.issued_at) })}
+              </p>
+            </div>
+          </div>
+          {data.status === "cancelled" ? (
+            <Alert tone="info">
+              {t("cancelledBy", { name: personName(data.cancelled_by), reason: data.cancel_reason })}
+            </Alert>
+          ) : null}
         </div>
-        {data.status === "cancelled" ? (
-          <Alert tone="warning">
-            {t("cancelledBy", { name: personName(data.cancelled_by), reason: data.cancel_reason })}
-          </Alert>
-        ) : null}
-        <dl className="space-y-3">
+        <dl className="divide-y divide-line">
           {data.rule ? <Item term={t("detailRule")} value={data.rule} /> : null}
           <Item term={t("detailFacts")} value={data.facts} />
           {data.expected ? <Item term={t("detailExpected")} value={data.expected} /> : null}
@@ -76,7 +83,7 @@ export function WarningView() {
         {data.permissions.respond ? (
           <ResponseForm warning={data} />
         ) : data.member_response ? (
-          <p dir="auto" className="text-sm whitespace-pre-line text-ink">
+          <p dir="auto" className="text-sm break-words whitespace-pre-line text-ink rtl:text-right">
             {data.member_response}
           </p>
         ) : (
@@ -95,7 +102,10 @@ export function WarningView() {
                   numberingSystem: "latn",
                 }),
               })}
-              <Link href={`/meetings/${data.council.id}`} className="font-medium text-navy hover:underline">
+              <Link
+                href={`/meetings/${data.council.id}`}
+                className="font-semibold text-navy underline-offset-2 hover:text-racing hover:underline"
+              >
                 {t("openSession")}
               </Link>
             </p>
@@ -104,7 +114,7 @@ export function WarningView() {
             ) : (
               <div className="space-y-1">
                 <p className="text-sm font-semibold text-ink">{t("councilDecision")}</p>
-                <p dir="auto" className="text-sm whitespace-pre-line text-ink">
+                <p dir="auto" className="text-sm break-words whitespace-pre-line text-ink rtl:text-right">
                   {data.council_decision || t("noDecision")}
                 </p>
               </div>
@@ -113,15 +123,15 @@ export function WarningView() {
         </Card>
       ) : null}
       {data.permissions.cancel ? <CancelForm warning={data} /> : null}
-    </div>
+    </PageShell>
   );
 }
 
 function Item({ term, value }: { term: string; value: string }) {
   return (
-    <div className="space-y-0.5">
-      <dt className="text-sm font-semibold text-ink">{term}</dt>
-      <dd dir="auto" className="text-sm whitespace-pre-line text-ink">
+    <div className="grid gap-x-6 gap-y-1 px-4 py-3.5 sm:grid-cols-[11rem_minmax(0,1fr)] sm:px-6">
+      <dt className="text-sm font-semibold text-muted">{term}</dt>
+      <dd dir="auto" className="text-sm break-words whitespace-pre-line text-ink rtl:text-right">
         {value}
       </dd>
     </div>
@@ -144,7 +154,6 @@ function TextForm({
 }) {
   const tErrors = useTranslations("Errors");
   const queryClient = useQueryClient();
-  const id = useId();
   const [text, setText] = useState(initial);
   const mutation = useMutation({
     mutationFn: () => save(text.trim()),
@@ -162,16 +171,7 @@ function TextForm({
       }}
     >
       {mutation.isError ? <Alert tone="error">{errorText(mutation.error, tErrors)}</Alert> : null}
-      <label htmlFor={id} className="block text-xs font-semibold tracking-widest text-muted uppercase">
-        {label}
-      </label>
-      <textarea
-        id={id}
-        rows={3}
-        value={text}
-        onChange={(event) => setText(event.target.value)}
-        className={textareaClass}
-      />
+      <TextArea label={label} value={text} onChange={(event) => setText(event.target.value)} />
       <Button type="submit" size="sm" disabled={!text.trim()} loading={mutation.isPending}>
         {submit}
       </Button>

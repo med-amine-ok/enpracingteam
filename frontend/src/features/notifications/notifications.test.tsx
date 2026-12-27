@@ -31,8 +31,6 @@ vi.mock("@/i18n/navigation", () => ({
   ),
 }));
 
-const ABOUT_PACK = { task: "Modéliser le pack", project: "[DEMO] EV 2027" };
-
 function textOf(item: Notification, locale: "fr" | "ar" = "fr") {
   const { container } = renderWithProviders(<NotificationItem notification={item} />, { locale });
   return container;
@@ -43,45 +41,10 @@ describe("NotificationItem", () => {
     vi.mocked(fetchMe).mockResolvedValue(me()); // Lina, id 1
     vi.mocked(markRead)
       .mockReset()
-      .mockResolvedValue(notification(1, "task_done", { is_read: true }));
+      .mockResolvedValue(notification(1, "work_event", { is_read: true }));
   });
 
   it.each<[Notification["kind"], Record<string, unknown>, string]>([
-    ["task_assigned", ABOUT_PACK, "Rayan Demo vous a assigné « Modéliser le pack »."],
-    [
-      "task_commented",
-      { ...ABOUT_PACK, excerpt: "Les cellules arrivent lundi." },
-      "Rayan Demo a commenté « Modéliser le pack » : « Les cellules arrivent lundi. »",
-    ],
-    ["task_blocked", ABOUT_PACK, "Rayan Demo a marqué « Modéliser le pack » comme bloquée."],
-    ["task_done", ABOUT_PACK, "Rayan Demo a terminé « Modéliser le pack »."],
-    ["task_submitted", ABOUT_PACK, "Rayan Demo a soumis « Modéliser le pack » : elle attend votre validation."],
-    ["task_validated", { ...ABOUT_PACK, quality_mark: 4 }, "Rayan Demo a validé « Modéliser le pack » : qualité 4/5."],
-    [
-      "task_revision",
-      { ...ABOUT_PACK, excerpt: "Ajouter les fixations" },
-      "Rayan Demo a renvoyé « Modéliser le pack » à reprendre : « Ajouter les fixations »",
-    ],
-    [
-      "blocker_declared",
-      { ...ABOUT_PACK, severity: "high", excerpt: "Pas de sertisseuse" },
-      "Rayan Demo a déclaré un blocage (Haute) sur « Modéliser le pack » : « Pas de sertisseuse »",
-    ],
-    [
-      "blocker_updated",
-      { ...ABOUT_PACK, status: "validated" },
-      "Rayan Demo a validé le blocage de « Modéliser le pack » : l'échéance est gelée.",
-    ],
-    [
-      "blocker_updated",
-      { ...ABOUT_PACK, status: "rejected" },
-      "Rayan Demo a rejeté le blocage de « Modéliser le pack ».",
-    ],
-    [
-      "blocker_updated",
-      { ...ABOUT_PACK, status: "resolved" },
-      "Rayan Demo a résolu le blocage de « Modéliser le pack ».",
-    ],
     [
       "validation_requested",
       { subsystem: "HV Battery & BMS", project: "[DEMO] EV 2027", project_id: 1 },
@@ -91,12 +54,6 @@ describe("NotificationItem", () => {
       "validation_signed",
       { subsystem: "HV Battery & BMS", project: "[DEMO] EV 2027", project_id: 1 },
       "Rayan Demo a signé la validation de « HV Battery & BMS » : la suite peut commencer.",
-    ],
-    ["task_due_soon", { ...ABOUT_PACK, due_date: "2026-10-22" }, "« Modéliser le pack » est à rendre le 22 octobre."],
-    [
-      "task_overdue",
-      { ...ABOUT_PACK, due_date: "2026-10-22" },
-      "« Modéliser le pack » devait être terminée le 22 octobre.",
     ],
   ])("says what happened: %s", (kind, data, sentence) => {
     const container = textOf(notification(1, kind, { data }));
@@ -203,6 +160,12 @@ describe("NotificationItem", () => {
     expect(textOf(notification(2, "loan_decided", { data: { ...caliper, approved: true }, target }))).toHaveTextContent(
       "Rayan Demo a validé votre prêt de « Pied à coulisse » : à rendre le 25 octobre.",
     );
+    expect(textOf(notification(5, "loan_return_asked", { data: caliper, target }))).toHaveTextContent(
+      /demande si vous avez fini avec « Pied à coulisse » : si oui, rapportez-le à l'atelier\./,
+    );
+    expect(
+      textOf(notification(6, "loan_return_asked", { data: { ...caliper, message: "Nour en a besoin" }, target })),
+    ).toHaveTextContent(/rapportez-le à l'atelier\. « Nour en a besoin »/);
     const slot = { equipment: "Tour", reserved_from: "2026-10-23T08:00:00Z", reserved_to: "2026-10-23T10:00:00Z" };
     expect(
       textOf(notification(3, "reservation_cancelled", { actor: null, data: { ...slot, unavailable: true }, target })),
@@ -297,26 +260,110 @@ describe("NotificationItem", () => {
     expect(textOf(reminder)).toHaveTextContent("Aucun bénévolat validé pour vous en octobre 2026");
   });
 
-  it("tells the main assignee that they are", async () => {
-    const container = textOf(notification(1, "task_assigned", { data: { ...ABOUT_PACK, primary_id: 1 } }));
-    await waitFor(() => expect(container).toHaveTextContent("vous en êtes la personne principale"));
-  });
-
   it("shows a message written by hand as it is, and someone unknown as such", () => {
     expect(textOf(notification(1, "message", { message: "Réunion à 18 h.", target: null }))).toHaveTextContent(
       "Réunion à 18 h.",
     );
-    expect(textOf(notification(2, "task_done", { actor: null }))).toHaveTextContent("Quelqu'un a terminé");
+    expect(textOf(notification(2, "work_event", { actor: null }))).toHaveTextContent("Quelqu'un a commenté");
   });
 
   it("speaks Arabic, keeping French names in order", () => {
-    const container = textOf(notification(1, "task_commented", { data: { ...ABOUT_PACK, excerpt: "OK" } }), "ar");
+    const commented = { event: "deliverable_commented", title: "Modéliser le pack", excerpt: "OK" };
+    const container = textOf(notification(1, "work_event", { data: commented }), "ar");
     expect(container).toHaveTextContent("تعليق من Rayan Demo على «Modéliser le pack»: «OK»");
     expect(container.querySelectorAll("bdi").length).toBeGreaterThanOrEqual(2);
   });
 
-  it("leads to its task or subsystem, and opening it marks it read", async () => {
-    expect(notificationHref(notification(1, "task_done"))).toBe("/tasks/7");
+  it("renders BOM workflow and deliverable alert notifications and links to their pages", () => {
+    const submitted = notification(10, "bom_submitted", {
+      data: { bom: "Chassis Main BOM", revision: "r1", project: "Formula Student IC 2027" },
+      target: { type: "bom", id: 12 },
+    });
+    expect(textOf(submitted)).toHaveTextContent("Rayan Demo a soumis la BOM « Chassis Main BOM » (r1) pour examen.");
+    expect(notificationHref(submitted)).toBe("/bom/12");
+
+    const approved = notification(11, "bom_approved", {
+      data: { bom: "Chassis Main BOM", revision: "r1", project: "Formula Student IC 2027" },
+      target: { type: "bom", id: 12 },
+    });
+    expect(textOf(approved)).toHaveTextContent("Rayan Demo a approuvé la BOM « Chassis Main BOM » (r1).");
+
+    const changes = notification(12, "bom_changes_requested", {
+      data: { bom: "Chassis Main BOM", revision: "r1", project: "Formula Student IC 2027", reason: "Ajouter les vis" },
+      target: { type: "bom", id: 12 },
+    });
+    expect(textOf(changes)).toHaveTextContent(
+      "Rayan Demo a demandé des modifications sur la BOM « Chassis Main BOM » (r1) : « Ajouter les vis »",
+    );
+
+    const reminder = notification(13, "deliverable_reminder", {
+      actor: null,
+      data: { title: "Plan CAO Spaceframe", due_date: "2026-12-13", days_left: 3, project: "Formula Student IC 2027" },
+      target: { type: "deliverable", id: 42 },
+    });
+    expect(textOf(reminder)).toHaveTextContent(
+      "Rappel : le livrable « Plan CAO Spaceframe » est à rendre le 13 décembre (3 jours restants).",
+    );
+    expect(notificationHref(reminder)).toBe("/work/deliverables/42");
+
+    const late = notification(14, "deliverable_late", {
+      actor: null,
+      data: { title: "FEA Étrier", due_date: "2026-12-08", days_overdue: 2, project: "Formula Student IC 2027" },
+      target: { type: "deliverable", id: 43 },
+    });
+    expect(textOf(late)).toHaveTextContent(
+      "En retard : le livrable « FEA Étrier » était dû le 8 décembre (2 jours de retard).",
+    );
+    expect(notificationHref(late)).toBe("/work/deliverables/43");
+    expect(notificationHref(notification(15, "work_event", { target: { type: "dependency_link", id: 9 } }))).toBe(
+      "/work/dependencies",
+    );
+    expect(notificationHref(notification(16, "work_event", { target: { type: "project", id: 5 } }))).toBe(
+      "/projects/5",
+    );
+
+    expect(textOf(submitted, "ar")).toHaveTextContent("أرسل Rayan Demo قائمة المواد «Chassis Main BOM» (r1) للمراجعة.");
+  });
+
+  it.each<[Record<string, unknown>, string]>([
+    [{ event: "wo_assigned" }, "Rayan Demo vous confie la coordination de l’ordre de travail « Support »."],
+    [{ event: "deliverable_assigned" }, "Rayan Demo vous affecte au livrable « Support »."],
+    [
+      { event: "deliverable_revision_requested", excerpt: "Percer à 8 mm" },
+      "Révision demandée pour « Support » : voyez les remarques. « Percer à 8 mm »",
+    ],
+    // Saved before the reasons were shown.
+    [
+      { event: "wo_proposal_rejected", note: "Déjà fait" },
+      "Votre proposition d’ordre de travail « Support » n’est pas retenue. « Déjà fait »",
+    ],
+    [
+      { event: "deliverable_commented", excerpt: "Quelles vis ?" },
+      "Rayan Demo a commenté « Support » : « Quelles vis ? »",
+    ],
+    [{ event: "blocker_confirmed" }, "L’impact du blocage sur « Support » est confirmé."],
+    [{ event: "blocker_not_confirmed" }, "L’impact du blocage sur « Support » n’est pas confirmé."],
+    [{ event: "blocker_cancelled", excerpt: "Erreur" }, "Le blocage sur « Support » est annulé. « Erreur »"],
+  ])("says what happened to the work: %j", (data, sentence) => {
+    expect(textOf(notification(1, "work_event", { data: { title: "Support", ...data } }))).toHaveTextContent(sentence);
+  });
+
+  it("says that a deadline is today, and why a leader is told", () => {
+    const data = { title: "Support", due_date: "2026-12-13", days_left: 0 };
+    expect(textOf(notification(1, "deliverable_reminder", { data }))).toHaveTextContent(
+      "Rappel : le livrable « Support » est à rendre aujourd’hui.",
+    );
+    const nobody = { ...data, days_overdue: 1, issue: "unassigned" };
+    expect(textOf(notification(2, "deliverable_late", { data: nobody }))).toHaveTextContent(
+      "était dû le 13 décembre (1 jour de retard). Personne n’y est affecté.",
+    );
+    expect(
+      textOf(notification(3, "deliverable_reminder", { data: { ...data, days_left: 2, issue: "draft" } }), "ar"),
+    ).toHaveTextContent("(متبقي يومان). ما زال مسودة.");
+  });
+
+  it("leads to its deliverable or subsystem, and opening it marks it read", async () => {
+    expect(notificationHref(notification(1, "work_event"))).toBe("/work/deliverables/7");
     expect(
       notificationHref(
         notification(2, "validation_requested", { target: { type: "subsystem", id: 3 }, data: { project_id: 1 } }),
@@ -324,9 +371,9 @@ describe("NotificationItem", () => {
     ).toBe("/projects/1?tab=subsystems");
     expect(notificationHref(notification(3, "message", { target: null }))).toBeNull();
 
-    renderWithProviders(<NotificationItem notification={notification(9, "task_done")} />);
+    renderWithProviders(<NotificationItem notification={notification(9, "work_event")} />);
     const link = screen.getByRole("link");
-    expect(link).toHaveAttribute("href", "/fr/tasks/7");
+    expect(link).toHaveAttribute("href", "/fr/work/deliverables/7");
     expect(link).toHaveTextContent("Non lue");
     await userEvent.setup().click(link);
     await waitFor(() => expect(markRead).toHaveBeenCalledWith(9));
@@ -340,13 +387,13 @@ describe("NotificationBell", () => {
     vi.mocked(fetchNotifications)
       .mockReset()
       .mockResolvedValue([
-        notification(3, "task_commented", { data: { ...ABOUT_PACK, excerpt: "OK" } }),
-        notification(2, "task_blocked"),
-        notification(1, "task_done", { is_read: true }),
+        notification(3, "work_event"),
+        notification(2, "work_event"),
+        notification(1, "work_event", { is_read: true }),
       ]);
     vi.mocked(markRead)
       .mockReset()
-      .mockResolvedValue(notification(3, "task_commented", { is_read: true }));
+      .mockResolvedValue(notification(3, "work_event", { is_read: true }));
     vi.mocked(markAllRead).mockReset().mockResolvedValue(3);
   });
 
@@ -406,8 +453,8 @@ describe("NotificationsPage", () => {
       .mockReset()
       .mockImplementation(async (unread) =>
         unread
-          ? [notification(2, "task_blocked")]
-          : [notification(2, "task_blocked"), notification(1, "task_done", { is_read: true })],
+          ? [notification(2, "work_event")]
+          : [notification(2, "work_event"), notification(1, "work_event", { is_read: true })],
       );
     vi.mocked(markAllRead).mockReset().mockResolvedValue(1);
   });
@@ -422,6 +469,13 @@ describe("NotificationsPage", () => {
 
     await user.click(screen.getByRole("button", { name: "Tout marquer comme lu" }));
     await waitFor(() => expect(markAllRead).toHaveBeenCalled());
+  });
+
+  it("says in words which ones are unread", async () => {
+    renderWithProviders(<NotificationsPage />);
+    const [unread, read] = await screen.findAllByRole("listitem");
+    expect(within(unread).getByText("Non lue")).toBeVisible();
+    expect(within(read).queryByText("Non lue")).not.toBeInTheDocument();
   });
 
   it("says when there is nothing", async () => {

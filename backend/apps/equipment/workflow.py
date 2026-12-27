@@ -11,10 +11,11 @@ from django.utils.translation import gettext as _
 from rest_framework.exceptions import PermissionDenied, ValidationError
 
 from apps.communication import notify
+from apps.members.access import is_club_system_admin
 
 from .models import (
-    UNAVAILABLE_STATUSES, EquipmentCertification, EquipmentMaintenance, EquipmentReservation, EquipmentStatus,
-    LoanStatus, ReservationStatus, ReturnCondition,
+    UNAVAILABLE_STATUSES, Equipment, EquipmentCertification, EquipmentCondition, EquipmentEvent, EquipmentEventKind,
+    EquipmentMaintenance, EquipmentReservation, EquipmentStatus, LoanStatus, ReservationStatus, ReturnCondition,
 )
 
 # A slot may start a little before now (the member books as they arrive), and lasts a week at most.
@@ -23,7 +24,20 @@ LONGEST_RESERVATION = timedelta(days=7)
 ACTIVE_RESERVATIONS = (ReservationStatus.PENDING, ReservationStatus.CONFIRMED)
 
 
+def record(equipment, kind, actor, *, member=None, note="", **data):
+    """A line of its history, never changed afterwards."""
+    return EquipmentEvent.objects.create(
+        equipment=equipment, kind=kind, actor=actor, member=member, note=note, data=data
+    )
+
+
+def check_not_retired(equipment):
+    if equipment.status == EquipmentStatus.RETIRED:
+        raise ValidationError({"detail": _("This equipment is retired.")})
+
+
 def check_usable(equipment):
+    check_not_retired(equipment)
     if equipment.status in UNAVAILABLE_STATUSES:
         raise ValidationError({"detail": _("This equipment is in maintenance or out of service.")})
 
@@ -76,6 +90,63 @@ def cancel_reservation(reservation, actor, reason="", unavailable=False):
         notify.reservation_cancelled(reservation, actor, reason=reason, unavailable=unavailable)
 
 
+# --- The item itself ---
+
+
+def create(values, actor):
+    equipment = Equipment.objects.create(**values)
+    record(equipment, EquipmentEventKind.CREATED, actor)
+    return equipment
+
+
+def plain(value):
+    """A field's value as kept in the history."""
+    return value if value is None or isinstance(value, (bool, str)) else str(value)
+
+
+def edit(equipment, values, actor):
+    """Change its information. Its history says what changed: a new place apart, damage too."""
+    check_not_retired(equipment)
+    changes = {
+        name: [plain(getattr(equipment, name)), plain(value)]
+        for name, value in values.items() if plain(getattr(equipment, name)) != plain(value)
+    }
+    if not changes:
+        return
+    for name in changes:
+        setattr(equipment, name, values[name])
+    equipment.save(update_fields=[*changes, "updated_at"])
+    if place := changes.pop("location", None):
+        record(equipment, EquipmentEventKind.MOVED, actor, location=place)
+    if equipment.condition == EquipmentCondition.DAMAGED and changes.pop("condition", None):
+        record(equipment, EquipmentEventKind.DAMAGED, actor)
+    if changes:
+        record(equipment, EquipmentEventKind.EDITED, actor, changes=changes)
+
+
+def retire(equipment, actor, reason):
+    """It leaves the lists for good, with its history: broken for good, sold, lost…"""
+    check_not_retired(equipment)
+    if equipment.status == EquipmentStatus.BORROWED:
+        raise ValidationError({"detail": _("It is lent out: record its return first.")})
+    equipment.status = EquipmentStatus.RETIRED
+    equipment.save(update_fields=["status", "updated_at"])
+    for reservation in coming_reservations(equipment).select_related("equipment"):
+        cancel_reservation(reservation, actor, unavailable=True)
+    for loan in equipment.loans.filter(status=LoanStatus.REQUESTED).select_related("borrower"):
+        loan.equipment = equipment
+        refuse(loan, actor, _("This equipment is retired."))
+    record(equipment, EquipmentEventKind.RETIRED, actor, note=reason)
+
+
+def restore(equipment, actor):
+    if equipment.status != EquipmentStatus.RETIRED:
+        raise ValidationError({"detail": _("This equipment is not retired.")})
+    equipment.status = EquipmentStatus.AVAILABLE
+    equipment.save(update_fields=["status", "updated_at"])
+    record(equipment, EquipmentEventKind.RESTORED, actor)
+
+
 # --- Status and maintenance ---
 
 
@@ -83,18 +154,22 @@ def set_status(equipment, status, actor):
     """Available, in maintenance or out of service; "borrowed" comes and goes with the loans."""
     if status == equipment.status:
         return
+    check_not_retired(equipment)
     if status == EquipmentStatus.BORROWED:
         raise ValidationError({"status": [_("“Borrowed” is set when a loan is handed out.")]})
     if equipment.status == EquipmentStatus.BORROWED:
         raise ValidationError({"status": [_("It is lent out: record its return first.")]})
+    before = equipment.status
     equipment.status = status
     equipment.save(update_fields=["status", "updated_at"])
+    record(equipment, EquipmentEventKind.STATUS, actor, status=[before, status])
     if status in UNAVAILABLE_STATUSES:
         for reservation in coming_reservations(equipment).select_related("equipment"):
             cancel_reservation(reservation, actor, unavailable=True)
 
 
 def record_maintenance(equipment, actor, performed_at, description, cost, status):
+    check_not_retired(equipment)
     maintenance = EquipmentMaintenance.objects.create(
         equipment=equipment, performed_by=actor, performed_at=performed_at, description=description, cost=cost,
     )
@@ -102,6 +177,7 @@ def record_maintenance(equipment, actor, performed_at, description, cost, status
     if equipment.last_maintenance_at is None or done > equipment.last_maintenance_at:
         equipment.last_maintenance_at = done
         equipment.save(update_fields=["last_maintenance_at", "updated_at"])
+    record(equipment, EquipmentEventKind.MAINTENANCE, actor, work=description, date=done.isoformat())
     if status:
         set_status(equipment, status, actor)
     return maintenance
@@ -111,6 +187,8 @@ def record_maintenance(equipment, actor, performed_at, description, cost, status
 
 
 def certify(equipment, member, actor, note=""):
+    if member.pk == actor.pk and not is_club_system_admin(actor):
+        raise PermissionDenied(_("You cannot certify yourself on workshop equipment."))
     if not member.is_active:
         raise ValidationError({"member_id": [_("This account is inactive.")]})
     if equipment.certifications.filter(member=member, revoked_at__isnull=True).exists():
@@ -155,6 +233,8 @@ def check_requested(loan):
 def approve(loan, actor):
     """Handed out: the equipment leaves the workshop."""
     check_requested(loan)
+    if loan.borrower_id == actor.pk and not is_club_system_admin(actor):
+        raise PermissionDenied(_("You cannot approve your own equipment loan request."))
     equipment = loan.equipment
     if equipment.status == EquipmentStatus.BORROWED or equipment.loans.filter(status=LoanStatus.OUT).exists():
         raise ValidationError({"detail": _("It is already lent out.")})
@@ -168,6 +248,7 @@ def approve(loan, actor):
     loan.save(update_fields=["status", "decided_by", "decided_at"])
     equipment.status = EquipmentStatus.BORROWED
     equipment.save(update_fields=["status", "updated_at"])
+    record(equipment, EquipmentEventKind.BORROWED, actor, member=loan.borrower, due_date=loan.due_date.isoformat())
     notify.loan_decided(loan, actor)
 
 
@@ -185,6 +266,20 @@ def cancel_loan(loan):
     loan.save(update_fields=["status"])
 
 
+def ask_return(loan, actor, message=""):
+    """Ask the borrower whether they have finished with it: in the ERP and by e-mail, once a day at most."""
+    if loan.status != LoanStatus.OUT:
+        raise ValidationError({"detail": _("This equipment is not out.")})
+    if loan.borrower_id == actor.pk:
+        raise ValidationError({"detail": _("You are the one who borrowed it.")})
+    if loan.return_asked_today:
+        raise ValidationError({"detail": _("Its return was already asked today: ask again tomorrow.")})
+    if not notify.loan_return_asked(loan, actor, message):
+        raise ValidationError({"detail": _("This member's account is closed: contact them another way.")})
+    loan.return_asked_at = timezone.now()
+    loan.save(update_fields=["return_asked_at"])
+
+
 def receive(loan, actor, condition, note=""):
     """Back in the workshop: available again, or in maintenance when damaged."""
     if loan.status != LoanStatus.OUT:
@@ -193,8 +288,12 @@ def receive(loan, actor, condition, note=""):
     loan.returned_at, loan.received_by = timezone.now(), actor
     loan.return_condition, loan.return_note = condition, note
     loan.save(update_fields=["status", "returned_at", "received_by", "return_condition", "return_note"])
+    damaged = condition == ReturnCondition.DAMAGED
     equipment = loan.equipment
-    equipment.status = (
-        EquipmentStatus.AVAILABLE if condition == ReturnCondition.GOOD else EquipmentStatus.MAINTENANCE
-    )
-    equipment.save(update_fields=["status", "updated_at"])
+    equipment.status = EquipmentStatus.MAINTENANCE if damaged else EquipmentStatus.AVAILABLE
+    if damaged:
+        equipment.condition = EquipmentCondition.DAMAGED
+    equipment.save(update_fields=["status", "condition", "updated_at"])
+    record(equipment, EquipmentEventKind.RETURNED, actor, member=loan.borrower, note=note, condition=condition)
+    if damaged:
+        record(equipment, EquipmentEventKind.DAMAGED, actor, member=loan.borrower, note=note)

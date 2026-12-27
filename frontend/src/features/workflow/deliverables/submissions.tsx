@@ -70,7 +70,7 @@ function SubmissionItem({ submission }: { submission: Submission }) {
   const { moment } = useDates();
   const review = submission.review;
   return (
-    <li className="space-y-3 rounded-lg border border-line p-4">
+    <li className="space-y-3 rounded-md border border-line p-4">
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-sm font-semibold text-ink">
           {t("submissionNumber", { number: submission.submission_number })}
@@ -128,7 +128,7 @@ function SubmissionItem({ submission }: { submission: Submission }) {
       {review ? (
         <div className="space-y-2 rounded-md bg-canvas p-3">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-xs font-semibold tracking-widest text-muted uppercase">{t("review")}</span>
+            <span className="text-xs font-semibold text-muted">{t("review")}</span>
             {review.decision === "validated" || review.decision === "revision_requested" ? (
               <DeliverableStatusBadge status={review.decision} />
             ) : (
@@ -210,7 +210,7 @@ export function SubmitForm({ deliverable }: { deliverable: DeliverableDetail }) 
     <Card title={t("submitTitle")} description={t("submitIntro")}>
       {deliverable.acceptance_criteria ? (
         <div className="mb-4 space-y-1 rounded-md bg-canvas p-3">
-          <p className="text-xs font-semibold tracking-widest text-muted uppercase">{t("acceptanceCriteria")}</p>
+          <p className="text-xs font-semibold text-muted">{t("acceptanceCriteria")}</p>
           <p dir="auto" className="text-sm whitespace-pre-line text-ink">
             {deliverable.acceptance_criteria}
           </p>
@@ -277,8 +277,8 @@ type Decision = "validated" | "revision_requested";
 
 /**
  * The Head's review of the latest unreviewed submission (guide §11.5): validate, or request a revision with one
- * severity and one attribution decision for the whole round. The optional final quality mark is given only by a
- * club admin (`rights.enter_quality`): a Head who is not one validates without it.
+ * severity and one attribution decision for the whole round. The optional quality mark (`rights.enter_quality`) is
+ * blind: sent with the validation and never shown again here, so the hint says so.
  */
 export function ReviewPanel({ deliverable }: { deliverable: DeliverableDetail }) {
   const t = useTranslations("Deliverables");

@@ -109,7 +109,7 @@ describe("LoginForm", () => {
 
   it("goes back to the page asked before login, never to another site", async () => {
     for (const [next, expected] of [
-      ["/tasks", "/tasks"],
+      ["/work", "/work"],
       ["//evil.example", "/"],
     ]) {
       search = `next=${encodeURIComponent(next)}`;

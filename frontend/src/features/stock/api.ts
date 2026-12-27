@@ -14,6 +14,7 @@ export type StockSummary = Schemas["StockSummary"];
 export type StockLineCreate = Schemas["StockItemCreateRequest"];
 export type StockLineChange = Schemas["PatchedStockItemChangeRequest"];
 export type Take = Schemas["StockTakeRequest"];
+export type GiveBack = Schemas["StockGiveBackRequest"];
 export type Add = Schemas["StockAddRequest"];
 export type Count = Schemas["StockCountRequest"];
 export type StockFilters = Omit<NonNullable<operations["inventory_items_list"]["parameters"]["query"]>, "page">;
@@ -48,6 +49,11 @@ export async function changeStockLine(id: number, body: StockLineChange) {
 
 export async function takeFromStock(id: number, body: Take) {
   return dataOf(await call(() => api.POST("/api/inventory/items/{id}/take/", { params: { path: { id } }, body })));
+}
+
+/** Puts back parts the viewer took from this line. */
+export async function giveBackToStock(id: number, body: GiveBack) {
+  return dataOf(await call(() => api.POST("/api/inventory/items/{id}/give-back/", { params: { path: { id } }, body })));
 }
 
 export async function addToStock(id: number, body: Add) {

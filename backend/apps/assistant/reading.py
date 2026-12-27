@@ -95,10 +95,19 @@ def pdf_pages(handle):
     return texts, unread
 
 
+MAX_DOCX_XML_BYTES = 25 * 1024 * 1024
+
+
 def docx_text(handle):
     try:
         with zipfile.ZipFile(handle) as archive:
-            root = ElementTree.fromstring(archive.read("word/document.xml"))
+            info = archive.getinfo("word/document.xml")
+            if info.file_size > MAX_DOCX_XML_BYTES:
+                raise SourceUnreadable(_("This Word file is too large to be safely processed."))
+            raw_xml = archive.read(info)
+            if b"<!DOCTYPE" in raw_xml or b"<!ENTITY" in raw_xml:
+                raise SourceUnreadable(_("This Word file contains disallowed XML declarations."))
+            root = ElementTree.fromstring(raw_xml)
     except (zipfile.BadZipFile, KeyError, ElementTree.ParseError) as error:
         raise SourceUnreadable(_("This Word file cannot be opened.")) from error
     paragraphs = ["".join(node.text or "" for node in paragraph.iter(f"{WORD}t")) for paragraph in root.iter(f"{WORD}p")]

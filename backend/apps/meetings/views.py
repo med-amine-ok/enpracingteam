@@ -22,7 +22,8 @@ from rest_framework.views import APIView
 
 from apps.communication import notify
 from apps.members.models import Member
-from apps.projects.access import work_access_for
+from apps.task_management.access import access_for
+from apps.task_management.serializers import SmallJobWriteSerializer
 
 from . import workflow
 from .access import meeting_access_for
@@ -31,7 +32,7 @@ from .models import (
 )
 from .scores import counted_attendances, presence_score
 from .serializers import (
-    ActionSerializer, ActionToTaskSerializer, ActionWriteSerializer, AttendanceConfirmSerializer, CancelSerializer,
+    ActionSerializer, ActionWriteSerializer, AttendanceConfirmSerializer, CancelSerializer,
     DecisionSerializer, ExcuseDecisionSerializer, ExcuseRowSerializer, ExcuseSerializer, InviteeSerializer,
     MeetingDetailSerializer, MeetingRightsSerializer, MeetingSerializer, MeetingWriteSerializer, MinutesSerializer,
     PresenceSerializer,
@@ -98,7 +99,7 @@ class MeetingViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.Cr
                 Prefetch("attendances", queryset=Attendance.objects.select_related(
                     "member", "marked_by", "excuse_decided_by")),
                 Prefetch("decisions", queryset=MeetingDecision.objects.select_related("created_by")),
-                Prefetch("actions", queryset=MeetingAction.objects.select_related("responsible", "task")),
+                Prefetch("actions", queryset=MeetingAction.objects.select_related("responsible", "work_order")),
             )
         if self.action in ("list", "retrieve"):
             meetings = meeting_access_for(self.request).visible(meetings)
@@ -139,11 +140,21 @@ class MeetingViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.Cr
 
     def create(self, request, *args, **kwargs):
         access = meeting_access_for(request)
-        require(access.can_schedule(), _("Only the Executive Bureau schedules the sessions."))
+        require(access.can_schedule(), _("Only authorized leaders may schedule sessions."))
         data = self.valid(MeetingWriteSerializer)
+        if data.get("kind") == MeetingKind.COUNCIL:
+            raise ValidationError({"kind": [_("A disciplinary council is created automatically through discipline.")]})
+        org_unit = data.get("org_unit")
+        others = data.pop("invited_units", [])
+        require(
+            access.can_schedule_for(
+                org_unit.pk if org_unit else None,
+                [u.pk for u in others],
+            ),
+            _("You may only schedule sessions for units you lead."),
+        )
         if data.get("is_mandatory") and data["starts_at"] <= timezone.now():
             raise ValidationError({"is_mandatory": [_("A session is made mandatory before it starts, never after.")]})
-        others = data.pop("invited_units", [])
         with transaction.atomic():
             meeting = Meeting.objects.create(
                 **{"organiser": request.user, **data}, created_by=request.user,
@@ -155,20 +166,36 @@ class MeetingViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.Cr
 
     def partial_update(self, request, *args, **kwargs):
         access = meeting_access_for(request)
-        require(access.can_schedule(), _("Only the Executive Bureau changes the sessions."))
+        require(access.can_schedule(), _("Only authorized leaders may change sessions."))
         now = timezone.now()
         with transaction.atomic():
             meeting = self.meeting(kwargs["pk"])
+            require(access.can_manage_meeting(meeting), _("You cannot modify this session."))
             self.require_open(meeting)
             serializer = MeetingWriteSerializer(meeting, data=request.data, partial=True,
                                                 context=self.get_serializer_context())
             serializer.is_valid(raise_exception=True)
             data = serializer.validated_data
+            if "kind" in data and data["kind"] != meeting.kind and (
+                data["kind"] == MeetingKind.COUNCIL or meeting.kind == MeetingKind.COUNCIL
+            ):
+                raise ValidationError({"kind": [_("The council session kind cannot be changed manually.")]})
             changed = [field for field in data if field != "invited_units" and data[field] != getattr(meeting, field)]
             if "invited_units" in data and {unit.pk for unit in data["invited_units"]} != set(
                 meeting.invited_units.values_list("pk", flat=True)
             ):
                 changed.append("invited_units")
+            if {"org_unit", "invited_units"} & set(changed):
+                next_unit = data.get("org_unit", meeting.org_unit)
+                next_invited = (
+                    [u.pk for u in data["invited_units"]]
+                    if "invited_units" in data
+                    else list(meeting.invited_units.values_list("pk", flat=True))
+                )
+                require(
+                    access.can_schedule_for(next_unit.pk if next_unit else None, next_invited),
+                    _("You may only invite units you lead."),
+                )
             if meeting.kind == MeetingKind.COUNCIL and {"org_unit", "invited_units"} & set(changed):
                 field = "org_unit_id" if "org_unit" in changed else "invited_unit_ids"
                 raise ValidationError({field: [_("A council's invitees are set by its warning.")]})
@@ -190,14 +217,16 @@ class MeetingViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.Cr
                 notify.meeting_updated(meeting, request.user)
         return self.detail_response(meeting)
 
-    @extend_schema(summary="Cancel a session (the bureau and the admins): its invitees are told",
+    @extend_schema(summary="Cancel a session (authorized leaders): its invitees are told",
                    parameters=[MEETING], request=CancelSerializer, responses=MeetingDetailSerializer)
     @action(detail=True, methods=["post"])
     def cancel(self, request, pk=None):
-        require(meeting_access_for(request).can_schedule(), _("Only the Executive Bureau changes the sessions."))
+        access = meeting_access_for(request)
+        require(access.can_schedule(), _("Only authorized leaders may cancel sessions."))
         data = self.valid(CancelSerializer)
         with transaction.atomic():
             meeting = self.meeting(pk)
+            require(access.can_manage_meeting(meeting), _("You cannot cancel this session."))
             self.require_open(meeting)
             meeting.status = MeetingStatus.CANCELLED
             meeting.cancel_reason = data.get("reason", "")
@@ -340,14 +369,19 @@ class MeetingViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.Cr
         meeting = get_object_or_404(Meeting, pk=pk)
         self.require_run(meeting)
         data = self.valid(ActionWriteSerializer)
+        workflow.check_responsible(meeting, data.get("responsible"))
         with transaction.atomic():
             item = MeetingAction.objects.create(meeting=meeting, created_by=request.user, **data)
             if item.responsible is not None:
                 notify.action_assigned(item, request.user)
-        return Response(ActionSerializer(item).data, status=201)
+        return self.action_response(item, status=201)
 
     def action_of(self, meeting, action_id):
-        return get_object_or_404(MeetingAction.objects.select_related("meeting", "task"), pk=action_id, meeting=meeting)
+        actions = MeetingAction.objects.select_related("meeting", "work_order")
+        return get_object_or_404(actions, pk=action_id, meeting=meeting)
+
+    def action_response(self, item, status=200):
+        return Response(ActionSerializer(item, context=self.get_serializer_context()).data, status=status)
 
     @extend_schema(summary="Change an action (who runs it), or tick it done (its responsible too)",
                    parameters=[MEETING, OpenApiParameter("action_id", int, OpenApiParameter.PATH)],
@@ -362,6 +396,8 @@ class MeetingViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.Cr
             self.require_run(meeting)
         require(access.can_tick(item), _("Only its responsible and who runs the session tick an action."))
         before = item.responsible_id
+        if "responsible" in data and (data["responsible"] and data["responsible"].pk) != before:
+            workflow.check_responsible(meeting, data["responsible"])
         for field, value in data.items():
             setattr(item, field, value)
         if "is_done" in data:
@@ -370,29 +406,47 @@ class MeetingViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.Cr
             item.save()
             if item.responsible is not None and item.responsible_id != before:
                 notify.action_assigned(item, request.user)
-        return Response(ActionSerializer(item).data)
+        return self.action_response(item)
 
-    @extend_schema(summary="Make an action a task of a project, assigned to its responsible",
+    @extend_schema(summary="Make an action a small job: a Head's starts at once, anybody else's is a proposal",
                    parameters=[MEETING, OpenApiParameter("action_id", int, OpenApiParameter.PATH)],
-                   request=ActionToTaskSerializer, responses={201: ActionSerializer})
-    @action(detail=True, methods=["post"], url_path=r"actions/(?P<action_id>\d+)/task")
-    def action_task(self, request, pk=None, action_id=None):
+                   request=SmallJobWriteSerializer, responses={201: ActionSerializer})
+    @action(detail=True, methods=["post"], url_path=r"actions/(?P<action_id>\d+)/small-job")
+    def action_small_job(self, request, pk=None, action_id=None):
         meeting = get_object_or_404(Meeting, pk=pk)
         self.require_run(meeting)
-        project = self.valid(ActionToTaskSerializer)["project"]
-        work = work_access_for(request)
-        require(work.can_create_task(project), _("You cannot create tasks in this project."))
         with transaction.atomic():
-            item = get_object_or_404(MeetingAction.objects.select_for_update(of=("self",)), pk=action_id, meeting=meeting)
-            if item.task_id is not None:
-                raise ValidationError({"detail": _("This action is already a task.")})
-            may_set_due_date = work.validates(project) and (work.is_admin or item.responsible_id != request.user.pk)
-            workflow.action_to_task(item, request.user, project, may_set_due_date=may_set_due_date)
-        return Response(ActionSerializer(self.action_of(meeting, item.pk)).data, status=201)
+            item = get_object_or_404(
+                MeetingAction.objects.select_for_update(of=("self",)).select_related("meeting"),
+                pk=action_id, meeting=meeting,
+            )
+            workflow.action_to_small_job(item, access_for(request), dict(self.valid(SmallJobWriteSerializer)))
+        return self.action_response(self.action_of(meeting, item.pk), status=201)
+
+
+def _pending_excuses_qs(request, access):
+    """Excuses awaiting a decision within the caller's authorized scope."""
+    rows = (
+        Attendance.objects.filter(excuse_status=ExcuseStatus.REQUESTED)
+        .exclude(member=request.user)
+        .select_related("meeting", "member")
+    )
+    if not access.is_admin:
+        team_units = access.ctx.excuse_decision_team_unit_ids
+        if not team_units:
+            return rows.none()
+        rows = rows.filter(
+            Q(meeting__org_unit_id__in=team_units)
+            | Q(
+                member__memberships__end_date__isnull=True,
+                member__memberships__org_unit_id__in=team_units,
+            )
+        ).distinct()
+    return rows
 
 
 @extend_schema_view(
-    list=extend_schema(summary="The excuses awaiting a decision (the Team Manager and the admins)"),
+    list=extend_schema(summary="The excuses awaiting a decision (scoped to authorized deciders)"),
 )
 class ExcuseViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
     serializer_class = ExcuseRowSerializer
@@ -400,26 +454,23 @@ class ExcuseViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
 
     def get_queryset(self):
         access = meeting_access_for(self.request)
-        require(access.can_decide_excuses(), _("The Team Manager decides the excuses."))
-        rows = Attendance.objects.filter(excuse_status=ExcuseStatus.REQUESTED).select_related("meeting", "member")
-        if not access.is_admin:
-            rows = rows.exclude(member=self.request.user)
-        return rows.order_by("excuse_requested_at", "id")
+        require(access.can_decide_excuses(), _("You do not have permission to decide excuses."))
+        return _pending_excuses_qs(self.request, access).order_by("excuse_requested_at", "id")
 
-    @extend_schema(summary="Accept or refuse an excuse (the Team Manager; never their own)",
+    @extend_schema(summary="Accept or refuse an excuse (never one's own)",
                    parameters=[OpenApiParameter("id", int, OpenApiParameter.PATH)], request=ExcuseDecisionSerializer,
                    responses=ExcuseRowSerializer)
     @action(detail=True, methods=["post"])
     def decide(self, request, pk=None):
         access = meeting_access_for(request)
-        require(access.can_decide_excuses(), _("The Team Manager decides the excuses."))
+        require(access.can_decide_excuses(), _("You do not have permission to decide excuses."))
         serializer = ExcuseDecisionSerializer(data=request.data)
         with transaction.atomic():
             attendance = get_object_or_404(
                 Attendance.objects.select_for_update(of=("self",)).select_related("meeting", "member"),
                 pk=pk, excuse_status=ExcuseStatus.REQUESTED,
             )
-            require(access.can_decide(attendance), _("Another person decides your own excuse."))
+            require(access.can_decide(attendance), _("You cannot decide this excuse."))
             serializer.is_valid(raise_exception=True)
             data = serializer.validated_data
             workflow.decide_excuse(attendance, request.user, data["accept"], data.get("note", ""), timezone.now())
@@ -431,17 +482,14 @@ class MeetingRightsView(APIView):
     def get(self, request):
         access = meeting_access_for(request)
         decides = access.can_decide_excuses()
-        pending = 0
-        if decides:
-            rows = Attendance.objects.filter(excuse_status=ExcuseStatus.REQUESTED)
-            pending = (rows if access.is_admin else rows.exclude(member=request.user)).count()
+        pending = _pending_excuses_qs(request, access).count() if decides else 0
         data = {"schedule": access.can_schedule(), "decide_excuses": decides, "pending_excuses": pending}
         return Response(MeetingRightsSerializer(data).data)
 
 
 class PresenceView(APIView):
     @extend_schema(
-        summary="A member's presence score and attendance history (themselves, the bureau, the admins)",
+        summary="A member's presence score and attendance history (themselves, their leaders, admins)",
         parameters=[
             OpenApiParameter("member", int, description="Default: the viewer."),
             OpenApiParameter("start", str, description="ISO date-time (default: 90 days ago)."),
@@ -455,8 +503,9 @@ class PresenceView(APIView):
         member_id = params.get("member")
         if member_id and not member_id.isdigit():
             raise ValidationError({"member": _("A number is expected.")})
-        member = get_object_or_404(Member, pk=int(member_id)) if member_id else request.user
-        require(access.sees_presence_of(member.pk), _("You see your own presence only."))
+        target_id = int(member_id) if member_id else request.user.pk
+        require(access.sees_presence_of(target_id), _("You see your own presence only."))
+        member = get_object_or_404(Member, pk=target_id) if member_id else request.user
         now = timezone.now()
         start = self.moment(params, "start", now - timedelta(days=PRESENCE_DAYS))
         end = self.moment(params, "end", now)

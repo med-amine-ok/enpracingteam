@@ -249,6 +249,27 @@ class AskTests(AssistantTestCase):
         self.assertEqual(response.json(), {"detail": "The assistant cannot be reached"})
         self.assertFalse(Conversation.objects.exists())
 
+    def test_sec12_synced_bureau_leader_cannot_manage_assistant_sources(self):
+        from apps.members.access import BUREAU_MEMBER_ROLE
+
+        bureau = OrgUnit.objects.get(code=BUREAU_UNIT)
+        synced_role, _ = Role.objects.get_or_create(
+            code=BUREAU_MEMBER_ROLE,
+            defaults={
+                "name": "Executive Bureau Member",
+                "role_type": MemberRoleType.ADMIN,
+                "scope": RoleScope.CLUB,
+                "is_leadership": True,
+            },
+        )
+        self.assertTrue(
+            Membership.objects.filter(
+                member=self.t.lead, org_unit=bureau, role=synced_role, end_date__isnull=True
+            ).exists()
+        )
+        self.assertFalse(self.ok(self.t.lead, "get", "/api/assistant/rights/")["manage_sources"])
+        self.assertEqual(self.send(self.t.lead, "get", "/api/assistant/sources/").status_code, 403)
+
 
 class OllamaClientTests(SimpleTestCase):
     @override_settings(ASSISTANT_BACKEND="ollama", OLLAMA_URL="http://127.0.0.1:9")

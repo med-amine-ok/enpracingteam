@@ -36,6 +36,8 @@ export const DEMO = {
   nadia: { email: "nadia.demo@example.invalid", name: "Nadia Demo" },
   // Team Manager, in the end-to-end database only (e2e_reset): sees the whole team (decision D-025).
   omar: { email: "omar.demo@example.invalid", name: "Omar Demo" },
+  // President, in the end-to-end database only (e2e_reset): a club administrator.
+  leila: { email: "leila.demo@example.invalid", name: "Leila Demo" },
 } as const;
 
 export type DemoPerson = keyof typeof DEMO;

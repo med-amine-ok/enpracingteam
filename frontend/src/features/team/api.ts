@@ -27,9 +27,9 @@ export const INDICATORS: IndicatorKey[] = [
   "inactive_members",
   "attendance_rate",
   "completion_rate",
-  "overdue_tasks",
-  "blocked_tasks",
-  "critical_tasks",
+  "overdue_deliverables",
+  "blocked_deliverables",
+  "priority_deliverables",
   "members_without_objectives",
   "unresolved_blockers",
 ];

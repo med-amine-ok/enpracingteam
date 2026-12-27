@@ -2,6 +2,7 @@
 
 import { Check, Lock, ShieldCheck } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
+import { ProgressBar as Bar } from "@/components/ui/progress-bar";
 import { cn } from "@/lib/utils";
 import type { StepState } from "./api";
 
@@ -29,9 +30,11 @@ export function LifecycleSteps({ steps, onToggle, busy = false }: LifecycleSteps
       <ol className="grid gap-2 sm:grid-cols-2 lg:grid-cols-7 lg:gap-1">
         {steps.map((state) => {
           const { step } = state;
+          const displayOrder = state.step_order ?? step.step_order;
+          const isValidation = state.is_validation_step ?? step.requires_validation;
           const locked = !state.is_complete && state.waiting_for !== null;
           const clickable = !!onToggle && state.can_tick && !locked;
-          const label = `${step.step_order}. ${step.name}`;
+          const label = `${displayOrder}. ${step.name}`;
           const description = state.is_complete
             ? state.validated_by
               ? t("validatedBy", {
@@ -48,7 +51,7 @@ export function LifecycleSteps({ steps, onToggle, busy = false }: LifecycleSteps
                   "grid size-7 shrink-0 place-items-center rounded-full border text-xs font-semibold",
                   state.is_complete
                     ? "border-success bg-success text-white"
-                    : step.requires_validation
+                    : isValidation
                       ? "border-navy/40 bg-info-soft text-navy"
                       : "border-line bg-surface text-muted",
                 )}
@@ -58,17 +61,17 @@ export function LifecycleSteps({ steps, onToggle, busy = false }: LifecycleSteps
                   <Check className="size-4" />
                 ) : locked ? (
                   <Lock className="size-3.5" />
-                ) : step.requires_validation ? (
+                ) : isValidation ? (
                   <ShieldCheck className="size-4" />
                 ) : (
-                  step.step_order
+                  displayOrder
                 )}
               </span>
               <span className="min-w-0 text-start">
                 {/* Step names are data, shown as saved in the ERP. The number is read out here: the
                     circle shows it only to the eye. */}
                 <span className="block text-xs leading-tight font-medium text-ink">
-                  <span className="sr-only">{`${step.step_order}. `}</span>
+                  <span className="sr-only">{`${displayOrder}. `}</span>
                   {step.name}
                 </span>
                 <span className="block text-2xs leading-tight text-muted">
@@ -112,24 +115,5 @@ export function LifecycleSteps({ steps, onToggle, busy = false }: LifecycleSteps
 
 /** A thin bar: how much of something is done. */
 export function ProgressBar({ done, total, label }: { done: number; total: number; label: string }) {
-  const percent = total > 0 ? Math.round((done / total) * 100) : 0;
-  return (
-    <div
-      role="progressbar"
-      aria-label={label}
-      aria-valuemin={0}
-      aria-valuemax={100}
-      aria-valuenow={percent}
-      className="h-1.5 overflow-hidden rounded-full bg-line"
-    >
-      {/* The Figma's colours: red under half, amber under three quarters, green above. */}
-      <div
-        className={cn(
-          "h-full rounded-full transition-all",
-          percent < 50 ? "bg-racing" : percent < 75 ? "bg-amber-500" : "bg-emerald-500",
-        )}
-        style={{ width: `${percent}%` }}
-      />
-    </div>
-  );
+  return <Bar value={total > 0 ? (done / total) * 100 : 0} label={label} className="block h-1.5" />;
 }

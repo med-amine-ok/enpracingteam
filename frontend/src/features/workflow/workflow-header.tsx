@@ -15,7 +15,7 @@ import { useTranslations } from "next-intl";
 import type { ReactNode } from "react";
 import { PageHeader } from "@/components/ui/page-header";
 import { PageTabs, type PageTab } from "@/components/ui/page-tabs";
-import { useWorkMe } from "./queries";
+import { useMe } from "@/features/auth/use-me";
 
 export type WorkflowTab =
   | "dashboard"
@@ -45,19 +45,24 @@ const TABS: { key: WorkflowTab; href: string; icon: PageTab["icon"]; adminsOnly?
 export function WorkflowHeader({
   current,
   title,
+  code,
   description,
   children,
 }: {
   current: WorkflowTab;
   /** Defaults to the tab's name. */
   title?: ReactNode;
+  /** The code of the Work Order or the Deliverable, above its title. */
+  code?: string | null;
   description?: string;
   /** Actions at the end of the title (buttons). */
   children?: ReactNode;
 }) {
   const t = useTranslations("Workflow");
-  const me = useWorkMe();
-  const tabs = TABS.filter(({ adminsOnly }) => !adminsOnly || Boolean(me.data?.scoring)).map(({ key, href, icon }) => ({
+  const authMe = useMe();
+  // Option B Strict Confidentiality: only Superusers, Ranking Admins (6E), Team Leads (4A), and Team Managers (4B).
+  const canAccessQualityData = Boolean(authMe.data?.capabilities?.ranking?.can_manage_quality_inputs);
+  const tabs = TABS.filter(({ adminsOnly }) => !adminsOnly || canAccessQualityData).map(({ key, href, icon }) => ({
     key,
     href,
     icon,
@@ -65,7 +70,11 @@ export function WorkflowHeader({
   }));
   return (
     <div className="space-y-4">
-      <PageHeader eyebrow={t("title")} title={title ?? t(`tabs.${current}`)} description={description}>
+      <PageHeader
+        eyebrow={code ? `${t("title")} · \u2066${code}\u2069` : t("title")}
+        title={title ?? t(`tabs.${current}`)}
+        description={description}
+      >
         {children}
       </PageHeader>
       <PageTabs label={t("tabsLabel")} tabs={tabs} current={current} />

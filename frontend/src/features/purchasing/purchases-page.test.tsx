@@ -38,7 +38,7 @@ const PLATE = purchase(8, "Plaque aluminium 5 mm", {
   requested_by: { id: 5, first_name: "Nour", last_name: "Demo" },
   subsystem: null,
   project: null,
-  org_unit: { id: 4, code: null, name: "Chassis & Ergonomics", type: "fs_department" },
+  org_unit: { id: 4, code: null, name: "Chassis & Ergonomics", type: "technical_department" },
   order: purchaseOrder({
     currency: "DZD",
     exchange_rate: "1.0000",

@@ -24,5 +24,6 @@ urlpatterns = [
     path("dashboard/", views.DashboardView.as_view(), name="work-dashboard"),
     path("reports/", views.ReportView.as_view(), name="work-report"),
     path("search/", views.SearchView.as_view(), name="work-search"),
+    path("activity/", views.GlobalActivityView.as_view({"get": "list"}), name="work-activity"),
     *router.urls,
 ]

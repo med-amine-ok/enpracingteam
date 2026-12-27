@@ -1,17 +1,11 @@
 """
 Who is told about what (knowledge base: PROJECTS/ERP/notifications_design.md, decided on 19/10/2026):
 
-- a task assigned: the people added to it;
-- a comment: the task's author and the people assigned to it;
-- the steps of a task (PROJECTS/ERP/tasks_v2_design.md): submitted, its validators (the leaders of its
-  unit, else of the nearest unit above, and the project manager; never one assigned to it; the club
-  admins when there is none); validated or to rework, the people assigned to it; a blocker declared,
-  its validators; validated, rejected or resolved, the people assigned and who declared it;
+- the work orders, their deliverables, blockers and comments: apps/task_management/services/notify.py;
+- the deadlines of the deliverables: apps/communication/alerts.py (send_deliverable_alerts, once a day);
 - the steps before "Validation par le chef" all done: the leaders of the subsystem's unit (else of
   the nearest unit above), who must sign it; once signed: the people assigned to the subsystem and
   the project manager;
-- 3 days before a task's due date, then once it is past and the task is not done: the people linked
-  to the task (assigned, author, project manager) — see deadline_reminders(), run once a day;
 - a stock line reaching its threshold or going below (PROJECTS/ERP/stock_design.md): the stock
   managers (Operations, the workshop lead; the club admins when there is none);
 - a session (PROJECTS/ERP/meetings_design.md): scheduled, changed or cancelled, its invitees; the day
@@ -23,9 +17,12 @@ Who is told about what (knowledge base: PROJECTS/ERP/notifications_design.md, de
   Operations to order it (club admins when nobody else can approve) — and its requester at each step
   (plus Operations when a request they had to order is cancelled);
 - the workshop (PROJECTS/ERP/workshop_design.md): a loan asked, the equipment managers (club admins when
-  there is none); decided, its borrower; overdue, its borrower once (loan_reminders, run once a day); a
-  reservation cancelled by someone else or because the equipment became unavailable, its author; a
+  there is none); decided, its borrower; overdue, its borrower once (loan_reminders, run once a day); its
+  return asked by a manager, its borrower; a reservation cancelled by someone else or because the equipment became unavailable, its author; a
   certification granted, the member;
+- a sponsor (apps/finance/sponsors.py): given to follow, the member now in charge; to contact again that day, the
+  member in charge; its agreement ends in 30 days, in 7 days or has ended, the member in charge and the head of
+  Operations (sponsor_reminders, run once a day); never its amounts nor its contact;
 - the monthly ranking (PROJECTS/ERP/ranking_design.md): contribution points proposed, the leaders of the
   member's units (else the Team Manager, else the admins); decided, the member and who proposed them; a month
   published, every member with a score (the e-mail never gives it); in the first week of a month, the Team
@@ -38,9 +35,8 @@ Who is told about what (knowledge base: PROJECTS/ERP/notifications_design.md, de
   else the admins); decided, its organiser and participants; from the 20th, each member without a validated
   volunteering in the month, once (volunteering_reminders, run once a day).
 
-Never the person who acted, only active accounts, without duplicates. Assignments, awaited
-validations, deadlines, purchases to approve or to order, low stock, budgets exceeded, tasks to validate
-or to rework and blockers to decide are e-mailed too (EMAILED). The views
+Never the person who acted, only active accounts, without duplicates. Awaited validations, deadlines,
+purchases to approve or to order, low stock and budgets exceeded are e-mailed too (EMAILED). The views
 call these functions after the change; Django signals would not know who acted.
 """
 
@@ -50,130 +46,130 @@ from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 
-from apps.members.access import club_admins_filter
-from apps.members.models import Member
+from apps.members.access import BUREAU_MEMBER_ROLE, club_admins_filter
+from apps.members.authorization import AccessContext
+from apps.members.models import Member, MemberRoleType, Membership, OrgUnitType
 from apps.purchasing.access import operations_staff
 from apps.purchasing.models import PurchaseAction, PurchaseStatus
-from apps.tasks.models import OPEN_STATUSES, BlockerStatus, Task, TaskAssignee
 
 from .emails import send_notification_email
+from .guards import RANKING_GUARDED_KINDS, assert_no_ranking_terms
 from .models import Notification, NotificationKind as Kind
 
+RANKING_NOTIFICATION_KINDS = frozenset(
+    {
+        Kind.RANKING_PUBLISHED,
+        Kind.RANKING_TO_PUBLISH,
+        Kind.CONTRIBUTION_PROPOSED,
+        Kind.CONTRIBUTION_DECIDED,
+    }
+)
+
 EMAILED = {
-    Kind.TASK_ASSIGNED, Kind.VALIDATION_REQUESTED, Kind.TASK_DUE_SOON, Kind.TASK_OVERDUE,
+    Kind.VALIDATION_REQUESTED,
     Kind.PURCHASE_APPROVAL_REQUESTED, Kind.PURCHASE_TO_ORDER, Kind.STOCK_LOW, Kind.BUDGET_EXCEEDED,
-    Kind.TASK_SUBMITTED, Kind.TASK_REVISION, Kind.BLOCKER_DECLARED,
+    Kind.SPONSOR_FOLLOW_UP, Kind.SPONSOR_EXPIRING,
+    Kind.BOM_SUBMITTED, Kind.BOM_APPROVED, Kind.BOM_CHANGES_REQUESTED,
+    Kind.DELIVERABLE_REMINDER, Kind.DELIVERABLE_LATE,
     Kind.MEETING_UPDATED, Kind.MEETING_REMINDER, Kind.ACTION_ASSIGNED,
-    Kind.LOAN_REQUESTED, Kind.LOAN_OVERDUE, Kind.RESERVATION_CANCELLED, Kind.RANKING_PUBLISHED,
+    Kind.LOAN_REQUESTED, Kind.LOAN_OVERDUE, Kind.LOAN_RETURN_ASKED, Kind.RESERVATION_CANCELLED,
+    Kind.RANKING_PUBLISHED,
     Kind.RANKING_TO_PUBLISH, Kind.WARNING_REPORTED, Kind.WARNING_ISSUED, Kind.EXCLUSION_PENDING,
     Kind.VOLUNTEERING_REMINDER,
 }
 EXCERPT_LENGTH = 140
-REMIND_DAYS_BEFORE = 3
 
 
-def notify(kind, recipients, *, target, data, actor=None, email=None):
+def _resolve_cc_emails(cc) -> list[str]:
+    if not cc:
+        return []
+    member_ids: list[int] = []
+    emails: list[str] = []
+    for item in cc:
+        if item is None:
+            continue
+        if isinstance(item, str):
+            if item.strip():
+                emails.append(item.strip())
+        elif isinstance(item, Member):
+            if item.is_active and item.email and item.email.strip():
+                emails.append(item.email.strip())
+        else:
+            member_ids.append(int(item))
+    if member_ids:
+        for email in Member.objects.filter(pk__in=member_ids, is_active=True).values_list("email", flat=True):
+            if email and email.strip():
+                emails.append(email.strip())
+    return list(dict.fromkeys(emails))
+
+
+def _enqueue_email(notification_id: int, *, cc_emails: list[str] | None = None, dedupe_key: str = "") -> None:
+    if cc_emails or dedupe_key:
+        send_notification_email.enqueue(notification_id, cc_emails=cc_emails or [], dedupe_key=dedupe_key)
+    else:
+        send_notification_email.enqueue(notification_id)
+
+
+def notify(kind, recipients, *, target, data, actor=None, email=None, cc=None, dedupe_key=""):
     """One notification per recipient, e-mailed too once the change is saved: for the kinds in EMAILED,
-    unless `email` says otherwise."""
-    ids = {member.pk for member in recipients if member is not None}
+    unless `email` says otherwise.
+    Option B Confidentiality: ranking notifications are NEVER created or sent to recipients lacking
+    `AccessContext(member).can_access_ranking`."""
+    ids = {
+        member.pk if isinstance(member, Member) else int(member)
+        for member in recipients
+        if member is not None
+    }
     if actor is not None:
         ids.discard(actor.pk)
-    members = Member.objects.filter(pk__in=ids, is_active=True).order_by("pk")
+    members = list(Member.objects.filter(pk__in=ids, is_active=True).order_by("pk"))
+    if kind in RANKING_NOTIFICATION_KINDS:
+        members = [member for member in members if AccessContext(member).can_access_ranking]
+    if not members:
+        return []
     target_type, target_id = target
+    payload = {**data, "dedupe_key": dedupe_key} if dedupe_key and "dedupe_key" not in data else data
+    if kind in RANKING_GUARDED_KINDS and isinstance(payload, dict):
+        # Never store ranking/scoring keys inside operational in-app notifications.
+        payload = {k: v for k, v in payload.items() if k not in ("quality_mark", "score", "points", "rank")}
+        extra_note = payload.get("extra_note")
+        if isinstance(extra_note, str) and extra_note.strip():
+            allow = ["Formula Student"]
+            for key in ("project", "title", "work_order", "bom", "reason", "excerpt"):
+                val = payload.get(key)
+                if isinstance(val, str) and val.strip():
+                    allow.append(val)
+            assert_no_ranking_terms(extra_note, allow_phrases=allow, context=f"in-app {kind}")
     notifications = Notification.objects.bulk_create(
         Notification(
-            member=member, kind=kind, actor=actor, data=data,
+            member=member, kind=kind, actor=actor, data=payload,
             related_entity_type=target_type, related_entity_id=target_id,
         )
         for member in members
     )
     if (kind in EMAILED if email is None else email) and notifications:
         sent = [notification.pk for notification in notifications]
-        transaction.on_commit(lambda: [send_notification_email.enqueue(pk) for pk in sent])
+        cc_emails = _resolve_cc_emails(cc)
+        transaction.on_commit(
+            lambda: [_enqueue_email(pk, cc_emails=cc_emails, dedupe_key=dedupe_key) for pk in sent]
+        )
     return notifications
 
 
-# --- Tasks ---
-
-
-def task_data(task):
-    return {"task": task.title, "project": task.project.name}
-
-
-def assignees(task):
-    # Read again: the view's task may hold the assignees as they were before the change.
-    return [row.member for row in TaskAssignee.objects.filter(task=task).select_related("member")]
-
-
-def linked_to(task):
-    """The people linked to a task: assigned to it, its author, the project manager."""
-    return assignees(task) + [task.created_by, task.project.project_manager]
-
-
-def task_assigned(task, members, actor):
-    primary = TaskAssignee.objects.filter(task=task, is_primary=True).values_list("member_id", flat=True).first()
-    notify(Kind.TASK_ASSIGNED, members, target=("task", task.pk), actor=actor, data={**task_data(task), "primary_id": primary})
+def enqueue_email_for_notification(notification: Notification, *, cc=None, dedupe_key: str = "") -> None:
+    """Re-enqueue only the e-mail for an already-created in-app Notification (avoids duplicates on retry)."""
+    cc_emails = _resolve_cc_emails(cc)
+    notif_id = notification.pk
+    effective_dedupe = dedupe_key or str((notification.data or {}).get("dedupe_key") or "")
+    transaction.on_commit(
+        lambda: _enqueue_email(notif_id, cc_emails=cc_emails, dedupe_key=effective_dedupe)
+    )
 
 
 def excerpt(text):
     """The text on one line, cut at EXCERPT_LENGTH characters."""
     text = " ".join(text.split())
     return text if len(text) <= EXCERPT_LENGTH else text[: EXCERPT_LENGTH - 1].rstrip() + "…"
-
-
-def task_commented(task, comment, actor):
-    notify(
-        Kind.TASK_COMMENTED, assignees(task) + [task.created_by], target=("task", task.pk), actor=actor,
-        data={**task_data(task), "excerpt": excerpt(comment.content)},
-    )
-
-
-def task_validators(task):
-    """Who validates a task and decides its blockers: the leaders of its unit (its subsystem's, else its
-    project's; else of the nearest unit above) and the project manager, never one assigned to it; the
-    club admins when there is nobody else."""
-    unit = task.subsystem.org_unit if task.subsystem_id is not None else task.project.org_unit
-    assigned = {member.pk for member in assignees(task)}
-    people = [*unit_leaders(unit), task.project.project_manager]
-    people = [member for member in people if member is not None and member.pk not in assigned]
-    return people or club_admins()
-
-
-def task_submitted(task, actor):
-    notify(Kind.TASK_SUBMITTED, task_validators(task), target=("task", task.pk), actor=actor, data=task_data(task))
-
-
-def task_validated(task, actor):
-    notify(
-        Kind.TASK_VALIDATED, assignees(task), target=("task", task.pk), actor=actor,
-        data={**task_data(task), "quality_mark": task.quality_mark},
-    )
-
-
-def task_revision(task, actor, comment):
-    notify(
-        Kind.TASK_REVISION, assignees(task), target=("task", task.pk), actor=actor,
-        data={**task_data(task), "excerpt": excerpt(comment)},
-    )
-
-
-def blocker_data(blocker):
-    return {**task_data(blocker.task), "severity": blocker.severity, "excerpt": excerpt(blocker.description)}
-
-
-def blocker_declared(blocker, actor):
-    notify(
-        Kind.BLOCKER_DECLARED, task_validators(blocker.task), target=("task", blocker.task_id), actor=actor,
-        data=blocker_data(blocker),
-    )
-
-
-def blocker_updated(blocker, actor):
-    """Validated, rejected or resolved (`status`): the people assigned to the task and who declared it."""
-    notify(
-        Kind.BLOCKER_UPDATED, [*assignees(blocker.task), blocker.reported_by], target=("task", blocker.task_id),
-        actor=actor, data={**blocker_data(blocker), "status": blocker.status},
-    )
 
 
 # --- Sessions and attendance (knowledge base: PROJECTS/ERP/meetings_design.md) ---
@@ -207,18 +203,36 @@ def meeting_updated(meeting, actor, *, cancelled=False):
     notify(Kind.MEETING_UPDATED, invitees_of(meeting), target=("meeting", meeting.pk), actor=actor, data=data)
 
 
-def excuse_deciders(member):
-    """Who decides an excuse: the Team Managers, never for their own; the other club admins when nobody else can."""
+def excuse_deciders(member, meeting=None):
+    """Who decides an excuse: owning technical team's Team Managers (never for their own);
+    System Administrators when nobody else in that team can."""
     from apps.meetings.access import team_managers  # the meetings app builds on this one
 
-    managers = Member.objects.filter(team_managers("memberships__"), is_active=True).exclude(pk=member.pk)
-    return list(managers.distinct()) or [admin for admin in club_admins() if admin.pk != member.pk]
+    # Scope to the member's/meeting's owning technical team(s) so rival teams never receive foreign excuses.
+    team_ids = set()
+    ctx = AccessContext(member)
+    for uid in ctx.direct_unit_ids:
+        tid = ctx.owning_technical_team_id(uid)
+        if tid is not None:
+            team_ids.add(tid)
+    if meeting is not None and meeting.org_unit_id is not None:
+        tid = ctx.owning_technical_team_id(meeting.org_unit_id)
+        if tid is not None:
+            team_ids.add(tid)
+    managers_qs = Member.objects.filter(team_managers("memberships__"), is_active=True).exclude(pk=member.pk)
+    if team_ids:
+        # Match Team Managers whose team_admin_root_ids intersects the member/meeting's technical team(s).
+        scoped = [m for m in managers_qs.distinct() if AccessContext(m).ranking_team_root_ids & team_ids]
+        if scoped:
+            return scoped
+    return [admin for admin in club_admins() if admin.pk != member.pk]
 
 
 def excuse_requested(attendance, actor):
     member = attendance.member
     notify(
-        Kind.EXCUSE_REQUESTED, excuse_deciders(member), target=("meeting", attendance.meeting_id), actor=actor,
+        Kind.EXCUSE_REQUESTED, excuse_deciders(member, attendance.meeting),
+        target=("meeting", attendance.meeting_id), actor=actor,
         data={**meeting_data(attendance.meeting), "reason": attendance.excuse_reason,
               "member": f"{member.first_name} {member.last_name}"},
     )
@@ -287,8 +301,10 @@ def loan_data(loan):
 def loan_requested(loan, actor):
     from apps.equipment.access import managers  # the equipment app builds on this one
 
+    # Never a manager for their own loan, which they may not approve: another one, else the club admins.
+    people = [manager for manager in managers() if manager.pk != loan.borrower_id]
     notify(
-        Kind.LOAN_REQUESTED, managers() or club_admins(), target=("equipment", loan.equipment_id), actor=actor,
+        Kind.LOAN_REQUESTED, people or club_admins(), target=("equipment", loan.equipment_id), actor=actor,
         data={**loan_data(loan), "excerpt": excerpt(loan.reason)},
     )
 
@@ -298,6 +314,17 @@ def loan_decided(loan, actor):
     if loan.decision_note:
         data["excerpt"] = excerpt(loan.decision_note)
     notify(Kind.LOAN_DECIDED, [loan.borrower], target=("equipment", loan.equipment_id), actor=actor, data=data)
+
+
+def loan_return_asked(loan, actor, message=""):
+    """A manager asks the borrower whether they have finished with it. Returns the notifications made: none when
+    the borrower's account is closed."""
+    data = loan_data(loan)
+    if message:
+        data["message"] = message
+    return notify(
+        Kind.LOAN_RETURN_ASKED, [loan.borrower], target=("equipment", loan.equipment_id), actor=actor, data=data
+    )
 
 
 def loan_reminders():
@@ -355,14 +382,9 @@ def team_managers_or_admins():
 
 
 def contribution_proposed(point, actor):
-    """The leaders of the member's units (never the member), else the Team Manager, else the admins."""
-    member = point.member
-    people = {}
-    for membership in member.memberships.filter(end_date__isnull=True).select_related("org_unit"):
-        for leader in unit_leaders(membership.org_unit):
-            if leader.pk != member.pk:
-                people[leader.pk] = leader
-    recipients = list(people.values()) or team_managers_or_admins()
+    """Option B: Only authorized ranking deciders (owning Team Lead / Team Manager / Ranking Admins / Superusers)
+    receive contribution proposal notifications — never unauthorized dept heads or regular members."""
+    recipients = [m for m in [*team_managers_or_admins(), *club_admins()] if m.pk != point.member_id]
     notify(
         Kind.CONTRIBUTION_PROPOSED, recipients, target=("contribution", point.pk), actor=actor,
         data=contribution_data(point),
@@ -373,17 +395,19 @@ def contribution_decided(point, actor):
     data = {**contribution_data(point), "approved": point.status == "validated"}
     if point.decision_note:
         data["note"] = excerpt(point.decision_note)
-    notify(Kind.CONTRIBUTION_DECIDED, [point.member, point.proposed_by], target=("contribution", point.pk),
+    # Option B filter inside notify() ensures only authorized ranking viewers receive this.
+    notify(Kind.CONTRIBUTION_DECIDED, [point.proposed_by], target=("contribution", point.pk),
            actor=actor, data=data)
 
 
 def ranking_published(publication, members, actor):
+    # Option B filter inside notify() restricts delivery strictly to authorized ranking viewers.
     notify(Kind.RANKING_PUBLISHED, members, target=("ranking", publication.pk), actor=actor,
            data={"month": publication.month.strftime("%Y-%m")})
 
 
 def ranking_reminders(today=None):
-    """In the first week of a month, the Team Manager once, while the month before is not published."""
+    """In the first week of a month, remind authorized ranking publishers once while last month is unpublished."""
     from apps.ranking.models import RankingPublication
 
     today = today or timezone.localdate()
@@ -395,7 +419,7 @@ def ranking_reminders(today=None):
         return 0
     if Notification.objects.filter(kind=Kind.RANKING_TO_PUBLISH, data__month=key).exists():
         return 0
-    return len(notify(Kind.RANKING_TO_PUBLISH, team_managers_or_admins(), target=("ranking", None),
+    return len(notify(Kind.RANKING_TO_PUBLISH, [*team_managers_or_admins(), *club_admins()], target=("ranking", None),
                       data={"month": key}))
 
 
@@ -408,18 +432,36 @@ def discipline_data(record, ground):
 
 
 def breach_reported(report, actor):
-    """The authority over the member: the managers of their open projects, else the Team Manager, else the admins."""
-    managers = {
-        link.project.project_manager.pk: link.project.project_manager
-        for link in report.member.project_memberships.filter(is_active=True, project__status__in=("planned", "active"))
-        .select_related("project__project_manager")
-        if link.project.project_manager is not None
-    }
-    # Never the reported member, who manages one of their own projects or is the Team Manager: a member never
-    # sees the reports about them (discipline_design.md).
-    managers.pop(report.member_id, None)
-    fallback = [m for m in team_managers_or_admins() if m.pk != report.member_id]
-    notify(Kind.WARNING_REPORTED, list(managers.values()) or fallback,
+    """SEC-H16 scoped recipients: managers of the member's open projects matching the report's scope
+    (explicit `report.project`, or projects whose `org_unit` subtree contains `report.org_unit`),
+    falling back to `unit_leaders(report.org_unit)`, else System Administrators. Never leaks to
+    unrelated teams or the reported member."""
+    recipients = {}
+    if getattr(report, "project_id", None) and report.project.project_manager_id:
+        pm = report.project.project_manager
+        recipients[pm.pk] = pm
+    else:
+        report_unit_id = getattr(report, "org_unit_id", None)
+        ctx = AccessContext(report.member)
+        for link in report.member.project_memberships.filter(
+            is_active=True, project__status__in=("planned", "active")
+        ).select_related("project__project_manager"):
+            pm = link.project.project_manager
+            if pm is None:
+                continue
+            if report_unit_id is None or (
+                link.project.org_unit_id is not None
+                and report_unit_id in ctx.subtree_ids(link.project.org_unit_id)
+            ):
+                recipients[pm.pk] = pm
+        if not recipients and report_unit_id is not None:
+            for leader in unit_leaders(report.org_unit):
+                recipients[leader.pk] = leader
+    recipients.pop(report.member_id, None)
+    if actor is not None:
+        recipients.pop(actor.pk, None)
+    fallback = [m for m in club_admins() if m.pk != report.member_id]
+    notify(Kind.WARNING_REPORTED, list(recipients.values()) or fallback,
            target=("discipline_report", report.pk), actor=actor, data=discipline_data(report, report.ground))
 
 
@@ -428,15 +470,20 @@ def warning_issued(warning, actor):
     target = ("warning", warning.pk)
     notify(Kind.WARNING_ISSUED, [warning.member], target=target, actor=actor, data=data)
     heads = {}
-    for membership in warning.member.memberships.filter(end_date__isnull=True).select_related("org_unit"):
-        for leader in unit_leaders(membership.org_unit):
+    if getattr(warning, "org_unit_id", None):
+        for leader in unit_leaders(warning.org_unit):
             if leader.pk != warning.member_id:
                 heads[leader.pk] = leader
+    else:
+        for membership in warning.member.memberships.filter(end_date__isnull=True).select_related("org_unit"):
+            for leader in unit_leaders(membership.org_unit):
+                if leader.pk != warning.member_id:
+                    heads[leader.pk] = leader
     notify(Kind.WARNING_ISSUED, list(heads.values()), target=target, actor=actor, data=data, email=False)
 
 
 def exclusion_pending(exclusion, actor):
-    notify(Kind.EXCLUSION_PENDING, bureau_members() or club_admins(), target=("exclusion", exclusion.pk),
+    notify(Kind.EXCLUSION_PENDING, [*club_admins(), *bureau_members()], target=("exclusion", exclusion.pk),
            actor=actor, data={**discipline_data(exclusion, exclusion.serious_ground), "cause": exclusion.cause})
 
 
@@ -497,18 +544,48 @@ def volunteering_reminders(today=None):
 
 
 def unit_leaders(unit):
-    """The active leaders of `unit`, else of the nearest unit above it that has some."""
-    while unit is not None:
-        leaders = list(
-            Member.objects.filter(
-                is_active=True,
-                memberships__org_unit=unit,
-                memberships__end_date__isnull=True,
-                memberships__role__is_leadership=True,
-            ).distinct()
+    """Active operational leaders of `unit`, else nearest ancestor before Club ROOT / GOVERNING_BODY.
+    When reaching a `TECHNICAL_TEAM` without direct leaders, resolves active leadership members of
+    its Team Board child unit (`is_team_board=True`).
+    SEC-C03 fix: NEVER includes auto-synced `executive-bureau-member` memberships (evaluated on the
+    same Membership row so leaders who also hold a synced bureau row are never excluded)."""
+    while unit is not None and unit.type not in (OrgUnitType.ROOT, OrgUnitType.GOVERNING_BODY):
+        leader_ids = (
+            Membership.objects.filter(
+                member__is_active=True,
+                org_unit=unit,
+                org_unit__is_active=True,
+                end_date__isnull=True,
+            )
+            .filter(
+                Q(role__is_leadership=True)
+                | Q(role__role_type=MemberRoleType.HEAD_OF_DEPARTMENT)
+            )
+            .exclude(role__code=BUREAU_MEMBER_ROLE)
+            .values("member_id")
         )
+        leaders = list(Member.objects.filter(pk__in=leader_ids, is_active=True).distinct())
         if leaders:
             return leaders
+        if unit.type == OrgUnitType.TECHNICAL_TEAM:
+            board_leader_ids = (
+                Membership.objects.filter(
+                    member__is_active=True,
+                    org_unit__parent=unit,
+                    org_unit__is_team_board=True,
+                    org_unit__is_active=True,
+                    end_date__isnull=True,
+                )
+                .filter(
+                    Q(role__is_leadership=True)
+                    | Q(role__role_type__in=(MemberRoleType.ADMIN, MemberRoleType.HEAD_OF_DEPARTMENT))
+                )
+                .exclude(role__code=BUREAU_MEMBER_ROLE)
+                .values("member_id")
+            )
+            board_leaders = list(Member.objects.filter(pk__in=board_leader_ids, is_active=True).distinct())
+            if board_leaders:
+                return board_leaders
         unit = unit.parent
     return []
 
@@ -538,36 +615,6 @@ def step_ticked(subsystem, step, steps, progress, actor):
         )
 
 
-# --- Deadlines (manage.py send_deadline_reminders, once a day) ---
-
-
-def deadline_reminders(today=None):
-    """Tells the people linked to each unfinished task, once per due date: from 3 days before it,
-    then once it is past. Returns how many notifications were created."""
-    today = today or timezone.localdate()
-    # Not submitted nor validated, and no validated blocker freezing the due date.
-    frozen = Task.objects.filter(blockers__status=BlockerStatus.VALIDATED).values("pk")
-    tasks = (
-        Task.objects.filter(status__in=OPEN_STATUSES)
-        .exclude(pk__in=frozen)
-        .filter(due_date__isnull=False, due_date__lte=today + timedelta(days=REMIND_DAYS_BEFORE))
-        .select_related("project__project_manager", "created_by")
-        .order_by("due_date", "pk")
-    )
-    created = 0
-    for task in tasks:
-        kind = Kind.TASK_OVERDUE if task.due_date < today else Kind.TASK_DUE_SOON
-        due = task.due_date.isoformat()
-        already = set(
-            Notification.objects.filter(
-                kind=kind, related_entity_type="task", related_entity_id=task.pk, data__due_date=due
-            ).values_list("member_id", flat=True)
-        )
-        people = [member for member in linked_to(task) if member is not None and member.pk not in already]
-        created += len(notify(kind, people, target=("task", task.pk), data={**task_data(task), "due_date": due}))
-    return created
-
-
 # --- Purchases (knowledge base: PROJECTS/ERP/purchasing_design.md) ---
 
 
@@ -590,15 +637,20 @@ def operations_members(*, heads_only=False):
 
 
 def bureau_members():
-    """The active members of the Executive Bureau, with the Team Manager (in it by role)."""
-    from apps.meetings.access import BUREAU_UNIT, team_managers  # the meetings app builds on this one
+    """Active holders of explicit Executive Bureau governance positions (excluding auto-synced
+    executive-bureau-member leader memberships, treasurer, and team-manager — Decision 1)."""
+    from apps.members.access import bureau_positions
 
-    in_bureau = Q(memberships__end_date__isnull=True, memberships__org_unit__code=BUREAU_UNIT)
-    return list(Member.objects.filter(in_bureau | team_managers("memberships__"), is_active=True).distinct())
+    member_ids = (
+        Membership.objects.filter(bureau_positions())
+        .exclude(role__code="treasurer")
+        .values("member_id")
+    )
+    return list(Member.objects.filter(pk__in=member_ids, is_active=True).distinct())
 
 
 def club_admins():
-    """The superusers, the Admins group, the Board of Directors and the Team Manager (decision D-025)."""
+    """Active System Administrators (superusers, Admins group, Board of Directors)."""
     return list(Member.objects.filter(is_active=True).filter(club_admins_filter()).distinct())
 
 
@@ -609,7 +661,8 @@ def purchase_approvers(purchase):
         if purchase.subsystem is not None and purchase.subsystem.project.project_manager is not None:
             people.append(purchase.subsystem.project.project_manager)
     else:
-        people = operations_members(heads_only=True)
+        # Never the head of Operations for their own request (SEC-H09): another one, else the club admins.
+        people = [head for head in operations_members(heads_only=True) if head.pk != purchase.requested_by_id]
     return people or club_admins()
 
 
@@ -661,19 +714,133 @@ def stock_low(item, actor):
 
 
 def budget_exceeded(budget, spent, actor):
-    """The expenses of a budget just went above its allocation: the leaders of its unit, the treasurers
-    and the club admins are told."""
-    from apps.finance.access import treasurers  # the finance app builds on this one
+    """The expenses of a budget just went above its allocation: those concerned who see it are told."""
+    from apps.finance.access import told_when_exceeded  # the finance app builds on this one
 
-    people = [
-        *unit_leaders(budget.org_unit),
-        *Member.objects.filter(treasurers("memberships__"), is_active=True).distinct(),
-        *club_admins(),
-    ]
     notify(
-        Kind.BUDGET_EXCEEDED, people, target=("budget", budget.pk), actor=actor,
+        Kind.BUDGET_EXCEEDED, told_when_exceeded(budget), target=("budget", budget.pk), actor=actor,
         data={
             "unit": budget.org_unit.name, "fiscal_year": budget.fiscal_year,
             "allocated": str(budget.allocated_amount), "spent": str(spent),
         },
+    )
+
+
+def sponsor_data(sponsorship):
+    """Only its name: a notification is also an e-mail, and the amounts and the contacts are not for everyone."""
+    return {"sponsor": sponsorship.sponsor_name, "sponsor_id": sponsorship.pk}
+
+
+def sponsor_assigned(sponsorship, actor):
+    notify(
+        Kind.SPONSOR_ASSIGNED, [sponsorship.managed_by], target=("sponsorship", sponsorship.pk), actor=actor,
+        data=sponsor_data(sponsorship),
+    )
+
+
+# How many days before the end of an agreement those concerned are told; 0: the day after it ended.
+SPONSOR_NOTICES = (30, 7, 0)
+
+
+def _sponsor_notice(days_left):
+    """The notice due when `days_left` remain (None: not yet): the last one passed, so that a day without the daily
+    job is caught up."""
+    if days_left < 0:
+        return 0
+    return next((notice for notice in sorted(SPONSOR_NOTICES) if notice and days_left <= notice), None)
+
+
+def sponsor_reminders(today=None):
+    """The sponsors to contact again, and the agreements about to end or ended: once per date and per notice.
+    Returns how many notifications were made."""
+    from apps.finance.sponsors import followed  # the finance app builds on this one
+
+    today = today or timezone.localdate()
+    created = 0
+
+    def told(kind, sponsorship, **data):
+        return Notification.objects.filter(
+            kind=kind, related_entity_id=sponsorship.pk, **{f"data__{name}": value for name, value in data.items()}
+        ).exists()
+
+    def in_charge(sponsorship):
+        member = sponsorship.managed_by
+        return [member] if member is not None and member.is_active else []
+
+    heads = operations_members(heads_only=True)
+    for sponsorship in followed().filter(next_follow_up_at__lte=today):
+        due = {"due_date": sponsorship.next_follow_up_at.isoformat()}
+        if told(Kind.SPONSOR_FOLLOW_UP, sponsorship, **due):
+            continue
+        created += len(notify(
+            Kind.SPONSOR_FOLLOW_UP, in_charge(sponsorship) or heads or club_admins(),
+            target=("sponsorship", sponsorship.pk), data={**sponsor_data(sponsorship), **due},
+        ))
+    for sponsorship in followed().filter(agreement_ends_at__lte=today + timedelta(days=max(SPONSOR_NOTICES))):
+        notice = _sponsor_notice((sponsorship.agreement_ends_at - today).days)
+        ends = {"due_date": sponsorship.agreement_ends_at.isoformat(), "notice": notice}
+        if told(Kind.SPONSOR_EXPIRING, sponsorship, **ends):
+            continue
+        created += len(notify(
+            Kind.SPONSOR_EXPIRING, [*in_charge(sponsorship), *heads] or club_admins(),
+            target=("sponsorship", sponsorship.pk), data={**sponsor_data(sponsorship), **ends},
+        ))
+    return created
+
+
+# --- Engineering Bill of Materials (apps.bom) ---
+
+
+def bom_data(bom, *, reason=""):
+    data = {
+        "bom": bom.title,
+        "code": bom.code,
+        "revision": bom.revision_label,
+        "project": bom.project.name,
+        "project_id": bom.project_id,
+        "status": bom.status,
+    }
+    if reason:
+        data["reason"] = excerpt(reason)
+    return data
+
+
+def bom_submitted(bom, recipient_ids, actor=None):
+    return notify(
+        Kind.BOM_SUBMITTED,
+        recipient_ids,
+        target=("bom", bom.pk),
+        actor=actor,
+        data=bom_data(bom),
+    )
+
+
+def bom_approved(bom, recipient_ids, actor=None):
+    return notify(
+        Kind.BOM_APPROVED,
+        recipient_ids,
+        target=("bom", bom.pk),
+        actor=actor,
+        data=bom_data(bom),
+    )
+
+
+def bom_changes_requested(bom, recipient_ids, actor=None, comment=""):
+    reason = (comment or "").strip()
+    if not reason:
+        from apps.bom.models import BomApprovalLog, BomStatus
+
+        reason = (
+            BomApprovalLog.objects.filter(bom=bom, to_status=BomStatus.DRAFT)
+            .order_by("-created_at", "-id")
+            .values_list("comment", flat=True)
+            .first()
+            or ""
+        )
+    return notify(
+        Kind.BOM_CHANGES_REQUESTED,
+        recipient_ids,
+        target=("bom", bom.pk),
+        actor=actor,
+        data=bom_data(bom, reason=reason),
     )

@@ -27,6 +27,16 @@ class SourceStatus(models.TextChoices):
     FAILED = "failed", pgettext_lazy("source status", "Failed")
 
 
+class SourceVisibility(models.TextChoices):
+    """Who may retrieve passages from an assistant knowledge source via RAG."""
+
+    PUBLIC = "public", _("All members")
+    LEADERS = "leaders", _("Leaders and Team Boards")
+    FINANCE = "finance", _("Finance and System Admins")
+    TEAM = "team", _("Specific unit or technical team")
+    SYSTEM_ADMIN = "system_admin", _("System Administrators only")
+
+
 def source_path(source, filename):
     """assistant/<random>/<file name>: the name kept readable, never guessable."""
     name = get_valid_filename(PurePath(filename).name) or "file"
@@ -44,6 +54,13 @@ class AssistantSource(models.Model):
     file_name = models.CharField(_("file name"), max_length=255)
     size = models.PositiveBigIntegerField(_("size"), help_text=_("In bytes."))
     status = models.CharField(_("status"), max_length=20, choices=SourceStatus.choices, default=SourceStatus.READING)
+    visibility = models.CharField(
+        _("visibility"), max_length=20, choices=SourceVisibility.choices, default=SourceVisibility.PUBLIC
+    )
+    org_unit = models.ForeignKey(
+        "members.OrgUnit", null=True, blank=True, on_delete=models.SET_NULL,
+        related_name="assistant_sources", verbose_name=_("organisational unit"),
+    )
     error = models.TextField(_("error"), blank=True)
     pages = models.PositiveIntegerField(_("pages"), default=0)
     uploaded_by = models.ForeignKey(
@@ -57,6 +74,9 @@ class AssistantSource(models.Model):
         ordering = ["-season", "title", "id"]
         verbose_name = _("assistant source")
         verbose_name_plural = _("assistant sources")
+        indexes = [
+            models.Index(fields=["visibility", "org_unit"], name="idx_assistant_source_vis_unit"),
+        ]
 
     def __str__(self):
         return f"{self.title} ({self.season})"

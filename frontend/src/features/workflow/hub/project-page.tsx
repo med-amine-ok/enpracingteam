@@ -7,11 +7,12 @@ import { useState } from "react";
 import { BackLink } from "@/components/ui/back-link";
 import { Card, LinesPlaceholder } from "@/components/ui/card";
 import { LoadError } from "@/components/ui/load-error";
+import { PageShell } from "@/components/ui/page-shell";
 import { SelectField } from "@/components/ui/select-field";
-import { Link } from "@/i18n/navigation";
 import type { ProjectOverview } from "../api";
-import { ProgressMeter, WorkOrderStatusBadge } from "../badges";
+import { ProgressMeter } from "../badges";
 import { refreshWorkflow, useProjectOverview, useSeasons } from "../queries";
+import { WorkOrderRow } from "../rows";
 import { WorkflowHeader } from "../workflow-header";
 import { useDepartments } from "./dependencies-page";
 import { setupProject } from "./hub-api";
@@ -27,7 +28,7 @@ export function ProjectPage() {
   const project = useProjectOverview(id);
   const data = project.data;
   return (
-    <div className="mx-auto max-w-6xl space-y-6">
+    <PageShell>
       <BackLink href="/work/reports">{tWorkflow("tabs.reports")}</BackLink>
       <WorkflowHeader current="reports" title={data?.name ?? tWorkflow("entity.project")} />
       {project.isError ? (
@@ -43,28 +44,13 @@ export function ProjectPage() {
           >
             <DepartmentRows rows={data.departments} />
           </Card>
-          <Card title={tWorkflow("tabs.workOrders")}>
+          <Card flush title={tWorkflow("tabs.workOrders")}>
             {data.work_orders.length === 0 ? (
-              <Empty>{t("reports.noWorkOrders")}</Empty>
+              <Empty inset>{t("reports.noWorkOrders")}</Empty>
             ) : (
               <ul className="divide-y divide-line">
                 {data.work_orders.map((order) => (
-                  <li key={order.id} className="flex flex-wrap items-center justify-between gap-3 py-2.5 text-sm">
-                    <div className="min-w-0 space-y-0.5">
-                      <Link
-                        href={`/work/orders/${order.id}`}
-                        dir="auto"
-                        className="font-medium text-ink hover:text-racing"
-                      >
-                        {[order.code, order.title].filter(Boolean).join(" · ")}
-                      </Link>
-                      <p className="flex flex-wrap items-center gap-2 text-xs text-muted">
-                        <span dir="auto">{order.department.name}</span>
-                        {order.status ? <WorkOrderStatusBadge status={order.status} /> : null}
-                      </p>
-                    </div>
-                    <ProgressMeter value={order.progress} label={tWorkflow("progress")} className="w-44" />
-                  </li>
+                  <WorkOrderRow key={order.id} order={order} department={order.department} />
                 ))}
               </ul>
             )}
@@ -72,7 +58,7 @@ export function ProjectPage() {
           {data.can_manage ? <SetupForm project={data} /> : null}
         </>
       )}
-    </div>
+    </PageShell>
   );
 }
 

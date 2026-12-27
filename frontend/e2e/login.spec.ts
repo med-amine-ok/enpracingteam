@@ -68,10 +68,10 @@ test("goes back to the page asked for before logging in", async ({ page }) => {
 });
 
 test("changing the language keeps the page asked for, with its parameters", async ({ page }) => {
-  await page.goto("/fr/tasks/new?project=1");
-  await expect(page).toHaveURL(/\/fr\/login\?next=%2Ftasks%2Fnew%3Fproject%3D1$/);
+  await page.goto("/fr/work/orders/small-job?project=1");
+  await expect(page).toHaveURL(/\/fr\/login\?next=%2Fwork%2Forders%2Fsmall-job%3Fproject%3D1$/);
   await page.getByRole("button", { name: "English" }).click();
-  await expect(page).toHaveURL(/\/en\/login\?next=%2Ftasks%2Fnew%3Fproject%3D1$/);
+  await expect(page).toHaveURL(/\/en\/login\?next=%2Fwork%2Forders%2Fsmall-job%3Fproject%3D1$/);
   await expect(page.getByRole("heading", { name: "Log in" })).toBeVisible();
 });
 

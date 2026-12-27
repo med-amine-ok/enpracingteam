@@ -4,7 +4,7 @@ import { pageWithoutLocale } from "./routing";
 describe("pageWithoutLocale", () => {
   it.each<[string, string, string]>([
     ["/fr/projects/12", "", "/projects/12"],
-    ["/ar/tasks/new", "?project=3&parent=7", "/tasks/new?project=3&parent=7"],
+    ["/ar/work/orders/small-job", "?project=3&person=7", "/work/orders/small-job?project=3&person=7"],
     ["/en", "", "/"],
     ["/fr/", "", "/"],
   ])("%s%s → %s", (pathname, search, page) => {

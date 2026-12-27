@@ -95,17 +95,20 @@ class EngagementViewSet(viewsets.ViewSet):
         ]
         return Response(FollowedMemberSerializer(rows, many=True).data)
 
-    @extend_schema(summary="A member's full sheet (the member, their heads, the Team Manager, the Bureau)",
+    @extend_schema(summary="A member's full sheet (the member, their heads, System Administrators)",
                    parameters=[MEMBER], responses=MemberSheetSerializer)
     @action(detail=False, methods=["get"], url_path=r"sheet/(?P<member_id>\d+)")
     def sheet(self, request, member_id=None):
+        access = engagement_access_for(request)
         member = get_object_or_404(
             Member.objects.select_related("alumni_profile")
             .prefetch_related("memberships__role", "memberships__org_unit"), pk=member_id
         )
-        require(engagement_access_for(request).sees_sheet(member),
-                _("Only the member, their heads, the Team Manager and the Bureau see this sheet."))
-        return Response(MemberSheetSerializer(member_sheet(member), context={"request": request}).data)
+        require(access.sees_sheet(member),
+                _("Only the member, their leaders and System Administrators see this sheet."))
+        include_ranking = access.can_see_ranking_on_sheet(member)
+        data = member_sheet(member, include_ranking=include_ranking)
+        return Response(MemberSheetSerializer(data, context={"request": request}).data)
 
     @extend_schema(summary="The memberships that break the charter (art. 13 and 14), for the Bureau",
                    responses=CharterIssueSerializer(many=True))
@@ -236,10 +239,16 @@ class TrainingViewSet(mixins.ListModelMixin, mixins.CreateModelMixin, mixins.Des
                    request=TrainingPlanSerializer, responses=TrainingSerializer)
     @action(detail=True, methods=["post"])
     def plan(self, request, pk=None):
+        from apps.meetings.access import meeting_access_for
+        from apps.meetings.models import Meeting
+
         serializer = TrainingPlanSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
-        return self.change(request, pk, lambda t: workflow.plan(t, request.user, data["session_id"], data["note"]))
+        session = data["session_id"]
+        if session is not None and not meeting_access_for(request).visible(Meeting.objects.filter(pk=session.pk)).exists():
+            raise PermissionDenied(_("You cannot link a training session outside your scope."))
+        return self.change(request, pk, lambda t: workflow.plan(t, request.user, session, data["note"]))
 
     @extend_schema(summary="Mark a training followed (a head)", parameters=[ID], request=TrainingFollowSerializer,
                    responses=TrainingSerializer)

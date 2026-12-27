@@ -10,6 +10,7 @@ from django.core.exceptions import ValidationError
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.db.models import F, Q
+from django.db.models.functions import Lower
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 from django.utils.translation import pgettext_lazy
@@ -74,7 +75,34 @@ class LoginOTP(models.Model):
 
 class RoleScope(models.TextChoices):
     CLUB = "club", _("Club")
-    FS_TEAM = "fs_team", _("Formula Student team")
+    TECHNICAL = "technical", _("Technical")
+
+
+class RoleCapability(models.TextChoices):
+    """DB-backed dynamic functional capabilities bound to Role (eliminates hardcoded role/unit slugs)."""
+
+    SYSTEM_ADMIN = "system.admin", _("System administrator")
+    GOVERNANCE_BUREAU_POSITION = "governance.bureau_position", _("Executive Bureau officer")
+    RANKING_TEAM_ACCESS = "ranking.team_access", _("Team-scoped ranking access")
+    RANKING_TEAM_PUBLISH = "ranking.team_publish", _("Team-scoped ranking publication")
+    FINANCE_MANAGE_ACCOUNTING = "finance.manage_accounting", _("Manage accounting budgets and expenses")
+    FINANCE_VIEW_ALL = "finance.view_all", _("View all club finances")
+    PROCUREMENT_APPROVE_OPERATIONS = "procurement.approve_operations", _("Approve purchases (Operations step)")
+    PROCUREMENT_FULFILL = "procurement.fulfill", _("Fulfill orders, suppliers and shipping")
+    SPONSORSHIP_MANAGE = "sponsorship.manage", _("Manage sponsorships")
+    INVENTORY_MANAGE = "inventory.manage", _("Manage warehouse stock")
+    EQUIPMENT_MANAGE = "equipment.manage", _("Manage workshop equipment and loans")
+    EQUIPMENT_CERTIFY = "equipment.certify", _("Certify hazardous workshop equipment")
+    MEETINGS_DECIDE_EXCUSES = "meetings.decide_excuses", _("Decide meeting excuses")
+    ASSISTANT_MANAGE_SOURCES = "assistant.manage_sources", _("Manage assistant knowledge sources")
+
+
+class RoleScopeLevel(models.TextChoices):
+    GLOBAL = "global", _("Global")
+    BRANCH = "branch", _("Branch / Team")
+    PROJECT = "project", _("Project")
+    DEPARTMENT = "department", _("Department")
+    SUBSYSTEM = "subsystem", _("Subsystem")
 
 
 class MemberRoleType(models.TextChoices):
@@ -94,8 +122,8 @@ class EmailTopic(models.TextChoices):
     except the warnings and exclusions, which the charter has notified in writing
     (apps/communication/emails.py TOPICS)."""
 
-    TASKS = "tasks", _("Tasks: assignments, deadlines, validations, blockers")
-    PURCHASES = "purchases", _("Purchases, stock and budgets")
+    TASKS = "tasks", _("Work orders: assignments, deadlines, reviews, blockers")
+    PURCHASES = "purchases", _("Purchases, stock, budgets and sponsors")
     SESSIONS = "sessions", _("Sessions and their actions")
     WORKSHOP = "workshop", _("Workshop: loans and bookings")
     RANKING = "ranking", _("Monthly ranking")
@@ -133,8 +161,13 @@ class OrgUnitType(models.TextChoices):
     GOVERNING_BODY = "governing_body", _("Governing body")
     CLUB_DEPARTMENT = "club_department", _("Club department")
     CLUB_POLE = "club_pole", _("Club pole")
-    FS_TEAM = "fs_team", _("Formula Student team")
-    FS_DEPARTMENT = "fs_department", _("Formula Student department")
+    TECHNICAL_TEAM = "technical_team", _("Technical project team")
+    TECHNICAL_DEPARTMENT = "technical_department", _("Technical project department")
+
+
+CLUB_UNIT_TYPES: frozenset[str] = frozenset(
+    {OrgUnitType.CLUB_DEPARTMENT, OrgUnitType.CLUB_POLE}
+)
 
 
 # ---------- Member (the login user) ----------
@@ -172,6 +205,8 @@ class Member(AbstractBaseUser, PermissionsMixin):
     phone = models.CharField(_("phone"), max_length=50, blank=True)
     facebook_url = models.URLField(_("Facebook profile"), max_length=500, blank=True)
     skill = models.CharField(_("skills"), max_length=255, blank=True)
+    academic_year = models.CharField(_("academic year"), max_length=20, blank=True, default="")
+    skills = models.JSONField(_("skills list"), default=list, blank=True)
     status = models.CharField(
         _("status"), max_length=20, choices=MemberStatus.choices, default=MemberStatus.ACTIVE
     )
@@ -192,6 +227,8 @@ class Member(AbstractBaseUser, PermissionsMixin):
     # is_active = allowed to log in, status = club situation (active/alumni/on_leave).
     is_active = models.BooleanField(_("active"), default=True)
     is_staff = models.BooleanField(_("staff status"), default=False)
+    # Incremented on deactivation, exclusion, or security revocation so issued JWTs invalidate immediately.
+    token_version = models.PositiveIntegerField(_("token version"), default=1)
 
     created_at = models.DateTimeField(_("created at"), auto_now_add=True)
     updated_at = models.DateTimeField(_("updated at"), auto_now=True)
@@ -213,6 +250,9 @@ class Member(AbstractBaseUser, PermissionsMixin):
                 fields=["race_number"], condition=~Q(status=MemberStatus.ALUMNI),
                 name="uniq_member_race_number_in_team",
                 violation_error_message=_("Another member of the team already has this number."),
+            ),
+            models.CheckConstraint(
+                condition=Q(token_version__gte=1), name="ck_member_token_version_gte_1"
             ),
         ]
 
@@ -248,15 +288,84 @@ class Role(models.Model):
     name = models.CharField(_("name"), max_length=150)
     role_type = models.CharField(_("role type"), max_length=30, choices=MemberRoleType.choices)
     scope = models.CharField(_("scope"), max_length=20, choices=RoleScope.choices)
+    # NULL = reusable org catalog role; non-null = project-specific role.
+    project = models.ForeignKey(
+        "projects.Project",
+        null=True,
+        blank=True,
+        on_delete=models.CASCADE,
+        related_name="custom_roles",
+        verbose_name=_("project"),
+    )
+    # Optional scope binding for roles assigned to a specific department and/or subsystem.
+    org_unit = models.ForeignKey(
+        "members.OrgUnit",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="scoped_roles",
+        verbose_name=_("organisational unit"),
+    )
+    subsystem = models.ForeignKey(
+        "subsystems.Subsystem",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="scoped_roles",
+        verbose_name=_("subsystem"),
+    )
+    # Bound strictly to one of the 7 predefined auth.Groups (4 operational + 3 ranking).
+    permission_group = models.ForeignKey(
+        "auth.Group",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="erp_roles",
+        verbose_name=_("permission group"),
+    )
+    default_scope_level = models.CharField(
+        _("default scope level"),
+        max_length=20,
+        choices=RoleScopeLevel.choices,
+        default=RoleScopeLevel.DEPARTMENT,
+    )
     is_leadership = models.BooleanField(_("leadership role"), default=False)
+    grants_executive_bureau = models.BooleanField(_("grants Executive Bureau seat"), default=False)
     can_be_project_manager = models.BooleanField(_("can be project manager"), default=False)
+    capabilities = models.JSONField(_("capabilities"), default=list, blank=True)
+    is_system_seeded = models.BooleanField(_("system seeded"), default=False)
     created_at = models.DateTimeField(_("created at"), auto_now_add=True)
 
     class Meta:
         verbose_name = _("role")
         verbose_name_plural = _("roles")
+        indexes = [
+            models.Index(fields=["project"], name="idx_role_project"),
+            models.Index(fields=["permission_group"], name="idx_role_permission_group"),
+            models.Index(fields=["org_unit"], name="idx_role_org_unit"),
+            models.Index(fields=["subsystem"], name="idx_role_subsystem"),
+        ]
         constraints = [
-            models.UniqueConstraint(fields=["name", "scope"], name="uq_role_name_scope"),
+            models.UniqueConstraint(
+                Lower("name"),
+                "scope",
+                condition=Q(project__isnull=True),
+                name="uq_role_catalog_lower_name_scope",
+            ),
+            models.UniqueConstraint(
+                Lower("name"),
+                "project",
+                condition=Q(project__isnull=False),
+                name="uq_role_project_lower_name",
+            ),
+            models.CheckConstraint(
+                condition=Q(subsystem__isnull=True) | Q(org_unit__isnull=False),
+                name="ck_role_subsystem_requires_org_unit",
+            ),
+            models.CheckConstraint(
+                condition=Q(scope__in=RoleScope.values),
+                name="ck_role_valid_scope",
+            ),
         ]
 
     def __str__(self):
@@ -266,40 +375,124 @@ class Role(models.Model):
 class OrgUnit(models.Model):
     code = models.SlugField(_("code"), max_length=100, unique=True, null=True, blank=True)
     name = models.CharField(_("name"), max_length=255)
+    short_name = models.CharField(_("short name"), max_length=20, blank=True, default="")
     type = models.CharField(_("type"), max_length=30, choices=OrgUnitType.choices)
     parent = models.ForeignKey(
         "self", null=True, blank=True, on_delete=models.PROTECT, related_name="children",
         verbose_name=_("parent unit"),
     )
+    head_member = models.ForeignKey(
+        "members.Member",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="headed_units",
+        verbose_name=_("head member"),
+    )
     # What the unit does, shown on its department page (the team's Figma, decision D-022).
     description = models.TextField(_("description"), blank=True)
+    is_team_board = models.BooleanField(_("team board"), default=False)
     is_temporary = models.BooleanField(_("temporary"), default=False)
     is_active = models.BooleanField(_("active"), default=True)
+    is_system_seeded = models.BooleanField(_("system seeded"), default=False)
     created_at = models.DateTimeField(_("created at"), auto_now_add=True)
     updated_at = models.DateTimeField(_("updated at"), auto_now=True)
 
     class Meta:
         verbose_name = _("organisational unit")
         verbose_name_plural = _("organisational units")
-        indexes = [models.Index(fields=["type"], name="idx_org_unit_type")]
+        indexes = [
+            models.Index(fields=["type"], name="idx_org_unit_type"),
+            models.Index(fields=["is_team_board"], name="idx_org_unit_is_team_board"),
+        ]
         constraints = [
             models.CheckConstraint(
                 condition=~Q(parent=F("id")), name="ck_org_unit_not_own_parent"
+            ),
+            models.UniqueConstraint(
+                Lower("name"),
+                "parent",
+                condition=Q(is_active=True, parent__isnull=False),
+                name="uq_orgunit_active_lower_name_parent",
+            ),
+            models.UniqueConstraint(
+                Lower("name"),
+                condition=Q(is_active=True, parent__isnull=True),
+                name="uq_orgunit_active_lower_name_root",
+            ),
+            models.CheckConstraint(
+                condition=Q(type__in=OrgUnitType.values),
+                name="ck_org_unit_valid_type",
             ),
         ]
 
     def __str__(self):
         return self.name
+
     def descendant_ids(self):
-        """This unit's id plus the ids of every unit below it in the tree."""
+        """This unit's id plus the ids of every unit below it in the tree (cycle-safe)."""
         ids = [self.pk]
+        seen = {self.pk}
         frontier = [self.pk]
         while frontier:
-            frontier = list(
+            children = list(
                 OrgUnit.objects.filter(parent_id__in=frontier).values_list("pk", flat=True)
             )
+            frontier = [cid for cid in children if cid not in seen]
+            seen.update(frontier)
             ids.extend(frontier)
         return ids
+
+    def club_descendant_ids(self):
+        """This unit's id plus descendant Club units ONLY — stops before any `TECHNICAL_TEAM` boundary
+        so Club Department Heads (e.g. Project Department) never pierce autonomous Technical Team isolation."""
+        ids = [self.pk]
+        seen = {self.pk}
+        frontier = [self.pk]
+        while frontier:
+            children = list(
+                OrgUnit.objects.filter(parent_id__in=frontier)
+                .exclude(type=OrgUnitType.TECHNICAL_TEAM)
+                .values_list("pk", flat=True)
+            )
+            frontier = [cid for cid in children if cid not in seen]
+            seen.update(frontier)
+            ids.extend(frontier)
+        return ids
+
+    def ancestor_ids(self):
+        """Ordered list of ancestor IDs walking upward from self.parent to root (cycle-safe)."""
+        ancestors = []
+        seen = {self.pk}
+        current_parent_id = self.parent_id
+        while current_parent_id is not None and current_parent_id not in seen:
+            seen.add(current_parent_id)
+            ancestors.append(current_parent_id)
+            current_parent_id = (
+                OrgUnit.objects.filter(pk=current_parent_id)
+                .values_list("parent_id", flat=True)
+                .first()
+            )
+        return ancestors
+
+    def owning_technical_team(self):
+        """
+        Return the nearest technical team root (`technical_team`) for this
+        unit (including self), or None if this unit does not belong to a technical team.
+        """
+        if self.type == OrgUnitType.TECHNICAL_TEAM:
+            return self
+        seen = {self.pk}
+        current = self
+        while current.parent_id is not None and current.parent_id not in seen:
+            seen.add(current.parent_id)
+            parent = OrgUnit.objects.filter(pk=current.parent_id).first()
+            if parent is None:
+                return None
+            if parent.type == OrgUnitType.TECHNICAL_TEAM:
+                return parent
+            current = parent
+        return None
 
 
 class Membership(models.Model):

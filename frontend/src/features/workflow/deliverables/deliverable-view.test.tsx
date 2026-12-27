@@ -3,9 +3,14 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fetchMe } from "@/features/auth/api";
 import { fetchMembers, fetchOrgUnits } from "@/features/members/api";
+import { fetchJournal } from "@/features/stock/api";
 import {
+  addComment,
   cancelMilestone,
   completeMilestone,
+  deleteComment,
+  fetchAssignmentHistory,
+  fetchComments,
   fetchDeliverable,
   fetchDeliverableActivity,
   fetchWorkMe,
@@ -16,7 +21,7 @@ import {
   type Milestone,
   type Submission,
 } from "@/features/workflow/api";
-import { me } from "@/test/fixtures";
+import { me, stockMovement } from "@/test/fixtures";
 import { renderWithProviders } from "@/test/render";
 import { DeliverableView } from "./deliverable-view";
 import { DeliverableTable } from "./deliverables-list";
@@ -29,6 +34,10 @@ vi.mock("@/features/workflow/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/features/workflow/api")>()),
   fetchDeliverable: vi.fn(),
   fetchDeliverableActivity: vi.fn(),
+  fetchComments: vi.fn(),
+  addComment: vi.fn(),
+  deleteComment: vi.fn(),
+  fetchAssignmentHistory: vi.fn(),
   fetchWorkMe: vi.fn(),
   updateDeliverableProgress: vi.fn(),
   completeMilestone: vi.fn(),
@@ -37,6 +46,10 @@ vi.mock("@/features/workflow/api", async (importOriginal) => ({
 }));
 vi.mock("@/features/auth/api", () => ({ fetchMe: vi.fn() }));
 vi.mock("@/features/members/api", () => ({ fetchMembers: vi.fn(), fetchOrgUnits: vi.fn() }));
+vi.mock("@/features/stock/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/features/stock/api")>()),
+  fetchJournal: vi.fn(),
+}));
 
 const LINA = { id: 1, first_name: "Lina", last_name: "Demo" };
 const NOBODY = { id: 0, first_name: "", last_name: "" };
@@ -48,6 +61,7 @@ const NO_RIGHTS: DeliverableDetail["rights"] = {
   assign: false,
   mark_ready: false,
   start: false,
+  resume: false,
   update_progress: false,
   manage_milestones: false,
   cancel_milestones: false,
@@ -97,8 +111,11 @@ function submission(id: number, number: number, overrides: Partial<Submission> =
   };
 }
 
-function detail(overrides: Partial<DeliverableDetail> = {}, rights: Partial<DeliverableDetail["rights"]> = {}) {
-  const value = {
+function detail(
+  overrides: Partial<DeliverableDetail> = {},
+  rights: Partial<DeliverableDetail["rights"]> = {},
+): DeliverableDetail {
+  return {
     id: 5,
     code: "D-5",
     title: "Châssis tubulaire",
@@ -107,10 +124,12 @@ function detail(overrides: Partial<DeliverableDetail> = {}, rights: Partial<Deli
       code: "WO-3",
       title: "Structure",
       status: "active",
-      department: { id: 1, name: "Mécanique" },
+      department: { id: 1, code: "MEC", name: "Mécanique", type: "technical_department" },
       project: { id: 1, name: "Voiture 2027" },
       season: 1,
     },
+    subsystem: null,
+    lifecycle_step: null,
     status: "in_progress",
     dep_state: "no_blocking_dependencies",
     execution_state: "normal",
@@ -133,13 +152,12 @@ function detail(overrides: Partial<DeliverableDetail> = {}, rights: Partial<Deli
     dependencies: { prerequisites: [], dependents: [] },
     blockers: [],
     relief: [],
-    first_complete_submission_at: "",
+    first_complete_submission_at: null,
     rights: { ...NO_RIGHTS, ...rights },
     proposal_decided_by: NOBODY,
     updated_at: "2026-11-10T08:00:00Z",
     ...overrides,
   };
-  return value as unknown as DeliverableDetail;
 }
 
 function show(value: DeliverableDetail) {
@@ -150,14 +168,20 @@ function show(value: DeliverableDetail) {
 beforeEach(() => {
   vi.mocked(fetchDeliverable).mockReset();
   vi.mocked(fetchDeliverableActivity).mockReset().mockResolvedValue([]);
+  vi.mocked(fetchComments).mockReset().mockResolvedValue([]);
+  vi.mocked(addComment).mockReset();
+  vi.mocked(deleteComment).mockReset();
+  vi.mocked(fetchAssignmentHistory).mockReset().mockResolvedValue([]);
   vi.mocked(fetchWorkMe).mockResolvedValue({
     is_head: false,
     headed_department_ids: null,
     is_club_admin: false,
+    sets_budgets: false,
     current_season: null,
   });
   vi.mocked(fetchMe).mockResolvedValue(me({ id: 1, first_name: "Lina", last_name: "Demo" }));
   vi.mocked(fetchMembers).mockResolvedValue([]);
+  vi.mocked(fetchJournal).mockReset().mockResolvedValue([]);
   vi.mocked(fetchOrgUnits).mockResolvedValue([]);
   vi.mocked(updateDeliverableProgress).mockReset();
   vi.mocked(completeMilestone).mockReset();
@@ -207,6 +231,72 @@ describe("the progress slider", () => {
     expect(updateDeliverableProgress).not.toHaveBeenCalled();
     expect(screen.getByTestId("saved-progress")).toHaveTextContent("40 %");
     expect(screen.getByLabelText(/Nouvel avancement/)).toHaveValue("40");
+  });
+});
+
+describe("comments", () => {
+  const comment = (id: number, content: string, can_delete: boolean) => ({
+    id,
+    author: LINA,
+    content,
+    created_at: "2026-11-20T10:00:00Z",
+    can_delete,
+  });
+
+  it("are written by any member, and shown once saved", async () => {
+    show(detail());
+    expect(await screen.findByText("Aucun commentaire pour l’instant.")).toBeInTheDocument();
+    const post = screen.getByRole("button", { name: "Publier" });
+    expect(post).toBeDisabled();
+
+    vi.mocked(addComment).mockResolvedValue(comment(1, "Quelles vis ?", true));
+    vi.mocked(fetchComments).mockResolvedValue([comment(1, "Quelles vis ?", true)]);
+    await userEvent.type(screen.getByLabelText("Ajouter un commentaire"), "  Quelles vis ? ");
+    await userEvent.click(post);
+
+    expect(addComment).toHaveBeenCalledWith(5, "Quelles vis ?");
+    expect(await screen.findByText("Quelles vis ?")).toBeInTheDocument();
+    expect(screen.getByLabelText("Ajouter un commentaire")).toHaveValue("");
+  });
+
+  it("are deleted by their author only, after confirming", async () => {
+    vi.mocked(fetchComments).mockResolvedValue([comment(1, "Le mien", true), comment(2, "Un autre", false)]);
+    show(detail());
+    const mine = (await screen.findByText("Le mien")).closest("li") as HTMLElement;
+    const other = screen.getByText("Un autre").closest("li") as HTMLElement;
+    expect(within(other).queryByRole("button")).not.toBeInTheDocument();
+
+    await userEvent.click(within(mine).getByRole("button", { name: "Supprimer" }));
+    expect(deleteComment).not.toHaveBeenCalled();
+    vi.mocked(fetchComments).mockResolvedValue([comment(2, "Un autre", false)]);
+    await userEvent.click(within(mine).getByRole("button", { name: "Confirmer la suppression" }));
+    expect(deleteComment).toHaveBeenCalledWith(5, 1);
+    await waitFor(() => expect(screen.queryByText("Le mien")).not.toBeInTheDocument());
+  });
+});
+
+describe("the parts taken from the stock", () => {
+  it("are listed on the deliverable, without repeating its name", async () => {
+    vi.mocked(fetchJournal).mockResolvedValue([
+      stockMovement(3, {
+        movement_type: "out",
+        quantity: 8,
+        change: -8,
+        deliverable: { id: 5, code: "D-5", title: "Pris pour ce livrable" },
+      }),
+    ]);
+    show(detail());
+    const card = (await screen.findByRole("heading", { name: "Pièces sorties du stock" })).closest("section")!;
+    expect(within(card).getByRole("link", { name: "Vis M8 × 30" })).toHaveAttribute("href", "/fr/stock/1");
+    expect(card).not.toHaveTextContent("Pris pour ce livrable");
+    expect(fetchJournal).toHaveBeenCalledWith({ deliverable: 5, type: "out" });
+  });
+
+  it("show nothing when there are none", async () => {
+    show(detail());
+    await screen.findByRole("heading", { level: 1 });
+    await waitFor(() => expect(fetchJournal).toHaveBeenCalled());
+    expect(screen.queryByRole("heading", { name: "Pièces sorties du stock" })).not.toBeInTheDocument();
   });
 });
 
@@ -265,9 +355,10 @@ describe("the review form", () => {
     });
   }, 15_000);
 
-  it("offers the quality mark only to a club admin, and sends it only from them", async () => {
+  it("lets the Head of the department give a quality mark, saying it is not shown again", async () => {
     show(detail({ status: "submitted", submissions: [submission(21, 1)] }, { review: true, enter_quality: true }));
     const mark = await screen.findByLabelText(/Note de qualité/);
+    expect(screen.getByText(/ne vous sera plus affichée/)).toBeInTheDocument();
     fireEvent.change(mark, { target: { value: "4.5" } });
     vi.mocked(reviewSubmission).mockResolvedValue(undefined);
     const validate = screen.getAllByRole("button", { name: "Valider" });
@@ -280,7 +371,7 @@ describe("the review form", () => {
     );
   }, 15_000);
 
-  it("lets a Head who is not an admin validate without a quality mark", async () => {
+  it("lets a reviewer without that right validate without a quality mark", async () => {
     show(detail({ status: "submitted", submissions: [submission(21, 1)] }, { review: true, enter_quality: false }));
     await screen.findByText("Décision");
     expect(screen.queryByLabelText(/Note de qualité/)).not.toBeInTheDocument();
@@ -293,6 +384,13 @@ describe("the review form", () => {
     expect(body.decision).toBe("validated");
     expect(body).not.toHaveProperty("raw_quality");
   }, 15_000);
+
+  it("comes after what was sent, so that the evidence is read before deciding", async () => {
+    show(detail({ status: "submitted", submissions: [submission(21, 1)] }, { review: true }));
+    const evidence = await screen.findByRole("link", { name: /CAO/ });
+    const decision = screen.getByText("Décision");
+    expect(evidence.compareDocumentPosition(decision) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
 
   it("shows no review form to a member", async () => {
     show(detail({ status: "submitted", submissions: [submission(21, 1)] }, { review: false }));
@@ -317,9 +415,39 @@ describe("confidential figures", () => {
   });
 
   it("gives the list no weight or points column when absent", () => {
-    const row = detail() as unknown as Deliverable;
+    const row: Deliverable = detail();
     renderWithProviders(<DeliverableTable deliverables={[row]} />);
     expect(screen.queryByRole("columnheader", { name: /Poids/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("columnheader", { name: /Points/ })).not.toBeInTheDocument();
+  });
+});
+
+describe("Phase 7 deliverable subsystem, FCSS lock, and assignment history", () => {
+  it("shows subsystem, lifecycle step, locked-assignments notice, and assignment history", async () => {
+    vi.mocked(fetchAssignmentHistory).mockResolvedValue([
+      {
+        id: 71,
+        member: LINA,
+        action: "assigned",
+        changed_by: LINA,
+        reason: "Initial crew",
+        changed_at: "2026-11-01T09:00:00Z",
+      },
+    ]);
+    const user = userEvent.setup();
+    show(
+      detail({
+        subsystem: { id: 9, code: "bms", name: "HV Battery & BMS", status: "active" },
+        lifecycle_step: { id: 2, step_order: 2, name: "Conception CAD" },
+        first_complete_submission_at: "2026-11-20T10:00:00Z",
+      }),
+    );
+    // With its project: another car may have a subsystem of the same name.
+    expect(await screen.findByText("HV Battery & BMS (Voiture 2027)")).toBeInTheDocument();
+    expect(screen.getByText("2. Conception CAD")).toBeInTheDocument();
+    expect(screen.getByTestId("assignments-locked")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /Historique des affectations/ }));
+    expect(await screen.findByText("Initial crew")).toBeInTheDocument();
   });
 });

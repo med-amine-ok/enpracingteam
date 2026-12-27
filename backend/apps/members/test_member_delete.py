@@ -6,7 +6,8 @@ from rest_framework.test import APITestCase
 from apps.members.models import Member, Membership
 from apps.projects.models import ProjectMember
 from apps.projects.work_fixtures import build_team
-from apps.tasks.models import Task
+from apps.task_management.models import WorkOrder
+from apps.task_management.tests.fixtures import official_deliverable
 
 
 class MemberDeleteTests(APITestCase):
@@ -28,7 +29,8 @@ class MemberDeleteTests(APITestCase):
         self.assertFalse(Member.objects.filter(pk=self.t.outsider.pk).exists())
 
     def test_a_member_with_work_leaves_the_team_and_the_directory(self):
-        Task.objects.create(project=self.t.ev, title="Wire", created_by=self.t.teammate)
+        work = official_deliverable(self.t.ev, self.t.electronics, "Wire", people=[self.t.teammate]).work_order
+        WorkOrder.objects.filter(pk=work.pk).update(created_by=self.t.teammate)
         answer = self.delete(self.t.teammate)
         self.assertEqual((answer.status_code, answer.json()), (200, {"deleted": False}))
         self.t.teammate.refresh_from_db()
@@ -36,7 +38,7 @@ class MemberDeleteTests(APITestCase):
         self.assertFalse(Membership.objects.filter(member=self.t.teammate, end_date__isnull=True).exists())
         self.assertFalse(ProjectMember.objects.filter(member=self.t.teammate, end_date__isnull=True).exists())
         self.assertNotIn(self.t.teammate.pk, self.listed())
-        self.assertTrue(Task.objects.filter(created_by=self.t.teammate).exists())
+        self.assertTrue(WorkOrder.objects.filter(created_by=self.t.teammate).exists())
 
     def test_only_club_admins_delete_and_never_themselves(self):
         for member in (self.t.lead, self.t.engineer):

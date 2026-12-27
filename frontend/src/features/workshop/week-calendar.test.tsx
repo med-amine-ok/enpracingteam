@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithProviders } from "@/test/render";
 import { fetchEquipmentList, fetchWeekReservations, fetchWorkshopRights, type Reservation } from "./api";
-import { WeekCalendar } from "./week-calendar";
+import { WeekCalendar, sideBySide } from "./week-calendar";
 
 const router = { replace: vi.fn() };
 let search = "week=2026-10-21";
@@ -82,6 +82,25 @@ describe("WeekCalendar", () => {
     expect(fetchWeekReservations).toHaveBeenCalled();
     expect(within(screen.getByRole("list", { name: "mercredi 21 octobre" })).queryByRole("listitem")).toBeNull();
     expect(within(screen.getByRole("list", { name: "jeudi 22 octobre" })).queryByRole("listitem")).toBeNull();
+  });
+
+  it("says so, without an empty grid, when nothing is booked", async () => {
+    vi.mocked(fetchWeekReservations).mockResolvedValue([]);
+    renderWithProviders(<WeekCalendar />);
+    expect(await screen.findByText("Aucun créneau réservé cette semaine.")).toBeInTheDocument();
+    expect(screen.queryByRole("list", { name: "mardi 20 octobre" })).toBeNull();
+  });
+
+  it("puts the slots of the same hours side by side, so that none hides another", () => {
+    const at = (top: number, height: number) => ({ top, height });
+    // The first two overlap, the third takes the place the first left, the last one is alone.
+    expect(sideBySide([at(0, 80), at(40, 120), at(80, 40), at(200, 40)])).toEqual([
+      { lane: 0, lanes: 2 },
+      { lane: 1, lanes: 2 },
+      { lane: 0, lanes: 2 },
+      { lane: 0, lanes: 1 },
+    ]);
+    expect(sideBySide([])).toEqual([]);
   });
 
   it("moves from week to week and keeps to one equipment", async () => {

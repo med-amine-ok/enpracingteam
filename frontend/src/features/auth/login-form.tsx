@@ -66,7 +66,7 @@ function EmailStep({ initialEmail, onSent }: { initialEmail: string; onSent: (em
     <form onSubmit={submit} className="space-y-6">
       <header className="space-y-2">
         <p className="eyebrow">{t("portal")}</p>
-        <h1 className="font-display text-3xl font-extrabold tracking-wide text-navy uppercase">{t("title")}</h1>
+        <h1 className="heading text-4xl leading-tight font-extrabold tracking-wide text-navy">{t("title")}</h1>
         <p className="text-sm leading-relaxed text-muted">{t("subtitle")}</p>
       </header>
       {send.isError ? <Alert tone="error">{errorText(send.error, tErrors)}</Alert> : null}
@@ -144,7 +144,7 @@ function CodeStep({ email, sentAt, onResent, onChangeEmail }: CodeStepProps) {
     <form onSubmit={submit} className="space-y-6">
       <header className="space-y-2">
         <p className="eyebrow">{t("portal")}</p>
-        <h1 className="font-display text-3xl font-extrabold tracking-wide text-navy uppercase">{t("codeTitle")}</h1>
+        <h1 className="heading text-4xl leading-tight font-extrabold tracking-wide text-navy">{t("codeTitle")}</h1>
         <p className="text-sm leading-relaxed text-muted">
           {t.rich("codeSent", {
             email,

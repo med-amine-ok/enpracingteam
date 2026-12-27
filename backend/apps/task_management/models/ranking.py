@@ -133,6 +133,10 @@ class TimeInput(models.Model):
     deliverable = models.OneToOneField(
         "task_management.Deliverable", on_delete=models.PROTECT, related_name="time_input"
     )
+    snapshot = models.ForeignKey(
+        "task_management.FirstCompleteSubmissionSnapshot", null=True, blank=True,
+        on_delete=models.SET_NULL, related_name="time_inputs", verbose_name=_("first complete submission"),
+    )
     start_date = models.DateField(null=True, blank=True)
     original_deadline = models.DateField(null=True, blank=True)
     effective_deadline = models.DateField(null=True, blank=True)

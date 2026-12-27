@@ -16,14 +16,16 @@ describe("LanguageSwitcher", () => {
   beforeEach(() => {
     router.replace.mockReset();
     vi.mocked(updateLanguage).mockReset().mockResolvedValue(undefined);
-    window.history.replaceState(null, "", "/fr/tasks/new?project=3");
+    window.history.replaceState(null, "", "/fr/work/orders/small-job?project=3");
   });
 
   it("reopens the same page, with its parameters, in the chosen language", async () => {
     const user = userEvent.setup();
     renderWithProviders(<LanguageSwitcher />);
     await user.click(screen.getByRole("button", { name: "العربية" }));
-    await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/tasks/new?project=3", { locale: "ar" }));
+    await waitFor(() =>
+      expect(router.replace).toHaveBeenCalledWith("/work/orders/small-job?project=3", { locale: "ar" }),
+    );
     expect(updateLanguage).not.toHaveBeenCalled(); // nobody is logged in
   });
 
@@ -32,7 +34,9 @@ describe("LanguageSwitcher", () => {
     const { queryClient } = renderWithProviders(<LanguageSwitcher />);
     queryClient.setQueryData(meQueryKey, me({ language: "fr" }));
     await user.click(screen.getByRole("button", { name: "English" }));
-    await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/tasks/new?project=3", { locale: "en" }));
+    await waitFor(() =>
+      expect(router.replace).toHaveBeenCalledWith("/work/orders/small-job?project=3", { locale: "en" }),
+    );
     expect(updateLanguage).toHaveBeenCalledWith("en");
     expect(queryClient.getQueryData(meQueryKey)).toMatchObject({ language: "en" });
   });

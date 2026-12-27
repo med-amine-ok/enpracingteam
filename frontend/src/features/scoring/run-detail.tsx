@@ -3,19 +3,23 @@
 import { ArrowDown, ArrowUp, Download, Search } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useParams } from "next/navigation";
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, useState } from "react";
 import { BackLink } from "@/components/ui/back-link";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { PageShell } from "@/components/ui/page-shell";
 import { SelectField } from "@/components/ui/select-field";
 import { TextField } from "@/components/ui/text-field";
 import { Link } from "@/i18n/navigation";
 import { downloadFile, toCsv } from "@/lib/csv";
+import { cn } from "@/lib/utils";
 import type { MemberRankingRow, Run } from "./api";
 import { useRunRankings } from "./queries";
 import { PublishControl } from "./runs";
 import {
+  Fact,
   LevelBadge,
+  NothingHere,
   PanelPlaceholder,
   PublishedBadge,
   QueryFailure,
@@ -39,7 +43,7 @@ type SortKey = "rank" | "total";
 /** A calculation run: its issues, the members' and departments' rankings, a CSV export (guide §14.3–14.4). */
 export function RunDetailPage() {
   return (
-    <ScoringGate>
+    <ScoringGate require="publish">
       <RunDetail />
     </ScoringGate>
   );
@@ -55,6 +59,7 @@ export function sortRankings(rows: MemberRankingRow[], key: SortKey, ascending: 
 
 function RunDetail() {
   const t = useTranslations("Scoring");
+  const rights = useScoringRights();
   const { id } = useParams<{ id: string }>();
   const runId = Number(id);
   const [department, setDepartment] = useState<number | null>(null);
@@ -77,7 +82,11 @@ function RunDetail() {
     return <QueryFailure error={all.error} />;
   }
   if (!all.data) {
-    return <PanelPlaceholder lines={6} />;
+    return (
+      <PageShell>
+        <PanelPlaceholder lines={6} />
+      </PageShell>
+    );
   }
   const run = all.data.run;
   const departmentName = all.data.departments.find((item) => item.department_id === department)?.name;
@@ -113,44 +122,40 @@ function RunDetail() {
   );
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6">
+    <PageShell>
       <BackLink href="/scoring/runs">{t("runs.title")}</BackLink>
       <ScoringHeader current="runs" title={t("run.title", { id: run.id })}>
         <PublishArea run={run} />
       </ScoringHeader>
       <RunSummary run={run} />
-      <Card title={t("run.issuesTitle")}>
+      <Card flush title={t("run.issuesTitle")}>
         {run.issues?.length ? (
-          <TableFrame minWidth="36rem">
-            <thead>
-              <tr className="border-b border-line">
-                <th className={th}>{t("run.level")}</th>
-                <th className={th}>{t("run.deliverable")}</th>
-                <th className={th}>{t("run.message")}</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-line">
-              {run.issues.map((issue, index) => (
-                <tr key={`${issue.deliverable ?? "run"}-${index}`}>
-                  <td className={td}>
-                    <LevelBadge level={issue.level} />
-                  </td>
-                  <td className={td}>
-                    <bdi>{issue.code || issue.title ? [issue.code, issue.title].filter(Boolean).join(" — ") : "—"}</bdi>
-                  </td>
-                  <td className={td} dir="auto">
+          <ul className="divide-y divide-line text-sm">
+            {run.issues.map((issue, index) => (
+              <li
+                key={`${issue.deliverable ?? "run"}-${index}`}
+                className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 px-4 py-3 sm:px-5"
+              >
+                <div className="min-w-0 flex-1 basis-56">
+                  {issue.code || issue.title ? (
+                    <p className="font-semibold break-words text-navy">
+                      <bdi>{[issue.code, issue.title].filter(Boolean).join(" — ")}</bdi>
+                    </p>
+                  ) : null}
+                  <p dir="auto" className="break-words text-muted rtl:text-right">
                     {issue.message}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </TableFrame>
+                  </p>
+                </div>
+                <LevelBadge level={issue.level} />
+              </li>
+            ))}
+          </ul>
         ) : (
-          <p className="text-sm text-muted">{t("run.noIssues")}</p>
+          <NothingHere>{t("run.noIssues")}</NothingHere>
         )}
       </Card>
       <div className="flex flex-wrap items-end gap-3">
-        <div className="w-64">
+        <div className="w-full sm:w-64">
           <SelectField
             label={t("department")}
             value={department ?? ""}
@@ -166,7 +171,7 @@ function RunDetail() {
               ))}
           </SelectField>
         </div>
-        <div className="w-64">
+        <div className="w-full sm:w-64">
           <TextField
             label={t("rankings.search")}
             type="search"
@@ -181,19 +186,20 @@ function RunDetail() {
         </Button>
       </div>
       <Card
+        flush
         title={t("rankings.membersTitle")}
         description={departmentName ? t("rankings.inDepartment", { name: departmentName }) : undefined}
       >
         {filtered.isError ? (
           <QueryFailure error={filtered.error} />
         ) : !filtered.data ? (
-          <p className="text-sm text-muted">{t("loading")}</p>
+          <NothingHere>{t("loading")}</NothingHere>
         ) : members.length === 0 ? (
-          <p className="text-sm text-muted">{t("rankings.empty")}</p>
+          <NothingHere>{t("rankings.empty")}</NothingHere>
         ) : (
-          <TableFrame minWidth="32rem">
+          <TableFrame label={t("rankings.membersTitle")}>
             <thead>
-              <tr className="border-b border-line">
+              <tr>
                 {sortHeader("rank", t("rankings.rank"))}
                 <th className={th}>{t("rankings.member")}</th>
                 {sortHeader("total", t("rankings.total"), true)}
@@ -205,14 +211,20 @@ function RunDetail() {
                 <tr key={row.member_id} data-testid="ranking-row">
                   <td className={td}>{row.rank}</td>
                   <td className={td}>
-                    <Link
-                      href={`/scoring/members/${row.member_id}?run=${run.id}`}
-                      className="font-medium text-navy hover:underline"
-                    >
-                      <bdi>{row.name}</bdi>
-                    </Link>
+                    {rights.admin ? (
+                      <Link
+                        href={`/scoring/members/${row.member_id}?run=${run.id}`}
+                        className="font-semibold text-navy hover:text-racing"
+                      >
+                        <bdi>{row.name}</bdi>
+                      </Link>
+                    ) : (
+                      <span className="font-medium text-ink">
+                        <bdi>{row.name}</bdi>
+                      </span>
+                    )}
                   </td>
-                  <td className={`${tdEnd} font-semibold`}>{decimal(row.total)}</td>
+                  <td className={tdEnd}>{decimal(row.total)}</td>
                   <td className={tdEnd}>{row.deliverables}</td>
                 </tr>
               ))}
@@ -220,13 +232,13 @@ function RunDetail() {
           </TableFrame>
         )}
       </Card>
-      <Card title={t("rankings.departmentsTitle")}>
+      <Card flush title={t("rankings.departmentsTitle")}>
         {!filtered.data || filtered.data.departments.length === 0 ? (
-          <p className="text-sm text-muted">{t("rankings.empty")}</p>
+          <NothingHere>{t("rankings.empty")}</NothingHere>
         ) : (
-          <TableFrame minWidth="28rem">
+          <TableFrame label={t("rankings.departmentsTitle")}>
             <thead>
-              <tr className="border-b border-line">
+              <tr>
                 <th className={th}>{t("rankings.rank")}</th>
                 <th className={th}>{t("department")}</th>
                 <th className={thEnd}>{t("rankings.total")}</th>
@@ -240,7 +252,7 @@ function RunDetail() {
                   <td className={td}>
                     <bdi>{row.name || "—"}</bdi>
                   </td>
-                  <td className={`${tdEnd} font-semibold`}>{decimal(row.total)}</td>
+                  <td className={tdEnd}>{decimal(row.total)}</td>
                   <td className={tdEnd}>{row.member_count}</td>
                 </tr>
               ))}
@@ -248,7 +260,7 @@ function RunDetail() {
           </TableFrame>
         )}
       </Card>
-    </div>
+    </PageShell>
   );
 }
 
@@ -260,35 +272,70 @@ function PublishArea({ run }: { run: Run }) {
 function RunSummary({ run }: { run: Run }) {
   const t = useTranslations("Scoring");
   const when = useWhen();
-  const items: [string, ReactNode][] = [
-    [t("season"), <bdi key="season">{run.season_label}</bdi>],
-    [t("formula"), <bdi key="formula">{run.formula_version}</bdi>],
-    [t("runs.time"), when.dateTime(run.triggered_at)],
-    [t("run.completedAt"), when.dateTime(run.completed_at)],
-    [t("run.triggeredBy"), <bdi key="by">{memberName(run.triggered_by)}</bdi>],
-    [t("runs.records"), run.records_processed ?? 0],
-    [t("runs.warnings"), run.warnings_count ?? 0],
-    [t("runs.errors"), run.errors_count ?? 0],
-    [t("runs.status"), <RunStatusBadge key="status" status={run.status} />],
-    [
-      t("runs.publication"),
-      <span key="pub" className="inline-flex flex-wrap items-center gap-1.5">
-        <PublishedBadge published={run.is_published} />
-        {run.is_published ? `${when.dateTime(run.published_at)} · ${memberName(run.published_by)}` : null}
-      </span>,
-    ],
-  ];
   return (
-    <Card>
-      <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2 lg:grid-cols-3">
-        {items.map(([label, value]) => (
-          <div key={label}>
-            <dt className="text-xs text-muted">{label}</dt>
-            <dd className="text-ink">{value}</dd>
-          </div>
-        ))}
+    <div className="grid overflow-hidden rounded-lg border border-line bg-surface shadow-card lg:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)]">
+      <dl className="grid grid-cols-3 gap-px bg-line max-lg:border-b max-lg:border-line lg:border-e lg:border-line">
+        <Count label={t("runs.records")} value={run.records_processed ?? 0} />
+        <Count
+          label={t("runs.warnings")}
+          value={run.warnings_count ?? 0}
+          tone={run.warnings_count ? "amber" : undefined}
+        />
+        <Count label={t("runs.errors")} value={run.errors_count ?? 0} tone={run.errors_count ? "racing" : undefined} />
       </dl>
-      {run.notes ? <p className="mt-4 text-sm text-muted">{t("run.notesLine", { notes: run.notes })}</p> : null}
-    </Card>
+      <div className="space-y-4 p-4 text-sm sm:p-5">
+        <dl className="grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-3">
+          <Fact label={t("season")}>
+            <bdi>{run.season_label}</bdi>
+          </Fact>
+          <Fact label={t("formula")}>
+            <bdi>{run.formula_version}</bdi>
+          </Fact>
+          <Fact label={t("runs.status")}>
+            <RunStatusBadge status={run.status} />
+          </Fact>
+          <Fact label={t("runs.time")}>{when.dateTime(run.triggered_at)}</Fact>
+          <Fact label={t("run.completedAt")}>{when.dateTime(run.completed_at)}</Fact>
+          <Fact label={t("run.triggeredBy")}>
+            <bdi>{memberName(run.triggered_by)}</bdi>
+          </Fact>
+          <div className="col-span-full">
+            <Fact label={t("runs.publication")}>
+              <span className="inline-flex flex-wrap items-center gap-1.5">
+                <PublishedBadge published={run.is_published} />
+                {run.is_published ? `${when.dateTime(run.published_at)} · ${memberName(run.published_by)}` : null}
+              </span>
+            </Fact>
+          </div>
+        </dl>
+        {run.notes ? (
+          <p dir="auto" className="break-words whitespace-pre-line text-muted rtl:text-right">
+            {t("run.notesLine", { notes: run.notes })}
+          </p>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+function Count({ label, value, tone }: { label: string; value: number; tone?: "amber" | "racing" }) {
+  return (
+    <div className="relative flex flex-col justify-center bg-surface px-3 py-4 sm:px-5">
+      {tone ? (
+        <span
+          className={cn("absolute inset-x-0 top-0 h-[3px]", tone === "racing" ? "bg-racing" : "bg-amber")}
+          aria-hidden="true"
+        />
+      ) : null}
+      <dt className="text-xs break-words text-muted">{label}</dt>
+      <dd
+        className={cn(
+          "mt-1.5 font-display text-3xl leading-none font-bold tabular-nums",
+          tone === "racing" ? "text-racing" : "text-navy",
+        )}
+      >
+        {value}
+      </dd>
+    </div>
   );
 }

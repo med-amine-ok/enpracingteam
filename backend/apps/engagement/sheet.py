@@ -1,6 +1,6 @@
 """
 The full member sheet (Team Manager – ERP Requirements §2, decision D-019): who the member is, how active they are,
-their goals, tasks, attendance, contributions, warnings, trainings and volunteering of the season. Read from the
+their goals, deliverables, attendance, contributions, warnings, trainings and volunteering of the season. Read from the
 other modules; seen by the member, their heads, the Team Manager and the Bureau (access.py).
 """
 
@@ -11,13 +11,13 @@ from django.utils import timezone
 from apps.discipline.models import MemberWarning, season_of
 from apps.meetings.scores import counted_attendances, presence_score
 from apps.ranking.models import ContributionPoint, ContributionStatus, MonthlyScore
-from apps.reporting.health import member_statuses, overdue
-from apps.tasks.models import Task, TaskStatus
+from apps.reporting.health import member_statuses, validated_between
+from apps.task_management.services import figures
 
 from . import workflow
 from .models import Objective
 
-CURRENT_TASKS = 10
+CURRENT_DELIVERABLES = 10
 RECENT_SESSIONS = 5
 PUBLISHED_MONTHS = 6
 VALIDATED_DAYS = 30
@@ -27,7 +27,7 @@ def aware(day):
     return timezone.make_aware(datetime.combine(day, time.min))
 
 
-def member_sheet(member, now=None):
+def member_sheet(member, now=None, *, include_ranking=False):
     now = now or timezone.now()
     today = timezone.localdate(now)
     season = season_of(today)
@@ -37,25 +37,38 @@ def member_sheet(member, now=None):
     health = next((row for row in member_statuses(now, unit_ids) if row["member"].pk == member.pk), None) if unit_ids \
         else None
 
-    tasks = Task.objects.filter(assignees__member=member).distinct()
-    open_tasks = tasks.exclude(status=TaskStatus.VALIDATED)
-    late = set(overdue(open_tasks, today).values_list("pk", flat=True))
+    # The official deliverables they work on, as everywhere else (figures.py): no weight, points or quality mark here.
+    deliverables = figures.official_deliverables().filter(
+        pk__in=member.work_assignments.filter(is_active=True).values("deliverable_id")
+    )
+    open_deliverables = figures.not_done(deliverables)
+    late = set(figures.overdue(deliverables, today).values_list("pk", flat=True))
     current = [
-        {"id": task.pk, "title": task.title, "status": task.status, "due_date": task.due_date,
-         "overdue": task.pk in late}
-        for task in open_tasks.order_by("due_date", "pk")[:CURRENT_TASKS]
+        {"id": item.pk, "title": item.title, "status": item.status, "deadline": item.deadline,
+         "overdue": item.pk in late}
+        for item in open_deliverables.order_by("deadline", "pk")[:CURRENT_DELIVERABLES]
     ]
 
     recent = sorted(
         counted_attendances(member, aware(season_start), now), key=lambda row: row.meeting.starts_at, reverse=True
     )[:RECENT_SESSIONS]
 
-    points = ContributionPoint.objects.filter(
-        member=member, status=ContributionStatus.VALIDATED, occurred_on__gte=season_start
-    ).values_list("points", flat=True)
-    scores = MonthlyScore.objects.filter(member=member).select_related("publication").order_by(
-        "-publication__month"
-    )[:PUBLISHED_MONTHS]
+    contributions_data = None
+    if include_ranking:
+        points = ContributionPoint.objects.filter(
+            member=member, status=ContributionStatus.VALIDATED, occurred_on__gte=season_start
+        ).values_list("points", flat=True)
+        scores = MonthlyScore.objects.filter(member=member).select_related("publication").order_by(
+            "-publication__month"
+        )[:PUBLISHED_MONTHS]
+        contributions_data = {
+            "season_points": sum(points),
+            "scores": [
+                {"month": score.publication.month.strftime("%Y-%m"), "final": score.final, "category": score.category,
+                 "rank": score.rank}
+                for score in scores
+            ],
+        }
 
     activities = member.volunteering.filter(date__gte=season_start).select_related("organiser")
     return {
@@ -69,12 +82,10 @@ def member_sheet(member, now=None):
         "objectives": Objective.objects.filter(member=member, season=season).select_related(
             "member", "set_by", "assessed_by"
         ),
-        "tasks": {
-            "open": open_tasks.count(),
+        "deliverables": {
+            "open": open_deliverables.count(),
             "overdue": len(late),
-            "validated_recently": tasks.filter(
-                status=TaskStatus.VALIDATED, validated_at__gte=now - timedelta(days=VALIDATED_DAYS)
-            ).count(),
+            "validated_recently": validated_between(deliverables, now - timedelta(days=VALIDATED_DAYS)).count(),
             "current": current,
         },
         "presence": {
@@ -86,14 +97,7 @@ def member_sheet(member, now=None):
                 for row in recent
             ],
         },
-        "contributions": {
-            "season_points": sum(points),
-            "scores": [
-                {"month": score.publication.month.strftime("%Y-%m"), "final": score.final, "category": score.category,
-                 "rank": score.rank}
-                for score in scores
-            ],
-        },
+        "contributions": contributions_data,
         "warnings": [
             {"id": warning.pk, "level": warning.level, "ground": warning.ground, "issued_at": warning.issued_at,
              "status": warning.status}

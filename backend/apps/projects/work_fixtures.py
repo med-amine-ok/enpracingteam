@@ -1,4 +1,4 @@
-"""A small fictitious team for the tests of the work API (projects, subsystems, tasks), with one
+"""A small fictitious team for the tests of the work API (projects, subsystems, work orders), with one
 person for each case of the access rules (apps/projects/access.py). Not a test module itself."""
 
 from io import StringIO
@@ -7,7 +7,7 @@ from types import SimpleNamespace
 from django.core.management import call_command
 
 from apps.members.models import Member, MemberRoleType, Membership, OrgUnit, OrgUnitType, Role, RoleScope
-from apps.projects.models import Project, ProjectCategory, ProjectMember, ProjectStatus
+from apps.projects.models import Project, ProjectHierarchyRole, ProjectMember, ProjectStatus, ProjectType
 from apps.subsystems.models import LifecycleStep, MemberSubsystem, Subsystem
 
 
@@ -28,23 +28,23 @@ def build_team():
     an inactive account. `outsider` is involved in nothing.
     """
     call_command("seed_lifecycle_steps", stdout=StringIO())
-    fs_team = OrgUnit.objects.create(code="t-fs-team", name="FS Team", type=OrgUnitType.FS_TEAM)
+    fs_team = OrgUnit.objects.create(code="t-fs-team", name="FS Team", type=OrgUnitType.TECHNICAL_TEAM)
     electronics = OrgUnit.objects.create(
-        code="t-electronics", name="Electronics", type=OrgUnitType.FS_DEPARTMENT, parent=fs_team
+        code="t-electronics", name="Electronics", type=OrgUnitType.TECHNICAL_DEPARTMENT, parent=fs_team
     )
-    aero = OrgUnit.objects.create(code="t-aero", name="Aerodynamics", type=OrgUnitType.FS_DEPARTMENT, parent=fs_team)
+    aero = OrgUnit.objects.create(code="t-aero", name="Aerodynamics", type=OrgUnitType.TECHNICAL_DEPARTMENT, parent=fs_team)
     office = OrgUnit.objects.create(code="t-office", name="Projects Office", type=OrgUnitType.CLUB_DEPARTMENT)
 
     lead_role = Role.objects.create(
-        code="t-lead", name="Lead Engineer", role_type=MemberRoleType.HEAD_OF_DEPARTMENT, scope=RoleScope.FS_TEAM,
-        is_leadership=True,
+        code="t-lead", name="Lead Engineer", role_type=MemberRoleType.HEAD_OF_DEPARTMENT, scope=RoleScope.TECHNICAL,
+        is_leadership=True, grants_executive_bureau=True,
     )
     engineer_role = Role.objects.create(
-        code="t-engineer", name="Engineer", role_type=MemberRoleType.MEMBER, scope=RoleScope.FS_TEAM
+        code="t-engineer", name="Engineer", role_type=MemberRoleType.MEMBER, scope=RoleScope.TECHNICAL
     )
     manager_role = Role.objects.create(
         code="t-manager", name="Project Manager", role_type=MemberRoleType.HEAD_OF_DEPARTMENT, scope=RoleScope.CLUB,
-        is_leadership=True, can_be_project_manager=True,
+        is_leadership=True, grants_executive_bureau=True, can_be_project_manager=True,
     )
 
     admin = person("admin", is_superuser=True, is_staff=True)
@@ -62,11 +62,19 @@ def build_team():
     Membership.objects.create(member=outsider, org_unit=aero, role=engineer_role, member_level="main")
 
     ev = Project.objects.create(
-        name="EV Test", category=ProjectCategory.EV, org_unit=fs_team, status=ProjectStatus.ACTIVE,
+        name="EV Test",
+        project_type=ProjectType.TECHNICAL,
+        hierarchy_role=ProjectHierarchyRole.PROGRAM,
+        org_unit=fs_team,
+        status=ProjectStatus.ACTIVE,
         project_manager=manager,
     )
     ic = Project.objects.create(
-        name="IC Test", category=ProjectCategory.IC, org_unit=fs_team, status=ProjectStatus.PLANNED
+        name="IC Test",
+        project_type=ProjectType.TECHNICAL,
+        hierarchy_role=ProjectHierarchyRole.PROGRAM,
+        org_unit=fs_team,
+        status=ProjectStatus.PLANNED,
     )
     ProjectMember.objects.create(project=ev, member=teammate, role="Member")
     battery = Subsystem.objects.create(name="Battery", project=ev, org_unit=electronics)

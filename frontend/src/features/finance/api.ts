@@ -16,11 +16,6 @@ export type ExpenseCreate = Schemas["ExpenseWriteRequest"];
 export type ExpenseChange = Schemas["PatchedExpenseWriteRequest"];
 export type InvoiceCreate = Schemas["InvoiceWriteRequest"];
 export type FinanceSummary = Schemas["FinanceSummary"];
-export type Sponsorship = Schemas["Sponsorship"];
-export type SponsorshipStatus = Schemas["SponsorshipStatusEnum"];
-export type SponsorshipWrite = Schemas["SponsorshipWriteRequest"];
-export type SponsorshipChange = Schemas["PatchedSponsorshipWriteRequest"];
-export type SponsorshipSummary = Schemas["SponsorshipSummary"];
 export type ExpenseFilters = Omit<NonNullable<operations["finance_expenses_list"]["parameters"]["query"]>, "page">;
 
 /** The kinds of expenses entered by hand (a purchase becomes an expense when its order is delivered). */
@@ -32,7 +27,6 @@ export const MANUAL_CATEGORIES: ExpenseCategory[] = [
   "tooling",
   "other",
 ];
-export const SPONSOR_STAGES: SponsorshipStatus[] = ["prospect", "contacted", "negotiating", "confirmed", "declined"];
 
 /** An API call with the session renewed if needed, a network failure becoming ApiError(0). */
 function call<T extends { response: Response }>(request: () => Promise<T>) {
@@ -81,28 +75,4 @@ export async function deleteExpense(id: number) {
 
 export async function recordInvoice(id: number, body: InvoiceCreate) {
   return dataOf(await call(() => api.POST("/api/finance/expenses/{id}/invoice/", { params: { path: { id } }, body })));
-}
-
-export function fetchSponsors() {
-  return fetchAllPages(async (page) =>
-    dataOf(await call(() => api.GET("/api/finance/sponsorships/", { params: { query: { page } } }))),
-  );
-}
-
-export async function fetchSponsorSummary(year?: string) {
-  return dataOf(
-    await call(() => api.GET("/api/finance/sponsorships/summary/", { params: { query: year ? { year } : {} } })),
-  );
-}
-
-export async function createSponsor(body: SponsorshipWrite) {
-  return dataOf(await call(() => api.POST("/api/finance/sponsorships/", { body })));
-}
-
-export async function changeSponsor(id: number, body: SponsorshipChange) {
-  return dataOf(await call(() => api.PATCH("/api/finance/sponsorships/{id}/", { params: { path: { id } }, body })));
-}
-
-export async function deleteSponsor(id: number) {
-  ensureOk(await call(() => api.DELETE("/api/finance/sponsorships/{id}/", { params: { path: { id } } })));
 }

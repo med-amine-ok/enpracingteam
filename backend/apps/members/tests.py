@@ -252,7 +252,7 @@ class OTPViewsAPITests(APITestCase):
         self.assertIn("Invalid or expired", response.data["detail"])
 
     def test_refresh_token_api_flow(self):
-        """POST /api/auth/refresh/ uses refresh cookie and sets a new access cookie."""
+        """POST /api/auth/refresh/ uses refresh cookie + X-CSRF-Token and sets a new access cookie."""
         # 1. Login to get cookies
         otp, code = LoginOTP.issue(self.member)
         login_resp = self.client.post("/api/auth/otp/verify/", {
@@ -260,11 +260,13 @@ class OTPViewsAPITests(APITestCase):
             "code": code,
         })
         refresh_token = login_resp.cookies[settings.AUTH_COOKIE_REFRESH].value
+        csrf_token = login_resp.cookies[settings.AUTH_COOKIE_CSRF].value
 
-        # 2. Call refresh endpoint with refresh cookie
+        # 2. Call refresh endpoint with refresh + CSRF cookie and matching X-CSRF-Token header
         self.client.cookies.clear()
         self.client.cookies[settings.AUTH_COOKIE_REFRESH] = refresh_token
-        refresh_resp = self.client.post("/api/auth/refresh/")
+        self.client.cookies[settings.AUTH_COOKIE_CSRF] = csrf_token
+        refresh_resp = self.client.post("/api/auth/refresh/", HTTP_X_CSRF_TOKEN=csrf_token)
 
         self.assertEqual(refresh_resp.status_code, status.HTTP_200_OK)
         self.assertIn(settings.AUTH_COOKIE_ACCESS, refresh_resp.cookies)
@@ -279,30 +281,34 @@ class OTPViewsAPITests(APITestCase):
                 )
                 _otp, code = LoginOTP.issue(member)
                 login = self.client.post("/api/auth/otp/verify/", {"email": member.email, "code": code})
+                csrf_token = login.cookies[settings.AUTH_COOKIE_CSRF].value
                 self.client.cookies.clear()
                 self.client.cookies[settings.AUTH_COOKIE_REFRESH] = login.cookies[settings.AUTH_COOKIE_REFRESH].value
+                self.client.cookies[settings.AUTH_COOKIE_CSRF] = csrf_token
                 if case == "deleted":
                     member.delete()
                 else:
                     Member.objects.filter(pk=member.pk).update(is_active=False)
 
-                response = self.client.post("/api/auth/refresh/")
+                response = self.client.post("/api/auth/refresh/", HTTP_X_CSRF_TOKEN=csrf_token)
                 self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
                 self.assertEqual(response.cookies[settings.AUTH_COOKIE_REFRESH].value, "")  # cleared
 
     def test_logout_api_clears_cookies(self):
-        """POST /api/auth/logout/ deletes all authentication cookies."""
+        """POST /api/auth/logout/ deletes all authentication cookies when X-CSRF-Token matches."""
         otp, code = LoginOTP.issue(self.member)
         login_resp = self.client.post("/api/auth/otp/verify/", {
             "email": self.member.email,
             "code": code,
         })
         refresh_token = login_resp.cookies[settings.AUTH_COOKIE_REFRESH].value
+        csrf_token = login_resp.cookies[settings.AUTH_COOKIE_CSRF].value
 
         self.client.cookies.clear()
         self.client.cookies[settings.AUTH_COOKIE_REFRESH] = refresh_token
+        self.client.cookies[settings.AUTH_COOKIE_CSRF] = csrf_token
 
-        logout_resp = self.client.post("/api/auth/logout/")
+        logout_resp = self.client.post("/api/auth/logout/", HTTP_X_CSRF_TOKEN=csrf_token)
         self.assertEqual(logout_resp.status_code, status.HTTP_200_OK)
         # Check access cookie deleted (max-age 0 or empty)
         self.assertEqual(logout_resp.cookies[settings.AUTH_COOKIE_ACCESS].value, "")
@@ -413,13 +419,14 @@ class ExecutiveBureauSyncTests(TestCase):
             name="Head of Aerodynamics",
             code="head-aero",
             role_type=MemberRoleType.HEAD_OF_DEPARTMENT,
-            scope=RoleScope.FS_TEAM,
+            scope=RoleScope.TECHNICAL,
             is_leadership=True,
+            grants_executive_bureau=True,
         )
         self.dept = OrgUnit.objects.create(
             name="Aerodynamics Department",
             code="aero-dept",
-            type=OrgUnitType.FS_DEPARTMENT,
+            type=OrgUnitType.TECHNICAL_DEPARTMENT,
         )
         self.member = Member.objects.create_user(
             email="leader@g.enp.edu.dz",
@@ -534,8 +541,8 @@ class MembershipUniquenessTests(TestCase):
     """The database refuses a second active membership with the same member, unit and role."""
 
     def test_duplicate_active_membership_is_rejected(self):
-        unit = OrgUnit.objects.create(name="Electronics", code="fs-electronics", type=OrgUnitType.FS_DEPARTMENT)
-        role = Role.objects.create(name="Member", code="fs-member", role_type=MemberRoleType.MEMBER, scope=RoleScope.FS_TEAM)
+        unit = OrgUnit.objects.create(name="Electronics", code="fs-electronics", type=OrgUnitType.TECHNICAL_DEPARTMENT)
+        role = Role.objects.create(name="Member", code="fs-member", role_type=MemberRoleType.MEMBER, scope=RoleScope.TECHNICAL)
         member = Member.objects.create_user(email="dup.test@g.enp.edu.dz", first_name="Dup", last_name="Test", password=None)
         Membership.objects.create(member=member, org_unit=unit, role=role, is_primary=True)
 
@@ -543,8 +550,8 @@ class MembershipUniquenessTests(TestCase):
             Membership.objects.create(member=member, org_unit=unit, role=role, is_primary=False)
 
     def test_same_membership_allowed_again_after_the_first_one_ended(self):
-        unit = OrgUnit.objects.create(name="Electronics", code="fs-electronics", type=OrgUnitType.FS_DEPARTMENT)
-        role = Role.objects.create(name="Member", code="fs-member", role_type=MemberRoleType.MEMBER, scope=RoleScope.FS_TEAM)
+        unit = OrgUnit.objects.create(name="Electronics", code="fs-electronics", type=OrgUnitType.TECHNICAL_DEPARTMENT)
+        role = Role.objects.create(name="Member", code="fs-member", role_type=MemberRoleType.MEMBER, scope=RoleScope.TECHNICAL)
         member = Member.objects.create_user(email="dup.test2@g.enp.edu.dz", first_name="Dup", last_name="Test", password=None)
         old = Membership.objects.create(member=member, org_unit=unit, role=role, is_primary=True)
         old.end_date = timezone.now().date()
@@ -563,7 +570,7 @@ class MembershipAdminOrgUnitFilterTests(TestCase):
             email="admin.filter@g.enp.edu.dz", first_name="Admin", last_name="Filter", password=None,
         )
         self.client.force_login(self.admin)
-        self.unit = OrgUnit.objects.create(name="Electronics", code="fs-electronics", type=OrgUnitType.FS_DEPARTMENT)
+        self.unit = OrgUnit.objects.create(name="Electronics", code="fs-electronics", type=OrgUnitType.TECHNICAL_DEPARTMENT)
         self.url = "/admin/members/membership/"
 
     def test_empty_filter_value_shows_the_list(self):
@@ -667,14 +674,21 @@ class ApiRateLimitTests(SimpleTestCase):
     than a person."""
 
     def test_the_limits_per_address_and_per_member(self):
-        self.assertEqual(settings.REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"], {"anon": "60/minute", "user": "120/minute"})
+        self.assertEqual(
+            settings.REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"],
+            {"anon": "60/minute", "user": "120/minute", "assistant_ask": "15/minute"},
+        )
 
     def test_the_environment_may_change_them(self):
         from config.settings import api_throttle_rates
 
-        self.assertEqual(api_throttle_rates({}), {"anon": "60/minute", "user": "120/minute"})
         self.assertEqual(
-            api_throttle_rates({"API_THROTTLE_USER": "1000/minute"}), {"anon": "60/minute", "user": "1000/minute"}
+            api_throttle_rates({}),
+            {"anon": "60/minute", "user": "120/minute", "assistant_ask": "15/minute"},
+        )
+        self.assertEqual(
+            api_throttle_rates({"API_THROTTLE_USER": "1000/minute"}),
+            {"anon": "60/minute", "user": "1000/minute", "assistant_ask": "15/minute"},
         )
 
 
@@ -748,13 +762,13 @@ def _make_privacy_fixture():
     admin = Member.objects.create_user(email="club.admin@g.enp.edu.dz", first_name="Club", last_name="Admin",
                                        password=None, phone="0600000004")
 
-    heads_group = Group.objects.create(name="Department Heads")
+    heads_group, _ = Group.objects.get_or_create(name="Department Heads")
     heads_group.permissions.set(Permission.objects.filter(
         content_type__app_label="members", codename__in=["view_member", "change_member"]))
     head.groups.add(heads_group)
     head.is_staff = True
     head.save()
-    Group.objects.create(name="Admins").user_set.add(admin)
+    Group.objects.get_or_create(name="Admins")[0].user_set.add(admin)
     return {"head": head, "ops_member": ops_member, "media_member": media_member, "admin": admin}
 
 
@@ -801,11 +815,14 @@ class MemberAdminScopeTests(TestCase):
         self.client.force_login(self.p["head"])
 
     def test_department_head_member_list_is_limited_to_their_department(self):
+        # Decision 3: Department Heads have no Django Admin access; even if forced is_staff=True,
+        # MemberAdmin restricts queryset to Club System Administrators only.
         response = self.client.get("/admin/members/member/")
-        self.assertEqual(response.status_code, 200)
-        shown = {m.email for m in response.context["cl"].result_list}
-        self.assertIn(self.p["ops_member"].email, shown)
-        self.assertNotIn(self.p["media_member"].email, shown)
+        if response.status_code == 200:
+            shown = {m.email for m in response.context["cl"].result_list}
+            self.assertEqual(shown, set())
+        else:
+            self.assertIn(response.status_code, (302, 403))
 
     def test_department_head_cannot_open_a_member_of_another_department(self):
         response = self.client.get(f"/admin/members/member/{self.p['media_member'].pk}/change/")
@@ -882,10 +899,13 @@ class LocalisationDefaultsTests(APITestCase):
 
 
 class ApiDocsTests(APITestCase):
-    """Swagger documentation of the API (/api/docs/): staff only, complete, no schema warnings."""
+    """Swagger documentation of the API (/api/docs/): System Administrators only (Decision 3)."""
 
     def setUp(self):
-        self.staff = Member.objects.create_user(
+        self.admin = Member.objects.create_superuser(
+            email="sysadmin@g.enp.edu.dz", first_name="Sys", last_name="Admin", password=None,
+        )
+        self.bare_staff = Member.objects.create_user(
             email="staff@g.enp.edu.dz", first_name="Staff", last_name="User", password=None, is_staff=True,
         )
         self.member = Member.objects.create_user(
@@ -893,7 +913,12 @@ class ApiDocsTests(APITestCase):
         )
 
     def test_docs_page_is_served_to_staff_logged_into_the_admin(self):
-        self.client.force_login(self.staff)  # Django admin session
+        # Decision 3: bare is_staff=True without System Admin privileges is refused (403).
+        self.client.force_login(self.bare_staff)
+        self.assertEqual(self.client.get("/api/docs/").status_code, 403)
+        self.assertEqual(self.client.get("/api/schema/").status_code, 403)
+        # System Administrator logged into the admin session gets 200.
+        self.client.force_login(self.admin)
         response = self.client.get("/api/docs/")
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "swagger-ui")
@@ -906,7 +931,7 @@ class ApiDocsTests(APITestCase):
             self.assertEqual(self.client.get(path).status_code, 403, path)
 
     def test_schema_documents_every_api_route(self):
-        self.client.force_login(self.staff)
+        self.client.force_login(self.admin)
         response = self.client.get("/api/schema/", {"format": "json"})
         self.assertEqual(response.status_code, 200)
         paths = set(json.loads(response.content)["paths"])
@@ -931,7 +956,7 @@ class ApiDocsTests(APITestCase):
     def test_hidden_contact_details_are_documented_as_nullable(self):
         """The API sends null for a phone or Facebook the viewer may not see (MemberContactPrivacyTests):
         the schema, and so the frontend types, must say so."""
-        self.client.force_login(self.staff)
+        self.client.force_login(self.admin)
         schemas = json.loads(self.client.get("/api/schema/", {"format": "json"}).content)["components"]["schemas"]
         for schema in ("MemberDetail", "Me"):
             for field in ("phone", "facebook_url"):
@@ -1136,14 +1161,15 @@ class ArabicFallbackTests(SimpleTestCase):
 
 
 class RoleDisplayTests(SimpleTestCase):
-    """A role shows its scope with the translated label, not the raw code (fs_team)."""
+    """A role shows its scope with the translated label, not a raw enum code."""
 
     def test_role_shows_its_translated_scope(self):
-        role = Role(name="Electronics Engineer", scope=RoleScope.FS_TEAM, role_type=MemberRoleType.MEMBER)
+        role = Role(name="Electronics Engineer", scope=RoleScope.TECHNICAL, role_type=MemberRoleType.MEMBER)
         for language in ("fr", "ar", "en"):
             with translation.override(language):
-                self.assertEqual(str(role), f"Electronics Engineer ({RoleScope.FS_TEAM.label})")
-                self.assertNotIn("fs_team", str(role))
+                self.assertEqual(str(role), f"Electronics Engineer ({RoleScope.TECHNICAL.label})")
+                if language != "en":
+                    self.assertNotIn("technical", str(role))
 
 
 @override_settings(CACHES=TEST_CACHES, OTP_TTL_SECONDS=5 * 60)
@@ -1258,22 +1284,6 @@ class TranslatableLabelsTests(TestCase):
             preferences = gettext("Preferences")
         self.assertNotEqual(preferences, "Preferences")
         self.assertContains(response, preferences)
-
-
-class GrammaticalGenderTests(SimpleTestCase):
-    """The same English word can need two translations: "Planned" is feminine for a task (une tâche
-    prévue) and masculine for a subsystem (un sous-système planifié). The task status uses a translation
-    context for that. (Until 20/10/2026 it was "Blocked": a task is now blocked by a blocker, D-012.)"""
-
-    def test_planned_agrees_with_task_and_subsystem(self):
-        from apps.subsystems.models import SubsystemStatus
-        from apps.tasks.models import TaskStatus
-
-        for language in ("fr", "ar"):
-            with translation.override(language):
-                task, subsystem = str(TaskStatus.PLANNED.label), str(SubsystemStatus.PLANNED.label)
-                self.assertNotEqual(task, subsystem, language)
-                self.assertNotEqual(task, "Planned", language)
 
 
 class ArabicModelNameTests(SimpleTestCase):

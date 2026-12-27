@@ -42,7 +42,7 @@ class Command(BaseCommand):
                     "",
                     exports.period(report),
                     _("Overall team status: %(status)s") % {"status": exports.status_label(report["overall"])},
-                    _("%(delayed)s delayed tasks, %(blockers)s critical blockers, %(attention)s members requiring "
+                    _("%(delayed)s delayed deliverables, %(blockers)s critical blockers, %(attention)s members requiring "
                       "attention.") % {
                         "delayed": len(report["delayed"]), "blockers": len(report["critical_blockers"]),
                         "attention": len(report["attention"]),

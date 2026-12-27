@@ -58,7 +58,7 @@ export function NotificationBell({ enabled }: { enabled: boolean }) {
         aria-expanded={open}
         aria-controls={panelId}
         onClick={() => setOpen((value) => !value)}
-        className="relative grid size-9 place-items-center rounded-full text-ink transition-colors hover:bg-canvas"
+        className="relative grid size-9 place-items-center rounded-full text-ink transition-colors hover:bg-canvas pointer-coarse:size-11"
       >
         <Bell className="size-5" aria-hidden="true" />
         {unread > 0 ? (
@@ -76,16 +76,19 @@ export function NotificationBell({ enabled }: { enabled: boolean }) {
           role="region"
           aria-label={t("title")}
           // On a phone, the whole width under the top bar; from tablets, hung under the bell.
-          className="fixed inset-x-2 top-16 z-50 overflow-hidden rounded-xl border border-line bg-surface shadow-xl sm:absolute sm:inset-x-auto sm:end-0 sm:top-11 sm:w-[22rem]"
+          className="fixed inset-x-2 top-15 z-50 overflow-hidden rounded-lg border border-line bg-surface shadow-xl sm:absolute sm:inset-x-auto sm:end-0 sm:top-11 sm:w-[22rem]"
         >
           <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-3">
-            <h2 className="text-sm font-semibold text-ink">{t("title")}</h2>
+            <h2 className="heading flex items-center gap-2.5 text-lg leading-tight font-bold tracking-wide text-navy">
+              <span className="heading-mark" aria-hidden="true" />
+              {t("title")}
+            </h2>
             {unread > 0 ? (
               <button
                 type="button"
                 onClick={() => readAll.mutate()}
                 disabled={readAll.isPending}
-                className="text-xs font-medium text-navy underline-offset-2 hover:underline disabled:opacity-60"
+                className="text-xs font-semibold text-muted transition-colors hover:text-racing disabled:opacity-60"
               >
                 {t("markAllRead")}
               </button>
@@ -101,7 +104,7 @@ export function NotificationBell({ enabled }: { enabled: boolean }) {
                 <ul className="divide-y divide-line">
                   {list.data.slice(0, SHOWN).map((notification) => (
                     <li key={notification.id}>
-                      <NotificationItem notification={notification} onOpen={() => setOpen(false)} />
+                      <NotificationItem compact notification={notification} onOpen={() => setOpen(false)} />
                     </li>
                   ))}
                 </ul>
@@ -118,7 +121,7 @@ export function NotificationBell({ enabled }: { enabled: boolean }) {
             <Link
               href="/notifications"
               onClick={() => setOpen(false)}
-              className="text-sm font-medium text-navy underline-offset-2 hover:underline"
+              className="text-sm font-semibold text-navy transition-colors hover:text-racing"
             >
               {t("seeAll")}
             </Link>

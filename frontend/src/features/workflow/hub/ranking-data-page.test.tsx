@@ -3,7 +3,6 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fetchMe } from "@/features/auth/api";
 import { fetchMembers, fetchOrgUnits } from "@/features/members/api";
-import { ApiError } from "@/lib/api/errors";
 import { me } from "@/test/fixtures";
 import { renderWithProviders } from "@/test/render";
 import { fetchSeasons, fetchWorkMe } from "../api";
@@ -54,11 +53,27 @@ function row(id: number, title: string, overrides: Partial<QualityRow> = {}): Qu
 
 describe("RankingDataPage", () => {
   beforeEach(() => {
-    vi.mocked(fetchMe).mockResolvedValue(me());
+    vi.clearAllMocks();
+    vi.mocked(fetchMe).mockResolvedValue(
+      me({
+        capabilities: {
+          ...me().capabilities,
+          ranking: {
+            can_access_monthly: true,
+            can_publish_monthly: false,
+            can_manage_quality_inputs: true,
+            is_ranking_admin: true,
+            is_ranking_config_admin: false,
+            is_ranking_publish_admin: false,
+            team_ranking_unit_ids: [],
+          },
+        },
+      }),
+    );
     vi.mocked(fetchMembers).mockResolvedValue([]);
     vi.mocked(fetchOrgUnits).mockResolvedValue([]);
     vi.mocked(fetchSeasons).mockResolvedValue([{ id: 3, year: 2026, label: "2026-2027" }]);
-    // The ranking data belongs to the club admins (the viewer's `scoring` rights).
+    // The ranking data belongs to authorized ranking roles (Option B).
     vi.mocked(fetchWorkMe).mockResolvedValue(
       workMe({ is_club_admin: true, scoring: { admin: true, config: false, publish: false } }),
     );
@@ -104,11 +119,14 @@ describe("RankingDataPage", () => {
     );
   });
 
-  it("answers a plain not found when the API hides the page (a Head, a member)", async () => {
+  it("answers a plain not found without firing API calls for unauthorized users (a Head, a member)", async () => {
+    vi.mocked(fetchMe).mockResolvedValue(
+      me({ capabilities: { ...me().capabilities, is_department_head: true, headed_department_ids: [10], ranking: null } }),
+    );
     vi.mocked(fetchWorkMe).mockResolvedValue(workMe({ is_head: true, headed_department_ids: [10] }));
-    vi.mocked(fetchQualityInputs).mockRejectedValue(new ApiError(404, "Not found."));
     const { container } = renderWithProviders(<RankingDataPage />);
     expect(await screen.findByText("Élément introuvable : il a peut-être été supprimé.")).toBeInTheDocument();
+    expect(fetchQualityInputs).not.toHaveBeenCalled();
     expect(container.textContent).not.toMatch(/classement|ranking|qualité/i);
   });
 });

@@ -2,6 +2,7 @@
 
 import { useTranslations } from "next-intl";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
+import { ProgressBar } from "@/components/ui/progress-bar";
 import { cn } from "@/lib/utils";
 import type {
   BlockerImpact,
@@ -17,19 +18,19 @@ import type {
 
 const WORK_ORDER_TONES: Record<WorkOrderStatus, BadgeTone> = {
   draft: "neutral",
-  planning: "info",
-  active: "success",
+  active: "info",
   in_progress: "info",
-  completed: "strong",
+  completed: "success",
   cancelled: "neutral",
 };
 
+// Red is for what is late or blocked: a revision asked for is something to look at.
 const DELIVERABLE_TONES: Record<DeliverableStatus, BadgeTone> = {
   draft: "neutral",
   ready: "info",
   in_progress: "info",
-  submitted: "warning",
-  revision_requested: "danger",
+  submitted: "info",
+  revision_requested: "warning",
   validated: "success",
   cancelled: "neutral",
 };
@@ -51,6 +52,7 @@ const PROPOSAL_TONES: Record<ProposalStatus, BadgeTone> = {
   pending_review: "warning",
   approved: "success",
   rejected: "danger",
+  cancelled: "neutral",
 };
 
 const SEVERITY_TONES: Record<BlockerSeverity, BadgeTone> = {
@@ -159,19 +161,7 @@ export function ProgressMeter({
   const rounded = Math.round(value);
   return (
     <span className={cn("inline-flex min-w-28 items-center gap-2", className)}>
-      <span
-        className="h-1.5 flex-1 overflow-hidden rounded-full bg-line"
-        role="progressbar"
-        aria-label={label}
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-valuenow={rounded}
-      >
-        <span
-          className="block h-full rounded-full bg-racing"
-          style={{ width: `${Math.min(100, Math.max(0, value))}%` }}
-        />
-      </span>
+      <ProgressBar value={value} label={label} className="h-1.5 flex-1" />
       <span className="text-xs font-semibold text-ink tabular-nums">{rounded} %</span>
     </span>
   );

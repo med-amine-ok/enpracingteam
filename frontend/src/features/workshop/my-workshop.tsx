@@ -4,6 +4,7 @@ import { useTranslations } from "next-intl";
 import { Alert } from "@/components/ui/alert";
 import { Card, LinesPlaceholder } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
+import { PageShell } from "@/components/ui/page-shell";
 import { errorText } from "@/lib/error-text";
 import { LoanCard, ReservationRow } from "./loan-card";
 import { useLoans, useMyReservations, useWorkshopRights } from "./queries";
@@ -18,34 +19,42 @@ export function MyWorkshop() {
   const loans = useLoans({ mine: true });
 
   return (
-    <div className="mx-auto max-w-5xl space-y-6">
+    <PageShell>
       <PageHeader eyebrow={tShell("groups.logistics")} title={t("mineTitle")} description={t("mineIntro")} />
       <WorkshopTabs current="mine" />
-      <div className="grid gap-6 lg:grid-cols-2">
-        <Card title={t("upcomingTitle")}>
+      <div className="grid items-start gap-5 lg:grid-cols-2">
+        <Card flush title={t("upcomingTitle")}>
           {reservations.isError ? (
-            <Alert tone="error">{errorText(reservations.error, tErrors)}</Alert>
+            <div className="p-4 sm:p-5">
+              <Alert tone="error">{errorText(reservations.error, tErrors)}</Alert>
+            </div>
           ) : !reservations.data ? (
-            <LinesPlaceholder lines={3} />
+            <div className="p-4 sm:p-5">
+              <LinesPlaceholder lines={3} />
+            </div>
           ) : reservations.data.length === 0 ? (
-            <p className="text-sm text-muted">{t("noUpcoming")}</p>
+            <p className="px-4 py-4 text-sm text-muted sm:px-5">{t("noUpcoming")}</p>
           ) : (
-            <ul className="space-y-3">
+            <ul className="divide-y divide-line">
               {reservations.data.map((reservation) => (
                 <ReservationRow key={reservation.id} reservation={reservation} showEquipment mine />
               ))}
             </ul>
           )}
         </Card>
-        <Card title={t("myLoansTitle")}>
+        <Card flush title={t("myLoansTitle")}>
           {loans.isError ? (
-            <Alert tone="error">{errorText(loans.error, tErrors)}</Alert>
+            <div className="p-4 sm:p-5">
+              <Alert tone="error">{errorText(loans.error, tErrors)}</Alert>
+            </div>
           ) : !loans.data ? (
-            <LinesPlaceholder lines={3} />
+            <div className="p-4 sm:p-5">
+              <LinesPlaceholder lines={3} />
+            </div>
           ) : loans.data.length === 0 ? (
-            <p className="text-sm text-muted">{t("noLoans")}</p>
+            <p className="px-4 py-4 text-sm text-muted sm:px-5">{t("noLoans")}</p>
           ) : (
-            <ul className="space-y-3">
+            <ul className="divide-y divide-line">
               {loans.data.map((loan) => (
                 <LoanCard key={loan.id} loan={loan} showEquipment />
               ))}
@@ -53,7 +62,7 @@ export function MyWorkshop() {
           )}
         </Card>
       </div>
-    </div>
+    </PageShell>
   );
 }
 
@@ -70,13 +79,17 @@ export function LoansToHandle() {
 
   const list = (query: { isError: boolean; error: unknown }, rows: typeof outSorted, empty: string) =>
     query.isError ? (
-      <Alert tone="error">{errorText(query.error, tErrors)}</Alert>
+      <div className="p-4 sm:p-5">
+        <Alert tone="error">{errorText(query.error, tErrors)}</Alert>
+      </div>
     ) : !rows ? (
-      <LinesPlaceholder lines={3} />
+      <div className="p-4 sm:p-5">
+        <LinesPlaceholder lines={3} />
+      </div>
     ) : rows.length === 0 ? (
-      <p className="text-sm text-muted">{empty}</p>
+      <p className="px-4 py-4 text-sm text-muted sm:px-5">{empty}</p>
     ) : (
-      <ul className="space-y-3">
+      <ul className="divide-y divide-line">
         {rows.map((loan) => (
           <LoanCard key={loan.id} loan={loan} showEquipment />
         ))}
@@ -84,17 +97,21 @@ export function LoansToHandle() {
     );
 
   return (
-    <div className="mx-auto max-w-5xl space-y-6">
+    <PageShell>
       <PageHeader eyebrow={tShell("groups.logistics")} title={t("loansTab")} description={t("loansIntro")} />
       <WorkshopTabs current="loans" />
       {rights.data && !manage ? (
         <Alert tone="info">{t("managersOnly")}</Alert>
       ) : (
-        <div className="grid gap-6 lg:grid-cols-2">
-          <Card title={t("requestedTitle")}>{list(requested, requested.data, t("noRequested"))}</Card>
-          <Card title={t("outTitle")}>{list(out, outSorted, t("noOut"))}</Card>
+        <div className="grid items-start gap-5 lg:grid-cols-2">
+          <Card flush title={t("requestedTitle")}>
+            {list(requested, requested.data, t("noRequested"))}
+          </Card>
+          <Card flush title={t("outTitle")}>
+            {list(out, outSorted, t("noOut"))}
+          </Card>
         </div>
       )}
-    </div>
+    </PageShell>
   );
 }

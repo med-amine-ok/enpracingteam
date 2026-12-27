@@ -10,11 +10,17 @@ import { BackLink } from "@/components/ui/back-link";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonClassName } from "@/components/ui/button";
 import { Card, LinesPlaceholder } from "@/components/ui/card";
+import { PageHeader } from "@/components/ui/page-header";
+import { PageShell } from "@/components/ui/page-shell";
 import { SelectField } from "@/components/ui/select-field";
+import { TextArea } from "@/components/ui/text-area";
 import { TextField } from "@/components/ui/text-field";
-import { useRouter } from "@/i18n/navigation";
+import { UnitMark } from "@/components/ui/unit-mark";
+import { useUnitLivery } from "@/features/members/use-members";
+import { Link, useRouter } from "@/i18n/navigation";
 import { errorText } from "@/lib/error-text";
 import { safeWebUrl } from "@/lib/links";
+import { cn } from "@/lib/utils";
 import {
   CATEGORIES,
   DOCUMENT_TYPES,
@@ -28,7 +34,7 @@ import {
   type DocumentVersion,
   type KnowledgeCategory,
 } from "./api";
-import { seasonName, textareaClass, useSize } from "./document-parts";
+import { seasonName, useSize } from "./document-parts";
 import { documentKeys, refreshDocuments, useDocument } from "./queries";
 
 /** A document: its current version (a Drive link, or a file uploaded before to download), its versions, its
@@ -41,26 +47,28 @@ export function DocumentView() {
 
   if (document.isError) {
     return (
-      <div className="mx-auto max-w-4xl">
+      <PageShell>
+        <BackLink href="/documents">{t("title")}</BackLink>
         <Alert tone="error">{errorText(document.error, tErrors)}</Alert>
-      </div>
+      </PageShell>
     );
   }
   if (!document.data) {
     return (
-      <div className="mx-auto max-w-4xl" aria-hidden="true">
+      <PageShell>
+        <BackLink href="/documents">{t("title")}</BackLink>
         <Card>
           <LinesPlaceholder lines={4} />
         </Card>
-      </div>
+      </PageShell>
     );
   }
   return (
-    <div className="mx-auto max-w-4xl space-y-6">
+    <PageShell>
       <BackLink href="/documents">{t("title")}</BackLink>
       <Summary document={document.data} />
       <Versions document={document.data} />
-    </div>
+    </PageShell>
   );
 }
 
@@ -70,6 +78,7 @@ function Summary({ document }: { document: DocumentDetail }) {
   const format = useFormatter();
   const size = useSize();
   const router = useRouter();
+  const liveryOf = useUnitLivery();
   const queryClient = useQueryClient();
   const [editing, setEditing] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -83,7 +92,8 @@ function Summary({ document }: { document: DocumentDetail }) {
     },
   });
   const error = download.error ?? remove.error;
-  const place = [document.org_unit?.name, document.project?.name, document.subsystem?.name].filter(Boolean).join(" · ");
+  const unit = document.org_unit;
+  const under = [document.project?.name, document.subsystem?.name].filter(Boolean).join(" · ");
 
   if (editing) {
     return (
@@ -93,92 +103,122 @@ function Summary({ document }: { document: DocumentDetail }) {
     );
   }
   return (
-    <section className="space-y-5 rounded-xl border border-line bg-surface p-5 shadow-card sm:p-6">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="min-w-0 space-y-2">
-          <span className="flex flex-wrap items-center gap-1.5">
-            <Badge tone="info">{t(`type.${document.type}`)}</Badge>
-            {document.category ? <Badge tone="neutral">{t(`category.${document.category}`)}</Badge> : null}
-          </span>
-          <h1 dir="auto" className="text-2xl font-semibold tracking-tight text-ink rtl:text-right">
+    <>
+      <PageHeader
+        eyebrow={t("title")}
+        title={
+          <span dir="auto" className="block break-words rtl:text-right">
             {document.title}
-          </h1>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          {current?.link ? (
-            <a
-              href={safeWebUrl(current.link) ?? undefined}
-              target="_blank"
-              rel="noopener noreferrer"
-              className={buttonClassName("primary", "md")}
-            >
-              <ExternalLink className="size-4" aria-hidden="true" />
-              {t("openLink")}
-            </a>
-          ) : current?.has_file ? (
-            <Button onClick={() => download.mutate(current)} loading={download.isPending}>
-              <Download className="size-4" aria-hidden="true" />
-              {t("download")}
-            </Button>
-          ) : null}
-          {document.permissions.edit ? (
-            <Button variant="secondary" size="sm" onClick={() => setEditing(true)}>
-              <Pencil className="size-4" aria-hidden="true" />
-              {t("edit")}
-            </Button>
-          ) : null}
+          </span>
+        }
+      >
+        <div className="flex flex-wrap items-center gap-2">
           {document.permissions.delete ? (
             confirmDelete ? (
               <>
-                <Button size="sm" onClick={() => remove.mutate()} loading={remove.isPending} autoFocus>
+                <Button onClick={() => remove.mutate()} loading={remove.isPending} autoFocus>
                   {t("confirmDelete")}
                 </Button>
-                <Button variant="ghost" size="sm" onClick={() => setConfirmDelete(false)}>
+                <Button variant="ghost" onClick={() => setConfirmDelete(false)}>
                   {t("cancel")}
                 </Button>
               </>
             ) : (
-              <Button variant="ghost" size="sm" onClick={() => setConfirmDelete(true)}>
+              <Button variant="ghost" onClick={() => setConfirmDelete(true)}>
                 <Trash2 className="size-4" aria-hidden="true" />
                 {t("delete")}
               </Button>
             )
           ) : null}
+          {document.permissions.edit ? (
+            <Button variant="secondary" onClick={() => setEditing(true)}>
+              <Pencil className="size-4" aria-hidden="true" />
+              {t("edit")}
+            </Button>
+          ) : null}
+          {current?.link ? (
+            <a
+              href={safeWebUrl(current.link) ?? undefined}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={cn(buttonClassName(), "max-sm:order-first")}
+            >
+              <ExternalLink className="size-4" aria-hidden="true" />
+              {t("openLink")}
+            </a>
+          ) : current?.has_file ? (
+            <Button
+              className="max-sm:order-first"
+              onClick={() => download.mutate(current)}
+              loading={download.isPending}
+            >
+              <Download className="size-4" aria-hidden="true" />
+              {t("download")}
+            </Button>
+          ) : null}
         </div>
+      </PageHeader>
+      <div className="flex flex-wrap items-center gap-2">
+        <Badge tone="info">{t(`type.${document.type}`)}</Badge>
+        {document.category ? <Badge tone="neutral">{t(`category.${document.category}`)}</Badge> : null}
       </div>
       {error ? <Alert tone="error">{errorText(error, tErrors)}</Alert> : null}
-      {document.description ? (
-        <p dir="auto" className="text-sm whitespace-pre-line text-ink">
-          {document.description}
-        </p>
-      ) : null}
-      <dl className="grid gap-4 text-sm sm:grid-cols-2">
-        <Detail label={t("placeLabel")}>{place || t("wholeTeam")}</Detail>
-        <Detail label={t("seasonLabel")}>{seasonName(document.season)}</Detail>
-        <Detail label={t("authorLabel")}>
-          {document.uploaded_by.first_name} {document.uploaded_by.last_name}
-        </Detail>
-        {current ? (
-          <Detail label={t("currentLabel")}>
-            {t(current.has_file ? "currentVersionFile" : "currentVersion", {
-              number: String(current.number),
-              date: format.dateTime(new Date(current.uploaded_at), { dateStyle: "medium", numberingSystem: "latn" }),
-              size: size(current.size),
-            })}
-          </Detail>
+      <section className="overflow-hidden rounded-lg border border-line bg-surface shadow-card">
+        {document.description ? (
+          <p
+            dir="auto"
+            className="border-b border-line px-4 py-4 text-sm break-words whitespace-pre-line text-ink sm:px-5 rtl:text-right"
+          >
+            {document.description}
+          </p>
         ) : null}
-      </dl>
-    </section>
+        <dl className="grid gap-px bg-line text-sm sm:grid-cols-2 xl:grid-cols-4">
+          <Detail label={t("placeLabel")}>
+            {unit ? (
+              <UnitMark color={liveryOf(unit.code, unit.type).color}>{unit.name}</UnitMark>
+            ) : under ? null : (
+              t("wholeTeam")
+            )}
+            {under ? <bdi className="block text-muted">{under}</bdi> : null}
+          </Detail>
+          {document.sponsor ? (
+            <Detail label={t("sponsorLabel")}>
+              <Link
+                href={`/finance/sponsors/${document.sponsor.id}`}
+                className="underline-offset-2 hover:text-racing hover:underline"
+              >
+                <bdi>{document.sponsor.name}</bdi>
+              </Link>
+            </Detail>
+          ) : null}
+          <Detail label={t("seasonLabel")}>
+            <bdi>{seasonName(document.season)}</bdi>
+          </Detail>
+          <Detail label={t("authorLabel")}>
+            <bdi>
+              {document.uploaded_by.first_name} {document.uploaded_by.last_name}
+            </bdi>
+          </Detail>
+          {current ? (
+            <Detail label={t("currentLabel")}>
+              {t(current.has_file ? "currentVersionFile" : "currentVersion", {
+                number: String(current.number),
+                date: format.dateTime(new Date(current.uploaded_at), { dateStyle: "medium", numberingSystem: "latn" }),
+                size: size(current.size),
+              })}
+            </Detail>
+          ) : null}
+        </dl>
+      </section>
+    </>
   );
 }
 
 function Detail({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="space-y-1">
-      <dt className="text-xs text-muted">{label}</dt>
-      <dd dir="auto" className="text-ink">
-        {children}
-      </dd>
+    <div className="min-w-0 space-y-1 bg-surface px-4 py-3.5 sm:px-5">
+      <dt className="eyebrow">{label}</dt>
+      <dd className="font-medium break-words text-ink">{children}</dd>
     </div>
   );
 }
@@ -187,7 +227,6 @@ function EditDocument({ document, onDone }: { document: DocumentDetail; onDone: 
   const t = useTranslations("Documents");
   const tErrors = useTranslations("Errors");
   const queryClient = useQueryClient();
-  const descriptionId = useId();
   const [title, setTitle] = useState(document.title);
   const [type, setType] = useState<DocumentType>(document.type);
   const [category, setCategory] = useState<KnowledgeCategory | "">(document.category);
@@ -246,18 +285,11 @@ function EditDocument({ document, onDone }: { document: DocumentDetail; onDone: 
           ))}
         </SelectField>
       </div>
-      <div className="space-y-1.5">
-        <label htmlFor={descriptionId} className="block text-xs font-semibold tracking-widest text-muted uppercase">
-          {t("descriptionLabel")}
-        </label>
-        <textarea
-          id={descriptionId}
-          rows={3}
-          value={description}
-          onChange={(event) => setDescription(event.target.value)}
-          className={textareaClass}
-        />
-      </div>
+      <TextArea
+        label={t("descriptionLabel")}
+        value={description}
+        onChange={(event) => setDescription(event.target.value)}
+      />
       <div className="flex flex-wrap gap-2">
         <Button type="submit" loading={save.isPending} disabled={!title.trim()}>
           {t("save")}
@@ -275,6 +307,7 @@ function Versions({ document }: { document: DocumentDetail }) {
   const [uploading, setUploading] = useState(false);
   return (
     <Card
+      flush
       title={t("versionsTitle", { count: document.versions.length, shown: String(document.versions.length) })}
       action={
         document.permissions.edit && !uploading ? (
@@ -285,14 +318,12 @@ function Versions({ document }: { document: DocumentDetail }) {
         ) : null
       }
     >
-      <div className="space-y-4">
-        {uploading ? <NewVersion document={document} onDone={() => setUploading(false)} /> : null}
-        <ul className="space-y-3">
-          {document.versions.map((version) => (
-            <VersionRow key={version.id} document={document} version={version} />
-          ))}
-        </ul>
-      </div>
+      {uploading ? <NewVersion document={document} onDone={() => setUploading(false)} /> : null}
+      <ul className="divide-y divide-line">
+        {document.versions.map((version) => (
+          <VersionRow key={version.id} document={document} version={version} />
+        ))}
+      </ul>
     </Card>
   );
 }
@@ -313,7 +344,7 @@ function NewVersion({ document, onDone }: { document: DocumentDetail; onDone: ()
   });
   return (
     <form
-      className="space-y-3 rounded-lg border border-line bg-canvas p-4"
+      className="space-y-4 border-b border-line bg-canvas p-4 sm:p-5"
       onSubmit={(event: FormEvent) => {
         event.preventDefault();
         if (isWebLink(link)) {
@@ -360,16 +391,18 @@ function VersionRow({ document, version }: { document: DocumentDetail; version: 
   const day = (value: string) => format.dateTime(new Date(value), { dateStyle: "medium", numberingSystem: "latn" });
 
   return (
-    <li className="space-y-2 rounded-lg border border-line p-3">
-      <div className="flex flex-wrap items-center gap-3">
-        <span className="font-medium text-ink">{t("versionNumber", { number: String(version.number) })}</span>
+    <li className="space-y-1.5 px-4 py-3.5 sm:px-5">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
+        <span className="font-display text-lg leading-none font-bold text-navy">
+          {t("versionNumber", { number: String(version.number) })}
+        </span>
         {document.current_version?.id === version.id ? <Badge tone="strong">{t("current")}</Badge> : null}
         {version.link ? (
           <a
             href={safeWebUrl(version.link) ?? undefined}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex min-w-0 items-center gap-1 text-sm font-medium text-navy hover:underline"
+            className="inline-flex min-w-0 items-center gap-1.5 text-sm font-semibold text-navy underline-offset-2 hover:text-racing hover:underline"
           >
             <ExternalLink className="size-3.5 shrink-0" aria-hidden="true" />
             {t("openLink")}
@@ -379,7 +412,7 @@ function VersionRow({ document, version }: { document: DocumentDetail; version: 
             <button
               type="button"
               onClick={() => download.mutate()}
-              className="min-w-0 truncate text-sm font-medium text-navy hover:underline"
+              className="min-w-0 text-start text-sm font-semibold break-all text-navy underline-offset-2 hover:text-racing hover:underline"
               aria-label={t("downloadFile", { name: version.file_name })}
             >
               <bdi>{version.file_name}</bdi>
@@ -395,7 +428,7 @@ function VersionRow({ document, version }: { document: DocumentDetail; version: 
         })}
       </p>
       {version.note ? (
-        <p dir="auto" className="text-sm text-ink">
+        <p dir="auto" className="text-sm break-words text-ink rtl:text-right">
           {version.note}
         </p>
       ) : null}

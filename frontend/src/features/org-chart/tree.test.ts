@@ -7,9 +7,9 @@ const TODAY = "2026-10-18";
 const team = unit(1, "ENP Racing Team", { type: "root" });
 const projects = unit(2, "Project Department", { parent: 1 });
 const bureau = unit(3, "Executive Bureau", { type: "governing_body", parent: 1 });
-const fsTeam = unit(4, "Formula Student Team", { type: "fs_team", parent: 2 });
-const aero = unit(5, "Aerodynamics", { type: "fs_department", parent: 4 });
-const chassis = unit(6, "Chassis & Ergonomics", { type: "fs_department", parent: 4 });
+const fsTeam = unit(4, "Formula Student Team", { type: "technical_team", parent: 2 });
+const aero = unit(5, "Aerodynamics", { type: "technical_department", parent: 4 });
+const chassis = unit(6, "Chassis & Ergonomics", { type: "technical_department", parent: 4 });
 const closed = unit(7, "Old Pole", { type: "club_pole", parent: 1, is_active: false });
 const orphan = unit(8, "Temporary Cell", { parent: 99 });
 
@@ -50,9 +50,18 @@ describe("buildOrgChart", () => {
     expect(aeroNode.people.map((person) => person.member.first_name)).toEqual(["Amel", "Nour", "Yanis"]);
   });
 
-  it("counts each person once in a branch", () => {
+  it("counts each person once in a branch and rolls up allPeople recursively with primary preference", () => {
     // Amel is in the bureau and in aerodynamics: 3 different people in the whole team.
     expect(tree[0].total).toBe(3);
+    expect(tree[0].allPeople.map((p) => p.member.first_name)).toEqual(["Amel", "Nour", "Yanis"]);
+    // Amel's non-governing aerodynamics membership wins over her governing-body Executive Bureau row on ENP Racing Team.
+    const amelAtRoot = tree[0].allPeople.find((p) => p.member.first_name === "Amel")!;
+    expect(amelAtRoot.membership.org_unit.name).toBe("Aerodynamics");
+    // Formula Student Team automatically contains all 3 members of its child department (Aerodynamics).
+    const fsNode = tree[0].children[1].children[0];
+    expect(fsNode.unit.name).toBe("Formula Student Team");
+    expect(fsNode.total).toBe(3);
+    expect(fsNode.allPeople.map((p) => p.member.first_name)).toEqual(["Amel", "Nour", "Yanis"]);
     expect(tree[0].children[0].total).toBe(1);
   });
 });

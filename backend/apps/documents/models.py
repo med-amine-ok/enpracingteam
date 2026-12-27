@@ -82,6 +82,11 @@ class Document(models.Model):
         "subsystems.Subsystem", null=True, blank=True,
         on_delete=models.PROTECT, related_name="documents", verbose_name=_("subsystem"),
     )
+    # An agreement with a sponsor: only those who follow the sponsors see it (access.py).
+    sponsorship = models.ForeignKey(
+        "finance.Sponsorship", null=True, blank=True, on_delete=models.PROTECT, related_name="documents",
+        verbose_name=_("sponsor"),
+    )
     season = models.PositiveSmallIntegerField(
         _("season"), default=current_season, help_text=_("The year it starts: 2026 for 2026/2027."),
     )

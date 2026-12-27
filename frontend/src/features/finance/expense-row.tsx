@@ -3,14 +3,16 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { FileCheck2, Pencil, Trash2, WalletCards } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useId, useState, type FormEvent, type ReactNode } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { SelectField } from "@/components/ui/select-field";
+import { TextArea } from "@/components/ui/text-area";
 import { TextField } from "@/components/ui/text-field";
 import { Link } from "@/i18n/navigation";
 import { errorText } from "@/lib/error-text";
+import { cn } from "@/lib/utils";
 import {
   changeExpense,
   deleteExpense,
@@ -19,7 +21,7 @@ import {
   type Expense,
   type ExpenseCategory,
 } from "./api";
-import { CATEGORY_ICONS, textareaClass, useDay, useMoney } from "./finance-parts";
+import { CATEGORY_ICONS, useDay, useMoney } from "./finance-parts";
 import { refreshFinance, useBudgets } from "./queries";
 
 type Panel = "impute" | "invoice" | "edit" | "delete";
@@ -46,18 +48,21 @@ export function ExpenseRow({
   const who = `${expense.recorded_by.first_name} ${expense.recorded_by.last_name}`;
 
   return (
-    <li className="space-y-3 py-4">
-      <div className="flex gap-3">
+    <li className="@container space-y-3 px-4 py-3.5 sm:px-5">
+      <div className="grid grid-cols-[2.25rem_minmax(0,1fr)_auto] items-start gap-x-3 gap-y-2 @3xl:grid-cols-[2.25rem_minmax(0,1fr)_auto_7.5rem]">
         <span
-          className="mt-0.5 grid size-9 shrink-0 place-items-center rounded-full bg-info-soft text-navy"
+          className="grid size-9 place-items-center rounded-md border border-line bg-canvas text-navy"
           aria-hidden="true"
         >
           <Icon className="size-4" />
         </span>
-        <div className="min-w-0 flex-1 space-y-1 text-sm">
-          <p className="font-medium text-ink">
+        <div className="min-w-0 space-y-1 text-sm">
+          <p className="font-semibold break-words text-ink">
             {fromOrder ? (
-              <Link href={`/purchasing/requests/${expense.purchase_request_id}`} className="hover:underline">
+              <Link
+                href={`/purchasing/requests/${expense.purchase_request_id}`}
+                className="text-navy hover:text-racing"
+              >
                 <bdi>{expense.part}</bdi>
               </Link>
             ) : (
@@ -74,11 +79,14 @@ export function ExpenseRow({
             ) : null}
             {showBudget ? (
               <>
-                <span aria-hidden="true">·</span>
                 {expense.budget ? (
-                  <Link href={`/finance/budgets/${expense.budget.id}`} className="text-navy hover:underline">
-                    <bdi>{expense.budget.org_unit.name}</bdi> {expense.budget.fiscal_year}
-                  </Link>
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <Link href={`/finance/budgets/${expense.budget.id}`} className="text-navy hover:underline">
+                      <bdi>{expense.budget.org_unit.name}</bdi>{" "}
+                      <bdi className="whitespace-nowrap">{expense.budget.fiscal_year}</bdi>
+                    </Link>
+                  </>
                 ) : (
                   <Badge tone="warning">{t("toImpute")}</Badge>
                 )}
@@ -92,38 +100,46 @@ export function ExpenseRow({
             <time dateTime={expense.recorded_at}>{day(expense.recorded_at)}</time> · {t("recordedBy", { who })}
           </p>
         </div>
-        <p className="shrink-0 text-end font-semibold text-ink tabular-nums">{money(expense.amount)}</p>
-      </div>
+        <p className="text-end font-display text-lg leading-tight font-bold text-navy tabular-nums @3xl:col-start-4 @3xl:pt-1.5">
+          {money(expense.amount)}
+        </p>
 
-      {manage && panel === null ? (
-        <div className="flex flex-wrap gap-2 ps-12">
-          {fromOrder ? (
-            <>
-              <Button variant={expense.budget ? "ghost" : "primary"} size="sm" onClick={() => setPanel("impute")}>
-                <WalletCards className="size-4" aria-hidden="true" />
-                {expense.budget ? t("actions.changeBudget") : t("actions.impute")}
-              </Button>
-              {expense.invoice ? null : (
-                <Button variant="ghost" size="sm" onClick={() => setPanel("invoice")}>
-                  <FileCheck2 className="size-4" aria-hidden="true" />
-                  {t("actions.invoice")}
+        {manage && panel === null ? (
+          <div
+            className={cn(
+              "col-span-2 col-start-2 flex flex-wrap gap-1 @3xl:col-span-1 @3xl:col-start-3 @3xl:row-start-1 @3xl:ms-0",
+              // Lines the words up with the text above; a framed button lines up by its frame.
+              fromOrder && !expense.budget ? null : "-ms-3",
+            )}
+          >
+            {fromOrder ? (
+              <>
+                <Button variant={expense.budget ? "ghost" : "secondary"} size="sm" onClick={() => setPanel("impute")}>
+                  <WalletCards className="size-4" aria-hidden="true" />
+                  {expense.budget ? t("actions.changeBudget") : t("actions.impute")}
                 </Button>
-              )}
-            </>
-          ) : (
-            <>
-              <Button variant="ghost" size="sm" onClick={() => setPanel("edit")}>
-                <Pencil className="size-4" aria-hidden="true" />
-                {t("actions.edit")}
-              </Button>
-              <Button variant="ghost" size="sm" onClick={() => setPanel("delete")}>
-                <Trash2 className="size-4" aria-hidden="true" />
-                {t("actions.delete")}
-              </Button>
-            </>
-          )}
-        </div>
-      ) : null}
+                {expense.invoice ? null : (
+                  <Button variant="ghost" size="sm" onClick={() => setPanel("invoice")}>
+                    <FileCheck2 className="size-4" aria-hidden="true" />
+                    {t("actions.invoice")}
+                  </Button>
+                )}
+              </>
+            ) : (
+              <>
+                <Button variant="ghost" size="sm" onClick={() => setPanel("edit")}>
+                  <Pencil className="size-4" aria-hidden="true" />
+                  {t("actions.edit")}
+                </Button>
+                <Button variant="ghost" size="sm" onClick={() => setPanel("delete")}>
+                  <Trash2 className="size-4" aria-hidden="true" />
+                  {t("actions.delete")}
+                </Button>
+              </>
+            )}
+          </div>
+        ) : null}
+      </div>
       {panel ? <ExpensePanel expense={expense} panel={panel} onClose={() => setPanel(null)} /> : null}
     </li>
   );
@@ -155,18 +171,38 @@ function ExpensePanel({ expense, panel, onClose }: { expense: Expense; panel: Pa
 
 type FormProps = { expense: Expense; pending: boolean; error: ReactNode; onClose: () => void };
 
+/** A form opened in the page: in its own card (`card`), or in a grey frame inside the row it changes. */
 export function PanelFrame({
   title,
+  card,
+  className,
   children,
   onSubmit,
 }: {
   title: string;
+  card?: boolean;
+  className?: string;
   children: ReactNode;
   onSubmit: (event: FormEvent) => void;
 }) {
   return (
-    <form onSubmit={onSubmit} className="space-y-4 rounded-lg border border-line bg-canvas p-4" noValidate>
-      <h3 className="text-sm font-semibold text-ink">{title}</h3>
+    <form
+      onSubmit={onSubmit}
+      className={cn(
+        "space-y-4 border border-line",
+        card ? "rounded-lg bg-surface p-4 shadow-card sm:p-5" : "rounded-md bg-canvas p-4",
+        className,
+      )}
+      noValidate
+    >
+      {card ? (
+        <h2 className="heading flex items-center gap-2.5 text-lg leading-tight font-bold tracking-wide text-navy">
+          <span className="heading-mark" aria-hidden="true" />
+          {title}
+        </h2>
+      ) : (
+        <h3 className="text-sm font-semibold text-ink">{title}</h3>
+      )}
       {children}
     </form>
   );
@@ -306,7 +342,6 @@ function EditForm({
   const [amount, setAmount] = useState(String(Number(expense.amount)));
   const [day, setDay] = useState(expense.recorded_at);
   const [description, setDescription] = useState(expense.description);
-  const descriptionId = useId();
   const valid = amount !== "" && Number(amount) >= 0 && description.trim() !== "" && day !== "";
 
   function submit(event: FormEvent) {
@@ -341,19 +376,13 @@ function EditForm({
         />
         <TextField label={t("form.date")} type="date" value={day} onChange={(event) => setDay(event.target.value)} />
       </div>
-      <div className="space-y-1.5">
-        <label htmlFor={descriptionId} className="block text-xs font-semibold tracking-widest text-muted uppercase">
-          {t("form.reason")}
-        </label>
-        <textarea
-          id={descriptionId}
-          rows={2}
-          dir="auto"
-          value={description}
-          onChange={(event) => setDescription(event.target.value)}
-          className={textareaClass}
-        />
-      </div>
+      <TextArea
+        label={t("form.reason")}
+        rows={2}
+        dir="auto"
+        value={description}
+        onChange={(event) => setDescription(event.target.value)}
+      />
       {error}
       <PanelButtons confirm={t("edit.confirm")} pending={pending} disabled={!valid} onClose={onClose} />
     </PanelFrame>

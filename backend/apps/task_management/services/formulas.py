@@ -42,9 +42,10 @@ def suggested_tier(score):
 
 # --- §7.3 weights ---
 
-def allocated_points(budget_tier, weight):
+def allocated_points(budget_tier, weight, *, quantize_result=True):
     """B_d = B_WO × w_d / 100."""
-    return q(Decimal(budget_tier) * Decimal(weight) / HUNDRED)
+    raw = Decimal(budget_tier) * Decimal(weight) / HUNDRED
+    return q(raw) if quantize_result else raw
 
 
 def redistribute(weights, removed):
@@ -85,25 +86,41 @@ def base_penalty(severity, fv):
     }[severity]
 
 
-def revision_penalty(rounds, fv):
-    """`rounds`: the revision rounds in order, as (severity, attributable). Round i (counting every round) has
-    eᵢ = 1 + 0.25(i − 1) and pᵢ = aᵢ·min(0.30, bᵢ·eᵢ); P = min(0.60, 1 − Π(1 − pᵢ)). Returns P and the detail."""
+def revision_penalty(rounds, fv, *, quantize_result=True):
+    """`rounds`: the revision rounds in order, as (severity, attributable).
+
+    Per D-1 (attributable-only escalation indexing): non-attributable rounds cost 0 and do NOT
+    increment the escalation counter `i`. Attributable round `i` (1-based among attributable rounds)
+    has `e_i = 1 + escalation_base * (i - 1)` and `p_i = min(penalty_round_cap, b_i * e_i)`;
+    `P = min(revision_cap, 1 - prod(1 - p_i))`. Returns `(P, detail)`."""
     product = ONE
     detail = []
-    for index, (severity, attributable) in enumerate(rounds, start=1):
-        escalation = ONE + fv.escalation_base * (index - 1)
-        penalty = min(fv.penalty_round_cap, base_penalty(severity, fv) * escalation) if attributable else ZERO
+    attributable_index = 0
+    for round_number, (severity, attributable) in enumerate(rounds, start=1):
+        if attributable:
+            attributable_index += 1
+            escalation = ONE + fv.escalation_base * (attributable_index - 1)
+            penalty = min(fv.penalty_round_cap, base_penalty(severity, fv) * escalation)
+        else:
+            escalation = ONE
+            penalty = ZERO
         product *= ONE - penalty
         detail.append({
-            "round": index, "severity": severity, "attributable": attributable,
-            "escalation": str(q(escalation, "0.01")), "penalty": str(q(penalty)),
+            "round": round_number,
+            "attributable_index": attributable_index if attributable else None,
+            "severity": severity,
+            "attributable": attributable,
+            "escalation": str(q(escalation, "0.01")),
+            "penalty": str(q(penalty)),
         })
-    return q(min(fv.revision_cap, ONE - product)), detail
+    raw_penalty = min(fv.revision_cap, ONE - product)
+    return (q(raw_penalty) if quantize_result else raw_penalty), detail
 
 
-def quality_factor(raw_quality, penalty):
+def quality_factor(raw_quality, penalty, *, quantize_result=True):
     """Q_f = Q_raw / 5 × (1 − P_revision), between 0 and 1."""
-    return q(Decimal(raw_quality) / 5 * (ONE - Decimal(penalty)))
+    raw = Decimal(raw_quality) / Decimal("5") * (ONE - Decimal(penalty))
+    return q(raw) if quantize_result else raw
 
 
 # --- §9 time ---
@@ -160,13 +177,14 @@ def time_factor(start: date, deadline: date, effective: date, submitted_on: date
     return TimeResult(fv.tf_late_over50, q(ratio), "late_over_50")
 
 
-# --- §13 points ---
+# --- §13 points (D-2: full unrounded intermediate Decimal precision until final earned_each) ---
 
-def earned_points(budget_tier, weight, quality, time):
-    """E_d = B_WO × w_d × Q_f × T_d."""
-    return q(allocated_points(budget_tier, weight) * Decimal(quality) * Decimal(time))
+def earned_points(budget_tier, weight, quality, time, *, quantize_result=True):
+    """E_d = B_WO × (w_d / 100) × Q_f × T_d."""
+    raw = allocated_points(budget_tier, weight, quantize_result=False) * Decimal(quality) * Decimal(time)
+    return q(raw) if quantize_result else raw
 
 
 def member_share(earned, member_count):
-    """E_member,d = E_d / N_d: equal credit within the frozen assignment set."""
-    return q(Decimal(earned) / member_count) if member_count else ZERO
+    """E_member,d = E_d / N_d: equal credit within the frozen assignment set, rounded only at final output."""
+    return q(Decimal(earned) / Decimal(member_count)) if member_count else ZERO

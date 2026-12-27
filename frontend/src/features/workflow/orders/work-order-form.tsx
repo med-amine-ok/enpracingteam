@@ -2,14 +2,18 @@
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
+import { useSearchParams } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { Alert } from "@/components/ui/alert";
 import { BackLink } from "@/components/ui/back-link";
 import { Button } from "@/components/ui/button";
 import { Card, LinesPlaceholder } from "@/components/ui/card";
+import { PageShell } from "@/components/ui/page-shell";
 import { SelectField } from "@/components/ui/select-field";
 import { TextField } from "@/components/ui/text-field";
 import { useMembers } from "@/features/members/use-members";
+import { useSubsystemsList } from "@/features/subsystems/queries";
+import { subsystemLabel } from "@/features/subsystems/subsystem-label";
 import { useRouter } from "@/i18n/navigation";
 import { errorText } from "@/lib/error-text";
 import {
@@ -23,9 +27,11 @@ import {
 import { refreshWorkflow, useSeasons, useWorkMe, useWorkProjects } from "../queries";
 import { WorkflowHeader } from "../workflow-header";
 import { TextArea, isLocked, memberName, useDepartments } from "./shared";
+import { SmallJobTermsFields, termsBody, termsOf, useTermsProblem } from "./small-job-form";
 
 type Details = {
   project: string;
+  subsystem: string;
   title: string;
   description: string;
   objectives: string;
@@ -38,6 +44,7 @@ type Details = {
 function detailsOf(order?: WorkOrderDetail): Details {
   return {
     project: order?.project?.id ? String(order.project.id) : "",
+    subsystem: order?.subsystem?.id ? String(order.subsystem.id) : "",
     title: order?.title ?? "",
     description: order?.description ?? "",
     objectives: order?.objectives ?? "",
@@ -51,6 +58,7 @@ function detailsOf(order?: WorkOrderDetail): Details {
 function bodyOf(details: Details) {
   return {
     project: details.project ? Number(details.project) : null,
+    subsystem: details.subsystem ? Number(details.subsystem) : null,
     title: details.title.trim(),
     description: details.description,
     objectives: details.objectives,
@@ -66,30 +74,58 @@ function DetailFields({
   details,
   onChange,
   season,
+  departmentId,
+  isTechnicalDepartment,
 }: {
   details: Details;
   onChange: (details: Details) => void;
   season: number | null;
+  departmentId?: number | null;
+  isTechnicalDepartment?: boolean;
 }) {
   const t = useTranslations("WorkOrders");
   const tFlow = useTranslations("Workflow");
   const projects = useWorkProjects(season ?? undefined);
+  const subsystems = useSubsystemsList(
+    {
+      ...(departmentId ? { org_unit: departmentId } : {}),
+      // A program lists the subsystems of its parts too: only its own are accepted here.
+      ...(details.project ? { project: Number(details.project), direct_only: true } : {}),
+    },
+    Boolean(isTechnicalDepartment && departmentId),
+  );
   const members = useMembers();
   const set = (patch: Partial<Details>) => onChange({ ...details, ...patch });
   return (
     <>
-      <SelectField
-        label={t("projectOptional")}
-        value={details.project}
-        onChange={(e) => set({ project: e.target.value })}
-      >
-        <option value="">{t("noProject")}</option>
-        {(projects.data ?? []).map((project) => (
-          <option key={project.id} value={project.id}>
-            {project.name}
-          </option>
-        ))}
-      </SelectField>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <SelectField
+          label={t("projectOptional")}
+          value={details.project}
+          onChange={(e) => set({ project: e.target.value, subsystem: "" })}
+        >
+          <option value="">{t("noProject")}</option>
+          {(projects.data ?? []).map((project) => (
+            <option key={project.id} value={project.id}>
+              {project.name}
+            </option>
+          ))}
+        </SelectField>
+        {isTechnicalDepartment ? (
+          <SelectField
+            label={t("subsystemOptional")}
+            value={details.subsystem}
+            onChange={(e) => set({ subsystem: e.target.value })}
+          >
+            <option value="">{t("noSubsystem")}</option>
+            {(subsystems.data ?? []).map((sub) => (
+              <option key={sub.id} value={sub.id}>
+                {details.project ? sub.name : subsystemLabel(sub.name, sub.project.name)}
+              </option>
+            ))}
+          </SelectField>
+        ) : null}
+      </div>
       <TextField
         label={t("titleColumn")}
         required
@@ -157,7 +193,8 @@ function DetailFields({
   );
 }
 
-/** A new Work Order: official when the viewer heads its department, a proposal to the Head otherwise (§3.1). */
+/** A new Work Order: official when the viewer heads its department, a proposal to the Head otherwise (§3.1).
+ * ?project= (from a project's page): already chosen. */
 export function NewWorkOrder() {
   const t = useTranslations("WorkOrders");
   const tErrors = useTranslations("Errors");
@@ -168,8 +205,16 @@ export function NewWorkOrder() {
   const { departments } = useDepartments();
   const [seasonChoice, setSeasonChoice] = useState<string | null>(null);
   const [department, setDepartment] = useState("");
-  const [details, setDetails] = useState<Details>(detailsOf());
+  const params = useSearchParams();
+  const [chosen, setDetails] = useState<Details>(() => ({ ...detailsOf(), project: params.get("project") ?? "" }));
   const season = seasonChoice ?? (me.data?.current_season ? String(me.data.current_season.id) : "");
+  // Only a project of the chosen season is offered, and kept.
+  const projects = useWorkProjects(season ? Number(season) : undefined);
+  const details = projects.data?.some((item) => String(item.id) === chosen.project)
+    ? chosen
+    : { ...chosen, project: "" };
+  const selectedDept = departments.find((unit) => String(unit.id) === department);
+  const isTechDept = selectedDept?.type === "technical_department";
   const heads =
     !!department && (!!me.data?.is_club_admin || !!me.data?.headed_department_ids?.includes(Number(department)));
 
@@ -192,10 +237,10 @@ export function NewWorkOrder() {
   }
 
   return (
-    <div className="space-y-6">
+    <PageShell>
       <BackLink href="/work/orders">{t("backToList")}</BackLink>
       <WorkflowHeader current="workOrders" title={t("newTitle")} description={t("newIntro")} />
-      <Card className="mx-auto max-w-3xl">
+      <Card className="max-w-3xl">
         <form onSubmit={submit} className="space-y-5">
           {save.isError ? <Alert tone="error">{errorText(save.error, tErrors)}</Alert> : null}
           <div className="grid gap-4 sm:grid-cols-2">
@@ -228,7 +273,13 @@ export function NewWorkOrder() {
           {department ? (
             <Alert tone={heads ? "success" : "info"}>{heads ? t("createsOfficial") : t("createsProposal")}</Alert>
           ) : null}
-          <DetailFields details={details} onChange={setDetails} season={season ? Number(season) : null} />
+          <DetailFields
+            details={details}
+            onChange={setDetails}
+            season={season ? Number(season) : null}
+            departmentId={department ? Number(department) : null}
+            isTechnicalDepartment={isTechDept}
+          />
           <div className="flex flex-wrap justify-end gap-2">
             <Button variant="ghost" onClick={() => router.back()} disabled={save.isPending}>
               {t("cancel")}
@@ -253,7 +304,7 @@ export function NewWorkOrder() {
           </div>
         </form>
       </Card>
-    </div>
+    </PageShell>
   );
 }
 
@@ -264,10 +315,18 @@ export function EditWorkOrder({ order, onDone }: { order: WorkOrderDetail; onDon
   const queryClient = useQueryClient();
   const [details, setDetails] = useState<Details>(detailsOf(order));
   const [reason, setReason] = useState("");
+  // A proposed small job: its person, dates and criteria are corrected here too.
+  const [terms, setTerms] = useState(order.small_job ? termsOf(order.small_job) : null);
+  const [problem, setProblem] = useState("");
+  const problemOf = useTermsProblem();
   const locked = isLocked(order.status);
   const save = useMutation({
     mutationFn: () => {
-      const body: WorkOrderChange = { ...bodyOf(details), ...(reason.trim() ? { reason: reason.trim() } : {}) };
+      const body: WorkOrderChange = {
+        ...bodyOf(details),
+        ...(terms ? { small_job: termsBody(terms) } : {}),
+        ...(reason.trim() ? { reason: reason.trim() } : {}),
+      };
       return updateWorkOrder(order.id, body);
     },
     onSuccess: async () => {
@@ -281,11 +340,26 @@ export function EditWorkOrder({ order, onDone }: { order: WorkOrderDetail; onDon
         className="space-y-5"
         onSubmit={(event) => {
           event.preventDefault();
-          save.mutate();
+          const found = terms ? problemOf(terms, details.project ? [] : [t("project")]) : "";
+          setProblem(found);
+          if (!found) {
+            save.mutate();
+          }
         }}
       >
-        {save.isError ? <Alert tone="error">{errorText(save.error, tErrors)}</Alert> : null}
-        <DetailFields details={details} onChange={setDetails} season={order.season} />
+        {problem ? (
+          <Alert tone="error">{problem}</Alert>
+        ) : save.isError ? (
+          <Alert tone="error">{errorText(save.error, tErrors)}</Alert>
+        ) : null}
+        <DetailFields
+          details={details}
+          onChange={setDetails}
+          season={order.season}
+          departmentId={order.department.id}
+          isTechnicalDepartment={order.department.type === "technical_department"}
+        />
+        {terms ? <SmallJobTermsFields terms={terms} onChange={setTerms} suggested /> : null}
         {locked ? <TextArea label={t("reason")} rows={2} value={reason} onChange={setReason} /> : null}
         <div className="flex justify-end gap-2">
           <Button variant="ghost" onClick={onDone} disabled={save.isPending}>

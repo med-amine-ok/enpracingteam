@@ -61,10 +61,10 @@ export function AlumniPreference({ member }: { member: Me }) {
           onChange={(event) => setLinkedin(event.target.value)}
         />
       </div>
-      <label className="flex items-start gap-2 text-sm text-ink">
+      <label className="flex items-start gap-3 text-sm text-ink">
         <input
           type="checkbox"
-          className="mt-1"
+          className="mt-0.5 size-4 shrink-0 cursor-pointer accent-navy"
           checked={mentor}
           onChange={(event) => setMentor(event.target.checked)}
         />
@@ -74,7 +74,7 @@ export function AlumniPreference({ member }: { member: Me }) {
       </label>
       {save.isError ? <Alert tone="error">{errorText(save.error, tErrors)}</Alert> : null}
       {save.isSuccess ? <Alert tone="success">{t("alumniSaved")}</Alert> : null}
-      <Button type="submit" size="sm" loading={save.isPending}>
+      <Button type="submit" variant="secondary" loading={save.isPending}>
         {t("alumniSave")}
       </Button>
     </form>

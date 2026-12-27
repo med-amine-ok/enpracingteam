@@ -2,27 +2,31 @@
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
-import { useId, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { Alert } from "@/components/ui/alert";
 import { BackLink } from "@/components/ui/back-link";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
+import { Card, LinesPlaceholder } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
+import { PageShell } from "@/components/ui/page-shell";
 import { SelectField } from "@/components/ui/select-field";
+import { TextArea } from "@/components/ui/text-area";
 import { TextField } from "@/components/ui/text-field";
 import { useRouter } from "@/i18n/navigation";
+import { ApiError } from "@/lib/api/errors";
 import { errorText } from "@/lib/error-text";
 import {
   CATEGORIES,
+  CONDITIONS,
   SETTABLE_STATUSES,
   createEquipment,
   updateEquipment,
   type EquipmentCategory,
+  type EquipmentCondition,
   type EquipmentDetail,
   type SettableStatus,
 } from "./api";
-import { refreshWorkshop } from "./queries";
-import { textareaClass } from "./workshop-parts";
+import { refreshWorkshop, useWorkshopRights } from "./queries";
 
 type EquipmentFormProps = {
   /** The item to change; a new one when absent. */
@@ -36,8 +40,10 @@ export function EquipmentForm({ equipment, onSaved, onCancel }: EquipmentFormPro
   const t = useTranslations("Workshop");
   const tErrors = useTranslations("Errors");
   const queryClient = useQueryClient();
-  const descriptionId = useId();
   const [name, setName] = useState(equipment?.name ?? "");
+  const [reference, setReference] = useState(equipment?.reference ?? "");
+  const [serial, setSerial] = useState(equipment?.serial_number ?? "");
+  const [condition, setCondition] = useState<EquipmentCondition | "">(equipment?.condition ?? "");
   const [category, setCategory] = useState<EquipmentCategory>(equipment?.category ?? "machine");
   const [location, setLocation] = useState(equipment?.location ?? "");
   const [description, setDescription] = useState(equipment?.description ?? "");
@@ -46,14 +52,17 @@ export function EquipmentForm({ equipment, onSaved, onCancel }: EquipmentFormPro
   const [purchased, setPurchased] = useState(equipment?.purchased_at ?? "");
   const lent = equipment?.status === "borrowed";
   const [status, setStatus] = useState<SettableStatus>(
-    equipment && equipment.status !== "borrowed" ? equipment.status : "available",
+    SETTABLE_STATUSES.find((value) => value === equipment?.status) ?? "available",
   );
 
   const save = useMutation({
     mutationFn: () => {
       const body = {
         name: name.trim(),
+        ...(reference.trim() || equipment?.reference ? { reference: reference.trim() } : {}),
+        ...(serial.trim() || equipment?.serial_number ? { serial_number: serial.trim() } : {}),
         category,
+        ...(condition || equipment?.condition ? { condition } : {}),
         location,
         description,
         requires_certification: certification,
@@ -101,6 +110,32 @@ export function EquipmentForm({ equipment, onSaved, onCancel }: EquipmentFormPro
         </SelectField>
         <TextField label={t("locationLabel")} value={location} onChange={(event) => setLocation(event.target.value)} />
         <TextField
+          label={t("referenceLabel")}
+          maxLength={150}
+          valueDir="ltr"
+          value={reference}
+          onChange={(event) => setReference(event.target.value)}
+        />
+        <TextField
+          label={t("serialLabel")}
+          maxLength={150}
+          valueDir="ltr"
+          value={serial}
+          onChange={(event) => setSerial(event.target.value)}
+        />
+        <SelectField
+          label={t("itemConditionLabel")}
+          value={condition}
+          onChange={(event) => setCondition(event.target.value as EquipmentCondition | "")}
+        >
+          <option value="">{t("conditionUnknown")}</option>
+          {CONDITIONS.map((value) => (
+            <option key={value} value={value}>
+              {t(`itemCondition.${value}`)}
+            </option>
+          ))}
+        </SelectField>
+        <TextField
           label={t("purchasedLabel")}
           type="date"
           value={purchased}
@@ -120,34 +155,36 @@ export function EquipmentForm({ equipment, onSaved, onCancel }: EquipmentFormPro
           </SelectField>
         ) : null}
       </div>
-      <div className="space-y-1.5">
-        <label htmlFor={descriptionId} className="block text-xs font-semibold tracking-widest text-muted uppercase">
-          {t("descriptionLabel")}
+      <TextArea
+        label={t("descriptionLabel")}
+        rows={3}
+        dir="auto"
+        value={description}
+        onChange={(event) => setDescription(event.target.value)}
+      />
+      <div className="divide-y divide-line rounded-md border border-line bg-canvas">
+        <label className="flex cursor-pointer items-start gap-3 px-4 py-3 text-sm text-ink">
+          <input
+            type="checkbox"
+            className="mt-0.5 size-4 shrink-0 accent-navy"
+            checked={certification}
+            onChange={(event) => setCertification(event.target.checked)}
+          />
+          <span className="min-w-0">
+            <span className="font-medium">{t("requiresCertificationLabel")}</span>{" "}
+            <span className="block text-xs text-muted">{t("requiresCertificationHint")}</span>
+          </span>
         </label>
-        <textarea
-          id={descriptionId}
-          rows={3}
-          value={description}
-          onChange={(event) => setDescription(event.target.value)}
-          className={textareaClass}
-        />
+        <label className="flex cursor-pointer items-start gap-3 px-4 py-3 text-sm font-medium text-ink">
+          <input
+            type="checkbox"
+            className="mt-0.5 size-4 shrink-0 accent-navy"
+            checked={loanable}
+            onChange={(event) => setLoanable(event.target.checked)}
+          />
+          {t("loanableLabel")}
+        </label>
       </div>
-      <label className="flex items-start gap-2 text-sm text-ink">
-        <input
-          type="checkbox"
-          className="mt-1"
-          checked={certification}
-          onChange={(event) => setCertification(event.target.checked)}
-        />
-        <span>
-          {t("requiresCertificationLabel")}
-          <span className="block text-xs text-muted">{t("requiresCertificationHint")}</span>
-        </span>
-      </label>
-      <label className="flex items-center gap-2 text-sm text-ink">
-        <input type="checkbox" checked={loanable} onChange={(event) => setLoanable(event.target.checked)} />
-        {t("loanableLabel")}
-      </label>
       <div className="flex flex-wrap gap-2">
         <Button type="submit" loading={save.isPending} disabled={!name.trim()}>
           {equipment ? t("save") : t("create")}
@@ -165,14 +202,22 @@ export function EquipmentForm({ equipment, onSaved, onCancel }: EquipmentFormPro
 export function NewEquipment() {
   const t = useTranslations("Workshop");
   const tShell = useTranslations("Shell");
+  const tErrors = useTranslations("Errors");
   const router = useRouter();
+  const rights = useWorkshopRights();
   return (
-    <div className="mx-auto max-w-3xl space-y-6">
+    <PageShell className="max-w-4xl">
       <BackLink href="/workshop">{t("title")}</BackLink>
       <PageHeader eyebrow={tShell("groups.logistics")} title={t("newTitle")} description={t("newIntro")} />
       <Card>
-        <EquipmentForm onSaved={(saved) => router.replace(`/workshop/${saved.id}`)} />
+        {rights.isPending ? (
+          <LinesPlaceholder lines={4} />
+        ) : rights.data && !rights.data.manage ? (
+          <Alert tone="info">{errorText(new ApiError(403, ""), tErrors)}</Alert>
+        ) : (
+          <EquipmentForm onSaved={(saved) => router.replace(`/workshop/${saved.id}`)} />
+        )}
       </Card>
-    </div>
+    </PageShell>
   );
 }

@@ -12,7 +12,12 @@ def check_and_increment(key: str, limit: int, window_seconds: int) -> bool:
     here, not just any cache backend.
     """
     cache.add(key, 0, timeout=window_seconds)
-    count = cache.incr(key)
+    try:
+        count = cache.incr(key)
+    except ValueError:
+        # Key expired between add() and incr(); re-initialise once for the new window.
+        cache.add(key, 0, timeout=window_seconds)
+        count = cache.incr(key)
     return count <= limit
 
 

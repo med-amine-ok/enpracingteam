@@ -10,8 +10,8 @@ export const tabBarClassName =
 /** A tab of that bar: the current one underlined in red. */
 export function tabClassName(current: boolean) {
   return cn(
-    "inline-flex shrink-0 items-center gap-2 border-b-2 px-3 py-2.5 text-sm font-medium whitespace-nowrap transition-colors",
-    current ? "border-racing text-ink" : "border-transparent text-muted hover:text-ink",
+    "inline-flex shrink-0 items-center gap-2 border-b-[3px] px-3 py-2.5 text-sm font-semibold whitespace-nowrap transition-colors",
+    current ? "border-racing text-navy" : "border-transparent text-muted hover:text-ink",
   );
 }
 

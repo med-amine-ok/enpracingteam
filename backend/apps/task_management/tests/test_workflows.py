@@ -4,9 +4,14 @@ reviews, dependencies, relief and blockers (specification §3–12)."""
 from datetime import date, timedelta
 from decimal import Decimal
 
+from django.utils import timezone
 from rest_framework.test import APITestCase
 
-from ..models import ActivityLog, Deliverable, DependencyLink, FirstCompleteSubmissionSnapshot, WorkOrder
+from ..models import (
+    ActivityLog, Assignment, Blocker, Deliverable, DependencyLink, FirstCompleteSubmissionSnapshot, WorkOrder,
+)
+from ..services.blockers import declared_late
+from ..services.common import club_day
 from .fixtures import build
 
 START, DEADLINE = date(2026, 6, 1), date(2026, 6, 20)
@@ -85,9 +90,11 @@ class WorkOrderTests(Api, APITestCase):
         self.assertIn("90", str(self.call(self.t.lead, "post", url + "activate/", None, 400).json()))
         self.call(self.t.lead, "post", url + "weights/", {"weights": {second["id"]: "40"}}, 200)
         self.assertEqual(self.call(self.t.lead, "post", url + "activate/", None, 200).json()["status"], "active")
-        # Frozen now: no silent change (§7.2).
+        # Policy D-4: Hard post-activation lock — Heads cannot mutate budget_tier or weights; superuser override requires reason.
         self.call(self.t.lead, "patch", url, {"budget_tier": 5}, 400)
-        self.call(self.t.lead, "patch", url, {"budget_tier": 5, "reason": "scope change approved"}, 200)
+        self.call(self.t.lead, "patch", url, {"budget_tier": 5, "reason": "scope change approved"}, 400)
+        self.call(self.t.admin, "patch", url, {"budget_tier": 5}, 400)
+        self.call(self.t.admin, "patch", url, {"budget_tier": 5, "reason": "emergency superuser override"}, 200)
         self.call(self.t.lead, "post", url + "weights/", {"weights": {first["id"]: "50", second["id"]: "50"}}, 400)
 
     def test_only_the_head_of_the_department_plans(self):
@@ -149,8 +156,9 @@ class DeliverableTests(Api, APITestCase):
         self.assertTrue(second["is_complete"] and second["is_first_complete"])
         self.assertEqual(list(FirstCompleteSubmissionSnapshot.objects.get().members.values_list("member", flat=True)),
                          [t.engineer.pk])
-        # Only the club admins give the quality mark (decision of 25/11/2026); the Head validates without it.
-        self.call(t.lead, "post", f"submissions/{second['id']}/review/", {"decision": "validated", "raw_quality": "4.5"}, 403)
+        # Policy D-3: bare Club Admins (Admins group only, not Head/Ranking Admin) cannot enter quality marks.
+        self.call(t.club_admin, "post", f"submissions/{second['id']}/review/",
+                  {"decision": "validated", "raw_quality": "4.5"}, 403)
         self.call(t.lead, "post", f"submissions/{second['id']}/review/", {"decision": "validated"}, 201)
         self.assertEqual(Deliverable.objects.get(pk=self.item["id"]).status, "validated")
         self.assertEqual(WorkOrder.objects.get(pk=self.wo["id"]).status, "completed")
@@ -165,8 +173,52 @@ class DeliverableTests(Api, APITestCase):
         detail = self.call(self.t.lead, "post", self.url + "submit/", {"evidence": EVIDENCE}, 201).json()
         submission = detail["submissions"][0]["id"]
         response = self.call(self.t.lead, "post", f"submissions/{submission}/review/", {"decision": "validated"}, 403)
-        self.assertIn("another Head", str(response.json()))
+        self.assertIn("somebody else", str(response.json()))
         self.call(self.t.admin, "post", f"submissions/{submission}/review/", {"decision": "validated"}, 201)
+
+    def submitted(self, project, *extra):
+        """The Deliverable, in `project`, with `extra` people who worked on it, submitted by `engineer`."""
+        t = self.t
+        WorkOrder.objects.filter(pk=self.wo["id"]).update(project=project)
+        for member in extra:
+            self.call(t.lead, "post", self.url + "assign/", {"member": member.pk}, 200)
+        self.call(t.engineer, "post", self.url + "start/", None, 200)
+        detail = self.call(t.engineer, "post", self.url + "submit/", {"evidence": EVIDENCE}, 201).json()
+        return f"submissions/{detail['submissions'][-1]['id']}/review/"
+
+    def test_the_project_manager_reviews_the_work_of_their_project_without_its_quality(self):
+        t = self.t
+        url = self.submitted(t.ev)
+        self.call(t.teammate, "post", url, {"decision": "validated"}, 403)  # in the team, not its manager
+        rights = self.call(t.manager, "get", self.url, None, 200).json()["rights"]
+        self.assertTrue(rights["review"])
+        self.assertNotIn("enter_quality", rights)
+        self.assertFalse(any(rights[name] for name in ("edit", "assign", "cancel", "reopen", "decide_relief")))
+        self.call(t.manager, "post", url, {"decision": "validated", "raw_quality": "4"}, 403)
+        self.assertEqual(Deliverable.objects.get(pk=self.item["id"]).status, "submitted")
+        self.call(t.manager, "post", url, {"decision": "validated"}, 201)
+        self.assertEqual(Deliverable.objects.get(pk=self.item["id"]).status, "validated")
+        self.client.force_authenticate(t.manager)
+        self.assertEqual(self.client.get("/api/scoring/quality-inputs/").status_code, 404)
+
+    def test_the_manager_of_a_program_reviews_the_work_of_its_parts(self):
+        t = self.t
+        t.ic.parent_project, t.ic.hierarchy_role = t.ev, "part"
+        t.ic.save()
+        self.call(t.manager, "post", self.submitted(t.ic), {"decision": "validated"}, 201)
+
+    def test_the_manager_of_another_project_does_not_review(self):
+        url = self.submitted(self.t.ic)
+        self.assertFalse(self.call(self.t.manager, "get", self.url, None, 200).json()["rights"]["review"])
+        self.call(self.t.manager, "post", url, {"decision": "validated"}, 403)
+
+    def test_a_project_manager_who_worked_on_it_does_not_review_even_once_unassigned(self):
+        t = self.t
+        url = self.submitted(t.ev, t.manager)
+        self.assertFalse(self.call(t.manager, "get", self.url, None, 200).json()["rights"]["review"])
+        self.call(t.manager, "post", url, {"decision": "validated"}, 403)
+        Assignment.objects.filter(member=t.manager).update(is_active=False)
+        self.call(t.manager, "post", url, {"decision": "validated"}, 403)
 
     def test_a_milestone_used_by_a_dependency_is_kept(self):
         other_wo, (dependent,) = self.active_plan()
@@ -280,6 +332,29 @@ class BlockerTests(Api, APITestCase):
     @classmethod
     def setUpTestData(cls):
         cls.t = build()
+
+    def test_the_day_a_blocker_was_known_is_reported_then_confirmed_or_corrected_by_the_head(self):
+        _, (item,) = self.active_plan()
+        today = club_day(timezone.now())
+        report = {"deliverable": item["id"], "severity": "high", "description": "Supplier late"}
+        self.call(self.t.engineer, "post", "blockers/", {**report, "known_since": str(today + timedelta(days=1))}, 400)
+        self.assertIsNone(self.call(self.t.engineer, "post", "blockers/", report, 201).json()["known_since"])
+        week_ago = today - timedelta(days=7)
+        ids = [
+            self.call(self.t.engineer, "post", "blockers/", {**report, "known_since": str(week_ago)}, 201).json()["id"]
+            for _ in range(3)
+        ]
+        self.assertFalse(declared_late(Blocker.objects.get(pk=ids[0])))  # not confirmed yet
+        url = "blockers/{}/validate-impact/"
+        self.call(self.t.lead, "post", url.format(ids[0]), {"impact_confirmed": False}, 200)
+        self.assertTrue(declared_late(Blocker.objects.get(pk=ids[0])))
+        late = {"impact_confirmed": False, "known_since": str(today + timedelta(days=1))}
+        self.call(self.t.lead, "post", url.format(ids[1]), late, 400)
+        corrected = self.call(self.t.lead, "post", url.format(ids[1]), {**late, "known_since": str(today)}, 200).json()
+        self.assertEqual(corrected["known_since"], str(today))
+        self.assertFalse(declared_late(Blocker.objects.get(pk=ids[1])))
+        self.call(self.t.lead, "post", url.format(ids[2]), {"impact_confirmed": False, "known_since": None}, 200)
+        self.assertFalse(declared_late(Blocker.objects.get(pk=ids[2])))
 
     def test_blockers_set_the_execution_state_and_resolving_is_terminal(self):
         _, (item,) = self.active_plan()

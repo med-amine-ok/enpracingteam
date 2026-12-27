@@ -1,23 +1,29 @@
 "use client";
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Ban, CalendarPlus, Hand, MapPin, Pencil, UserRound, Users, Video } from "lucide-react";
+import { Ban, CalendarPlus, Clock, Hand, Pencil, Video } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { useParams } from "next/navigation";
-import { useId, useState, type FormEvent, type ReactNode } from "react";
+import { useState, type FormEvent } from "react";
 import { Alert } from "@/components/ui/alert";
 import { BackLink } from "@/components/ui/back-link";
 import { Button, buttonClassName } from "@/components/ui/button";
 import { Card, LinesPlaceholder } from "@/components/ui/card";
+import { DateTile } from "@/components/ui/date-tile";
+import { PageHeader } from "@/components/ui/page-header";
+import { PageShell } from "@/components/ui/page-shell";
 import { SelectField } from "@/components/ui/select-field";
+import { TextArea } from "@/components/ui/text-area";
+import { Fact } from "@/features/workflow/summary-card";
 import { errorText } from "@/lib/error-text";
 import { safeWebUrl } from "@/lib/links";
+import { cn } from "@/lib/utils";
 import { EXCUSE_REASONS, askExcuse, cancelMeeting, checkIn, type ExcuseReason, type MeetingDetail } from "./api";
 import { googleCalendarUrl } from "./calendar";
 import { MeetingAttendance } from "./meeting-attendance";
 import { MeetingForm } from "./meeting-form";
-import { MeetingMinutes } from "./meeting-minutes";
-import { AttendanceBadge, MeetingBadges, textareaClass, useWhen } from "./meeting-parts";
+import { MeetingMinutes, hasMinutes } from "./meeting-minutes";
+import { AttendanceBadge, MeetingBadges, useWhen } from "./meeting-parts";
 import { meetingKeys, refreshMeetings, useMeeting } from "./queries";
 
 /** A session: when and where, the viewer's attendance, and for who runs it, the list and the minutes. */
@@ -30,23 +36,28 @@ export function MeetingView() {
 
   if (meeting.isError) {
     return (
-      <div className="mx-auto max-w-4xl">
+      <PageShell>
+        <BackLink href="/meetings">{t("title")}</BackLink>
         <Alert tone="error">{errorText(meeting.error, tErrors)}</Alert>
-      </div>
+      </PageShell>
     );
   }
   if (!meeting.data) {
     return (
-      <div className="mx-auto max-w-4xl" aria-hidden="true">
+      <PageShell>
+        <BackLink href="/meetings">{t("title")}</BackLink>
         <Card>
           <LinesPlaceholder lines={4} />
         </Card>
-      </div>
+      </PageShell>
     );
   }
   const data = meeting.data;
+  const showList = data.permissions.run || data.attendances.length > 1;
+  const people = !!data.my_attendance || showList;
+  const record = hasMinutes(data);
   return (
-    <div className="mx-auto max-w-4xl space-y-6">
+    <PageShell>
       <BackLink href="/meetings">{t("title")}</BackLink>
       {editing ? (
         <Card title={t("editTitle")}>
@@ -55,19 +66,30 @@ export function MeetingView() {
       ) : (
         <MeetingSummary meeting={data} onEdit={() => setEditing(true)} />
       )}
-      {data.my_attendance ? <MyAttendance meeting={data} /> : null}
-      {data.permissions.run || data.attendances.length > 1 ? <MeetingAttendance meeting={data} /> : null}
-      <MeetingMinutes meeting={data} />
-    </div>
+      {/* Who is there, beside what was said; one under the other on a small window, or with only one of them. */}
+      <div className={cn("grid items-start gap-5", people && record && "xl:grid-cols-[25rem_minmax(0,1fr)]")}>
+        {people ? (
+          <div className="min-w-0 space-y-5">
+            {data.my_attendance ? <MyAttendance meeting={data} /> : null}
+            {showList ? <MeetingAttendance meeting={data} /> : null}
+          </div>
+        ) : null}
+        {record ? (
+          <div className="min-w-0 space-y-5">
+            <MeetingMinutes meeting={data} />
+          </div>
+        ) : null}
+      </div>
+    </PageShell>
   );
 }
 
 function MeetingSummary({ meeting, onEdit }: { meeting: MeetingDetail; onEdit: () => void }) {
   const t = useTranslations("Meetings");
   const tErrors = useTranslations("Errors");
+  const tShell = useTranslations("Shell");
   const when = useWhen();
   const queryClient = useQueryClient();
-  const reasonId = useId();
   const [cancelling, setCancelling] = useState(false);
   const [reason, setReason] = useState("");
   const cancel = useMutation({
@@ -82,124 +104,122 @@ function MeetingSummary({ meeting, onEdit }: { meeting: MeetingDetail; onEdit: (
   const joinUrl = safeWebUrl(meeting.meeting_link);
 
   return (
-    <section className="space-y-5 rounded-xl border border-line bg-surface p-5 shadow-card sm:p-6">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="min-w-0 space-y-2">
-          <MeetingBadges meeting={meeting} />
-          <h1 dir="auto" className="text-2xl font-semibold tracking-tight text-ink rtl:text-right">
-            {meeting.title}
-          </h1>
-        </div>
+    <>
+      <PageHeader eyebrow={tShell("groups.execution")} title={<bdi>{meeting.title}</bdi>}>
         {meeting.permissions.edit ? (
           <div className="flex flex-wrap gap-2">
-            <Button variant="secondary" size="sm" onClick={onEdit}>
+            <Button variant="secondary" onClick={onEdit}>
               <Pencil className="size-4" aria-hidden="true" />
               {t("edit")}
             </Button>
             {!cancelling ? (
-              <Button variant="ghost" size="sm" onClick={() => setCancelling(true)}>
+              <Button variant="secondary" onClick={() => setCancelling(true)}>
                 <Ban className="size-4" aria-hidden="true" />
                 {t("cancelMeeting")}
               </Button>
             ) : null}
           </div>
         ) : null}
-      </div>
+      </PageHeader>
       {cancel.isError ? <Alert tone="error">{errorText(cancel.error, tErrors)}</Alert> : null}
       {cancelling ? (
-        <form
-          className="space-y-3 rounded-lg border border-line bg-canvas p-4"
-          onSubmit={(event) => {
-            event.preventDefault();
-            cancel.mutate();
-          }}
-        >
-          <label htmlFor={reasonId} className="block text-xs font-semibold tracking-widest text-muted uppercase">
-            {t("cancelReason")}
-          </label>
-          <textarea
-            id={reasonId}
-            rows={2}
-            value={reason}
-            onChange={(event) => setReason(event.target.value)}
-            className={textareaClass}
-          />
-          <div className="flex flex-wrap gap-2">
-            <Button type="submit" size="sm" loading={cancel.isPending}>
-              {t("cancelConfirm")}
-            </Button>
-            <Button variant="ghost" size="sm" onClick={() => setCancelling(false)}>
-              {t("back")}
-            </Button>
-          </div>
-        </form>
+        <Card>
+          <form
+            className="space-y-4"
+            onSubmit={(event) => {
+              event.preventDefault();
+              cancel.mutate();
+            }}
+          >
+            <TextArea
+              label={t("cancelReason")}
+              rows={2}
+              value={reason}
+              onChange={(event) => setReason(event.target.value)}
+            />
+            <div className="flex flex-wrap gap-2">
+              <Button type="submit" size="sm" loading={cancel.isPending}>
+                {t("cancelConfirm")}
+              </Button>
+              <Button variant="secondary" size="sm" onClick={() => setCancelling(false)}>
+                {t("back")}
+              </Button>
+            </div>
+          </form>
+        </Card>
       ) : null}
       {meeting.status === "cancelled" ? (
         <Alert tone="warning">
           {meeting.cancel_reason ? t("cancelledBecause", { reason: meeting.cancel_reason }) : t("cancelledNotice")}
         </Alert>
       ) : null}
-      <dl className="grid gap-4 text-sm sm:grid-cols-2">
-        <Detail label={t("whenLabel")}>{when(meeting.starts_at, meeting.ends_at)}</Detail>
-        <Detail label={t("locationLabel")} icon={<MapPin className="size-4" aria-hidden="true" />}>
-          {meeting.location || t("noLocation")}
-        </Detail>
-        <Detail label={t("unitLabel")} icon={<Users className="size-4" aria-hidden="true" />}>
-          {[meeting.org_unit?.name ?? t("wholeTeam"), ...meeting.invited_units.map((item) => item.name)].join(", ")}
-        </Detail>
-        <Detail label={t("organiserLabel")} icon={<UserRound className="size-4" aria-hidden="true" />}>
-          {meeting.organiser.first_name} {meeting.organiser.last_name}
-        </Detail>
-        <Detail label={t("countsLabel")}>
-          {t("countsText", {
-            invited: String(counts.invited),
-            present: String(counts.present),
-            late: String(counts.late),
-            absent: String(counts.absent),
-            excused: String(counts.excused),
-          })}
-        </Detail>
-      </dl>
-      {meeting.status !== "cancelled" ? (
-        <div className="flex flex-wrap gap-2">
-          {joinUrl ? (
-            <a href={joinUrl} target="_blank" rel="noopener noreferrer" className={buttonClassName("primary", "sm")}>
-              <Video className="size-4" aria-hidden="true" />
-              {t("joinMeeting")}
-            </a>
+      <section className="overflow-hidden rounded-lg border border-line bg-surface shadow-card">
+        <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-4 border-b border-line p-4 sm:px-5">
+          <div className="flex min-w-0 items-center gap-4">
+            <DateTile date={meeting.starts_at} tone="solid" />
+            <div className="min-w-0 space-y-2">
+              <p className="flex items-center gap-1.5 font-semibold text-ink">
+                <Clock className="size-4 shrink-0 text-muted" aria-hidden="true" />
+                <span className="sr-only">{t("whenLabel")} : </span>
+                {when(meeting.starts_at, meeting.ends_at)}
+              </p>
+              <MeetingBadges meeting={meeting} />
+            </div>
+          </div>
+          {meeting.status !== "cancelled" ? (
+            <div className="flex flex-wrap gap-2">
+              {joinUrl ? (
+                <a href={joinUrl} target="_blank" rel="noopener noreferrer" className={buttonClassName("primary")}>
+                  <Video className="size-4" aria-hidden="true" />
+                  {t("joinMeeting")}
+                </a>
+              ) : null}
+              <a
+                href={googleCalendarUrl(meeting)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className={buttonClassName("secondary")}
+              >
+                <CalendarPlus className="size-4" aria-hidden="true" />
+                {t("addToGoogleCalendar")}
+              </a>
+            </div>
           ) : null}
-          <a
-            href={googleCalendarUrl(meeting)}
-            target="_blank"
-            rel="noopener noreferrer"
-            className={buttonClassName("secondary", "sm")}
-          >
-            <CalendarPlus className="size-4" aria-hidden="true" />
-            {t("addToGoogleCalendar")}
-          </a>
         </div>
-      ) : null}
-      {meeting.agenda ? (
-        <div className="space-y-1">
-          <h2 className="text-sm font-semibold text-ink">{t("agendaLabel")}</h2>
-          <p dir="auto" className="text-sm whitespace-pre-line text-ink">
-            {meeting.agenda}
-          </p>
-        </div>
-      ) : null}
-    </section>
-  );
-}
-
-function Detail({ label, icon, children }: { label: string; icon?: ReactNode; children: ReactNode }) {
-  return (
-    <div className="space-y-1">
-      <dt className="text-xs text-muted">{label}</dt>
-      <dd dir="auto" className="flex items-center gap-1.5 text-ink">
-        {icon}
-        <span>{children}</span>
-      </dd>
-    </div>
+        <dl className="grid gap-x-6 gap-y-4 p-4 sm:grid-cols-2 sm:px-5 lg:grid-cols-4">
+          <Fact label={t("locationLabel")}>
+            <bdi>{meeting.location || t("noLocation")}</bdi>
+          </Fact>
+          <Fact label={t("unitLabel")}>
+            <bdi>
+              {[meeting.org_unit?.name ?? t("wholeTeam"), ...meeting.invited_units.map((item) => item.name)].join(", ")}
+            </bdi>
+          </Fact>
+          <Fact label={t("organiserLabel")}>
+            <bdi>
+              {meeting.organiser.first_name} {meeting.organiser.last_name}
+            </bdi>
+          </Fact>
+          <Fact label={t("countsLabel")}>
+            {t("countsText", {
+              invited: String(counts.invited),
+              present: String(counts.present),
+              late: String(counts.late),
+              absent: String(counts.absent),
+              excused: String(counts.excused),
+            })}
+          </Fact>
+        </dl>
+        {meeting.agenda ? (
+          <div className="space-y-1.5 border-t border-line p-4 sm:px-5">
+            <h2 className="text-xs text-muted">{t("agendaLabel")}</h2>
+            <p dir="auto" className="max-w-4xl text-sm leading-relaxed whitespace-pre-line text-ink rtl:text-right">
+              {meeting.agenda}
+            </p>
+          </div>
+        ) : null}
+      </section>
+    </>
   );
 }
 
@@ -209,7 +229,6 @@ function MyAttendance({ meeting }: { meeting: MeetingDetail }) {
   const tErrors = useTranslations("Errors");
   const format = useFormatter();
   const queryClient = useQueryClient();
-  const noteId = useId();
   const mine = meeting.my_attendance!;
   const [asking, setAsking] = useState(false);
   const [reason, setReason] = useState<ExcuseReason>("exam");
@@ -246,22 +265,24 @@ function MyAttendance({ meeting }: { meeting: MeetingDetail }) {
           ) : null}
         </div>
         {error ? <Alert tone="error">{errorText(error, tErrors)}</Alert> : null}
-        <div className="flex flex-wrap items-center gap-3">
-          {meeting.permissions.check_in ? (
-            <Button onClick={() => present.mutate()} loading={present.isPending}>
-              <Hand className="size-4" aria-hidden="true" />
-              {t("checkIn")}
-            </Button>
-          ) : null}
-          {meeting.permissions.ask_excuse && !asking ? (
-            <Button variant="secondary" onClick={() => setAsking(true)}>
-              {mine.excuse_status === "requested" ? t("changeExcuse") : t("askExcuse")}
-            </Button>
-          ) : null}
-        </div>
+        {meeting.permissions.check_in || (meeting.permissions.ask_excuse && !asking) ? (
+          <div className="flex flex-wrap items-center gap-2">
+            {meeting.permissions.check_in ? (
+              <Button onClick={() => present.mutate()} loading={present.isPending}>
+                <Hand className="size-4" aria-hidden="true" />
+                {t("checkIn")}
+              </Button>
+            ) : null}
+            {meeting.permissions.ask_excuse && !asking ? (
+              <Button variant="secondary" onClick={() => setAsking(true)}>
+                {mine.excuse_status === "requested" ? t("changeExcuse") : t("askExcuse")}
+              </Button>
+            ) : null}
+          </div>
+        ) : null}
         {meeting.permissions.check_in ? <p className="text-xs text-muted">{t("checkInHint")}</p> : null}
         {asking ? (
-          <form onSubmit={submit} className="space-y-3 rounded-lg border border-line bg-canvas p-4">
+          <form onSubmit={submit} className="space-y-4 rounded-md border border-line bg-canvas p-4">
             <h3 className="text-sm font-semibold text-ink">{t("askExcuse")}</h3>
             <SelectField
               label={t("reasonLabel")}
@@ -274,24 +295,18 @@ function MyAttendance({ meeting }: { meeting: MeetingDetail }) {
                 </option>
               ))}
             </SelectField>
-            <div className="space-y-1.5">
-              <label htmlFor={noteId} className="block text-xs font-semibold tracking-widest text-muted uppercase">
-                {t("noteLabel")}
-              </label>
-              <textarea
-                id={noteId}
-                rows={2}
-                value={note}
-                onChange={(event) => setNote(event.target.value)}
-                className={textareaClass}
-              />
-            </div>
-            <p className="text-xs text-muted">{t("excuseHint")}</p>
+            <TextArea
+              label={t("noteLabel")}
+              hint={t("excuseHint")}
+              rows={2}
+              value={note}
+              onChange={(event) => setNote(event.target.value)}
+            />
             <div className="flex flex-wrap gap-2">
               <Button type="submit" size="sm" loading={excuse.isPending}>
                 {t("sendExcuse")}
               </Button>
-              <Button variant="ghost" size="sm" onClick={() => setAsking(false)}>
+              <Button variant="secondary" size="sm" onClick={() => setAsking(false)}>
                 {t("back")}
               </Button>
             </div>

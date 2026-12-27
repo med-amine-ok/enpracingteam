@@ -15,10 +15,10 @@ vi.mock("@/features/members/api", async (importOriginal) => ({
 }));
 
 const media = unit(1, "Media Department", { code: "dept-media" });
-const electronics = unit(2, "Electronics", { type: "fs_department" });
+const electronics = unit(2, "Electronics", { type: "technical_department" });
 const operations = unit(3, "Operations"); // not the viewer's: not offered
-const engineer = role(10, "Engineer", { scope: "fs_team" });
-const lead = role(11, "Lead Engineer", { scope: "fs_team", is_leadership: true });
+const engineer = role(10, "Engineer", { scope: "technical" });
+const lead = role(11, "Lead Engineer", { scope: "technical", is_leadership: true });
 const reporter = role(12, "Reporter");
 
 async function fill(user: ReturnType<typeof userEvent.setup>) {
@@ -106,8 +106,8 @@ describe("AddMember", () => {
       roles: [engineer, lead, reporter],
       positions: [{ id: 30, name: "President", unit: { id: 5, code: "board", name: board.name, type: board.type } }],
       projects: [
-        { id: 7, name: "EV 2027", category: "ev" },
-        { id: 8, name: "MATE ROV 2027", category: "complementary_competition" },
+        { id: 7, name: "EV 2027", project_type: "technical", hierarchy_role: "part" },
+        { id: 8, name: "MATE ROV 2027", project_type: "technical", hierarchy_role: "program" },
       ],
     });
     vi.mocked(addMember).mockResolvedValue(member(43, "Nadia", "New", { email: "nadia.new@gmail.com" }));

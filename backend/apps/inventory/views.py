@@ -14,19 +14,27 @@ from . import movements
 from .access import stock_access_for
 from .models import StockItem, StockMovement, StockMovementType as Type
 from .serializers import (
-    StockAddSerializer, StockCountSerializer, StockItemChangeSerializer, StockItemCreateSerializer, StockItemDetailSerializer,
+    StockAddSerializer, StockCountSerializer, StockGiveBackSerializer, StockItemChangeSerializer,
+    StockItemCreateSerializer, StockItemDetailSerializer,
     StockItemSerializer, StockMovementSerializer, StockSummarySerializer, StockTakeSerializer,
 )
 
 RECENT_MOVEMENTS = 50
 LOW_FIRST = Case(When(quantity_available__lte=F("min_threshold"), then=Value(0)), default=Value(1),
                  output_field=IntegerField())
-MOVEMENT_RELATIONS = ("moved_by", "handed_to", "related_task", "related_purchase_order", "stock_item__part")
+MOVEMENT_RELATIONS = (
+    "moved_by", "handed_to", "deliverable", "related_purchase_order", "stock_item__part"
+)
 
 
 def require_manager(request):
     if not stock_access_for(request).can_manage():
         raise PermissionDenied(_("Only the stock managers (Operations, the workshop lead) can do this."))
+
+
+def require_taker(request):
+    if not stock_access_for(request).can_take():
+        raise PermissionDenied(_("Only the active members can take parts out or put them back."))
 
 
 def integer(params, name):
@@ -84,6 +92,7 @@ class StockItemViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewset
 
     def detail_response(self, item, status=200):
         fresh = self.base_queryset().get(pk=item.pk)
+        fresh.held_by_viewer = movements.held_by(fresh, self.request.user)
         fresh.recent_movements = list(
             fresh.movements.select_related(*MOVEMENT_RELATIONS).order_by("-moved_at", "-id")[:RECENT_MOVEMENTS]
         )
@@ -99,7 +108,12 @@ class StockItemViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewset
         data = serializer.validated_data
         with transaction.atomic():
             part = data.get("part") or Part.objects.create(**data["new_part"])
-            item = StockItem.objects.create(part=part, location=data["location"], min_threshold=data.get("min_threshold", 0))
+            item = StockItem.objects.create(
+                part=part,
+                unit=(data.get("unit") or "pcs").strip() or "pcs",
+                location=data["location"],
+                min_threshold=data.get("min_threshold", 0),
+            )
             if data["initial_quantity"]:
                 movements.record(
                     item, Type.IN, data["initial_quantity"], by=request.user,
@@ -125,9 +139,9 @@ class StockItemViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewset
                 notify.stock_low(item, request.user)
         return self.detail_response(item)
 
-    def moved(self, request, pk, serializer_class, make):
-        """Validates the body, then records the movement `make(item, data)` returns, as a manager."""
-        require_manager(request)
+    def moved(self, request, pk, serializer_class, make, check=require_manager):
+        """Checks the right (a manager's by default) and the body, then records the movement of `make(item, data)`."""
+        check(request)
         serializer = serializer_class(data=request.data, context=self.get_serializer_context())
         serializer.is_valid(raise_exception=True)
         item = self.get_object()
@@ -137,16 +151,38 @@ class StockItemViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewset
             except movements.NotEnoughStock as short:
                 message = _("Only %(available)s left in stock.") % {"available": short.available}
                 raise ValidationError({"quantity": [message]}) from None
+            except movements.NotHeld as short:
+                message = _("You can put back %(held)s at most: what you took from this line.") % {"held": short.held}
+                raise ValidationError({"quantity": [message]}) from None
         return self.detail_response(item)
 
-    @extend_schema(summary="Take parts out (stock managers): for a task, handed to a member", request=StockTakeSerializer,
-                   responses=StockItemDetailSerializer)
+    @extend_schema(
+        summary="Take parts out, for a deliverable: in one's own name, or handed to any member (stock managers)",
+        request=StockTakeSerializer, responses=StockItemDetailSerializer,
+    )
     @action(detail=True, methods=["post"])
     def take(self, request, pk=None):
-        return self.moved(request, pk, StockTakeSerializer, lambda item, data: movements.record(
-            item, Type.OUT, data["quantity"], by=request.user, moved_at=data.get("moved_at"),
-            notes=data.get("notes", ""), task=data.get("task"), handed_to=data.get("handed_to"),
-        ))
+        def record(item, data):
+            handed_to, moved_at = data.get("handed_to"), data.get("moved_at")
+            if not stock_access_for(request).can_manage():
+                # Whatever the page sends: in the member's own name, and now.
+                if handed_to is not None and handed_to != request.user:
+                    raise ValidationError({"handed_to_id": [_("You can only take parts out in your own name.")]})
+                handed_to, moved_at = request.user, None
+            movements.record(
+                item, Type.OUT, data["quantity"], by=request.user, moved_at=moved_at, notes=data.get("notes", ""),
+                deliverable=data.get("deliverable"), handed_to=handed_to,
+            )
+
+        return self.moved(request, pk, StockTakeSerializer, record, check=require_taker)
+
+    @extend_schema(summary="Put back parts the viewer took from this line, in their own name",
+                   request=StockGiveBackSerializer, responses=StockItemDetailSerializer)
+    @action(detail=True, methods=["post"], url_path="give-back")
+    def give_back(self, request, pk=None):
+        return self.moved(request, pk, StockGiveBackSerializer, lambda item, data: movements.give_back(
+            item, request.user, data["quantity"], notes=data.get("notes", ""),
+        ), check=require_taker)
 
     @extend_schema(summary="Put parts in by hand, saying where they come from (stock managers)",
                    request=StockAddSerializer, responses=StockItemDetailSerializer)
@@ -170,7 +206,7 @@ class StockItemViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewset
 
         return self.moved(request, pk, StockCountSerializer, adjust)
 
-    @extend_schema(summary="How many lines, how many low, and whether the viewer manages the stock",
+    @extend_schema(summary="How many lines, how many low, and what the viewer may do with the stock",
                    responses=StockSummarySerializer)
     @action(detail=False, methods=["get"])
     def summary(self, request):
@@ -179,6 +215,7 @@ class StockItemViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewset
             "lines": items.count(),
             "low": items.filter(quantity_available__lte=F("min_threshold")).count(),
             "can_manage": stock_access_for(request).can_manage(),
+            "can_take": stock_access_for(request).can_take(),
         })
 
 
@@ -187,7 +224,7 @@ class StockItemViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewset
         summary="The stock journal: every movement, the latest first",
         parameters=[
             OpenApiParameter("item", int, description="Only the movements of this stock line."),
-            OpenApiParameter("task", int, description="Only the parts taken for this task."),
+            OpenApiParameter("deliverable", int, description="Only the parts taken for this deliverable."),
             OpenApiParameter("type", enum=Type.values, description="Only this kind of movement."),
             OpenApiParameter("mine", bool, description="Only the movements the viewer recorded or received."),
         ],
@@ -201,8 +238,8 @@ class StockMovementViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
         params = self.request.query_params
         if (item := integer(params, "item")) is not None:
             journal = journal.filter(stock_item_id=item)
-        if (task := integer(params, "task")) is not None:
-            journal = journal.filter(related_task_id=task)
+        if (deliverable := integer(params, "deliverable")) is not None:
+            journal = journal.filter(deliverable_id=deliverable)
         if params.get("type"):
             journal = journal.filter(movement_type=params["type"])
         if params.get("mine") in ("1", "true"):

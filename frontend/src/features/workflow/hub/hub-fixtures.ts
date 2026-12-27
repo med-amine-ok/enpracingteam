@@ -3,13 +3,14 @@ import type { Blocker, Deliverable, DependencyLink, WorkDashboard, WorkMe } from
 
 export const LINA = { id: 1, first_name: "Lina", last_name: "Demo" };
 export const RAYAN = { id: 2, first_name: "Rayan", last_name: "Demo" };
-const UNIT = { id: 10, code: "PT", name: "Powertrain", type: "fs_department" as const };
+const UNIT = { id: 10, code: "PT", name: "Powertrain", type: "technical_department" as const };
 
 export function workMe(overrides: Partial<WorkMe> = {}): WorkMe {
   return {
     is_head: false,
     headed_department_ids: [],
     is_club_admin: false,
+    sets_budgets: false,
     current_season: { id: 3, year: 2026, label: "2026-2027", code: "S26" },
     ...overrides,
   };
@@ -29,6 +30,8 @@ export function deliverable(id: number, title: string, overrides: Partial<Delive
       project: { id: 4, name: "Monoplace 2027" },
       season: 3,
     },
+    subsystem: null,
+    lifecycle_step: null,
     status: "in_progress",
     dep_state: "no_blocking_dependencies",
     execution_state: "normal",
@@ -105,9 +108,9 @@ export function link(id: number, overrides: Partial<DependencyLink> = {}): Depen
     state: "waiting",
     released_at: null,
     manually_released: false,
-    manual_release_by: null as never,
+    manual_release_by: null,
     created_by: RAYAN,
-    approved_by: null as never,
+    approved_by: null,
     created_at: "2026-11-01T08:00:00Z",
     rights: { cancel: true, manual_release: true },
     ...overrides,
@@ -125,16 +128,19 @@ export function blocker(id: number, overrides: Partial<Blocker> = {}): Blocker {
     impact: "partial",
     description: "Le fournisseur n’a pas livré les cellules.",
     required_action: "Relancer le fournisseur",
-    responsible_unit: null as never,
+    responsible_unit: null,
     resolver: LINA,
     status: "open",
     resolution_note: "",
+    resolution: null,
+    involvements: [],
     reported_by: RAYAN,
     reported_at: "2026-11-10T08:00:00Z",
-    resolved_by: null as never,
+    known_since: null,
+    resolved_by: null,
     updated_at: "2026-11-10T08:00:00Z",
     validation: null,
-    rights: { edit: false, resolve: true, cancel: false, validate_impact: false },
+    rights: { edit: false, resolve: true, cancel: false, validate_impact: false, manage_involvement: false },
     ...overrides,
   };
 }

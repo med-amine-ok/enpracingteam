@@ -14,6 +14,7 @@ class StockItem(models.Model):
         "purchasing.Part", on_delete=models.PROTECT, related_name="stock_items", verbose_name=_("part")
     )
     quantity_available = models.IntegerField(_("quantity available"), default=0)
+    unit = models.CharField(_("unit"), max_length=50, blank=True, default="pcs")
     location = models.CharField(_("location"), max_length=255, blank=True)
     min_threshold = models.IntegerField(_("minimum threshold"), default=0)
     updated_at = models.DateTimeField(_("updated at"), auto_now=True)
@@ -54,17 +55,28 @@ class StockMovement(models.Model):
         "purchasing.PurchaseOrder", null=True, blank=True,
         on_delete=models.PROTECT, related_name="stock_movements", verbose_name=_("related purchase order"),
     )
-    related_task = models.ForeignKey(
-        "tasks.Task", null=True, blank=True,
-        on_delete=models.SET_NULL, related_name="stock_movements", verbose_name=_("related task"),
+    deliverable = models.ForeignKey(
+        "task_management.Deliverable",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="stock_movements",
+        db_index=False,
+        verbose_name=_("deliverable"),
     )
     moved_by = models.ForeignKey(
         "members.Member", on_delete=models.PROTECT, related_name="stock_movements", verbose_name=_("moved by")
     )
-    # Who received the parts of an exit (a stock manager records it for them, like a storekeeper).
+    # Who received the parts of an exit: chosen by a stock manager, else the member who takes them. On an entry:
+    # the member who puts back parts they had taken (movements.give_back).
     handed_to = models.ForeignKey(
         "members.Member", null=True, blank=True,
         on_delete=models.SET_NULL, related_name="stock_received", verbose_name=_("handed to"),
+    )
+    # Who gave the parts of an entry that is not a purchase: one sponsor at most.
+    sponsorship = models.ForeignKey(
+        "finance.Sponsorship", null=True, blank=True, on_delete=models.PROTECT, related_name="stock_entries",
+        verbose_name=_("given by"),
     )
     # When the parts moved: now by default, editable for movements entered afterwards.
     moved_at = models.DateTimeField(_("movement date"), default=timezone.now)
@@ -75,7 +87,10 @@ class StockMovement(models.Model):
     class Meta:
         verbose_name = _("stock movement")
         verbose_name_plural = _("stock movements")
-        indexes = [models.Index(fields=["moved_at"], name="idx_stock_movement_moved_at")]
+        indexes = [
+            models.Index(fields=["moved_at"], name="idx_stock_movement_moved_at"),
+            models.Index(fields=["deliverable"], name="idx_stock_movement_deliverable"),
+        ]
         constraints = [
             models.CheckConstraint(
                 condition=(

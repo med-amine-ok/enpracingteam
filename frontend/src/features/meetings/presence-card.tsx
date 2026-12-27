@@ -3,6 +3,7 @@
 import { useFormatter, useTranslations } from "next-intl";
 import { Card, LinesPlaceholder } from "@/components/ui/card";
 import { LoadError } from "@/components/ui/load-error";
+import { ProgressBar } from "@/components/ui/progress-bar";
 import { Link } from "@/i18n/navigation";
 import { AttendanceBadge } from "./meeting-parts";
 import { usePresence } from "./queries";
@@ -22,24 +23,32 @@ export function PresenceCard() {
         <LinesPlaceholder lines={3} />
       ) : (
         <div className="space-y-4">
-          <p className="flex items-baseline gap-2">
-            <span className="text-3xl font-semibold text-ink tabular-nums">
+          <div className="flex items-center gap-4">
+            <span className="heading text-5xl leading-none font-extrabold text-navy tabular-nums">
               {data.score === null
                 ? "—"
                 : format.number(data.score, { maximumFractionDigits: 1, numberingSystem: "latn" })}
             </span>
-            <span className="text-sm text-muted">{data.score === null ? t("notCalculable") : t("outOf100")}</span>
-          </p>
+            <span className="min-w-0 flex-1 space-y-1.5 text-sm text-muted">
+              <span className="block">{data.score === null ? t("notCalculable") : t("outOf100")}</span>
+              {data.score === null ? null : (
+                <ProgressBar value={data.score} label={t("presenceTitle")} className="block" />
+              )}
+            </span>
+          </div>
           {data.history.length === 0 ? (
             <p className="text-sm text-muted">{t("noSessions")}</p>
           ) : (
             <ul className="divide-y divide-line">
               {data.history.slice(0, 8).map((row) => (
-                <li key={row.meeting.id} className="flex flex-wrap items-center gap-3 py-2 first:pt-0 last:pb-0">
+                <li
+                  key={row.meeting.id}
+                  className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2.5 first:pt-0 last:pb-0"
+                >
                   <Link
                     href={`/meetings/${row.meeting.id}`}
                     dir="auto"
-                    className="min-w-0 flex-1 text-sm font-medium text-ink hover:underline"
+                    className="min-w-0 flex-1 basis-40 text-sm font-semibold break-words text-navy hover:text-racing rtl:text-right"
                   >
                     {row.meeting.title}
                   </Link>

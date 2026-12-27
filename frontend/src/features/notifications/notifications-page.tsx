@@ -6,7 +6,9 @@ import { useState } from "react";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { LinesPlaceholder } from "@/components/ui/card";
+import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
+import { PageShell } from "@/components/ui/page-shell";
 import { Segmented } from "@/components/ui/segmented";
 import { errorText } from "@/lib/error-text";
 import { NotificationItem } from "./notification-item";
@@ -22,25 +24,24 @@ export function NotificationsPage() {
   const readAll = useMarkAllRead();
 
   return (
-    <div className="mx-auto max-w-3xl space-y-6">
-      <PageHeader title={t("title")} description={t("intro")} />
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <Segmented
-          label={t("scopeLabel")}
-          value={scope}
-          onChange={setScope}
-          options={[
-            { value: "all", label: t("all") },
-            { value: "unread", label: t("unread") },
-          ]}
-        />
+    <PageShell>
+      <PageHeader title={t("title")} description={t("intro")}>
         {count.data ? (
-          <Button variant="secondary" size="sm" onClick={() => readAll.mutate()} loading={readAll.isPending}>
+          <Button variant="secondary" onClick={() => readAll.mutate()} loading={readAll.isPending}>
             <CheckCheck className="size-4" aria-hidden="true" />
             {t("markAllRead")}
           </Button>
         ) : null}
-      </div>
+      </PageHeader>
+      <Segmented
+        label={t("scopeLabel")}
+        value={scope}
+        onChange={setScope}
+        options={[
+          { value: "all", label: t("all") },
+          { value: "unread", label: t("unread") },
+        ]}
+      />
       {list.isError ? (
         <div className="space-y-3">
           <Alert tone="error">{errorText(list.error, tErrors)}</Alert>
@@ -49,14 +50,13 @@ export function NotificationsPage() {
           </Button>
         </div>
       ) : !list.data ? (
-        <LinesPlaceholder lines={4} />
-      ) : list.data.length === 0 ? (
-        <div className="grid place-items-center gap-3 rounded-xl border border-dashed border-line px-6 py-14 text-center">
-          <BellOff className="size-8 text-muted" aria-hidden="true" />
-          <p className="font-medium text-ink">{scope === "unread" ? t("emptyUnread") : t("empty")}</p>
+        <div className="rounded-lg border border-line bg-surface p-5 shadow-card">
+          <LinesPlaceholder lines={4} />
         </div>
+      ) : list.data.length === 0 ? (
+        <EmptyState icon={<BellOff />} title={scope === "unread" ? t("emptyUnread") : t("empty")} />
       ) : (
-        <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface shadow-card">
+        <ul className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-surface shadow-card">
           {list.data.map((notification) => (
             <li key={notification.id}>
               <NotificationItem notification={notification} />
@@ -64,6 +64,6 @@ export function NotificationsPage() {
           ))}
         </ul>
       )}
-    </div>
+    </PageShell>
   );
 }

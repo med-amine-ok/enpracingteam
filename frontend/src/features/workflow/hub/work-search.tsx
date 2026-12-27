@@ -37,7 +37,7 @@ export function WorkSearch() {
           value={words}
           onChange={(event) => setWords(event.target.value)}
           placeholder={t("search.placeholder")}
-          className="h-11 w-full rounded-lg border border-line bg-surface ps-9 pe-3 text-sm text-ink shadow-xs focus:border-navy focus:ring-3 focus:ring-navy/10 focus:outline-none"
+          className="h-11 w-full rounded-md border border-line bg-surface ps-9 pe-3 text-sm text-ink shadow-xs transition placeholder:text-muted/70 focus:border-navy focus:ring-3 focus:ring-navy/10 focus:outline-none"
         />
       </div>
       {typed && search.isError ? <LoadError error={search.error} /> : null}

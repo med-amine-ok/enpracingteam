@@ -5,7 +5,9 @@ from django.db import models
 from django.db.models import Q
 from django.utils.translation import gettext_lazy as _
 
-from .choices import NOT_OFFICIAL, Priority, ProposalStatus, UNLOCKED_WO_STATUSES, WorkOrderStatus
+from .choices import (
+    NOT_OFFICIAL, Priority, ProposalStatus, UNLOCKED_WO_STATUSES, WO_HISTORY_CHOICES, WorkOrderStatus,
+)
 
 MEMBER = settings.AUTH_USER_MODEL
 
@@ -68,6 +70,10 @@ class WorkOrder(models.Model):
         "projects.Project", null=True, blank=True, on_delete=models.SET_NULL, related_name="work_orders",
         verbose_name=_("project"),
     )
+    subsystem = models.ForeignKey(
+        "subsystems.Subsystem", null=True, blank=True, on_delete=models.PROTECT, related_name="work_orders",
+        verbose_name=_("subsystem"),
+    )
     title = models.CharField(_("title"), max_length=255)
     description = models.TextField(_("description"), blank=True)
     objectives = models.TextField(_("expected result"), blank=True)
@@ -109,6 +115,8 @@ class WorkOrder(models.Model):
         ordering = ["-created_at", "-id"]
         indexes = [
             models.Index(fields=["season", "department"], name="idx_wo_season_dept"),
+            models.Index(fields=["department", "status"], name="idx_wo_dept_status"),
+            models.Index(fields=["subsystem"], name="idx_wo_subsystem"),
             models.Index(fields=["status"], name="idx_wo_status"),
             models.Index(fields=["proposal_status"], name="idx_wo_proposal_status"),
         ]
@@ -143,10 +151,34 @@ class WorkOrder(models.Model):
         return self.status not in UNLOCKED_WO_STATUSES
 
 
+class SmallJob(models.Model):
+    """What a member proposes for the only Deliverable of a small job. A proposal has no Deliverable yet: these are
+    kept with it, and the Deliverable is made from them when the Head approves (services/small_jobs.py)."""
+
+    work_order = models.OneToOneField(
+        WorkOrder, on_delete=models.CASCADE, related_name="small_job", verbose_name=_("work order")
+    )
+    person = models.ForeignKey(
+        MEMBER, null=True, blank=True, on_delete=models.SET_NULL, related_name="+", verbose_name=_("responsible")
+    )
+    start_date = models.DateField(_("start date"))
+    deadline = models.DateField(_("deadline"))
+    acceptance_criteria = models.TextField(_("acceptance criteria"))
+    created_at = models.DateTimeField(_("created at"), auto_now_add=True)
+    updated_at = models.DateTimeField(_("updated at"), auto_now=True)
+
+    class Meta:
+        verbose_name = _("small job proposal")
+        verbose_name_plural = _("small job proposals")
+
+    def __str__(self):
+        return self.work_order.title
+
+
 class WorkOrderStatusHistory(models.Model):
     work_order = models.ForeignKey(WorkOrder, on_delete=models.CASCADE, related_name="status_history")
-    from_status = models.CharField(max_length=20, choices=WorkOrderStatus.choices, blank=True)
-    to_status = models.CharField(max_length=20, choices=WorkOrderStatus.choices)
+    from_status = models.CharField(max_length=20, choices=WO_HISTORY_CHOICES, blank=True)
+    to_status = models.CharField(max_length=20, choices=WO_HISTORY_CHOICES)
     changed_by = models.ForeignKey(MEMBER, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
     reason = models.TextField(blank=True)
     changed_at = models.DateTimeField(auto_now_add=True)

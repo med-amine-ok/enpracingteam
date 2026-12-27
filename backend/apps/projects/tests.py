@@ -10,13 +10,14 @@ from rest_framework.test import APITestCase
 from apps.communication.models import Notification
 from apps.inventory.models import StockItem, StockMovement, StockMovementType
 from apps.members.models import Member, Membership, OrgUnit, OrgUnitType
-from apps.projects.models import Project, ProjectCategory, ProjectStatus
+from apps.projects.models import Project, ProjectStatus, ProjectType
 from apps.projects.work_fixtures import build_team
 from apps.purchasing.models import (
     Part, PurchaseOrder, PurchaseRequest, PurchaseRequestEvent, PurchaseStatus, ShippingAddress, Supplier,
 )
 from apps.subsystems.models import LifecycleStep, MemberSubsystem, Subsystem, SubsystemStepProgress
-from apps.tasks.models import Blocker, Task, TaskAssignee, TaskStatus
+from apps.task_management.models import DeliverableStatus, ExecutionState
+from apps.task_management.tests.fixtures import official_deliverable
 
 DEMO_EMAIL_DOMAIN = "@example.invalid"
 
@@ -29,43 +30,33 @@ def demo_projects():
     return Project.objects.filter(code__startswith="demo-")
 
 
-def demo_tasks():
-    return Task.objects.filter(project__code__startswith="demo-")
-
-
 @override_settings(DEBUG=True)
 class SeedDemoTests(TestCase):
-    """seed_demo: realistic projects, subsystems and tasks to try the ERP, with fictitious people only."""
+    """seed_demo: realistic projects, subsystems, purchases and stock to try the ERP, with fictitious people only."""
 
     @classmethod
     def setUpTestData(cls):
         call_command("seed_all", stdout=StringIO())
 
-    def test_creates_projects_subsystems_and_tasks(self):
+    def test_creates_projects_and_subsystems(self):
         run_demo()
         self.assertEqual(
-            set(demo_projects().values_list("category", flat=True)),
-            {ProjectCategory.EV, ProjectCategory.IC, ProjectCategory.CLUB},
+            set(demo_projects().values_list("project_type", flat=True)),
+            {ProjectType.TECHNICAL, ProjectType.CLUB},
         )
         demo_subsystems = Subsystem.objects.filter(code__startswith="demo-")
         self.assertTrue(demo_subsystems.filter(parent_subsystem__isnull=False).exists())
         self.assertTrue(
             SubsystemStepProgress.objects.filter(subsystem__in=demo_subsystems, is_complete=True).exists()
         )
-        self.assertGreaterEqual(demo_tasks().count(), 10)
-        self.assertEqual(set(demo_tasks().values_list("status", flat=True)), set(TaskStatus.values))
-        self.assertTrue(demo_tasks().filter(parent_task__isnull=False).exists())
 
     def test_follows_the_data_rules(self):
         run_demo()
         # Subsystems belong to technical (fs_department) units only.
         self.assertFalse(
             Subsystem.objects.filter(code__startswith="demo-")
-            .exclude(org_unit__type=OrgUnitType.FS_DEPARTMENT).exists()
+            .exclude(org_unit__type=OrgUnitType.TECHNICAL_DEPARTMENT).exists()
         )
-        for task in demo_tasks():
-            task.full_clean()  # e.g. a subtask belongs to the same project as its parent
-            self.assertEqual(task.assignees.filter(is_primary=True).count(), 1, task)
 
     def test_uses_only_fictitious_people(self):
         real_ids = set(Member.objects.values_list("id", flat=True))
@@ -75,9 +66,7 @@ class SeedDemoTests(TestCase):
         self.assertFalse(people.exclude(email__endswith=DEMO_EMAIL_DOMAIN).exists())
 
         # Everyone the demo refers to is one of these fictitious people.
-        referenced = set(TaskAssignee.objects.filter(task__in=demo_tasks()).values_list("member_id", flat=True))
-        referenced |= set(demo_tasks().values_list("created_by_id", flat=True))
-        referenced |= set(demo_projects().values_list("project_manager_id", flat=True))
+        referenced = set(demo_projects().values_list("project_manager_id", flat=True))
         referenced |= set(
             MemberSubsystem.objects.filter(subsystem__code__startswith="demo-").values_list("member_id", flat=True)
         )
@@ -95,7 +84,7 @@ class SeedDemoTests(TestCase):
 
     def test_running_it_again_replaces_the_demo(self):
         def counts():
-            return (Project.objects.count(), Subsystem.objects.count(), Task.objects.count(),
+            return (Project.objects.count(), Subsystem.objects.count(),
                     Member.objects.count(), Membership.objects.count())
 
         run_demo()
@@ -137,7 +126,7 @@ class SeedDemoTests(TestCase):
             )
             self.assertEqual(item.quantity_available, total, item)
         self.assertTrue(StockItem.objects.filter(quantity_available__lte=F("min_threshold")).exists())
-        self.assertTrue(StockMovement.objects.filter(movement_type=StockMovementType.OUT, related_task__isnull=False).exists())
+        self.assertTrue(StockMovement.objects.filter(movement_type=StockMovementType.OUT).exists())
         # Fictitious suppliers only.
         self.assertTrue(Supplier.objects.exists())
         self.assertFalse(Supplier.objects.exclude(name__startswith="[DEMO] ").exists())
@@ -164,10 +153,9 @@ class SeedDemoTests(TestCase):
 
     def test_clear_removes_only_the_demo(self):
         real_project = Project.objects.create(
-            name="Real project", category=ProjectCategory.EV,
+            name="Real project", project_type=ProjectType.TECHNICAL,
             org_unit=OrgUnit.objects.get(code="fs-team"), status=ProjectStatus.ACTIVE,
         )
-        real_task = Task.objects.create(project=real_project, title="Real task")
         members, memberships = Member.objects.count(), Membership.objects.count()
 
         run_demo()
@@ -177,7 +165,7 @@ class SeedDemoTests(TestCase):
         self.assertFalse(Subsystem.objects.filter(code__startswith="demo-").exists())
         self.assertFalse(Member.objects.filter(email__endswith=DEMO_EMAIL_DOMAIN).exists())
         self.assertEqual((Member.objects.count(), Membership.objects.count()), (members, memberships))
-        self.assertTrue(Task.objects.filter(pk=real_task.pk).exists())
+        self.assertTrue(Project.objects.filter(pk=real_project.pk).exists())
         self.assertTrue(LifecycleStep.objects.exists())  # reference data, not demo
 
     @override_settings(DEBUG=False)
@@ -201,10 +189,12 @@ class ProjectApiTests(APITestCase):
     @classmethod
     def setUpTestData(cls):
         cls.t = build_team()
-        for title, status in (("Done", TaskStatus.VALIDATED), ("Blocked", TaskStatus.IN_PROGRESS), ("To do", TaskStatus.PLANNED)):
-            task = Task.objects.create(project=cls.t.ev, title=title, status=status)
-            if title == "Blocked":
-                Blocker.objects.create(task=task, description="Waiting for the supplier")
+        for title, fields in (
+            ("Done", {"status": DeliverableStatus.VALIDATED}),
+            ("Blocked", {"execution_state": ExecutionState.FULLY_BLOCKED}),
+            ("To do", {"status": DeliverableStatus.READY}),
+        ):
+            official_deliverable(cls.t.ev, cls.t.electronics, title, **fields)
 
     def as_member(self, member):
         self.client.force_authenticate(member)
@@ -221,10 +211,11 @@ class ProjectApiTests(APITestCase):
         self.assertEqual([project["name"] for project in results], ["EV Test", "IC Test"])  # active first
         ev = results[0]
         self.assertEqual(
-            (ev["tasks_total"], ev["tasks_done"], ev["tasks_blocked"], ev["subsystems_count"]), (3, 1, 1, 1)
+            (ev["deliverables_total"], ev["deliverables_done"], ev["deliverables_blocked"], ev["subsystems_count"]),
+            (3, 1, 1, 1),
         )
         self.assertEqual(ev["org_unit"], {"id": self.t.fs_team.id, "code": "t-fs-team", "name": "FS Team",
-                                          "type": "fs_team"})
+                                          "type": "technical_team"})
         # The manager is shown by name only: never contact details.
         self.assertEqual(
             ev["project_manager"], {"id": self.t.manager.id, "first_name": "Manager", "last_name": "Test"}
@@ -240,13 +231,30 @@ class ProjectApiTests(APITestCase):
 
     def test_says_what_each_person_may_do(self):
         expected = {
-            self.t.admin: {"edit": True, "create_task": True, "estimate_tasks": True},
-            self.t.manager: {"edit": True, "create_task": True, "estimate_tasks": True},
-            self.t.teammate: {"edit": False, "create_task": True, "estimate_tasks": False},  # in the project's team
-            self.t.engineer: {"edit": False, "create_task": True, "estimate_tasks": False},  # in one of its subsystems
-            # Leads the unit of one of its subsystems: estimates the tasks of that subsystem only (its permissions).
-            self.t.lead: {"edit": False, "create_task": True, "estimate_tasks": False},
-            self.t.outsider: {"edit": False, "create_task": False, "estimate_tasks": False},
+            self.t.admin: {
+                "edit": True,
+                "clone_blueprint": True, "can_designate_pm": True,
+            },
+            self.t.manager: {
+                "edit": True,
+                "clone_blueprint": False, "can_designate_pm": False,
+            },
+            self.t.teammate: {
+                "edit": False,
+                "clone_blueprint": False, "can_designate_pm": False,
+            },
+            self.t.engineer: {
+                "edit": False,
+                "clone_blueprint": False, "can_designate_pm": False,
+            },
+            self.t.lead: {
+                "edit": False,
+                "clone_blueprint": False, "can_designate_pm": False,
+            },
+            self.t.outsider: {
+                "edit": False,
+                "clone_blueprint": False, "can_designate_pm": False,
+            },
         }
         for member, permissions in expected.items():
             self.as_member(member)
@@ -257,7 +265,8 @@ class ProjectApiTests(APITestCase):
         self.as_member(self.t.teammate)
         self.assertEqual(self.names("?mine=true"), ["EV Test"])
         self.assertEqual(self.names("?status=planned"), ["IC Test"])
-        self.assertEqual(self.names("?category=ev"), ["EV Test"])
+        self.assertEqual(self.names("?project_type=technical"), ["EV Test", "IC Test"])
+        self.assertEqual(self.names("?project_type=club"), [])
         self.as_member(self.t.outsider)
         self.assertEqual(self.names("?mine=true"), [])
 
@@ -267,15 +276,15 @@ class ProjectApiTests(APITestCase):
         self.assertEqual([row["member"]["first_name"] for row in team], ["Teammate"])
 
     def test_club_admins_and_the_units_leaders_create_projects(self):
-        data = {"name": "Club Test", "category": "club_project", "status": "planned", "org_unit_id": self.t.office.id}
+        data = {"name": "Club Test", "project_type": "club", "status": "planned", "org_unit_id": self.t.office.id}
         self.as_member(self.t.engineer)  # no leadership role
         self.assertEqual(self.client.post("/api/projects/", data).status_code, 403)
-        self.as_member(self.t.lead)  # leads Electronics, not the Projects Office
-        self.assertEqual(self.client.post("/api/projects/", data).status_code, 400)
+        self.as_member(self.t.lead)  # Technical Dept Head cannot create projects (Group 3 RBAC)
+        self.assertEqual(self.client.post("/api/projects/", data).status_code, 403)
         self.as_member(self.t.admin)
         response = self.client.post("/api/projects/", data)
         self.assertEqual(response.status_code, 201)
-        self.assertEqual((response.json()["name"], response.json()["tasks_total"]), ("Club Test", 0))
+        self.assertEqual((response.json()["name"], response.json()["deliverables_total"]), ("Club Test", 0))
 
     def test_the_manager_changes_the_project_but_not_its_manager_or_unit(self):
         self.as_member(self.t.manager)
@@ -298,13 +307,14 @@ class ProjectApiTests(APITestCase):
         response = self.client.patch(url, {"start_date": "2026-10-01", "end_date": "2026-09-01"})
         self.assertEqual(response.status_code, 400)
         self.assertIn("end_date", response.json())
-        # The Board names the project managers (charter art. 2 and 6): one without a role that allows it gets the
-        # Project Manager role, in the Project Department for the cars' projects (decision D-025).
+        # SEC-C02: Naming a PM updates project.project_manager WITHOUT creating an unintended
+        # `dept-projet` Head of Department membership (which would leak authority over all technical teams).
         department = OrgUnit.objects.create(
             code="dept-projet", name="Project Department", type=OrgUnitType.CLUB_DEPARTMENT
         )
         self.assertEqual(self.client.patch(url, {"project_manager_id": self.t.engineer.id}).status_code, 200)
-        given = Membership.objects.get(member=self.t.engineer, org_unit=department, end_date__isnull=True)
-        self.assertEqual((given.role.can_be_project_manager, given.is_primary), (True, False))
+        self.assertFalse(
+            Membership.objects.filter(member=self.t.engineer, org_unit=department, end_date__isnull=True).exists()
+        )
         self.assertEqual(self.client.patch(url, {"project_manager_id": self.t.manager.id}).status_code, 200)
         self.assertEqual(Membership.objects.filter(member=self.t.manager, org_unit=department).count(), 0)  # had one

@@ -20,6 +20,14 @@ const condensed = Barlow_Condensed({
   variable: "--font-condensed",
   display: "swap",
 });
+// The headings, in italic (a family of its own: only the two weights they use are downloaded).
+const condensedItalic = Barlow_Condensed({
+  subsets: ["latin"],
+  weight: ["700", "800"],
+  style: "italic",
+  variable: "--font-condensed-italic",
+  display: "swap",
+});
 const arabic = IBM_Plex_Sans_Arabic({
   subsets: ["arabic"],
   weight: ["400", "500", "600", "700"],
@@ -46,7 +54,7 @@ export default async function LocaleLayout({ children }: LayoutProps<"/[locale]"
     <html
       lang={locale}
       dir={getDirection(locale)}
-      className={`${latin.variable} ${condensed.variable} ${arabic.variable}`}
+      className={`${latin.variable} ${condensed.variable} ${condensedItalic.variable} ${arabic.variable}`}
     >
       <body className="min-h-dvh">
         <NextIntlClientProvider>

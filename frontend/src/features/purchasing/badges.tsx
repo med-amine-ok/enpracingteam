@@ -8,7 +8,7 @@ const STATUS_TONES: Record<PurchaseStatus, BadgeTone> = {
   a_valider_chef: "warning",
   a_valider_operations: "warning",
   a_commander: "info",
-  en_commande: "strong",
+  en_commande: "info",
   livre: "success",
   annule: "danger",
 };
@@ -53,7 +53,7 @@ export function SupplierTypeBadge({ type }: { type: SupplierType | "" | null | u
   if (!type) {
     return null;
   }
-  return <Badge tone="info">{t(`supplierType.${type}`)}</Badge>;
+  return <Badge>{t(`supplierType.${type}`)}</Badge>;
 }
 
 /**

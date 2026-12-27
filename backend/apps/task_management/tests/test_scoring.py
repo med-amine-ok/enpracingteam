@@ -1,17 +1,26 @@
 """The confidential scoring: invisible to members (guide §2.1, plan §4.4), the Heads' quality inputs, and a full
 calculation run reproducing the specification's worked example (§13.1)."""
 
+import re
 from datetime import datetime, timedelta
 from decimal import Decimal
 
 from rest_framework.test import APITestCase
 
-from ..models import FirstCompleteSubmissionSnapshot, ScoreSnapshot, Season, Submission
+from ..models import ActivityLog, FirstCompleteSubmissionSnapshot, QualityInput, ScoreSnapshot, Season, Submission
 from .fixtures import ALGIERS, build
 from .test_workflows import DEADLINE, EVIDENCE, Api
 
-SCORING = ["quality-inputs/", "formula-versions/", "runs/", "scores/", "dashboard/", "audit/"]
+SCORING_ADMIN_ONLY = [
+    "formula-versions/", "runs/", "scores/", "dashboard/", "audit/", "inputs/time/", "scoring-config/",
+]
+SCORING = ["quality-inputs/", *SCORING_ADMIN_ONLY]
 FORBIDDEN = ("score", "ranking", "points", "quality_factor", "time_factor", "penalty", "formula", "budget", "weight")
+
+
+def shows(text, mark):
+    """The mark as a value of its own, not digits inside a time such as 19:18:53.789."""
+    return re.search(rf"(?<![\d.]){re.escape(mark)}0*(?!\d)", text) is not None
 
 
 class ConfidentialityTests(Api, APITestCase):
@@ -29,14 +38,26 @@ class ConfidentialityTests(Api, APITestCase):
     def test_a_member_meets_404_everywhere_in_scoring(self):
         for url in SCORING:
             self.assertEqual(self.scoring(self.t.engineer, url).status_code, 404, url)
+        self.assertEqual(
+            self.scoring(self.t.engineer, f"dashboards/department/{self.t.electronics.pk}/").status_code, 404
+        )
         self.assertEqual(self.scoring(self.t.engineer, "runs/", "post", {"season": self.t.season.pk}).status_code, 404)
 
-    def test_a_head_meets_404_too(self):
-        """The scoring and the ranking data belong to the club admins only (decision of 25/11/2026)."""
+    def test_a_head_and_club_admin_isolation(self):
+        """Option B Strict Club-Wide Confidentiality: Bare Club Admins and Department Heads meet 404
+        everywhere in /api/scoring/* (including /quality-inputs/). Only Superusers, Group 6E Ranking
+        Governance, Team Leads (4A), and Team Managers (4B) may access scoring."""
         for url in SCORING:
-            self.assertEqual(self.scoring(self.t.lead, url).status_code, 404, url)
+            self.assertEqual(self.scoring(self.t.club_admin, url).status_code, 404, f"club_admin:{url}")
+            self.assertEqual(self.scoring(self.t.lead, url).status_code, 404, f"head:{url}")
+        self.assertEqual(
+            self.scoring(self.t.lead, f"dashboards/department/{self.t.electronics.pk}/").status_code, 404
+        )
         for url in SCORING:
-            self.assertEqual(self.scoring(self.t.scorer, url).status_code, 200, url)
+            self.assertEqual(self.scoring(self.t.scorer, url).status_code, 200, f"scorer:{url}")
+        self.assertEqual(
+            self.scoring(self.t.scorer, f"dashboards/department/{self.t.electronics.pk}/").status_code, 200
+        )
 
     def test_member_responses_carry_no_scoring_data(self):
         for url in ("me/", f"work-orders/{self.wo['id']}/", f"deliverables/{self.item['id']}/",
@@ -45,7 +66,8 @@ class ConfidentialityTests(Api, APITestCase):
             for word in FORBIDDEN:
                 self.assertNotIn(f'"{word}', body, f"{url}: {word}")
         detail = self.call(self.t.engineer, "get", f"work-orders/{self.wo['id']}/", expect=200).json()
-        self.assertIsNone(detail["credit_plan"])
+        self.assertNotIn("credit_plan", detail)
+        self.assertNotIn("budget_tier", detail)
         # The Head who plans sees the budget and the weights.
         detail = self.call(self.t.lead, "get", f"work-orders/{self.wo['id']}/", expect=200).json()
         self.assertEqual((detail["budget_tier"], detail["credit_plan"][0]["weight"]), (4, "100.000"))
@@ -53,22 +75,47 @@ class ConfidentialityTests(Api, APITestCase):
     def test_the_capabilities_mention_scoring_only_to_its_admins(self):
         self.assertNotIn("scoring", self.call(self.t.engineer, "get", "me/", expect=200).json())
         self.assertNotIn("scoring", self.call(self.t.lead, "get", "me/", expect=200).json())
+        self.assertNotIn("scoring", self.call(self.t.club_admin, "get", "me/", expect=200).json())
         self.assertEqual(self.call(self.t.scorer, "get", "me/", expect=200).json()["scoring"]["publish"], True)
 
-    def test_the_quality_mark_is_entered_by_an_admin_and_never_reaches_the_team(self):
+    def test_the_blind_mark_of_the_head_is_never_read_back_and_the_ranking_admin_may_override_it(self):
         url = f"deliverables/{self.item['id']}/"
         self.call(self.t.engineer, "post", url + "start/", None, 200)
         detail = self.call(self.t.engineer, "post", url + "submit/", {"evidence": EVIDENCE}, 201).json()
-        self.assertFalse(detail["rights"]["enter_quality"])
-        self.call(self.t.lead, "post", f"submissions/{detail['submissions'][0]['id']}/review/",
-                  {"decision": "validated"}, 201)
-        self.assertEqual(self.scoring(self.t.lead, f"quality-inputs/{self.item['id']}/", "put",
-                                      {"raw_quality": "4.5", "data_status": "complete"}).status_code, 404)
+        # Option B: enter_quality key is structurally omitted from the rights of the members
+        self.assertNotIn("enter_quality", detail["rights"])
+        submission = f"submissions/{detail['submissions'][0]['id']}/review/"
+        self.assertTrue(self.call(self.t.lead, "get", url, expect=200).json()["rights"]["enter_quality"])
+        for wrong in ("5.1", "-1", "3.25"):
+            self.call(self.t.lead, "post", submission, {"decision": "validated", "raw_quality": wrong}, 400)
+        given = self.call(self.t.lead, "post", submission, {"decision": "validated", "raw_quality": "3.7"}, 201)
+        self.assertEqual(given.content, b"")
+        mark = QualityInput.objects.get(deliverable_id=self.item["id"])
+        self.assertEqual((str(mark.raw_quality), mark.data_status, mark.entered_by), ("3.7", "complete", self.t.lead))
+        # Nothing the Head can open shows it, not even the history.
+        for page in (url, f"work-orders/{self.wo['id']}/", "deliverables/", "dashboard/", "reports/"):
+            body = self.call(self.t.lead, "get", page, expect=200).content.decode()
+            self.assertFalse(shows(body, "3.7") or "raw_quality" in body, page)
+        self.assertFalse(shows(str(list(ActivityLog.objects.values_list("old_value", "new_value", "reason"))), "3.7"))
+        self.assertTrue(shows('{"mark":"3.7"}', "3.7") and shows('{"mark":3.70}', "3.7"))  # the check itself works
+        # Who manages the marks sees it, and who gave it.
+        row = next(row for row in self.scoring(self.t.scorer, "quality-inputs/").json()
+                   if row["deliverable"]["id"] == self.item["id"])
+        self.assertEqual((row["raw_quality"], row["entered_by"]["id"]), ("3.7", self.t.lead.pk))
+        # Department Heads (own or foreign) and bare Club Admins get 404 under Option B.
+        for denied in (self.t.lead, self.t.aero_lead, self.t.club_admin):
+            self.assertEqual(
+                self.scoring(denied, f"quality-inputs/{self.item['id']}/", "put",
+                             {"raw_quality": "4.5", "data_status": "complete"}).status_code,
+                404,
+                denied.email,
+            )
+        # Ranking Admin / Superuser enters/updates quality.
         response = self.scoring(self.t.scorer, f"quality-inputs/{self.item['id']}/", "put",
                                 {"raw_quality": "4.5", "data_status": "complete"})
         self.assertEqual((response.status_code, response.json()["raw_quality"]), (200, "4.5"))
-        body = self.call(self.t.engineer, "get", url, expect=200).content.decode()
-        self.assertNotIn("4.5", body)
+        for reader in (self.t.engineer, self.t.lead):
+            self.assertFalse(shows(self.call(reader, "get", url, expect=200).content.decode(), "4.5"), reader.email)
 
 
 class RunTests(Api, APITestCase):

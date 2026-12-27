@@ -11,11 +11,12 @@ from apps.communication.models import Notification, NotificationKind
 from apps.inventory.access import WORKSHOP_ROLE
 from apps.inventory.models import StockItem, StockMovement, StockMovementType
 from apps.inventory.movements import line_for, record
-from apps.members.models import Member, MemberRoleType, Membership, OrgUnit, OrgUnitType, Role, RoleScope
+from apps.members.models import Member, MemberRoleType, Membership, MemberStatus, OrgUnit, OrgUnitType, Role, RoleScope
 from apps.projects.work_fixtures import build_team, person
 from apps.purchasing.access import LOGISTICS_ROLE, OPERATIONS_UNIT
 from apps.purchasing.models import Part, PartCategory
-from apps.tasks.models import Task
+from apps.task_management.models import DeliverableStatus, ProposalStatus
+from apps.task_management.tests.fixtures import official_deliverable
 
 
 class StockMovementDateTests(TestCase):
@@ -79,7 +80,7 @@ def build_stock():
     )
     workshop_role = Role.objects.create(
         code=WORKSHOP_ROLE, name="Manufacturing & Workshop Lead", role_type=MemberRoleType.ADMIN,
-        scope=RoleScope.FS_TEAM, is_leadership=True,
+        scope=RoleScope.TECHNICAL, is_leadership=True,
     )
     t.ops_head, t.coordinator, t.junior, t.workshop = (
         person("opshead"), person("coordinator"), person("junior"), person("workshop")
@@ -102,7 +103,7 @@ def build_stock():
     )
     record(t.bolts, StockMovementType.IN, 20, by=t.coordinator)
     record(t.shrink, StockMovementType.IN, 2, by=t.coordinator)
-    t.task = Task.objects.create(project=t.ev, subsystem=t.battery, title="Wire the BMS")
+    t.deliverable = official_deliverable(t.ev, t.electronics, "BMS box", people=[t.engineer])
     return t
 
 
@@ -175,7 +176,9 @@ class StockReadingTests(StockApiTestCase):
         for member, manages in expected.items():
             self.as_member(member)
             summary = self.client.get("/api/inventory/items/summary/").json()
-            self.assertEqual(summary, {"lines": 3, "low": 2, "can_manage": manages}, member.first_name)
+            self.assertEqual(
+                summary, {"lines": 3, "low": 2, "can_manage": manages, "can_take": True}, member.first_name
+            )
 
     def test_the_list_costs_the_same_queries_for_3_or_20_lines(self):
         self.as_member(self.t.outsider)
@@ -239,21 +242,86 @@ class StockManagingTests(StockApiTestCase):
 class StockMovementTests(StockApiTestCase):
     """Exits (storekeeper), manual entries and counts: the quantity always follows the movements."""
 
-    def test_managers_take_parts_out_for_a_task_handed_to_a_member(self):
-        for member in (self.t.engineer, self.t.junior, self.t.lead):
-            self.assertEqual(self.act(self.t.bolts, "take", member, quantity=1).status_code, 403, member.first_name)
+    def test_managers_take_parts_out_for_a_deliverable_handed_to_a_member(self):
         line = self.done(
-            self.t.bolts, "take", self.t.coordinator, quantity=8, task_id=self.t.task.id,
+            self.t.bolts, "take", self.t.coordinator, quantity=8, deliverable_id=self.t.deliverable.id,
             handed_to_id=self.t.engineer.id, notes="For the BMS box",
         )
         self.assertEqual(line["quantity_available"], 12)
         taken = line["movements"][0]
         self.assertEqual(
-            (taken["movement_type"], taken["quantity"], taken["change"], taken["task"], taken["handed_to"]["id"]),
-            ("out", 8, -8, {"id": self.t.task.id, "title": "Wire the BMS"}, self.t.engineer.id),
+            (taken["movement_type"], taken["quantity"], taken["change"], taken["handed_to"]["id"]),
+            ("out", 8, -8, self.t.engineer.id),
         )
+        self.assertEqual((taken["deliverable"]["id"], taken["deliverable"]["title"]), (self.t.deliverable.id, "BMS box"))
         self.assertEqual(taken["moved_by"]["id"], self.t.coordinator.id)
         self.assert_quantity_is_sum_of_movements(self.t.bolts)
+
+    def test_a_member_takes_parts_out_in_their_own_name_only(self):
+        for member in (self.t.engineer, self.t.junior, self.t.lead, self.t.manager):
+            refused = self.act(self.t.bolts, "take", member, quantity=1, handed_to_id=self.t.coordinator.id)
+            self.assertEqual(refused.status_code, 400, member.first_name)
+            self.assertIn("handed_to_id", refused.json())
+            line = self.done(self.t.bolts, "take", member, quantity=2)
+            taken = line["movements"][0]
+            self.assertEqual((taken["moved_by"]["id"], taken["handed_to"]["id"]), (member.id, member.id))
+            self.assertEqual(line["held_by_viewer"], 2)
+        self.done(self.t.bolts, "take", self.t.engineer, quantity=1, handed_to_id=self.t.engineer.id)  # themselves
+        self.assertEqual(self.quantity(self.t.bolts), 11)
+        self.assertEqual(self.act(self.t.bolts, "take", self.t.engineer, quantity=12).status_code, 400)  # not enough
+        self.assert_quantity_is_sum_of_movements(self.t.bolts)
+
+    def test_a_member_does_not_choose_the_date_of_an_exit(self):
+        before = timezone.now()
+        self.done(self.t.bolts, "take", self.t.engineer, quantity=1, moved_at=(before - timedelta(days=9)).isoformat())
+        self.assertGreaterEqual(StockMovement.objects.get(movement_type="out").moved_at, before)
+
+    def test_a_member_puts_back_what_they_took_and_no_more(self):
+        self.assertEqual(self.act(self.t.bolts, "give-back", self.t.engineer, quantity=1).status_code, 400)
+        self.done(self.t.bolts, "take", self.t.engineer, quantity=3)
+        self.done(self.t.bolts, "take", self.t.coordinator, quantity=2, handed_to_id=self.t.engineer.id)
+        # Not with the parts of someone else, nor those of another line.
+        self.assertEqual(self.act(self.t.bolts, "give-back", self.t.junior, quantity=1).status_code, 400)
+        self.assertEqual(self.act(self.t.shrink, "give-back", self.t.engineer, quantity=1).status_code, 400)
+        line = self.done(self.t.bolts, "give-back", self.t.engineer, quantity=4, notes="Too many")
+        back = line["movements"][0]
+        self.assertEqual((back["movement_type"], back["change"], back["notes"]), ("in", 4, "Too many"))
+        self.assertEqual((back["moved_by"]["id"], back["handed_to"]["id"]), (self.t.engineer.id, self.t.engineer.id))
+        self.assertEqual((line["quantity_available"], line["held_by_viewer"]), (19, 1))
+        refused = self.act(self.t.bolts, "give-back", self.t.engineer, quantity=2)
+        self.assertEqual(refused.status_code, 400)
+        self.assertIn("1", refused.json()["quantity"][0])
+        self.assertEqual(self.act(self.t.bolts, "give-back", self.t.engineer, quantity=0).status_code, 400)
+        self.assert_quantity_is_sum_of_movements(self.t.bolts)
+
+    def test_neither_alumni_nor_members_on_leave_take_parts(self):
+        for status in (MemberStatus.ALUMNI, MemberStatus.ON_LEAVE):
+            Member.objects.filter(pk=self.t.junior.pk).update(status=status)
+            self.t.junior.refresh_from_db()
+            for verb in ("take", "give-back"):
+                self.assertEqual(self.act(self.t.bolts, verb, self.t.junior, quantity=1).status_code, 403, status)
+            self.assertFalse(self.client.get("/api/inventory/items/summary/").json()["can_take"])
+        self.assertEqual(self.quantity(self.t.bolts), 20)
+
+    def test_a_member_still_neither_adds_counts_nor_changes_a_line(self):
+        for verb, body in (("add", {"quantity": 1, "notes": "x"}), ("count", {"counted": 1, "notes": "x"})):
+            self.assertEqual(self.act(self.t.bolts, verb, self.t.engineer, **body).status_code, 403, verb)
+
+    def test_no_exit_for_a_cancelled_or_only_proposed_deliverable(self):
+        for change in ({"status": DeliverableStatus.CANCELLED},
+                       {"status": DeliverableStatus.DRAFT, "proposal_status": ProposalStatus.PENDING_REVIEW}):
+            item = official_deliverable(self.t.ev, self.t.electronics, "Not official", **change)
+            refused = self.act(self.t.bolts, "take", self.t.coordinator, quantity=1, deliverable_id=item.id)
+            self.assertEqual(refused.status_code, 400, change)
+            self.assertIn("deliverable_id", refused.json())
+        self.assertEqual(self.quantity(self.t.bolts), 20)
+
+    def test_the_journal_lists_the_parts_taken_for_a_deliverable(self):
+        self.done(self.t.bolts, "take", self.t.coordinator, quantity=2, deliverable_id=self.t.deliverable.id)
+        self.done(self.t.bolts, "take", self.t.coordinator, quantity=1)
+        self.as_member(self.t.engineer)
+        rows = self.client.get(f"/api/inventory/movements/?deliverable={self.t.deliverable.id}&type=out").json()["results"]
+        self.assertEqual([(row["stock_item"]["part"], row["change"]) for row in rows], [(self.t.bolts.part.name, -2)])
 
     def test_never_more_than_what_is_in_stock(self):
         refused = self.act(self.t.bolts, "take", self.t.coordinator, quantity=21)
@@ -304,7 +372,8 @@ class StockMovementTests(StockApiTestCase):
         self.assertEqual(Notification.objects.filter(kind=NotificationKind.STOCK_LOW).count(), 2)
 
     def test_the_journal(self):
-        self.done(self.t.bolts, "take", self.t.coordinator, quantity=2, task_id=self.t.task.id, handed_to_id=self.t.engineer.id)
+        self.done(self.t.bolts, "take", self.t.coordinator, quantity=2, deliverable_id=self.t.deliverable.id,
+                  handed_to_id=self.t.engineer.id)
         self.done(self.t.cells, "add", self.t.workshop, quantity=3, notes="Recovered")
         self.as_member(self.t.engineer)
 
@@ -314,7 +383,7 @@ class StockMovementTests(StockApiTestCase):
             return [(m["stock_item"]["part"], m["movement_type"], m["quantity"]) for m in response.json()["results"]]
 
         self.assertEqual(journal()[:2], [("Li-ion cells", "in", 3), ("M8 bolt", "out", 2)])
-        self.assertEqual(journal(f"?task={self.t.task.id}"), [("M8 bolt", "out", 2)])
+        self.assertEqual(journal(f"?deliverable={self.t.deliverable.id}"), [("M8 bolt", "out", 2)])
         self.assertEqual(journal("?mine=true"), [("M8 bolt", "out", 2)])  # handed to the engineer
         self.assertEqual(journal(f"?item={self.t.cells.id}&type=in"), [("Li-ion cells", "in", 3)])
 

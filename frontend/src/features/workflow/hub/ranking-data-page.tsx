@@ -7,14 +7,18 @@ import { Alert } from "@/components/ui/alert";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, LinesPlaceholder } from "@/components/ui/card";
-import { KpiCard } from "@/components/ui/kpi-card";
+import { FilterBar } from "@/components/ui/filter-bar";
 import { LoadError } from "@/components/ui/load-error";
+import { PageShell } from "@/components/ui/page-shell";
 import { SelectField } from "@/components/ui/select-field";
+import { StatStrip } from "@/components/ui/stat-strip";
+import { useMe } from "@/features/auth/use-me";
 import { Link } from "@/i18n/navigation";
 import { ApiError } from "@/lib/api/errors";
 import { errorText } from "@/lib/error-text";
 import { DeliverableStatusBadge } from "../badges";
 import { useSeasons, useWorkMe } from "../queries";
+import { DepartmentName, codeAndTitle } from "../rows";
 import { WorkflowHeader } from "../workflow-header";
 import { useDepartments } from "./dependencies-page";
 import {
@@ -48,6 +52,9 @@ function validMark(value: string) {
  */
 export function RankingDataPage() {
   const t = useTranslations("WorkHub");
+  const tWorkflow = useTranslations("Workflow");
+  const authMe = useMe();
+  const canManageQuality = Boolean(authMe.data?.capabilities?.ranking?.can_manage_quality_inputs);
   const workMe = useWorkMe();
   const seasons = useSeasons();
   const departments = useDepartments();
@@ -60,9 +67,12 @@ export function RankingDataPage() {
     ...(department ? { department: Number(department) } : {}),
     ...(dataStatus ? { data_status: dataStatus } : {}),
   };
-  const rows = useQualityInputs(filters, workMe.isFetched);
+  const rows = useQualityInputs(filters, canManageQuality && workMe.isFetched);
 
-  if (rows.error instanceof ApiError && rows.error.status === 404) {
+  if (authMe.isPending) {
+    return <LinesPlaceholder lines={6} />;
+  }
+  if (!canManageQuality || (rows.error instanceof ApiError && rows.error.status === 404)) {
     return <NotFound />;
   }
   if (!rows.data && !rows.isError) {
@@ -70,9 +80,9 @@ export function RankingDataPage() {
   }
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6">
+    <PageShell>
       <WorkflowHeader current="rankingData" description={t("rankingData.intro")} />
-      <div className="flex flex-wrap items-end gap-4">
+      <FilterBar label={tWorkflow("filters")} active={Number(!!department) + Number(!!dataStatus)}>
         <div className="w-56">
           <SelectField
             label={t("reports.season")}
@@ -114,17 +124,17 @@ export function RankingDataPage() {
             ))}
           </SelectField>
         </div>
-      </div>
+      </FilterBar>
       {rows.isError ? (
         <LoadError error={rows.error} />
       ) : rows.data ? (
         <>
           <Completeness rows={rows.data} />
-          <Card title={t("rankingData.inputs")} description={t("rankingData.inputsIntro")}>
+          <Card flush title={t("rankingData.inputs")} description={t("rankingData.inputsIntro")}>
             {rows.data.length === 0 ? (
-              <Empty>{t("rankingData.empty")}</Empty>
+              <Empty inset>{t("rankingData.empty")}</Empty>
             ) : (
-              <ul className="space-y-4">
+              <ul className="divide-y divide-line">
                 {rows.data.map((row) => (
                   <InputRow key={row.deliverable.id} row={row} />
                 ))}
@@ -133,7 +143,7 @@ export function RankingDataPage() {
           </Card>
         </>
       ) : null}
-    </div>
+    </PageShell>
   );
 }
 
@@ -152,16 +162,23 @@ function Completeness({ rows }: { rows: QualityRow[] }) {
   const markable = rows.filter((row) => row.deliverable.status === "validated");
   const count = (status: QualityDataStatus) => markable.filter((row) => row.data_status === status).length;
   return (
-    <section aria-label={t("rankingData.completeness")} className="grid gap-4 sm:grid-cols-3 lg:grid-cols-5">
-      {QUALITY_DATA_STATUSES.map((status) => (
-        <KpiCard key={status} label={t(`rankingData.status.${status}`)} value={count(status)} />
-      ))}
-      <KpiCard
-        label={t("rankingData.awaiting")}
-        value={rows.length - markable.length}
-        hint={t("rankingData.awaitingHint")}
-      />
-    </section>
+    <StatStrip
+      label={t("rankingData.completeness")}
+      stats={[
+        ...QUALITY_DATA_STATUSES.map((status) => ({
+          key: status,
+          label: t(`rankingData.status.${status}`),
+          value: count(status),
+          tone: status === "requires_correction" && count(status) > 0 ? ("warning" as const) : ("neutral" as const),
+        })),
+        {
+          key: "awaiting",
+          label: t("rankingData.awaiting"),
+          value: rows.length - markable.length,
+          hint: t("rankingData.awaitingHint"),
+        },
+      ]}
+    />
   );
 }
 
@@ -205,18 +222,19 @@ function InputRow({ row }: { row: QualityRow }) {
   };
 
   return (
-    <li className="space-y-3 rounded-lg border border-line p-4">
+    <li className="space-y-4 p-4 sm:p-5">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0 space-y-0.5">
           <Link
             href={`/work/deliverables/${row.deliverable.id}`}
             dir="auto"
-            className="block font-semibold text-ink hover:text-racing"
+            className="block font-semibold text-navy hover:text-racing"
           >
-            {[row.deliverable.code, row.deliverable.title].filter(Boolean).join(" · ")}
+            {codeAndTitle(row.deliverable)}
           </Link>
-          <p dir="auto" className="text-xs text-muted">
-            {[row.work_order.code, row.work_order.title].filter(Boolean).join(" · ")} — {row.department.name}
+          <p className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted">
+            <bdi>{codeAndTitle(row.work_order)}</bdi>
+            <DepartmentName id={row.department.id} name={row.department.name} />
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
@@ -228,7 +246,7 @@ function InputRow({ row }: { row: QualityRow }) {
           )}
         </div>
       </div>
-      <dl className="grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-3">
+      <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2 lg:grid-cols-3">
         <Detail label={t("rankingData.members")}>
           {row.members.length ? row.members.map(personName).join(", ") : t("blockers.nobody")}
         </Detail>
@@ -297,7 +315,7 @@ function InputRow({ row }: { row: QualityRow }) {
                   setSaved(false);
                   setMark(event.target.value);
                 }}
-                className="h-11 w-full rounded-lg border border-line bg-surface px-3 text-sm text-ink shadow-xs focus:border-navy focus:ring-3 focus:ring-navy/10 focus:outline-none aria-invalid:border-racing"
+                className="h-11 w-full rounded-md border border-line bg-surface px-3 text-sm text-ink shadow-xs focus:border-navy focus:ring-3 focus:ring-navy/10 focus:outline-none aria-invalid:border-racing"
               />
               {!markOk ? <p className="text-xs text-racing">{t("rankingData.markInvalid")}</p> : null}
             </div>

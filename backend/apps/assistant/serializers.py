@@ -1,23 +1,28 @@
+from django.utils.translation import gettext as _
 from rest_framework import serializers
 
-from apps.members.serializers import MemberSummarySerializer
+from apps.members.models import OrgUnit
+from apps.members.serializers import MemberSummarySerializer, OrgUnitSummarySerializer
 
-from .models import AssistantMessage, AssistantSource, Conversation
+from .models import AssistantMessage, AssistantSource, Conversation, SourceVisibility
 
 
 class AssistantRightsSerializer(serializers.Serializer):
-    manage_sources = serializers.BooleanField(help_text="May add and remove the sources (the Executive Bureau).")
-    ready = serializers.BooleanField(help_text="At least one source is read: the assistant can answer.")
+    manage_sources = serializers.BooleanField(help_text="May add and remove the sources (System Administrators).")
+    ready = serializers.BooleanField(help_text="At least one visible source is read: the assistant can answer.")
 
 
 class SourceSerializer(serializers.ModelSerializer):
     uploaded_by = MemberSummarySerializer(read_only=True)
+    org_unit = OrgUnitSummarySerializer(read_only=True, allow_null=True)
     passages = serializers.IntegerField(source="passage_count", read_only=True)
 
     class Meta:
         model = AssistantSource
-        fields = ["id", "title", "season", "file_name", "size", "status", "error", "pages", "passages", "uploaded_by",
-                  "created_at", "read_at"]
+        fields = [
+            "id", "title", "season", "visibility", "org_unit", "file_name", "size", "status", "error", "pages",
+            "passages", "uploaded_by", "created_at", "read_at",
+        ]
         read_only_fields = fields
 
 
@@ -25,7 +30,22 @@ class SourceCreateSerializer(serializers.Serializer):
     title = serializers.CharField(max_length=255)
     season = serializers.IntegerField(min_value=2000, max_value=2100, required=False,
                                       help_text="The year it starts (2026 for 2026/2027); the current one by default.")
+    visibility = serializers.ChoiceField(
+        choices=SourceVisibility.choices, default=SourceVisibility.PUBLIC, required=False,
+    )
+    org_unit_id = serializers.PrimaryKeyRelatedField(
+        source="org_unit", queryset=OrgUnit.objects.filter(is_active=True), allow_null=True, required=False,
+    )
     file = serializers.FileField()
+
+    def validate(self, attrs):
+        visibility = attrs.get("visibility", SourceVisibility.PUBLIC)
+        org_unit = attrs.get("org_unit")
+        if visibility == SourceVisibility.TEAM and org_unit is None:
+            raise serializers.ValidationError({"org_unit_id": [_("Choose the unit for a team-scoped source.")]})
+        if visibility != SourceVisibility.TEAM:
+            attrs["org_unit"] = None
+        return attrs
 
 
 class CitationSerializer(serializers.Serializer):

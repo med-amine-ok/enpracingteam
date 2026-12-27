@@ -10,10 +10,10 @@ from ..models import (
     Action, Assignment, DeliverableStatus, EntityType, FcssMember, FirstCompleteSubmissionSnapshot, QualityDataStatus,
     QualityInput, Review, ReviewDecision, ReviewRevisionRequest, Submission, SubmissionEvidence,
 )
-from . import dependencies, notify, work_orders
+from . import blockers, dependencies, notify, work_orders
 from .activity import log, scoring_audit
 from .common import refuse
-from .deliverables import locked, set_status
+from .deliverables import finish_progress, locked, set_status
 
 SUBMITTABLE = (DeliverableStatus.IN_PROGRESS, DeliverableStatus.REVISION_REQUESTED)
 
@@ -31,17 +31,29 @@ def missing_for_completeness(evidence, declares_complete):
 
 @transaction.atomic
 def submit(actor, deliverable, note="", evidence=(), declares_complete=True):
-    """An assigned member submits. An incomplete submission is recorded and reviewed, but it does not establish
-    A (§4.3 rule 5). The first complete one freezes the credit set."""
+    """An assigned member submits. Server computes `is_complete = bool(evidence) and declares_complete` (§12.1).
+    Concurrency & idempotency: under `select_for_update`, if the deliverable is already SUBMITTED with an
+    unreviewed latest submission matching `is_complete`, returns `(existing_submission, False)` so retries /
+    concurrent threads never create duplicate submissions or FCSS rows. Otherwise returns `(submission, True)`."""
     deliverable = locked(deliverable)
     if not Assignment.objects.filter(deliverable=deliverable, member=actor, is_active=True).exists():
         raise PermissionDenied("Only the members assigned to this Deliverable submit it.")
+    is_complete = not missing_for_completeness(evidence, declares_complete)
+    if deliverable.status == DeliverableStatus.SUBMITTED:
+        latest = deliverable.submissions.order_by("-submission_number").first()
+        if (
+            latest is not None
+            and not Review.objects.filter(submission=latest).exists()
+            and latest.is_complete == is_complete
+        ):
+            return latest, False
+        refuse("This Deliverable already has a pending submission awaiting review.")
     if deliverable.status not in SUBMITTABLE:
         refuse("Submit while the work is in progress or after a revision request.")
     last = deliverable.submissions.order_by("-submission_number").first()
     submission = Submission.objects.create(
         deliverable=deliverable, submission_number=(last.submission_number + 1) if last else 1,
-        is_complete=not missing_for_completeness(evidence, declares_complete), submitted_by=actor,
+        is_complete=is_complete, submitted_by=actor,
         submission_note=note or "",
     )
     SubmissionEvidence.objects.bulk_create(
@@ -57,9 +69,9 @@ def submit(actor, deliverable, note="", evidence=(), declares_complete=True):
     }, reason=note, deliverable=deliverable)
     if first:
         dependencies.evaluate_from(deliverable, actor)
-    notify.deliverable_event("deliverable_submitted", deliverable, notify.heads_of(deliverable.work_order.department),
-                             actor, number=submission.submission_number)
-    return submission
+    notify.deliverable_event("deliverable_submitted", deliverable, notify.reviewers(deliverable, actor), actor,
+                             number=submission.submission_number)
+    return submission, True
 
 
 def freeze(deliverable, submission):
@@ -73,11 +85,12 @@ def freeze(deliverable, submission):
 
 
 def check_reviewer(access, deliverable):
-    """A Head of the department (or above it) who did not contribute to the Deliverable (§4.4, §12.4)."""
-    if not access.heads(deliverable.work_order.department_id):
-        raise PermissionDenied("Only a Head of this department reviews its Deliverables.")
+    """A Head of the department (or above it) or a manager of the project, who did not contribute to the
+    Deliverable (§4.4, §12.4)."""
+    if not access.reviews(deliverable.work_order):
+        raise PermissionDenied("Only a Head of this department or the project manager reviews its Deliverables.")
     if Assignment.objects.filter(deliverable=deliverable, member=access.user, is_contributor=True).exists():
-        raise PermissionDenied("You contributed to this Deliverable: another Head must review it.")
+        raise PermissionDenied("You contributed to this Deliverable: somebody else must review it.")
 
 
 @transaction.atomic
@@ -95,8 +108,9 @@ def review(access, submission, data):
     ).exists():
         refuse("Only the latest submission awaiting review is reviewed.")
     decision = data["decision"]
-    if data.get("raw_quality") is not None and not access.is_scoring_admin:
-        raise PermissionDenied("The quality mark is entered by the club admins.")
+    # Option B Stealth: never leak "Ranking Admin" or scoring terminology to unauthorized callers.
+    if data.get("raw_quality") is not None and not access.marks_on_validation(deliverable.work_order.department_id):
+        raise PermissionDenied("You are not authorized to set this field.")
     if decision == ReviewDecision.VALIDATED and not submission.is_complete:
         refuse("An incomplete submission cannot be validated: request a revision.", "decision")
     review = Review.objects.create(submission=submission, reviewer=actor, decision=decision,
@@ -116,18 +130,23 @@ def review(access, submission, data):
         log(EntityType.REVIEW, review.pk, Action.REVISION_REQUESTED, actor,
             new={"severity": data["severity"], "attributable": attributable}, reason=data["issues_summary"],
             deliverable=deliverable)
-        notify.deliverable_event("deliverable_revision_requested", deliverable, notify.assignees(deliverable), actor)
+        notify.deliverable_event("deliverable_revision_requested", deliverable, notify.assignees(deliverable), actor,
+                                 reason=data["issues_summary"])
         return review
+    finish_progress(actor, deliverable)
     set_status(actor, deliverable, DeliverableStatus.VALIDATED, action=Action.VALIDATED)
     log(EntityType.REVIEW, review.pk, Action.VALIDATED, actor, reason=review.review_note, deliverable=deliverable)
     if data.get("raw_quality") is not None:
         set_quality(actor, deliverable, data["raw_quality"], QualityDataStatus.COMPLETE, "")
+    told = notify.assignees(deliverable)
+    blockers.close_open(actor, deliverable, validated=True, told=told)
     dependencies.evaluate_from(deliverable, actor)
-    work_orders.follow_deliverables(deliverable.work_order, actor)
-    notify.deliverable_event("deliverable_validated", deliverable, notify.assignees(deliverable), actor)
+    work_orders.follow_deliverables(deliverable.work_order, actor, told=told)
+    notify.deliverable_event("deliverable_validated", deliverable, told, actor)
     return review
 
 
+@transaction.atomic
 def set_quality(actor, deliverable, raw_quality, status, note, reason=""):
     """The Head's raw quality mark, 0–5, kept with the confidential data and audited (guide §13)."""
     raw_quality = None if raw_quality is None else Decimal(str(raw_quality))

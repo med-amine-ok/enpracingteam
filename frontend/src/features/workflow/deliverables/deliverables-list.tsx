@@ -1,15 +1,21 @@
 "use client";
 
+import { PackageCheck, Search } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useDeferredValue, useState } from "react";
 import { Card, LinesPlaceholder } from "@/components/ui/card";
+import { DataTable, type Column } from "@/components/ui/data-table";
+import { EmptyState } from "@/components/ui/empty-state";
+import { FilterBar } from "@/components/ui/filter-bar";
 import { LoadError } from "@/components/ui/load-error";
+import { PageShell } from "@/components/ui/page-shell";
 import { Segmented } from "@/components/ui/segmented";
 import { SelectField } from "@/components/ui/select-field";
 import { TextField } from "@/components/ui/text-field";
 import { Link } from "@/i18n/navigation";
 import {
+  DeliverableStates,
   DeliverableStatusBadge,
   DependencyStateBadge,
   ExecutionStateBadge,
@@ -26,6 +32,7 @@ import {
   type ExecutionState,
 } from "../api";
 import { useDeliverables } from "../queries";
+import { codeAndTitle, isProposal, proposalOutline } from "../rows";
 import { WorkflowHeader } from "../workflow-header";
 import { CheckField, DeadlineText, decimal, memberName } from "./shared";
 
@@ -79,16 +86,41 @@ export function DeliverablesList() {
   const set = (change: Partial<Filters>) => setFilters((current) => ({ ...current, ...change }));
 
   return (
-    <div className="mx-auto max-w-7xl space-y-6">
-      <WorkflowHeader current="deliverables" description={t("listIntro")} />
-      <Card>
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+    <PageShell>
+      <WorkflowHeader current="deliverables" description={t("listIntro")}>
+        <Segmented
+          label={t("viewLabel")}
+          value={view}
+          onChange={setView}
+          options={[
+            { value: "list", label: t("viewList") },
+            { value: "board", label: t("viewBoard") },
+          ]}
+        />
+      </WorkflowHeader>
+      <FilterBar
+        label={tWorkflow("filters")}
+        active={
+          [
+            filters.status,
+            filters.depState,
+            filters.executionState,
+            filters.after,
+            filters.before,
+            filters.mine,
+          ].filter(Boolean).length
+        }
+        search={
           <TextField
             label={t("search")}
             type="search"
+            icon={<Search />}
             value={filters.search}
             onChange={(event) => set({ search: event.target.value })}
           />
+        }
+      >
+        <div className="md:w-36">
           <SelectField
             label={t("workflowStatus")}
             value={filters.status}
@@ -101,6 +133,8 @@ export function DeliverablesList() {
               </option>
             ))}
           </SelectField>
+        </div>
+        <div className="md:w-36">
           <SelectField
             label={t("dependencyState")}
             value={filters.depState}
@@ -113,6 +147,8 @@ export function DeliverablesList() {
               </option>
             ))}
           </SelectField>
+        </div>
+        <div className="md:w-36">
           <SelectField
             label={t("executionState")}
             value={filters.executionState}
@@ -125,6 +161,8 @@ export function DeliverablesList() {
               </option>
             ))}
           </SelectField>
+        </div>
+        <div className="md:w-36">
           <TextField
             label={t("deadlineAfter")}
             type="date"
@@ -132,6 +170,8 @@ export function DeliverablesList() {
             value={filters.after}
             onChange={(event) => set({ after: event.target.value })}
           />
+        </div>
+        <div className="md:w-36">
           <TextField
             label={t("deadlineBefore")}
             type="date"
@@ -139,22 +179,11 @@ export function DeliverablesList() {
             value={filters.before}
             onChange={(event) => set({ before: event.target.value })}
           />
-          <div className="flex items-end pb-2.5">
-            <CheckField label={t("assignedToMe")} checked={filters.mine} onChange={(mine) => set({ mine })} />
-          </div>
-          <div className="flex items-end">
-            <Segmented
-              label={t("viewLabel")}
-              value={view}
-              onChange={setView}
-              options={[
-                { value: "list", label: t("viewList") },
-                { value: "board", label: t("viewBoard") },
-              ]}
-            />
-          </div>
         </div>
-      </Card>
+        <div className="flex h-11 items-center">
+          <CheckField label={t("assignedToMe")} checked={filters.mine} onChange={(mine) => set({ mine })} />
+        </div>
+      </FilterBar>
       {deliverables.isPending ? (
         <Card>
           <LinesPlaceholder lines={4} />
@@ -162,84 +191,109 @@ export function DeliverablesList() {
       ) : deliverables.isError ? (
         <LoadError error={deliverables.error} />
       ) : deliverables.data.length === 0 ? (
-        <Card>
-          <p className="text-sm text-muted">{t("listEmpty")}</p>
-        </Card>
+        <EmptyState icon={<PackageCheck />} title={t("listEmpty")} />
       ) : view === "list" ? (
         <DeliverableTable deliverables={deliverables.data} />
       ) : (
         <DeliverableBoard deliverables={deliverables.data} />
       )}
-    </div>
+    </PageShell>
   );
 }
 
 /** The table: weight and points columns exist only when the API sent them for some row (guide §2.1). */
 export function DeliverableTable({ deliverables }: { deliverables: Deliverable[] }) {
   const t = useTranslations("Deliverables");
+  const tWorkflow = useTranslations("Workflow");
   const withWeight = deliverables.some((item) => item.weight != null && item.weight !== "");
   const withPoints = deliverables.some((item) => item.allocated_points != null);
+  const columns: Column<Deliverable>[] = [
+    {
+      key: "title",
+      header: t("deliverable"),
+      className: "@3xl:w-[34%]",
+      cell: (item) => (
+        <div className="min-w-0 space-y-0.5">
+          <span className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+            <Link
+              href={`/work/deliverables/${item.id}`}
+              className="font-semibold break-words text-navy hover:text-racing"
+            >
+              <bdi>{codeAndTitle(item)}</bdi>
+            </Link>
+            <ProposalBadge status={item.proposal_status || null} />
+          </span>
+          <span className="block text-xs text-muted">
+            <bdi>{item.work_order.code || item.work_order.title}</bdi>
+            {item.work_order.project ? (
+              <>
+                {" · "}
+                <bdi>{item.work_order.project.name}</bdi>
+              </>
+            ) : null}
+          </span>
+        </div>
+      ),
+    },
+    {
+      // The dependency and execution states stay apart from the status, and show only when there is one to tell.
+      key: "status",
+      header: t("workflowStatus"),
+      cell: (item) => (
+        <DeliverableStates
+          status={item.status ?? "draft"}
+          depState={item.dep_state ?? "no_blocking_dependencies"}
+          executionState={item.execution_state ?? "normal"}
+          className="@max-3xl:justify-end"
+        />
+      ),
+    },
+    {
+      key: "progress",
+      header: t("progress"),
+      cell: (item) => <ProgressMeter value={item.progress ?? 0} label={t("progress")} className="w-36" />,
+    },
+    {
+      key: "deadline",
+      header: t("deadline"),
+      className: "whitespace-nowrap",
+      cell: (item) => <DeadlineText deliverable={item} />,
+    },
+    {
+      key: "members",
+      header: t("members"),
+      cell: (item) => (
+        <span className="text-xs text-ink">{item.assignees.map((member) => memberName(member)).join(", ") || "—"}</span>
+      ),
+    },
+  ];
+  if (withWeight) {
+    columns.push({
+      key: "weight",
+      header: t("weight"),
+      numeric: true,
+      cell: (item) =>
+        item.weight != null && item.weight !== "" ? t("weightValue", { value: decimal(item.weight) }) : "—",
+    });
+  }
+  if (withPoints) {
+    columns.push({
+      key: "points",
+      header: t("allocatedPoints"),
+      numeric: true,
+      cell: (item) => (item.allocated_points != null ? decimal(item.allocated_points) : "—"),
+    });
+  }
   return (
-    <div className="overflow-x-auto rounded-lg border border-line bg-surface shadow-card">
-      <table className="w-full min-w-[56rem] text-sm">
-        <thead className="bg-canvas text-start text-2xs font-semibold tracking-widest text-muted uppercase">
-          <tr>
-            <th className="px-4 py-3 text-start">{t("deliverable")}</th>
-            <th className="px-4 py-3 text-start">{t("workflowStatus")}</th>
-            <th className="px-4 py-3 text-start">{t("dependencyState")}</th>
-            <th className="px-4 py-3 text-start">{t("executionState")}</th>
-            <th className="px-4 py-3 text-start">{t("progress")}</th>
-            <th className="px-4 py-3 text-start">{t("deadline")}</th>
-            <th className="px-4 py-3 text-start">{t("members")}</th>
-            {withWeight ? <th className="px-4 py-3 text-start">{t("weight")}</th> : null}
-            {withPoints ? <th className="px-4 py-3 text-start">{t("allocatedPoints")}</th> : null}
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-line">
-          {deliverables.map((item) => (
-            <tr key={item.id} className="align-top">
-              <td className="px-4 py-3">
-                <Link href={`/work/deliverables/${item.id}`} className="font-medium text-navy hover:underline">
-                  <bdi dir="auto">{item.code ? `${item.code} · ${item.title}` : item.title}</bdi>
-                </Link>
-                <p className="text-xs text-muted">
-                  <bdi dir="auto">{item.work_order.code || item.work_order.title}</bdi>
-                </p>
-                <ProposalBadge status={item.proposal_status || null} />
-              </td>
-              <td className="px-4 py-3">
-                <DeliverableStatusBadge status={item.status ?? "draft"} />
-              </td>
-              <td className="px-4 py-3">
-                <DependencyStateBadge state={item.dep_state ?? "no_blocking_dependencies"} />
-              </td>
-              <td className="px-4 py-3">
-                <ExecutionStateBadge state={item.execution_state ?? "normal"} />
-              </td>
-              <td className="px-4 py-3">
-                <ProgressMeter value={item.progress ?? 0} label={t("progress")} />
-              </td>
-              <td className="px-4 py-3">
-                <DeadlineText deliverable={item} />
-              </td>
-              <td className="px-4 py-3 text-xs text-ink">
-                {item.assignees.map((member) => memberName(member)).join(", ") || "—"}
-              </td>
-              {withWeight ? (
-                <td className="px-4 py-3 tabular-nums">
-                  {item.weight != null && item.weight !== "" ? t("weightValue", { value: decimal(item.weight) }) : "—"}
-                </td>
-              ) : null}
-              {withPoints ? (
-                <td className="px-4 py-3 tabular-nums">
-                  {item.allocated_points != null ? decimal(item.allocated_points) : "—"}
-                </td>
-              ) : null}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+    <DataTable
+      label={tWorkflow("tabs.deliverables")}
+      columns={columns}
+      rows={deliverables}
+      rowKey={(item) => item.id}
+      rowProps={(item) =>
+        isProposal(item.proposal_status) ? { className: proposalOutline, "data-proposal": true } : {}
+      }
+    />
   );
 }
 
@@ -255,7 +309,7 @@ export function DeliverableBoard({ deliverables }: { deliverables: Deliverable[]
           <section
             key={status}
             aria-label={tWorkflow(`deliverableStatus.${status}`)}
-            className="w-72 shrink-0 space-y-3 rounded-lg bg-canvas p-3"
+            className="w-72 shrink-0 space-y-3 rounded-lg border border-line bg-line/35 p-3"
           >
             <h2 className="flex items-center justify-between gap-2">
               <DeliverableStatusBadge status={status} />
@@ -281,9 +335,12 @@ function BoardCard({ item }: { item: Deliverable }) {
   const depState = item.dep_state ?? "no_blocking_dependencies";
   const execution = item.execution_state ?? "normal";
   return (
-    <article className="space-y-2 rounded-lg border border-line bg-surface p-3 shadow-xs">
-      <Link href={`/work/deliverables/${item.id}`} className="block text-sm font-medium text-navy hover:underline">
-        <bdi dir="auto">{item.code ? `${item.code} · ${item.title}` : item.title}</bdi>
+    <article className="relative space-y-2 rounded-md border border-line bg-surface p-3 shadow-card transition-shadow hover:shadow-card-hover">
+      <Link
+        href={`/work/deliverables/${item.id}`}
+        className="block text-sm font-semibold break-words text-navy after:absolute after:inset-0 hover:text-racing"
+      >
+        <bdi>{codeAndTitle(item)}</bdi>
       </Link>
       <p className="text-xs text-muted">
         <bdi dir="auto">{item.work_order.code || item.work_order.title}</bdi>

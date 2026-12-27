@@ -12,14 +12,14 @@ export function SelectField({ label, id, className, children, ...props }: Select
   const selectId = id ?? generatedId;
   return (
     <div className="space-y-1.5">
-      <label htmlFor={selectId} className="block text-xs font-semibold tracking-widest text-muted uppercase">
+      <label htmlFor={selectId} className="block text-sm font-semibold text-ink">
         {label}
       </label>
       <div className="relative">
         <select
           id={selectId}
           className={cn(
-            "h-11 w-full appearance-none rounded-lg border border-line bg-surface ps-3 pe-9 text-sm text-ink shadow-xs transition",
+            "h-11 w-full appearance-none rounded-md border border-line bg-surface ps-3 pe-9 text-sm text-ink shadow-xs transition",
             "focus:border-navy focus:ring-3 focus:ring-navy/10 focus:outline-none disabled:opacity-60",
             className,
           )}

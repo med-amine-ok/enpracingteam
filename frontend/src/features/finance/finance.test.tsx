@@ -1,35 +1,31 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fetchMembers, fetchOrgUnits } from "@/features/members/api";
+import { fetchMe } from "@/features/auth/api";
+import { fetchOrgUnits } from "@/features/members/api";
 import { clubToday } from "@/lib/dates";
-import { member, unit } from "@/test/fixtures";
+import { me, unit } from "@/test/fixtures";
 import { renderWithProviders } from "@/test/render";
 import {
   changeBudget,
   changeExpense,
   createBudget,
   createExpense,
-  createSponsor,
   fetchBudget,
   fetchBudgets,
   fetchExpenses,
   fetchFinanceSummary,
-  fetchSponsors,
-  fetchSponsorSummary,
   recordInvoice,
   type Budget,
   type BudgetDetail,
   type Expense,
   type FinanceSummary,
-  type Sponsorship,
 } from "./api";
 import { BudgetView } from "./budget-view";
 import { BudgetsPage } from "./budgets-page";
 import { ExpensesPage } from "./expenses-page";
 import { NewExpense } from "./new-expense";
 import { PurchaseFinance } from "./purchase-finance";
-import { SponsorsPage } from "./sponsors-page";
 
 const router = { push: vi.fn() };
 const address = { search: new URLSearchParams() };
@@ -43,6 +39,7 @@ vi.mock("@/i18n/navigation", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/i18n/navigation")>()),
   useRouter: () => router,
 }));
+vi.mock("@/features/auth/api", () => ({ fetchMe: vi.fn() }));
 vi.mock("@/features/members/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/features/members/api")>()),
   fetchMembers: vi.fn(),
@@ -60,16 +57,11 @@ vi.mock("./api", async (importOriginal) => ({
   changeExpense: vi.fn(),
   deleteExpense: vi.fn(),
   recordInvoice: vi.fn(),
-  fetchSponsors: vi.fn(),
-  fetchSponsorSummary: vi.fn(),
-  createSponsor: vi.fn(),
-  changeSponsor: vi.fn(),
-  deleteSponsor: vi.fn(),
 }));
 
-const FS = unit(1, "Équipe FS", { type: "fs_team" });
-const ELEC = unit(2, "Électronique", { type: "fs_department", parent: 1 });
-const AERO = unit(3, "Aérodynamique", { type: "fs_department", parent: 1 });
+const FS = unit(1, "Équipe FS", { type: "technical_team" });
+const ELEC = unit(2, "Électronique", { type: "technical_department", parent: 1 });
+const AERO = unit(3, "Aérodynamique", { type: "technical_department", parent: 1 });
 const OFFICE = unit(4, "Bureau des projets");
 
 function budget(orgUnit: typeof FS, overrides: Partial<Budget> = {}): Budget {
@@ -107,6 +99,7 @@ function summary(overrides: Partial<FinanceSummary> = {}): FinanceSummary {
     can_manage: false,
     can_see_all: false,
     can_see_budgets: true,
+    can_see_plan: false,
     can_see_sponsors: false,
     can_manage_sponsors: false,
     budgets: 3,
@@ -123,7 +116,7 @@ function expense(id: number, overrides: Partial<Expense> = {}): Expense {
     id,
     budget: {
       id: 2,
-      org_unit: { id: 2, code: null, name: "Électronique", type: "fs_department" },
+      org_unit: { id: 2, code: null, name: "Électronique", type: "technical_department" },
       fiscal_year: "2026-2027",
     },
     fiscal_year: "2026-2027",
@@ -155,6 +148,7 @@ const TAXI = expense(3, {
 beforeEach(() => {
   address.search = new URLSearchParams();
   router.push.mockReset();
+  vi.mocked(fetchMe).mockResolvedValue(me({ capabilities: { ...me().capabilities, can_access_finance: true } }));
   vi.mocked(fetchFinanceSummary).mockReset().mockResolvedValue(summary());
   vi.mocked(fetchOrgUnits).mockResolvedValue([FS, ELEC, AERO, OFFICE]);
   vi.mocked(fetchBudgets).mockReset().mockResolvedValue([ELEC_BUDGET, FS_BUDGET, AERO_BUDGET]);
@@ -174,8 +168,19 @@ describe("BudgetsPage", () => {
     const aero = screen.getByRole("link", { name: "Aérodynamique" }).closest("li")!;
     expect(aero).toHaveTextContent("Dépassé");
     expect(aero).toHaveTextContent("reste -20 000 DA");
-    expect(screen.getByText("Alloué").nextSibling).toHaveTextContent("1 250 000 DA");
+    expect(screen.getByText("Alloué", { selector: "dt" }).nextSibling).toHaveTextContent("1 250 000 DA");
     expect(screen.queryByRole("button", { name: "Nouveau budget" })).not.toBeInTheDocument();
+  });
+
+  it("shows the tab of the budget plan only to those who see a part of it", async () => {
+    vi.mocked(fetchFinanceSummary).mockResolvedValue(summary({ can_see_plan: true }));
+    const { unmount } = renderWithProviders(<BudgetsPage />);
+    expect(await screen.findByRole("link", { name: "Plan budgétaire" })).toHaveAttribute("href", "/fr/finance/plan");
+    unmount();
+    vi.mocked(fetchFinanceSummary).mockResolvedValue(summary());
+    renderWithProviders(<BudgetsPage />);
+    expect(await screen.findByRole("link", { name: "Équipe FS" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Plan budgétaire" })).not.toBeInTheDocument();
   });
 
   it("explains who sees the budgets to the other members", async () => {
@@ -193,7 +198,7 @@ describe("BudgetsPage", () => {
     await waitFor(() => expect(fetchBudgets).toHaveBeenLastCalledWith("2025-2026"));
   });
 
-  it("lets the treasurer create the budget of a unit that has none", async () => {
+  it("lets an admin create the budget of a unit that has none", async () => {
     const user = userEvent.setup();
     vi.mocked(fetchFinanceSummary).mockResolvedValue(summary({ can_manage: true, can_see_all: true, to_impute: 2 }));
     vi.mocked(createBudget).mockResolvedValue({} as BudgetDetail);
@@ -262,7 +267,7 @@ describe("BudgetView", () => {
     expect(screen.queryByRole("button", { name: "Modifier" })).not.toBeInTheDocument();
   });
 
-  it("lets the treasurer change the allocated amount", async () => {
+  it("lets an admin change the allocated amount", async () => {
     const user = userEvent.setup();
     vi.mocked(fetchFinanceSummary).mockResolvedValue(summary({ can_manage: true, can_see_all: true }));
     vi.mocked(changeBudget).mockResolvedValue({ ...DETAIL, allocated_amount: "300000.00" });
@@ -309,7 +314,7 @@ describe("ExpensesPage", () => {
     expect(screen.queryByRole("button", { name: /^À imputer/ })).not.toBeInTheDocument();
   });
 
-  it("lets the treasurer impute an expense waiting for a budget, and note an invoice", async () => {
+  it("lets an admin impute an expense waiting for a budget, and note an invoice", async () => {
     const user = userEvent.setup();
     address.search = new URLSearchParams("view=to_impute");
     vi.mocked(fetchFinanceSummary).mockResolvedValue(summary({ can_manage: true, can_see_all: true, to_impute: 1 }));
@@ -374,95 +379,10 @@ describe("NewExpense", () => {
     await waitFor(() => expect(router.push).toHaveBeenCalledWith("/finance/budgets/1"));
   });
 
-  it("tells the others that only the treasurer and the admins enter expenses", async () => {
+  it("tells the others that only the admins enter expenses", async () => {
     renderWithProviders(<NewExpense />);
-    expect(await screen.findByText("Seuls le trésorier et les admins saisissent les dépenses.")).toBeInTheDocument();
+    expect(await screen.findByText("Seuls les admins saisissent les dépenses.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Enregistrer la dépense" })).not.toBeInTheDocument();
-  });
-});
-
-describe("SponsorsPage", () => {
-  const STEEL: Sponsorship = {
-    id: 1,
-    sponsor_name: "Aciéries Exemple",
-    status: "confirmed",
-    amount: "300000.00",
-    in_kind_description: "",
-    contact_name: null,
-    contact_email: null,
-    managed_by: MEHDI,
-    notes: "Convention signée.",
-    confirmed_at: "2026-10-05",
-    created_at: "2026-09-20T10:00:00Z",
-    updated_at: "2026-10-05T10:00:00Z",
-  };
-  const PAINT: Sponsorship = {
-    ...STEEL,
-    id: 2,
-    sponsor_name: "Peintures Exemple",
-    status: "negotiating",
-    amount: null,
-    in_kind_description: "Peinture de la carrosserie",
-    notes: "",
-    confirmed_at: null,
-  };
-
-  beforeEach(() => {
-    vi.mocked(fetchSponsors).mockReset().mockResolvedValue([STEEL, PAINT]);
-    vi.mocked(fetchSponsorSummary).mockResolvedValue({
-      fiscal_year: "2026-2027",
-      by_status: { prospect: 0, contacted: 0, negotiating: 1, confirmed: 1, declined: 0 },
-      confirmed_total: "300000.00",
-      can_manage: false,
-    });
-    vi.mocked(fetchMembers).mockResolvedValue([member(9, "Mehdi", "Demo")]);
-  });
-
-  it("shows the sponsors stage by stage and the total confirmed this year, without the contacts", async () => {
-    vi.mocked(fetchFinanceSummary).mockResolvedValue(summary({ can_see_sponsors: true }));
-    renderWithProviders(<SponsorsPage />);
-    const confirmed = await screen.findByRole("region", { name: /Confirmé/ });
-    expect(within(confirmed).getByText("Aciéries Exemple")).toBeInTheDocument();
-    expect(within(confirmed).getByText("300 000 DA")).toBeInTheDocument();
-    expect(within(confirmed).getByText("Suivi par Mehdi Demo")).toBeInTheDocument();
-    const negotiating = screen.getByRole("region", { name: /En négociation/ });
-    expect(negotiating).toHaveTextContent("En nature : Peinture de la carrosserie");
-    expect(screen.getByText(/Confirmés en 2026-2027/)).toHaveTextContent("300 000 DA");
-    expect(screen.getByText(/Les contacts sont réservés aux Opérations/)).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Nouveau sponsor" })).not.toBeInTheDocument();
-  });
-
-  it("lets Operations add a sponsor", async () => {
-    const user = userEvent.setup();
-    vi.mocked(fetchFinanceSummary).mockResolvedValue(
-      summary({ can_see_sponsors: true, can_manage_sponsors: true, can_see_budgets: false }),
-    );
-    vi.mocked(createSponsor).mockResolvedValue(PAINT);
-    renderWithProviders(<SponsorsPage />);
-    await user.click(await screen.findByRole("button", { name: "Nouveau sponsor" }));
-    await user.type(screen.getByRole("textbox", { name: "Nom du sponsor" }), "Pneus Exemple");
-    await user.selectOptions(screen.getByRole("combobox", { name: "Étape" }), "contacted");
-    await user.type(screen.getByRole("textbox", { name: "Contribution en nature" }), "Pneus slicks");
-    await user.click(screen.getByRole("button", { name: "Ajouter le sponsor" }));
-    expect(createSponsor).toHaveBeenCalledWith({
-      sponsor_name: "Pneus Exemple",
-      status: "contacted",
-      amount: null,
-      in_kind_description: "Pneus slicks",
-      contact_name: "",
-      contact_email: "",
-      notes: "",
-    });
-  });
-
-  it("tells the members who may not see them who follows the sponsors", async () => {
-    renderWithProviders(<SponsorsPage />);
-    expect(
-      await screen.findByText(
-        "Les sponsors sont suivis par les Opérations ; le bureau et le trésorier les voient aussi.",
-      ),
-    ).toBeInTheDocument();
-    expect(fetchSponsors).not.toHaveBeenCalled();
   });
 });
 

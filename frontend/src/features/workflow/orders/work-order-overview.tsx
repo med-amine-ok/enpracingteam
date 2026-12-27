@@ -4,6 +4,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 import { useState, type FormEvent } from "react";
 import { Alert } from "@/components/ui/alert";
+import { Avatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { SelectField } from "@/components/ui/select-field";
@@ -17,7 +18,7 @@ export function WorkOrderOverview({ order }: { order: WorkOrderDetail }) {
   const t = useTranslations("WorkOrders");
   const text = (value: string | undefined) =>
     value?.trim() ? (
-      <p dir="auto" className="whitespace-pre-line">
+      <p dir="auto" className="max-w-prose leading-relaxed font-normal whitespace-pre-line rtl:text-right">
         {value}
       </p>
     ) : (
@@ -26,7 +27,7 @@ export function WorkOrderOverview({ order }: { order: WorkOrderDetail }) {
   // The budget section only for the Head who receives it, once the Work Order is official (spec §3.1).
   const sets = order.rights.plan && "budget_tier" in order && !isProposal(order.proposal_status);
   return (
-    <div className="grid gap-6 lg:grid-cols-3">
+    <div className="grid items-start gap-5 lg:grid-cols-3">
       <Card title={t("tab.overview")} className="lg:col-span-2">
         <dl className="space-y-4">
           <Fact label={t("description")}>{text(order.description)}</Fact>
@@ -43,9 +44,10 @@ export function WorkOrderOverview({ order }: { order: WorkOrderDetail }) {
         {order.members.length === 0 ? (
           <p className="text-sm text-muted">{t("noMembers")}</p>
         ) : (
-          <ul className="space-y-1.5 text-sm text-ink">
+          <ul className="space-y-2 text-sm text-ink">
             {order.members.map((member) => (
-              <li key={member.id}>
+              <li key={member.id} className="flex items-center gap-2.5">
+                <Avatar firstName={member.first_name} lastName={member.last_name} seed={member.id} size="sm" />
                 <bdi>{memberName(member)}</bdi>
               </li>
             ))}
