@@ -1469,7 +1469,12 @@
       "editTitle": "Pack {pack}",
       "editHint": "Nothing is required: leave empty what you do not know yet.",
       "minimum": "Minimum value",
-      "benefits": "What the sponsor receives"
+      "benefits": "What the sponsor receives",
+      "add": "Add a pack",
+      "newTitle": "New pack",
+      "newHint": "Only the name is required, and it cannot be changed afterwards. The rest can be filled in later.",
+      "name": "Name of the pack",
+      "create": "Add the pack"
     },
     "form": {
       "newTitle": "New sponsor",

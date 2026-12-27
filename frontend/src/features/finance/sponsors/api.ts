@@ -15,6 +15,7 @@ export type SponsorshipChange = Schemas["PatchedSponsorshipWriteRequest"];
 export type SponsorshipSummary = Schemas["SponsorshipSummary"];
 export type SponsorAmounts = Schemas["SponsorAmounts"];
 export type SponsorPack = Schemas["SponsorPack"];
+export type SponsorPackCreate = Schemas["SponsorPackCreateRequest"];
 export type SponsorPackChange = Schemas["PatchedSponsorPackRequest"];
 export type SponsorLink = Schemas["SponsorLink"];
 export type SponsorLinkKind = Schemas["SponsorLinkKindEnum"];
@@ -32,7 +33,6 @@ export const SPONSOR_STATUSES: SponsorshipStatus[] = [
   "ended",
 ];
 export const SPONSOR_TYPES: SponsorshipType[] = ["finances", "material", "software", "service", "expertise"];
-export const SPONSOR_PACKS = ["I4", "V6", "V8", "V10", "V12"];
 export const PAGE_SIZE = 25;
 
 /** An API call with the session renewed if needed, a network failure becoming ApiError(0). */
@@ -83,6 +83,14 @@ export async function exportSponsors(
 
 export async function fetchSponsorPacks() {
   return dataOf(await call(() => api.GET("/api/finance/sponsor-packs/")));
+}
+
+export async function createSponsorPack(body: SponsorPackCreate) {
+  return dataOf(await call(() => api.POST("/api/finance/sponsor-packs/", { body })));
+}
+
+export async function deleteSponsorPack(code: string) {
+  ensureOk(await call(() => api.DELETE("/api/finance/sponsor-packs/{code}/", { params: { path: { code } } })));
 }
 
 export async function changeSponsorPack(code: string, body: SponsorPackChange) {

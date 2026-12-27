@@ -26,7 +26,8 @@ from . import sponsor_export, sponsors
 from .access import finance_access_for
 from .models import SponsorPack, Sponsorship, SponsorshipType
 from .sponsor_serializers import (
-    AgreementCreateSerializer, SponsorLinkSerializer, SponsorLinkWriteSerializer, SponsorPackSerializer,
+    AgreementCreateSerializer, SponsorLinkSerializer, SponsorLinkWriteSerializer, SponsorPackCreateSerializer,
+    SponsorPackSerializer,
     SponsorshipDetailSerializer, SponsorshipSerializer, SponsorshipSummarySerializer, SponsorshipWriteSerializer,
     link_row,
 )
@@ -298,29 +299,58 @@ class SponsorshipViewSet(
 
 
 @extend_schema_view(
-    list=extend_schema(summary="The five packs, from I4 to V12 (Operations, admins)"),
+    list=extend_schema(summary="The packs: from I4 to V12, then those the team added (Operations, admins)"),
+    create=extend_schema(
+        summary="Add a pack, after the others (Operations, admins)",
+        request=SponsorPackCreateSerializer, responses={201: SponsorPackSerializer},
+    ),
     partial_update=extend_schema(summary="Change what a pack is worth and gives (Operations, admins)"),
+    destroy=extend_schema(summary="Remove a pack the team added and no sponsor has (Operations, admins)"),
 )
-class SponsorPackViewSet(mixins.ListModelMixin, mixins.UpdateModelMixin, viewsets.GenericViewSet):
+class SponsorPackViewSet(
+    mixins.ListModelMixin, mixins.UpdateModelMixin, mixins.DestroyModelMixin, viewsets.GenericViewSet
+):
     queryset = SponsorPack.objects.all()
     serializer_class = SponsorPackSerializer
     pagination_class = None
     lookup_field = "code"
-    lookup_value_regex = r"\w+"
-    http_method_names = ["get", "patch", "head", "options"]
+    lookup_value_regex = r"[^/]+"
+    http_method_names = ["get", "post", "patch", "delete", "head", "options"]
 
     def initial(self, request, *args, **kwargs):
         super().initial(request, *args, **kwargs)
         require_sponsor_manager(request)
 
-    def perform_update(self, serializer):
-        def state(pack):
-            return {
-                "minimum_value": None if pack.minimum_value is None else str(pack.minimum_value),
-                "currency": pack.currency, "benefits": pack.benefits, "notes": pack.notes,
-            }
+    @staticmethod
+    def state(pack):
+        return {
+            "code": pack.code, "minimum_value": None if pack.minimum_value is None else str(pack.minimum_value),
+            "currency": pack.currency, "benefits": pack.benefits, "notes": pack.notes,
+        }
 
+    @transaction.atomic
+    def create(self, request, *args, **kwargs):
+        # Locked: two packs added at once would take the same name or place.
+        last = max((pack.position for pack in SponsorPack.objects.select_for_update()), default=0)
+        serializer = SponsorPackCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        pack = serializer.save(position=last + 1)
+        audit(request.user, "sponsor_pack_added", "SponsorPack", pack.pk, after=self.state(pack))
+        return Response(SponsorPackSerializer(pack).data, status=201)
+
+    def perform_update(self, serializer):
         with transaction.atomic():
-            before = state(serializer.instance)
+            before = self.state(serializer.instance)
             pack = serializer.save()
-            audit(self.request.user, "sponsor_pack_updated", "SponsorPack", pack.pk, before=before, after=state(pack))
+            audit(self.request.user, "sponsor_pack_updated", "SponsorPack", pack.pk, before=before,
+                  after=self.state(pack))
+
+    def perform_destroy(self, pack):
+        with transaction.atomic():
+            pack = get_object_or_404(SponsorPack.objects.select_for_update(), pk=pack.pk)
+            if pack.code in SponsorPack.FIRST_CODES:
+                raise ValidationError({"detail": _("This pack is one of the first five: it stays.")})
+            if pack.sponsorships.exists():
+                raise ValidationError({"detail": _("Sponsors have this pack: give them another one first.")})
+            audit(self.request.user, "sponsor_pack_removed", "SponsorPack", pack.pk, before=self.state(pack))
+            pack.delete()

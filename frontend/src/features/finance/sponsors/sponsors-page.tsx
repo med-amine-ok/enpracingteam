@@ -21,7 +21,6 @@ import { useFinanceSummary } from "../queries";
 import {
   exportSponsors,
   PAGE_SIZE,
-  SPONSOR_PACKS,
   SPONSOR_STATUSES,
   SPONSOR_TYPES,
   type SponsorFilters,
@@ -125,6 +124,11 @@ function SponsorList({ manage, year, onAdd }: { manage: boolean; year: string; o
 
   const sponsors = useSponsors({ ...filters, ordering, page });
   const summary = useSponsorSummary(filters);
+  // The totals name every pack; the one of a kept search may have been removed since.
+  const packs = summary.data?.by_pack.flatMap((row) => row.pack ?? []) ?? [];
+  if (filters.pack && filters.pack !== "none" && !packs.includes(filters.pack)) {
+    packs.push(filters.pack);
+  }
   const count = sponsors.data?.count ?? 0;
   const pages = Math.max(1, Math.ceil(count / PAGE_SIZE));
   const active = [filters.status, filters.type, filters.pack, filters.attention, filters.year].filter(Boolean).length;
@@ -195,7 +199,7 @@ function SponsorList({ manage, year, onAdd }: { manage: boolean; year: string; o
           onChange={(event) => change({ pack: event.target.value || undefined })}
         >
           <option value="">{t("filters.allPacks")}</option>
-          {SPONSOR_PACKS.map((pack) => (
+          {packs.map((pack) => (
             <option key={pack} value={pack}>
               {pack}
             </option>

@@ -5534,3 +5534,15 @@ msgstr "Choisissez follow_up ou expiring."
 
 msgid "budget plan line"
 msgstr "ligne du plan de budget"
+
+msgid "Use letters and digits only, such as V16 or Partner Gold."
+msgstr "Utilisez seulement des lettres et des chiffres, par exemple V16 ou Partenaire Or."
+
+msgid "This pack name is already taken."
+msgstr "Ce nom de pack est déjà pris."
+
+msgid "This pack is one of the first five: it stays."
+msgstr "Ce pack est l'un des cinq premiers : il reste."
+
+msgid "Sponsors have this pack: give them another one first."
+msgstr "Des sponsors ont ce pack : donnez-leur d'abord un autre pack."

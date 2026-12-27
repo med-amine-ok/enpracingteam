@@ -5428,3 +5428,15 @@ msgstr "اختر follow_up أو expiring."
 
 msgid "budget plan line"
 msgstr "بند خطة الميزانية"
+
+msgid "Use letters and digits only, such as V16 or Partner Gold."
+msgstr "استعمل الحروف والأرقام فقط، مثل V16 أو Partenaire Or."
+
+msgid "This pack name is already taken."
+msgstr "اسم الباقة هذا مستعمل من قبل."
+
+msgid "This pack is one of the first five: it stays."
+msgstr "هذه الباقة من الباقات الخمس الأولى: تبقى."
+
+msgid "Sponsors have this pack: give them another one first."
+msgstr "لدى رعاة هذه الباقة: اختر لهم باقة أخرى أولًا."

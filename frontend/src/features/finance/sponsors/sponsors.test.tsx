@@ -13,7 +13,9 @@ import {
   changeSponsor,
   changeSponsorPack,
   createSponsor,
+  createSponsorPack,
   deleteSponsor,
+  deleteSponsorPack,
   exportSponsors,
   fetchCandidates,
   fetchSponsor,
@@ -62,6 +64,8 @@ vi.mock("./api", async (importOriginal) => ({
   exportSponsors: vi.fn(),
   fetchSponsorPacks: vi.fn(),
   changeSponsorPack: vi.fn(),
+  createSponsorPack: vi.fn(),
+  deleteSponsorPack: vi.fn(),
   addAgreement: vi.fn(),
   fetchCandidates: vi.fn(),
   linkToSponsor: vi.fn(),
@@ -154,6 +158,16 @@ const TOTALS: SponsorshipSummary = {
   ],
 };
 
+const pack = (code: string, canDelete = false) => ({
+  id: code.length,
+  code,
+  minimum_value: null,
+  currency: "DZD" as const,
+  benefits: "",
+  notes: "",
+  updated_at: "2026-10-05T10:00:00Z",
+  can_delete: canDelete,
+});
 const listOf = (results: Sponsorship[], count = results.length) => ({ count, next: null, previous: null, results });
 /** The query of the last page asked for. */
 const asked = () => vi.mocked(fetchSponsors).mock.lastCall?.[0];
@@ -165,17 +179,7 @@ beforeEach(() => {
   vi.mocked(fetchFinanceSummary).mockResolvedValue(RIGHTS);
   vi.mocked(fetchSponsors).mockResolvedValue(listOf([STEEL, CLOUD]));
   vi.mocked(fetchSponsorSummary).mockResolvedValue(TOTALS);
-  vi.mocked(fetchSponsorPacks).mockResolvedValue([
-    {
-      id: 1,
-      code: "I4",
-      minimum_value: null,
-      currency: "DZD",
-      benefits: "",
-      notes: "",
-      updated_at: "2026-10-05T10:00:00Z",
-    },
-  ]);
+  vi.mocked(fetchSponsorPacks).mockResolvedValue([pack("I4")]);
   vi.mocked(fetchSponsor).mockResolvedValue(DETAIL);
   vi.mocked(fetchCandidates).mockResolvedValue([]);
   vi.mocked(fetchMembers).mockResolvedValue([member(9, "Mehdi", "Demo")]);
@@ -302,6 +306,36 @@ describe("SponsorsPage", () => {
       benefits: "Logo sur le site",
       notes: "",
     });
+  });
+
+  it("adds a pack, offered to the sponsors, and removes it while no sponsor has it", async () => {
+    const user = userEvent.setup();
+    vi.mocked(createSponsorPack).mockRejectedValueOnce(new ApiError(400, "Ce nom de pack est déjà pris."));
+    vi.mocked(fetchSponsorPacks).mockResolvedValue([pack("I4"), pack("V16", true)]);
+    renderWithProviders(<SponsorsPage />);
+    await user.click(await screen.findByRole("button", { name: "Ajouter un pack" }));
+    expect(screen.getByRole("button", { name: "Ajouter le pack" })).toBeDisabled(); // its name is missing
+    await user.type(screen.getByRole("textbox", { name: "Nom du pack" }), " W12 ");
+    await user.click(screen.getByRole("button", { name: "Ajouter le pack" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Ce nom de pack est déjà pris.");
+    await user.click(screen.getByRole("button", { name: "Ajouter le pack" }));
+    expect(createSponsorPack).toHaveBeenLastCalledWith({
+      code: "W12",
+      minimum_value: null,
+      currency: "DZD",
+      benefits: "",
+      notes: "",
+    });
+    // The first five stay; an added one is removed after a confirmation.
+    await user.click(await screen.findByRole("button", { name: "Modifier le pack I4" }));
+    expect(screen.queryByRole("button", { name: "Supprimer" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Modifier le pack V16" }));
+    await user.click(screen.getByRole("button", { name: "Supprimer" }));
+    expect(deleteSponsorPack).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Supprimer définitivement" }));
+    expect(vi.mocked(deleteSponsorPack).mock.calls[0][0]).toBe("V16");
+    await user.click(screen.getByRole("button", { name: "Ajouter un sponsor" }));
+    expect(screen.getAllByRole("option", { name: "V16" })).toHaveLength(1); // in the form
   });
 
   it("shows a member in charge their sponsor without the amounts, the packs nor the buttons", async () => {

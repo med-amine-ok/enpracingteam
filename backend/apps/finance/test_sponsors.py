@@ -283,7 +283,45 @@ class SponsorPackTests(SponsorTestCase):
         self.assertEqual((pack["code"], pack["minimum_value"], pack["benefits"]), ("V8", "250000.00", "Logo on the car"))
         self.assertEqual(self.send(self.t.admin, "patch", f"{PACKS}V8/", {"minimum_value": None}).json()["minimum_value"], None)
         self.assertEqual(self.send(self.t.admin, "patch", f"{PACKS}V8/", {"minimum_value": "-1"}).status_code, 400)
-        self.assertEqual(self.send(self.t.admin, "post", PACKS, {"code": "V16"}).status_code, 405)
+
+    def test_a_pack_is_added_after_the_others_and_used_like_them(self):
+        t = self.t
+        added = self.send(t.coordinator, "post", PACKS, {"code": " V16 ", "minimum_value": "2000000"})
+        self.assertEqual(added.status_code, 201, added.content)
+        pack = added.json()
+        self.assertEqual((pack["code"], pack["minimum_value"], pack["benefits"], pack["can_delete"]),
+                         ("V16", "2000000.00", "", True))
+        self.assertEqual([one["code"] for one in self.get(t.junior, PACKS)][-2:], ["V12", "V16"])
+        self.assertEqual(self.send(t.admin, "patch", f"{URL}{t.steel.pk}/", {"pack": "V16"}).json()["pack"], "V16")
+        self.assertEqual(self.names(t.admin, "?pack=V16"), ["Steel Works"])
+        total = next(row for row in self.get(t.admin, f"{URL}summary/")["by_pack"] if row["pack"] == "V16")
+        self.assertEqual(total["count"], 1)
+        # A name with a space is found too.
+        self.assertEqual(self.send(t.admin, "post", PACKS, {"code": "Partenaire Or"}).status_code, 201)
+        changed = self.send(t.admin, "patch", f"{PACKS}Partenaire%20Or/", {"notes": "To decide"})
+        self.assertEqual((changed.status_code, changed.json()["notes"]), (200, "To decide"))
+
+    def test_the_names_a_pack_cannot_have_and_who_adds_one(self):
+        for code in ("", "v8", "None", "V/8", "V" * 21, "?"):
+            with self.subTest(code=code):
+                response = self.send(self.t.admin, "post", PACKS, {"code": code})
+                self.assertEqual(response.status_code, 400)
+                self.assertIn("code", response.json())
+        for member in (self.t.outsider, self.t.manager):
+            self.assertEqual(self.send(member, "post", PACKS, {"code": "V16"}).status_code, 403)
+            self.assertEqual(self.send(member, "delete", f"{PACKS}V8/").status_code, 403)
+        self.assertEqual(SponsorPack.objects.count(), 5)
+
+    def test_only_an_added_pack_no_sponsor_has_is_removed(self):
+        t = self.t
+        self.send(t.admin, "post", PACKS, {"code": "V16"})
+        self.send(t.admin, "patch", f"{URL}{t.steel.pk}/", {"pack": "V16"})
+        for code in ("V6", "V16"):  # one of the first five; one a sponsor has
+            self.assertEqual(self.send(t.admin, "delete", f"{PACKS}{code}/").status_code, 400)
+        self.send(t.admin, "patch", f"{URL}{t.steel.pk}/", {"pack": "V8"})
+        self.assertEqual(self.send(t.admin, "delete", f"{PACKS}V16/").status_code, 204)
+        self.assertEqual(SponsorPack.objects.count(), 5)
+        self.assertTrue(FinanceAuditLog.objects.filter(action="sponsor_pack_removed").exists())
 
 
 class SponsorLinkTests(SponsorTestCase):

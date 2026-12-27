@@ -16,7 +16,6 @@ import { PanelButtons, PanelFrame } from "../expense-row";
 import {
   changeSponsor,
   createSponsor,
-  SPONSOR_PACKS,
   SPONSOR_STATUSES,
   SPONSOR_TYPES,
   type Sponsorship,
@@ -24,7 +23,7 @@ import {
   type SponsorshipType,
   type SponsorshipWrite,
 } from "./api";
-import { refreshSponsors } from "./queries";
+import { refreshSponsors, useSponsorPacks } from "./queries";
 import { CurrencyField } from "./sponsor-packs";
 
 /** Somebody who has no account in the ERP: only the name is kept. */
@@ -58,6 +57,7 @@ export function SponsorForm({
   const queryClient = useQueryClient();
   const members = useMembers();
   const projects = useProjects();
+  const packs = useSponsorPacks();
   const [name, setName] = useState(sponsor?.sponsor_name ?? "");
   const [status, setStatus] = useState<SponsorshipStatus>(sponsor?.status ?? "prospect");
   const [pack, setPack] = useState(sponsor?.pack ?? "");
@@ -164,7 +164,7 @@ export function SponsorForm({
         </SelectField>
         <SelectField label={t("table.pack")} value={pack} onChange={(event) => setPack(event.target.value)}>
           <option value="">{t("totals.noPack")}</option>
-          {SPONSOR_PACKS.map((code) => (
+          {(packs.data?.map((one) => one.code) ?? (pack ? [pack] : [])).map((code) => (
             <option key={code} value={code}>
               {code}
             </option>

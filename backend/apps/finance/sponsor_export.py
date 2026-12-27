@@ -48,7 +48,7 @@ def who(sponsor):
 
 def fill_sponsors(sheet, sponsors):
     columns = [
-        (_("Company"), 32), (_("Status"), 16), (_("Type"), 28), (_("Pack"), 8), (_("Amount"), 16),
+        (_("Company"), 32), (_("Status"), 16), (_("Type"), 28), (_("Pack"), 14), (_("Amount"), 16),
         (_("Support offered"), 40), (_("Estimated value"), 16), (_("Currency"), 10), (_("Total value"), 16),
         (_("Contact"), 24), (_("Phone"), 18), (_("E-mail"), 30), (_("Confirmed on"), 14), (_("Agreement ends on"), 14),
         (_("Next follow-up"), 14), (_("Person in charge"), 24), (_("Projects"), 28), (_("Remarks and conditions"), 48),

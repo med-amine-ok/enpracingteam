@@ -1469,7 +1469,12 @@
       "editTitle": "Pack {pack}",
       "editHint": "Rien n'est obligatoire : laissez vide ce que vous ne savez pas encore.",
       "minimum": "Valeur minimale",
-      "benefits": "Ce que le sponsor reçoit"
+      "benefits": "Ce que le sponsor reçoit",
+      "add": "Ajouter un pack",
+      "newTitle": "Nouveau pack",
+      "newHint": "Seul le nom est obligatoire, et il ne se change plus ensuite. Le reste peut être rempli plus tard.",
+      "name": "Nom du pack",
+      "create": "Ajouter le pack"
     },
     "form": {
       "newTitle": "Nouveau sponsor",

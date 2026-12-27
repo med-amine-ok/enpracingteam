@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Pencil } from "lucide-react";
+import { Pencil, Plus } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { Alert } from "@/components/ui/alert";
@@ -14,17 +14,28 @@ import { TextField } from "@/components/ui/text-field";
 import { CURRENCIES, type Currency } from "@/features/purchasing/api";
 import { errorText } from "@/lib/error-text";
 import { PanelButtons, PanelFrame } from "../expense-row";
-import { changeSponsorPack, type SponsorPack } from "./api";
+import { changeSponsorPack, createSponsorPack, deleteSponsorPack, type SponsorPack } from "./api";
 import { refreshSponsors, useSponsorPacks } from "./queries";
 import { useAmount } from "./sponsor-parts";
 
-/** The five packs: from which value, and what the sponsor receives. Operations and the admins fill them. */
+/** The packs: from which value, and what the sponsor receives. Operations and the admins fill them and add others. */
 export function SponsorPacks() {
   const t = useTranslations("Sponsors");
   const packs = useSponsorPacks();
-  const [editing, setEditing] = useState<SponsorPack | null>(null);
+  const [editing, setEditing] = useState<SponsorPack | "new" | null>(null);
   return (
-    <Card title={t("packs.title")} description={t("packs.intro")}>
+    <Card
+      title={t("packs.title")}
+      description={t("packs.intro")}
+      action={
+        packs.data && editing !== "new" ? (
+          <Button variant="secondary" size="sm" onClick={() => setEditing("new")}>
+            <Plus className="size-4" aria-hidden="true" />
+            {t("packs.add")}
+          </Button>
+        ) : null
+      }
+    >
       {packs.isError ? (
         <LoadError error={packs.error} />
       ) : !packs.data ? (
@@ -36,7 +47,11 @@ export function SponsorPacks() {
               <PackCard key={pack.code} pack={pack} onEdit={() => setEditing(pack)} />
             ))}
           </ul>
-          {editing ? <PackForm key={editing.code} pack={editing} onClose={() => setEditing(null)} /> : null}
+          {editing === "new" ? (
+            <PackForm key="new" onClose={() => setEditing(null)} />
+          ) : editing ? (
+            <PackForm key={`edit-${editing.code}`} pack={editing} onClose={() => setEditing(null)} />
+          ) : null}
         </div>
       )}
     </Card>
@@ -50,8 +65,8 @@ function PackCard({ pack, onEdit }: { pack: SponsorPack; onEdit: () => void }) {
   return (
     <li className="flex min-w-0 flex-col gap-2 rounded-md border border-line bg-canvas p-3.5 text-sm">
       <div className="flex items-center justify-between gap-2">
-        <h3 dir="ltr" className="font-display text-2xl leading-none font-bold text-navy">
-          {pack.code}
+        <h3 className="min-w-0 font-display text-2xl leading-none font-bold break-words text-navy">
+          <bdi>{pack.code}</bdi>
         </h3>
         <Button
           variant="ghost"
@@ -83,36 +98,58 @@ function PackCard({ pack, onEdit }: { pack: SponsorPack; onEdit: () => void }) {
   );
 }
 
-function PackForm({ pack, onClose }: { pack: SponsorPack; onClose: () => void }) {
+/** The changes of a pack, or a new one. */
+function PackForm({ pack, onClose }: { pack?: SponsorPack; onClose: () => void }) {
   const t = useTranslations("Sponsors");
   const tErrors = useTranslations("Errors");
   const queryClient = useQueryClient();
-  const [minimum, setMinimum] = useState(pack.minimum_value ? String(Number(pack.minimum_value)) : "");
-  const [currency, setCurrency] = useState<Currency>(pack.currency ?? "DZD");
-  const [benefits, setBenefits] = useState(pack.benefits ?? "");
-  const [notes, setNotes] = useState(pack.notes ?? "");
+  const [name, setName] = useState("");
+  const [removing, setRemoving] = useState(false);
+  const [minimum, setMinimum] = useState(pack?.minimum_value ? String(Number(pack.minimum_value)) : "");
+  const [currency, setCurrency] = useState<Currency>(pack?.currency ?? "DZD");
+  const [benefits, setBenefits] = useState(pack?.benefits ?? "");
+  const [notes, setNotes] = useState(pack?.notes ?? "");
   const save = useMutation({
-    mutationFn: () =>
-      changeSponsorPack(pack.code, {
+    mutationFn: () => {
+      const body = {
         minimum_value: minimum === "" ? null : minimum,
         currency,
         benefits: benefits.trim(),
         notes: notes.trim(),
-      }),
-    onSuccess: async () => {
-      onClose();
-      await refreshSponsors(queryClient);
+      };
+      return pack ? changeSponsorPack(pack.code, body) : createSponsorPack({ code: name.trim(), ...body });
     },
+    onSuccess: done,
   });
+  const remove = useMutation({ mutationFn: (code: string) => deleteSponsorPack(code), onSuccess: done });
+  const error = save.error ?? remove.error;
+
+  async function done() {
+    onClose();
+    await refreshSponsors(queryClient);
+  }
   return (
     <PanelFrame
-      title={t("packs.editTitle", { pack: pack.code })}
+      title={pack ? t("packs.editTitle", { pack: pack.code }) : t("packs.newTitle")}
       onSubmit={(event) => {
         event.preventDefault();
         save.mutate();
       }}
     >
-      <p className="text-sm text-muted">{t("packs.editHint")}</p>
+      <p className="text-sm text-muted">{t(pack ? "packs.editHint" : "packs.newHint")}</p>
+      {pack ? null : (
+        <div className="lg:max-w-lg">
+          <TextField
+            label={t("packs.name")}
+            placeholder="V16"
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+            maxLength={20}
+            required
+            autoFocus
+          />
+        </div>
+      )}
       <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_8rem] lg:max-w-lg">
         <TextField
           label={t("packs.minimum")}
@@ -121,7 +158,7 @@ function PackForm({ pack, onClose }: { pack: SponsorPack; onClose: () => void })
           inputMode="decimal"
           value={minimum}
           onChange={(event) => setMinimum(event.target.value)}
-          autoFocus
+          autoFocus={Boolean(pack)}
         />
         <CurrencyField value={currency} onChange={setCurrency} />
       </div>
@@ -139,13 +176,25 @@ function PackForm({ pack, onClose }: { pack: SponsorPack; onClose: () => void })
         value={notes}
         onChange={(event) => setNotes(event.target.value)}
       />
-      {save.isError ? <Alert tone="error">{errorText(save.error, tErrors)}</Alert> : null}
-      <PanelButtons
-        confirm={t("form.save")}
-        pending={save.isPending}
-        disabled={minimum !== "" && Number(minimum) < 0}
-        onClose={onClose}
-      />
+      {error ? <Alert tone="error">{errorText(error, tErrors)}</Alert> : null}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <PanelButtons
+          confirm={t(pack ? "form.save" : "packs.create")}
+          pending={save.isPending}
+          disabled={(!pack && name.trim() === "") || (minimum !== "" && Number(minimum) < 0)}
+          onClose={onClose}
+        />
+        {pack?.can_delete ? (
+          <Button
+            variant={removing ? "primary" : "ghost"}
+            size="sm"
+            loading={remove.isPending}
+            onClick={() => (removing ? remove.mutate(pack.code) : setRemoving(true))}
+          >
+            {t(removing ? "remove.confirm" : "remove.button")}
+          </Button>
+        ) : null}
+      </div>
     </PanelFrame>
   );
 }

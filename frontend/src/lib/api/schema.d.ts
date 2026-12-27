@@ -1839,10 +1839,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The five packs, from I4 to V12 (Operations, admins) */
+        /** The packs: from I4 to V12, then those the team added (Operations, admins) */
         get: operations["finance_sponsor_packs_list"];
         put?: never;
-        post?: never;
+        /** Add a pack, after the others (Operations, admins) */
+        post: operations["finance_sponsor_packs_create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1859,7 +1860,8 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        delete?: never;
+        /** Remove a pack the team added and no sponsor has (Operations, admins) */
+        delete: operations["finance_sponsor_packs_destroy"];
         options?: never;
         head?: never;
         /** Change what a pack is worth and gives (Operations, admins) */
@@ -11022,7 +11024,7 @@ export interface components {
             sponsor_name?: string;
             /** @description What it gives: one or several. */
             types?: components["schemas"]["SponsorshipTypeEnum"][];
-            /** @description I4, V6, V8, V10 or V12. */
+            /** @description The name of a pack, such as V8. */
             pack?: string | null;
             status?: components["schemas"]["SponsorshipStatusEnum"];
             /**
@@ -12746,6 +12748,18 @@ export interface components {
             notes?: string;
             /** Format: date-time */
             readonly updated_at: string;
+            /** @description Added by the team, and no sponsor has it. */
+            readonly can_delete: boolean;
+        };
+        /** @description A new pack: only its name is required. The name is in the address of the pack, and is not changed later. */
+        SponsorPackCreateRequest: {
+            code: string;
+            /** Format: decimal */
+            minimum_value?: string | null;
+            currency?: components["schemas"]["CurrencyEnum"];
+            /** What the sponsor receives */
+            benefits?: string;
+            notes?: string;
         };
         SponsorPackTotal: {
             /** @description Null: the sponsors without a pack. */
@@ -12929,7 +12943,7 @@ export interface components {
             sponsor_name: string;
             /** @description What it gives: one or several. */
             types?: components["schemas"]["SponsorshipTypeEnum"][];
-            /** @description I4, V6, V8, V10 or V12. */
+            /** @description The name of a pack, such as V8. */
             pack?: string | null;
             status?: components["schemas"]["SponsorshipStatusEnum"];
             /**
@@ -17728,6 +17742,51 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["SponsorPack"][];
                 };
+            };
+        };
+    };
+    finance_sponsor_packs_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SponsorPackCreateRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["SponsorPackCreateRequest"];
+                "multipart/form-data": components["schemas"]["SponsorPackCreateRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SponsorPack"];
+                };
+            };
+        };
+    };
+    finance_sponsor_packs_destroy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

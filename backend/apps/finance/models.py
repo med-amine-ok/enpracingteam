@@ -151,10 +151,13 @@ class FinanceAuditLog(models.Model):
 
 
 class SponsorPack(models.Model):
-    """What the team offers for a level of support, named after an engine: I4, V6, V8, V10, V12. The five packs are
-    created by a migration, with nothing else than their name: Operations and the admins fill them."""
+    """What the team offers for a level of support, named after an engine. Five are created by a migration, with
+    nothing else than their name: Operations and the admins fill them, and may add others after them."""
 
-    code = models.CharField(_("code"), max_length=10, unique=True)
+    # Never removed.
+    FIRST_CODES = ("I4", "V6", "V8", "V10", "V12")
+
+    code = models.CharField(_("code"), max_length=20, unique=True)
     position = models.PositiveSmallIntegerField(_("position"), unique=True)
     # Empty: not decided yet.
     minimum_value = models.DecimalField(

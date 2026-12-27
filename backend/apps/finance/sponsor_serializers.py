@@ -4,7 +4,7 @@ from datetime import timedelta
 from decimal import Decimal
 
 from django.utils import timezone
-from django.utils.translation import gettext as _
+from django.utils.translation import gettext as _, gettext_lazy
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
@@ -26,11 +26,34 @@ MONEY = {"max_digits": 14, "decimal_places": 2}
 class SponsorPackSerializer(serializers.ModelSerializer):
     """A pack: what the team offers for a level of support. What is not decided yet is empty."""
 
+    can_delete = serializers.SerializerMethodField(help_text="Added by the team, and no sponsor has it.")
+
     class Meta:
         model = SponsorPack
-        fields = ["id", "code", "minimum_value", "currency", "benefits", "notes", "updated_at"]
+        fields = ["id", "code", "minimum_value", "currency", "benefits", "notes", "updated_at", "can_delete"]
         read_only_fields = ["id", "code", "updated_at"]
         extra_kwargs = {"minimum_value": {"min_value": 0}, "benefits": {"max_length": 5000}, "notes": {"max_length": 5000}}
+
+    def get_can_delete(self, pack) -> bool:
+        return pack.code not in SponsorPack.FIRST_CODES and not pack.sponsorships.exists()
+
+
+class SponsorPackCreateSerializer(SponsorPackSerializer):
+    """A new pack: only its name is required. The name is in the address of the pack, and is not changed later."""
+
+    code = serializers.RegexField(
+        r"^\w+(?:[ +-]\w+)*$", max_length=20,
+        error_messages={"invalid": gettext_lazy("Use letters and digits only, such as V16 or Partner Gold.")},
+    )
+
+    class Meta(SponsorPackSerializer.Meta):
+        read_only_fields = ["id", "updated_at"]
+
+    def validate_code(self, code):
+        # "none" is the filter of the sponsors without a pack.
+        if code.lower() == "none" or SponsorPack.objects.filter(code__iexact=code).exists():
+            raise serializers.ValidationError(_("This pack name is already taken."))
+        return code
 
 
 class SponsorshipPermissionsSerializer(serializers.Serializer):
@@ -171,7 +194,7 @@ class SponsorshipWriteSerializer(serializers.ModelSerializer):
     )
     pack = serializers.SlugRelatedField(
         slug_field="code", queryset=SponsorPack.objects.all(), allow_null=True, required=False,
-        help_text="I4, V6, V8, V10 or V12.",
+        help_text="The name of a pack, such as V8.",
     )
     status = serializers.ChoiceField(choices=SponsorshipStatus.choices, required=False)
     currency = serializers.ChoiceField(choices=Currency.choices, required=False)

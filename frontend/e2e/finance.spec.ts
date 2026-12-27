@@ -118,6 +118,13 @@ test("Operations follow the sponsors; a member in charge sees theirs without the
   await mehdi.getByRole("button", { name: "Exporter en Excel" }).click();
   expect((await download).suggestedFilename()).toMatch(/^sponsors-.+\.xlsx$/);
 
+  // A sixth pack, which the sponsors may then have.
+  await mehdi.getByRole("button", { name: "Ajouter un pack" }).click();
+  await mehdi.getByLabel("Nom du pack").fill("V16");
+  await mehdi.getByRole("button", { name: "Ajouter le pack" }).click();
+  await expect(mehdi.getByRole("button", { name: "Modifier le pack V16" })).toBeVisible();
+  await expect(mehdi.getByRole("combobox", { name: "Pack" }).getByRole("option", { name: "V16" })).toHaveCount(1);
+
   // Rayan, a member of another department, is told that he follows it: contact yes, amounts no.
   const rayan = await pageOf(browser, "rayan");
   await rayan.goto("/fr/notifications");
