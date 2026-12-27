@@ -24,6 +24,11 @@ const nextConfig: NextConfig = {
   distDir: process.env.NEXT_DIST_DIR || ".next",
   cacheComponents: true,
   partialPrefetching: true,
+  experimental: {
+    // Vercel restores .next/cache between builds: the stylesheet of an older version was then served with the new
+    // pages (2026-12-27). Every production build starts clean.
+    turbopackFileSystemCacheForBuild: false,
+  },
   turbopack: {
     rules: {
       "*.css": {
