@@ -58,11 +58,20 @@ export function useShippingAddresses(enabled: boolean) {
   return useQuery({ queryKey: purchasingKeys.shippingAddresses, queryFn: fetchShippingAddresses, enabled });
 }
 
-/** After a change: the lists, the counters and the request itself are read again when next shown. */
+/** After a change: the lists, the counters, the request itself and the budget plan it counts in are read again when
+ * next shown. */
 export function refreshPurchasing(queryClient: QueryClient) {
   return Promise.all(
-    ["purchases", "purchase", "purchase-summary", "suppliers", "notifications"].map((key) =>
-      queryClient.invalidateQueries({ queryKey: [key] }),
-    ),
+    [
+      "purchases",
+      "purchase",
+      "purchase-summary",
+      "suppliers",
+      "notifications",
+      "finance-plan-summary",
+      "finance-plan-items",
+      "finance-plan-purchase",
+      "finance-plan-purchases",
+    ].map((key) => queryClient.invalidateQueries({ queryKey: [key] })),
   );
 }

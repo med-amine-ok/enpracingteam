@@ -208,7 +208,7 @@
     "emailsNote": "Choose the e-mails the ERP sends you. The notifications always stay visible in the ERP.",
     "emailTopics": {
       "tasks": "Work orders: assignments, deadlines, reviews, blockers",
-      "purchases": "Purchases, stock and budgets",
+      "purchases": "Purchases, stock, budgets and sponsors",
       "sessions": "Sessions and their actions",
       "workshop": "Workshop: loans and bookings",
       "ranking": "Monthly ranking",
@@ -1364,46 +1364,183 @@
     "newExpenseTitle": "New expense",
     "newExpenseIntro": "An expense that is not a purchase: registration, transport, accommodation… Purchases become expenses by themselves when they are delivered.",
     "onlyManagers": "Only the admins enter expenses.",
-    "sponsorsTitle": "Sponsors",
-    "sponsorsIntro": "The steps with each sponsor, from the first contact to the agreement.",
-    "sponsorsNoAccess": "The sponsors are for Operations and the admins only.",
-    "sponsorsTotal": "Confirmed in {year}: <strong>{total}</strong>.",
-    "contactsHidden": "The contacts are for Operations only.",
-    "newSponsor": "New sponsor",
-    "noSponsor": "None",
-    "stage": {
-      "prospect": "Prospect",
-      "contacted": "Contacted",
-      "negotiating": "Negotiating",
-      "confirmed": "Confirmed",
-      "declined": "Declined"
-    },
-    "inKind": "In kind: {what}",
-    "confirmedOn": "Agreed on {date}",
-    "followedBy": "Followed by {who}",
-    "sponsorForm": {
-      "newTitle": "New sponsor",
-      "editTitle": "Change the sponsor",
-      "name": "Sponsor name",
-      "stage": "Stage",
-      "amount": "Amount (DA)",
-      "inKind": "Contribution in kind",
-      "contactName": "Contact",
-      "contactEmail": "Contact's e-mail",
-      "followedBy": "Followed by",
-      "nobody": "Nobody",
-      "me": "Me",
-      "dated": "The agreement will be dated today.",
-      "create": "Add the sponsor"
-    },
-    "deleteSponsor": {
-      "title": "Remove this sponsor?",
-      "text": "It leaves the list."
-    },
     "purchaseCard": {
       "title": "Finance",
       "intro": "The expense this order became when it was delivered.",
       "noExpense": "Order without a price: no expense was made."
+    }
+  },
+  "Sponsors": {
+    "title": "Sponsors",
+    "one": "Sponsor",
+    "intro": "The companies that support the team or that we are asking: one line per sponsor.",
+    "new": "Add a sponsor",
+    "edit": "Edit",
+    "cancel": "Cancel",
+    "comma": ", ",
+    "noAccess": "The sponsors are for Operations and the admins, and for the person in charge of each.",
+    "amountsHidden": "The amounts are for Operations and the admins.",
+    "empty": "No sponsor yet.",
+    "emptyText": "Add the first company you contact or that supports you.",
+    "emptyFiltered": "No sponsor matches the search or the filters.",
+    "shown": "{first} to {last} of {count, plural, one {# sponsor} other {# sponsors}}",
+    "export": "Export to Excel",
+    "followUpDue": "To contact again",
+    "endsSoon": "Agreement to renew",
+    "packBadge": "Pack {pack}",
+    "noContact": "No contact noted.",
+    "unlink": "Remove",
+    "unlinkItem": "Remove “{item}”",
+    "status": {
+      "prospect": "Prospect",
+      "contacted": "Contacted",
+      "negotiating": "Negotiating",
+      "confirmed": "Confirmed",
+      "received": "Received",
+      "ended": "Ended",
+      "declined": "Declined (old status)"
+    },
+    "type": {
+      "finances": "Finances",
+      "material": "Material",
+      "software": "Software licence",
+      "service": "Service",
+      "expertise": "Expertise and network"
+    },
+    "table": {
+      "scroll": "Table of the sponsors, scrolls sideways",
+      "company": "Company",
+      "status": "Status",
+      "type": "Type",
+      "pack": "Pack",
+      "offer": "Amount or support",
+      "support": "Support offered",
+      "value": "Total value",
+      "partEstimated": "of which {amount} estimated",
+      "estimated": "estimated",
+      "contact": "Contact",
+      "confirmedAt": "Confirmed on",
+      "endsAt": "Agreement ends",
+      "inCharge": "Person in charge",
+      "notes": "Remarks and conditions"
+    },
+    "filters": {
+      "label": "Filters",
+      "search": "Search",
+      "searchPlaceholder": "Company, contact, person in charge…",
+      "allStatuses": "All",
+      "allTypes": "All",
+      "allPacks": "All",
+      "attention": "To follow",
+      "allAttention": "All",
+      "year": "Confirmed in",
+      "allYears": "Any year",
+      "clear": "Show all"
+    },
+    "pages": {
+      "label": "Pages of the table",
+      "previous": "Previous",
+      "next": "Next",
+      "where": "Page {page} of {pages}"
+    },
+    "totals": {
+      "label": "Totals of the sponsors shown",
+      "byPack": "Totals by pack",
+      "byType": "Totals by type",
+      "count": "Sponsors",
+      "agreed": "Agreed",
+      "inHand": "Of which received",
+      "expected": "Under discussion",
+      "agreedCount": "{count, plural, =0 {no agreement} one {# agreement} other {# agreements}}",
+      "agreedHint": "Confirmed, received or ended",
+      "inHandHint": "Already given to the team",
+      "expectedHint": "Hoped for, not promised yet",
+      "noPack": "Without a pack",
+      "noType": "Type not said",
+      "several": "Several types at once",
+      "severalNote": "A sponsor with several types is counted in each of them; its value only once."
+    },
+    "packs": {
+      "title": "The packs",
+      "intro": "From which value, and what the sponsor receives in return. Leave empty what is not decided.",
+      "empty": "Not filled in yet.",
+      "from": "From {amount}",
+      "edit": "Edit the pack {pack}",
+      "editTitle": "Pack {pack}",
+      "editHint": "Nothing is required: leave empty what you do not know yet.",
+      "minimum": "Minimum value",
+      "benefits": "What the sponsor receives"
+    },
+    "form": {
+      "newTitle": "New sponsor",
+      "editTitle": "Edit the sponsor",
+      "company": "Company name",
+      "offerPart": "What it offers",
+      "types": "Kind of support",
+      "typesHint": "Tick one or several types: the fields to fill in appear.",
+      "amount": "Amount of money",
+      "estimatedValue": "Estimated value of the rest",
+      "valueHint": "The amount is the money only; the estimated value is that of the material, licences or services. They are added up: do not count the same thing in both.",
+      "currency": "Currency",
+      "support": "Support offered",
+      "supportHint": "For example: 20 m of steel tube, 3 licences, machining of parts.",
+      "contactPart": "Main contact",
+      "contactName": "Name",
+      "contactPhone": "Phone",
+      "contactEmail": "E-mail",
+      "followPart": "Follow-up",
+      "followUpAt": "Next follow-up",
+      "nobody": "Nobody",
+      "me": "Me",
+      "somebodyElse": "Somebody outside the ERP…",
+      "somebodyElseName": "Name of that person",
+      "dated": "Without a date, the agreement is dated today.",
+      "projects": "Projects supported",
+      "addProject": "Add a project…",
+      "removeProject": "Remove {project}",
+      "notes": "Remarks",
+      "save": "Save",
+      "create": "Add the sponsor"
+    },
+    "remove": {
+      "button": "Delete",
+      "confirm": "Delete for good",
+      "text": "Its page disappears. To keep its history, set it to “Ended” instead."
+    },
+    "agreements": {
+      "title": "Agreements",
+      "intro": "Agreements and contracts, kept in Documents. Only Operations and the admins see them.",
+      "none": "No agreement added.",
+      "add": "Add an agreement",
+      "name": "Title of the document"
+    },
+    "gifts": {
+      "title": "Gifts received",
+      "intro": "Equipment and parts in stock that came from this sponsor. They do not change its value.",
+      "none": "Nothing linked yet.",
+      "add": "Link a gift",
+      "quantity": "quantity {quantity}"
+    },
+    "lines": {
+      "title": "Budget plan lines",
+      "intro": "What this sponsor pays for or gives in the plan. The cost of the line does not change.",
+      "none": "No line linked.",
+      "add": "Link a line"
+    },
+    "linkKind": {
+      "equipment": "Equipment",
+      "stock_entry": "Stock entry",
+      "budget_line": "Plan line"
+    },
+    "picker": {
+      "kind": "What",
+      "choose": "Choose…",
+      "confirm": "Link",
+      "none": {
+        "equipment": "No equipment without a sponsor matches. Add it in the Workshop first.",
+        "stock_entry": "No stock entry without a sponsor matches. Record the entry in Stock first.",
+        "budget_line": "No line of this season's plan without a sponsor matches."
+      }
     }
   },
   "Notifications": {
@@ -1483,7 +1620,11 @@
       "bom_changes_requested": "<who>{actor}</who> requested changes on BOM “<what>{bom}</what>” ({revision}).",
       "bom_changes_requested_reason": "<who>{actor}</who> requested changes on BOM “<what>{bom}</what>” ({revision}): “<quote>{reason}</quote>”",
       "deliverable_reminder": "Reminder: deliverable “<what>{title}</what>” is due {daysLeft, plural, =0 {today} one {on {date} (# day left)} other {on {date} (# days left)}}.{issue, select, unassigned { Nobody is assigned to it.} draft { It is still a draft.} other {}}",
-      "deliverable_late": "Overdue: deliverable “<what>{title}</what>” was due on {date} ({daysOverdue, plural, one {# day late} other {# days late}}).{issue, select, unassigned { Nobody is assigned to it.} draft { It is still a draft.} other {}}"
+      "deliverable_late": "Overdue: deliverable “<what>{title}</what>” was due on {date} ({daysOverdue, plural, one {# day late} other {# days late}}).{issue, select, unassigned { Nobody is assigned to it.} draft { It is still a draft.} other {}}",
+      "sponsor_assigned": "<who>{actor}</who> put you in charge of the sponsor “<what>{sponsor}</what>”.",
+      "sponsor_follow_up": "Sponsor to contact again: “<what>{sponsor}</what>” (planned on {date}).",
+      "sponsor_expiring": "The agreement with “<what>{sponsor}</what>” ends on {date}: think of renewing it.",
+      "sponsor_ended": "The agreement with “<what>{sponsor}</what>” ended on {date}: renew it, or set the sponsor to “Ended”."
     },
     "noPlace": "place not given",
     "written": "“<quote>{excerpt}</quote>”",
@@ -1864,7 +2005,8 @@
       "document": "Document",
       "version": "Version"
     },
-    "filtersLabel": "Filters"
+    "filtersLabel": "Filters",
+    "sponsorLabel": "Sponsor"
   },
   "Workshop": {
     "title": "Workshop",
@@ -2066,7 +2208,8 @@
       "print": "{count, plural, one {Print the label} other {Print the # labels}}",
       "paper": "{sheets, plural, one {# A4 sheet} other {# A4 sheets}}, {perSheet} labels of 70 × 37 mm per sheet. In the print window, choose a scale of 100%.",
       "qrOf": "QR code of {name}"
-    }
+    },
+    "givenByLabel": "Given by"
   },
   "Ranking": {
     "title": "Ranking",
@@ -3983,7 +4126,8 @@
       "contingencyStatusLabel": "Contingency status",
       "changeProject": "Change project",
       "linkProject": "Link to a project",
-      "projectOf": "Project of the {block} block"
+      "projectOf": "Project of the {block} block",
+      "spending": "Ordered {ordered} · Paid {paid} · Left {left}"
     },
     "subBlock": {
       "rov": "ROV (vehicle + 48V electrical + station)",
@@ -4015,13 +4159,16 @@
     },
     "table": {
       "item": "Item",
-      "supplier": "Supplier",
-      "costBreakdown": "Qty × Unit + Delivery",
-      "total": "Total",
       "priority": "Priority",
       "status": "Status",
       "actions": "Actions",
-      "computedBadge": "Computed"
+      "computedBadge": "Computed",
+      "planned": "Planned",
+      "ordered": "Ordered",
+      "paid": "Paid",
+      "left": "Left",
+      "over": "Exceeded",
+      "supplierIs": "Supplier: <name>{supplier}</name>"
     },
     "actions": {
       "editItem": "Edit {name}",
@@ -4083,6 +4230,32 @@
       "projectHint": "The manager of the chosen project can see and fill the block.",
       "copyHint": "The copy takes the items, quantities and prices. Everything goes back to “Unsecured”.",
       "create": "Create the plan"
+    },
+    "spending": {
+      "label": "The plan's purchases",
+      "orderedHint": "Orders in progress, not delivered yet",
+      "paidHint": "Orders delivered",
+      "leftHint": "Planned − ordered − paid",
+      "over": "Lines exceeded",
+      "overHint": "They cost more than planned"
+    },
+    "purchases": {
+      "onLine": "{count, plural, one {# purchase} other {# purchases}}",
+      "noPrice": "no price: not counted",
+      "withoutLine": "Purchases to put on a line",
+      "withoutLineHint": "These purchases of the season ({amount}) are on no line: choose one so that they count in the plan.",
+      "notCounted": "{count, plural, one {# purchase of the season is on no line} other {# purchases of the season are on no line}} ({amount}): the plan does not count them.",
+      "showAll": "Show all ({count})",
+      "showLess": "Show less",
+      "lineOf": "Plan line for {part}",
+      "choose": "Choose a line",
+      "change": "Change the line",
+      "none": "No line (take it off)",
+      "card": "Budget plan line",
+      "cardHint": "Put this purchase on a line of the plan: its cost will count there.",
+      "elsewhere": "This purchase is on a line of a plan you do not see.",
+      "over": "This line costs more than planned.",
+      "noExpense": "delivered without an expense: not counted"
     }
   },
   "Bom": {

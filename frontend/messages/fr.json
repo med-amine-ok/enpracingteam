@@ -208,7 +208,7 @@
     "emailsNote": "Choisissez les e-mails que l'ERP vous envoie. Les notifications restent toujours visibles dans l'ERP.",
     "emailTopics": {
       "tasks": "Ordres de travail : affectations, échéances, validations, blocages",
-      "purchases": "Achats, stock et budgets",
+      "purchases": "Achats, stock, budgets et sponsors",
       "sessions": "Réunions et leurs actions",
       "workshop": "Atelier : prêts et réservations",
       "ranking": "Classement du mois",
@@ -1364,46 +1364,183 @@
     "newExpenseTitle": "Nouvelle dépense",
     "newExpenseIntro": "Une dépense qui n'est pas un achat : inscription, transport, hébergement… Les achats deviennent des dépenses tout seuls à leur livraison.",
     "onlyManagers": "Seuls les admins saisissent les dépenses.",
-    "sponsorsTitle": "Sponsors",
-    "sponsorsIntro": "Les démarches auprès des sponsors, du premier contact à l'accord.",
-    "sponsorsNoAccess": "Les sponsors sont réservés aux Opérations et aux admins.",
-    "sponsorsTotal": "Confirmés en {year} : <strong>{total}</strong>.",
-    "contactsHidden": "Les contacts sont réservés aux Opérations.",
-    "newSponsor": "Nouveau sponsor",
-    "noSponsor": "Aucun",
-    "stage": {
-      "prospect": "Prospect",
-      "contacted": "Contacté",
-      "negotiating": "En négociation",
-      "confirmed": "Confirmé",
-      "declined": "Refusé"
-    },
-    "inKind": "En nature : {what}",
-    "confirmedOn": "Accord du {date}",
-    "followedBy": "Suivi par {who}",
-    "sponsorForm": {
-      "newTitle": "Nouveau sponsor",
-      "editTitle": "Modifier le sponsor",
-      "name": "Nom du sponsor",
-      "stage": "Étape",
-      "amount": "Montant (DA)",
-      "inKind": "Contribution en nature",
-      "contactName": "Contact",
-      "contactEmail": "E-mail du contact",
-      "followedBy": "Suivi par",
-      "nobody": "Personne",
-      "me": "Moi",
-      "dated": "La date de l'accord sera celle d'aujourd'hui.",
-      "create": "Ajouter le sponsor"
-    },
-    "deleteSponsor": {
-      "title": "Supprimer ce sponsor ?",
-      "text": "Sa fiche disparaît de la liste."
-    },
     "purchaseCard": {
       "title": "Finance",
       "intro": "La dépense que cette commande est devenue à sa livraison.",
       "noExpense": "Commande sans prix : aucune dépense n'a été créée."
+    }
+  },
+  "Sponsors": {
+    "title": "Sponsors",
+    "one": "Sponsor",
+    "intro": "Les entreprises qui soutiennent l'équipe ou que nous sollicitons : une ligne par sponsor.",
+    "new": "Ajouter un sponsor",
+    "edit": "Modifier",
+    "cancel": "Annuler",
+    "comma": ", ",
+    "noAccess": "Les sponsors sont réservés aux Opérations et aux admins, et à la personne responsable de chacun.",
+    "amountsHidden": "Les montants sont réservés aux Opérations et aux admins.",
+    "empty": "Aucun sponsor pour le moment.",
+    "emptyText": "Ajoutez la première entreprise que vous contactez ou qui vous soutient.",
+    "emptyFiltered": "Aucun sponsor ne correspond à la recherche ou aux filtres.",
+    "shown": "{first} à {last} sur {count, plural, one {# sponsor} other {# sponsors}}",
+    "export": "Exporter en Excel",
+    "followUpDue": "À relancer",
+    "endsSoon": "Accord à renouveler",
+    "packBadge": "Pack {pack}",
+    "noContact": "Aucun contact noté.",
+    "unlink": "Retirer",
+    "unlinkItem": "Retirer « {item} »",
+    "status": {
+      "prospect": "Prospect",
+      "contacted": "Contacté",
+      "negotiating": "En négociation",
+      "confirmed": "Confirmé",
+      "received": "Reçu",
+      "ended": "Terminé",
+      "declined": "Refusé (ancien statut)"
+    },
+    "type": {
+      "finances": "Finances",
+      "material": "Matériel",
+      "software": "Licence logicielle",
+      "service": "Service",
+      "expertise": "Expertise et réseau"
+    },
+    "table": {
+      "scroll": "Tableau des sponsors, à faire défiler de côté",
+      "company": "Entreprise",
+      "status": "Statut",
+      "type": "Type",
+      "pack": "Pack",
+      "offer": "Montant ou soutien",
+      "support": "Soutien offert",
+      "value": "Valeur totale",
+      "partEstimated": "dont {amount} estimés",
+      "estimated": "estimée",
+      "contact": "Contact",
+      "confirmedAt": "Confirmé le",
+      "endsAt": "Fin de l'accord",
+      "inCharge": "Responsable",
+      "notes": "Remarques et conditions"
+    },
+    "filters": {
+      "label": "Filtres",
+      "search": "Rechercher",
+      "searchPlaceholder": "Entreprise, contact, responsable…",
+      "allStatuses": "Tous",
+      "allTypes": "Tous",
+      "allPacks": "Tous",
+      "attention": "À suivre",
+      "allAttention": "Tous",
+      "year": "Confirmé en",
+      "allYears": "Toutes les années",
+      "clear": "Tout afficher"
+    },
+    "pages": {
+      "label": "Pages du tableau",
+      "previous": "Précédent",
+      "next": "Suivant",
+      "where": "Page {page} sur {pages}"
+    },
+    "totals": {
+      "label": "Totaux des sponsors affichés",
+      "byPack": "Totaux par pack",
+      "byType": "Totaux par type",
+      "count": "Sponsors",
+      "agreed": "Convenu",
+      "inHand": "Dont reçu",
+      "expected": "En discussion",
+      "agreedCount": "{count, plural, =0 {aucun accord} one {# accord} other {# accords}}",
+      "agreedHint": "Confirmé, reçu ou terminé",
+      "inHandHint": "Déjà donné à l'équipe",
+      "expectedHint": "Espéré, pas encore promis",
+      "noPack": "Sans pack",
+      "noType": "Type non précisé",
+      "several": "Plusieurs types à la fois",
+      "severalNote": "Un sponsor de plusieurs types est compté dans chacun ; sa valeur, une seule fois."
+    },
+    "packs": {
+      "title": "Les packs",
+      "intro": "À partir de quelle valeur, et ce que le sponsor reçoit en échange. Laissez vide ce qui n'est pas décidé.",
+      "empty": "Pas encore renseigné.",
+      "from": "À partir de {amount}",
+      "edit": "Modifier le pack {pack}",
+      "editTitle": "Pack {pack}",
+      "editHint": "Rien n'est obligatoire : laissez vide ce que vous ne savez pas encore.",
+      "minimum": "Valeur minimale",
+      "benefits": "Ce que le sponsor reçoit"
+    },
+    "form": {
+      "newTitle": "Nouveau sponsor",
+      "editTitle": "Modifier le sponsor",
+      "company": "Nom de l'entreprise",
+      "offerPart": "Ce qu'il offre",
+      "types": "Type de soutien",
+      "typesHint": "Cochez un ou plusieurs types : les champs à remplir apparaissent.",
+      "amount": "Montant d'argent",
+      "estimatedValue": "Valeur estimée du reste",
+      "valueHint": "Le montant est l'argent seulement ; la valeur estimée est celle du matériel, des licences ou des services. Les deux s'additionnent : n'y comptez pas la même chose.",
+      "currency": "Devise",
+      "support": "Soutien offert",
+      "supportHint": "Par exemple : 20 m de tube acier, 3 licences, usinage de pièces.",
+      "contactPart": "Contact principal",
+      "contactName": "Nom",
+      "contactPhone": "Téléphone",
+      "contactEmail": "E-mail",
+      "followPart": "Suivi",
+      "followUpAt": "Prochaine relance",
+      "nobody": "Personne",
+      "me": "Moi",
+      "somebodyElse": "Une personne hors de l'ERP…",
+      "somebodyElseName": "Nom de cette personne",
+      "dated": "Sans date, l'accord est daté d'aujourd'hui.",
+      "projects": "Projets soutenus",
+      "addProject": "Ajouter un projet…",
+      "removeProject": "Retirer {project}",
+      "notes": "Remarques",
+      "save": "Enregistrer",
+      "create": "Ajouter le sponsor"
+    },
+    "remove": {
+      "button": "Supprimer",
+      "confirm": "Supprimer définitivement",
+      "text": "Sa fiche disparaît. Pour garder son histoire, passez-le plutôt à « Terminé »."
+    },
+    "agreements": {
+      "title": "Accords",
+      "intro": "Conventions et contrats, rangés dans Documents. Seuls les Opérations et les admins les voient.",
+      "none": "Aucun accord ajouté.",
+      "add": "Ajouter un accord",
+      "name": "Titre du document"
+    },
+    "gifts": {
+      "title": "Dons reçus",
+      "intro": "Équipements et pièces en stock venus de ce sponsor. Ils ne changent pas sa valeur.",
+      "none": "Rien de lié pour le moment.",
+      "add": "Lier un don",
+      "quantity": "quantité {quantity}"
+    },
+    "lines": {
+      "title": "Lignes du plan budgétaire",
+      "intro": "Ce que ce sponsor paie ou fournit dans le plan. Le coût de la ligne ne change pas.",
+      "none": "Aucune ligne liée.",
+      "add": "Lier une ligne"
+    },
+    "linkKind": {
+      "equipment": "Équipement",
+      "stock_entry": "Entrée de stock",
+      "budget_line": "Ligne du plan"
+    },
+    "picker": {
+      "kind": "Quoi",
+      "choose": "Choisir…",
+      "confirm": "Lier",
+      "none": {
+        "equipment": "Aucun équipement sans sponsor ne correspond. Ajoutez-le d'abord dans l'Atelier.",
+        "stock_entry": "Aucune entrée de stock sans sponsor ne correspond. Notez d'abord l'entrée dans le Stock.",
+        "budget_line": "Aucune ligne du plan de cette saison sans sponsor ne correspond."
+      }
     }
   },
   "Notifications": {
@@ -1483,7 +1620,11 @@
       "bom_changes_requested": "<who>{actor}</who> a demandé des modifications sur la BOM « <what>{bom}</what> » ({revision}).",
       "bom_changes_requested_reason": "<who>{actor}</who> a demandé des modifications sur la BOM « <what>{bom}</what> » ({revision}) : « <quote>{reason}</quote> »",
       "deliverable_reminder": "Rappel : le livrable « <what>{title}</what> » est à rendre {daysLeft, plural, =0 {aujourd’hui} one {le {date} (# jour restant)} other {le {date} (# jours restants)}}.{issue, select, unassigned { Personne n’y est affecté.} draft { C’est encore un brouillon.} other {}}",
-      "deliverable_late": "En retard : le livrable « <what>{title}</what> » était dû le {date} ({daysOverdue, plural, one {# jour de retard} other {# jours de retard}}).{issue, select, unassigned { Personne n’y est affecté.} draft { C’est encore un brouillon.} other {}}"
+      "deliverable_late": "En retard : le livrable « <what>{title}</what> » était dû le {date} ({daysOverdue, plural, one {# jour de retard} other {# jours de retard}}).{issue, select, unassigned { Personne n’y est affecté.} draft { C’est encore un brouillon.} other {}}",
+      "sponsor_assigned": "<who>{actor}</who> vous confie le suivi du sponsor « <what>{sponsor}</what> ».",
+      "sponsor_follow_up": "Sponsor à relancer : « <what>{sponsor}</what> » (prévu le {date}).",
+      "sponsor_expiring": "L'accord avec « <what>{sponsor}</what> » se termine le {date} : pensez à le renouveler.",
+      "sponsor_ended": "L'accord avec « <what>{sponsor}</what> » s'est terminé le {date} : renouvelez-le ou passez le sponsor à « Terminé »."
     },
     "noPlace": "emplacement non précisé",
     "written": "« <quote>{excerpt}</quote> »",
@@ -1864,7 +2005,8 @@
       "document": "Document",
       "version": "Version"
     },
-    "filtersLabel": "Filtres"
+    "filtersLabel": "Filtres",
+    "sponsorLabel": "Sponsor"
   },
   "Workshop": {
     "title": "Atelier",
@@ -2066,7 +2208,8 @@
       "print": "{count, plural, one {Imprimer l'étiquette} other {Imprimer les # étiquettes}}",
       "paper": "{sheets, plural, one {# feuille A4} other {# feuilles A4}}, {perSheet} étiquettes de 70 × 37 mm par feuille. Dans la fenêtre d'impression, choisissez l'échelle 100 %.",
       "qrOf": "QR code de {name}"
-    }
+    },
+    "givenByLabel": "Offert par"
   },
   "Ranking": {
     "title": "Classement",
@@ -3983,7 +4126,8 @@
       "contingencyStatusLabel": "Statut des imprévus",
       "changeProject": "Changer de projet",
       "linkProject": "Relier à un projet",
-      "projectOf": "Projet du bloc {block}"
+      "projectOf": "Projet du bloc {block}",
+      "spending": "Commandé {ordered} · Payé {paid} · Reste {left}"
     },
     "subBlock": {
       "rov": "ROV (véhicule + élec 48V + station)",
@@ -4015,13 +4159,16 @@
     },
     "table": {
       "item": "Article",
-      "supplier": "Fournisseur",
-      "costBreakdown": "Qté × PU + Livraison",
-      "total": "Total",
       "priority": "Priorité",
       "status": "Statut",
       "actions": "Actions",
-      "computedBadge": "Calculé"
+      "computedBadge": "Calculé",
+      "planned": "Prévu",
+      "ordered": "Commandé",
+      "paid": "Payé",
+      "left": "Reste",
+      "over": "Dépassé",
+      "supplierIs": "Fournisseur : <name>{supplier}</name>"
     },
     "actions": {
       "editItem": "Modifier {name}",
@@ -4083,6 +4230,32 @@
       "projectHint": "Le chef du projet choisi pourra voir et remplir le bloc.",
       "copyHint": "La copie reprend les articles, les quantités et les prix. Tout repasse à « Non sécurisé ».",
       "create": "Créer le plan"
+    },
+    "spending": {
+      "label": "Suivi des achats du plan",
+      "orderedHint": "Commandes en cours, pas encore livrées",
+      "paidHint": "Commandes livrées",
+      "leftHint": "Prévu − commandé − payé",
+      "over": "Lignes dépassées",
+      "overHint": "Elles coûtent plus que prévu"
+    },
+    "purchases": {
+      "onLine": "{count, plural, one {# achat} other {# achats}}",
+      "noPrice": "sans prix : non compté",
+      "withoutLine": "Achats à rattacher",
+      "withoutLineHint": "Ces achats de la saison ({amount}) ne sont sur aucune ligne : choisissez-en une pour qu'ils comptent dans le plan.",
+      "notCounted": "{count, plural, one {# achat de la saison n'est sur aucune ligne} other {# achats de la saison ne sont sur aucune ligne}} ({amount}) : le plan ne les compte pas.",
+      "showAll": "Tout afficher ({count})",
+      "showLess": "Réduire",
+      "lineOf": "Ligne du plan pour {part}",
+      "choose": "Choisir une ligne",
+      "change": "Changer de ligne",
+      "none": "Aucune ligne (retirer)",
+      "card": "Ligne du plan budgétaire",
+      "cardHint": "Rattachez cet achat à une ligne du plan : son coût y sera compté.",
+      "elsewhere": "Cet achat est sur une ligne d'un plan que vous ne voyez pas.",
+      "over": "Cette ligne coûte plus que prévu.",
+      "noExpense": "livré sans dépense : non compté"
     }
   },
   "Bom": {

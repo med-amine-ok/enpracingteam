@@ -1740,6 +1740,52 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/finance/plan/purchases/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The purchases of a season on no line of the budget plan
+         * @description GET /api/finance/plan/purchases/ — the purchases of the season that are on no line of its plan.
+         */
+        get: operations["finance_plan_purchases_without_line"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/finance/plan/purchases/{id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The line of the budget plan a purchase is on
+         * @description GET /api/finance/plan/purchases/<purchase request>/ — the line of the plan the purchase is on.
+         *     PUT /api/finance/plan/purchases/<purchase request>/ — put it on a line, or on none (`{"line": null}`).
+         */
+        get: operations["finance_plan_purchase_retrieve"];
+        /**
+         * Put a purchase on a line of the budget plan, or on none
+         * @description GET /api/finance/plan/purchases/<purchase request>/ — the line of the plan the purchase is on.
+         *     PUT /api/finance/plan/purchases/<purchase request>/ — put it on a line, or on none (`{"line": null}`).
+         */
+        put: operations["finance_plan_purchase_update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/finance/plan/seasons/": {
         parameters: {
             query?: never;
@@ -1786,6 +1832,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/finance/sponsor-packs/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The five packs, from I4 to V12 (Operations, admins) */
+        get: operations["finance_sponsor_packs_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/finance/sponsor-packs/{code}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Change what a pack is worth and gives (Operations, admins) */
+        patch: operations["finance_sponsor_packs_partial_update"];
+        trace?: never;
+    };
     "/api/finance/sponsorships/": {
         parameters: {
             query?: never;
@@ -1793,10 +1873,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The sponsors, with their contacts (Operations, admins) */
+        /** The sponsors: all for Operations and the admins, else those the viewer is in charge of */
         get: operations["finance_sponsorships_list"];
         put?: never;
-        /** A new sponsor to follow (Operations, admins) */
+        /** A new sponsor (Operations, admins) */
         post: operations["finance_sponsorships_create"];
         delete?: never;
         options?: never;
@@ -1811,16 +1891,84 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** A sponsor */
+        /** A sponsor, its agreements, what it gave and what it pays for */
         get: operations["finance_sponsorships_retrieve"];
         put?: never;
         post?: never;
-        /** Remove a sponsor (Operations, admins) */
+        /** Remove a sponsor nothing is linked to (Operations, admins) */
         delete: operations["finance_sponsorships_destroy"];
         options?: never;
         head?: never;
-        /** Change a sponsor: its stage, amount, notes... (Operations, admins) */
+        /** Change a sponsor (Operations, admins) */
         patch: operations["finance_sponsorships_partial_update"];
+        trace?: never;
+    };
+    "/api/finance/sponsorships/{id}/agreements/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add an agreement: a document only those who follow the sponsors see (Operations, admins) */
+        post: operations["finance_sponsorships_agreements_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/finance/sponsorships/{id}/links/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Say that an equipment item, a stock entry or a line of the plan comes from this sponsor, or no longer (Operations, admins) */
+        post: operations["finance_sponsorships_links_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/finance/sponsorships/candidates/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What may be linked to a sponsor and is not yet: 50 at most (Operations, admins) */
+        get: operations["finance_sponsorships_candidates_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/finance/sponsorships/export/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The sponsors listed and their totals, as an Excel workbook (Operations, admins) */
+        get: operations["finance_sponsorships_export_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/finance/sponsorships/summary/": {
@@ -1830,7 +1978,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** How many sponsors at each stage, and the total confirmed in a budget year */
+        /** The totals of the sponsors listed: by stage, pack and type */
         get: operations["finance_sponsorships_summary_retrieve"];
         put?: never;
         post?: never;
@@ -5794,6 +5942,14 @@ export interface components {
             /** Format: date-time */
             readonly occurred_at: string;
         };
+        AgreementCreateRequest: {
+            title: string;
+            /**
+             * Format: uri
+             * @description Its Google Drive folder or file (shared with the team): the ERP no longer stores files.
+             */
+            link: string;
+        };
         /** @description What an alumni tells the team about their life after it (decision D-022). */
         AlumniProfile: {
             graduation_year?: number | null;
@@ -6633,6 +6789,10 @@ export interface components {
             total: string;
             secured_amount: string;
             remaining_amount: string;
+            ordered_amount: string;
+            paid_amount: string;
+            /** @description Total - ordered - paid (remaining_amount is what is still to fund). */
+            left_amount: string;
             secured_ratio: string;
             secured_percentage: string;
             sub_blocks: components["schemas"]["BudgetSubBlockTotal"][];
@@ -6724,6 +6884,23 @@ export interface components {
             delivery_fee?: string;
             /** Format: decimal */
             readonly total_cost: string;
+            /**
+             * Format: decimal
+             * @description Its orders in progress, in dinars.
+             */
+            readonly ordered: string;
+            /**
+             * Format: decimal
+             * @description Its delivered orders, in dinars.
+             */
+            readonly paid: string;
+            /**
+             * Format: decimal
+             * @description Planned - ordered - paid; below zero when it is exceeded.
+             */
+            readonly left: string;
+            readonly purchases: components["schemas"]["BudgetItemPurchase"][];
+            readonly sponsor: components["schemas"]["BudgetItemSponsor"] | null;
             supplier?: string;
             /** Linked supplier */
             supplier_ref?: number | null;
@@ -6743,6 +6920,19 @@ export interface components {
             readonly created_at: string;
             /** Format: date-time */
             readonly updated_at: string;
+        };
+        /** @description A purchase put on a line of the plan (never a cancelled one). */
+        BudgetItemPurchase: {
+            id: number;
+            part: string;
+            quantity: number;
+            status: components["schemas"]["PurchaseStatusEnum"];
+            /** Format: decimal */
+            readonly ordered: string;
+            /** Format: decimal */
+            readonly paid: string;
+            /** @description False: ordered or delivered without a price, its cost is not known. */
+            priced: boolean;
         };
         BudgetItemRequest: {
             block: string;
@@ -6767,6 +6957,11 @@ export interface components {
             status_raw?: string;
             photo_url?: string | null;
             notes?: string;
+        };
+        /** @description The sponsor who pays for the line: shown to those who follow the sponsors only. */
+        BudgetItemSponsor: {
+            id: number;
+            name: string;
         };
         BudgetPlanBlockDetailResponse: {
             readonly id: number;
@@ -6829,6 +7024,23 @@ export interface components {
             delivery_fee?: string;
             /** Format: decimal */
             readonly total_cost: string;
+            /**
+             * Format: decimal
+             * @description Its orders in progress, in dinars.
+             */
+            readonly ordered: string;
+            /**
+             * Format: decimal
+             * @description Its delivered orders, in dinars.
+             */
+            readonly paid: string;
+            /**
+             * Format: decimal
+             * @description Planned - ordered - paid; below zero when it is exceeded.
+             */
+            readonly left: string;
+            readonly purchases: components["schemas"]["BudgetItemPurchase"][];
+            readonly sponsor: components["schemas"]["BudgetItemSponsor"] | null;
             supplier?: string;
             /** Linked supplier */
             supplier_ref?: number | null;
@@ -6916,6 +7128,12 @@ export interface components {
             grand_total: string;
             secured_amount: string;
             remaining_amount: string;
+            ordered_amount: string;
+            paid_amount: string;
+            /** @description Total - ordered - paid (remaining_amount is what is still to fund). */
+            left_amount: string;
+            /** @description Lines that cost more than planned. */
+            over_count: number;
             secured_ratio: string;
             secured_percentage: string;
             blocks: components["schemas"]["BudgetBlockSummary"][];
@@ -7614,6 +7832,8 @@ export interface components {
             readonly org_unit: components["schemas"]["OrgUnitSummary"] | null;
             readonly project: components["schemas"]["NameRef"] | null;
             readonly subsystem: components["schemas"]["NameRef"] | null;
+            /** @description The sponsor it is an agreement with. */
+            readonly sponsor: components["schemas"]["NameRef"] | null;
             readonly uploaded_by: components["schemas"]["MemberSummary"];
             readonly current_version: components["schemas"]["DocumentVersion"] | null;
             /** Format: date-time */
@@ -7653,6 +7873,8 @@ export interface components {
             readonly org_unit: components["schemas"]["OrgUnitSummary"] | null;
             readonly project: components["schemas"]["NameRef"] | null;
             readonly subsystem: components["schemas"]["NameRef"] | null;
+            /** @description The sponsor it is an agreement with. */
+            readonly sponsor: components["schemas"]["NameRef"] | null;
             readonly uploaded_by: components["schemas"]["MemberSummary"];
             readonly current_version: components["schemas"]["DocumentVersion"] | null;
             /** Format: date-time */
@@ -7704,7 +7926,7 @@ export interface components {
         };
         /**
          * @description * `tasks` - Work orders: assignments, deadlines, reviews, blockers
-         *     * `purchases` - Purchases, stock and budgets
+         *     * `purchases` - Purchases, stock, budgets and sponsors
          *     * `sessions` - Sessions and their actions
          *     * `workshop` - Workshop: loans and bookings
          *     * `ranking` - Monthly ranking
@@ -7799,6 +8021,7 @@ export interface components {
             readonly lent_to: components["schemas"]["MemberSummary"] | null;
             /** Format: date */
             readonly lent_until: string | null;
+            readonly sponsor: components["schemas"]["EquipmentSponsor"] | null;
             /** @description Its coming slots. */
             readonly reservations: components["schemas"]["Reservation"][];
             /** @description The members certified on it. */
@@ -7852,6 +8075,11 @@ export interface components {
         };
         EquipmentRef: {
             readonly id: number;
+            name: string;
+        };
+        /** @description The sponsor who gave the item: shown to those who follow the sponsors only. */
+        EquipmentSponsor: {
+            id: number;
             name: string;
         };
         /**
@@ -8092,7 +8320,9 @@ export interface components {
             can_see_budgets: boolean;
             /** @description Sees at least one block of the procurement budget plan. */
             can_see_plan: boolean;
+            /** @description All of them, or those the viewer is in charge of. */
             can_see_sponsors: boolean;
+            /** @description Sees them all with their amounts, adds and changes them, fills the packs, exports. */
             can_manage_sponsors: boolean;
             /** @description Budgets of that year the viewer sees. */
             budgets: number;
@@ -9457,6 +9687,9 @@ export interface components {
          *     * `purchase_updated` - Purchase request update
          *     * `stock_low` - Low stock
          *     * `budget_exceeded` - Budget exceeded
+         *     * `sponsor_assigned` - Sponsor to follow
+         *     * `sponsor_follow_up` - Sponsor to contact again
+         *     * `sponsor_expiring` - Sponsor agreement ending
          *     * `meeting_scheduled` - Session scheduled
          *     * `meeting_updated` - Session changed
          *     * `meeting_reminder` - Session reminder
@@ -9492,7 +9725,7 @@ export interface components {
          *     * `deliverable_late` - Deliverable overdue
          * @enum {string}
          */
-        NotificationKindEnum: "message" | "validation_requested" | "validation_signed" | "purchase_approval_requested" | "purchase_to_order" | "purchase_updated" | "stock_low" | "budget_exceeded" | "meeting_scheduled" | "meeting_updated" | "meeting_reminder" | "excuse_requested" | "excuse_decided" | "action_assigned" | "minutes_published" | "document_review_requested" | "document_reviewed" | "loan_requested" | "loan_decided" | "loan_overdue" | "loan_return_asked" | "reservation_cancelled" | "certification_granted" | "contribution_proposed" | "contribution_decided" | "ranking_published" | "ranking_to_publish" | "warning_reported" | "warning_issued" | "exclusion_pending" | "objective_set" | "training_planned" | "volunteering_to_validate" | "volunteering_decided" | "volunteering_reminder" | "work_event" | "bom_submitted" | "bom_approved" | "bom_changes_requested" | "deliverable_reminder" | "deliverable_late";
+        NotificationKindEnum: "message" | "validation_requested" | "validation_signed" | "purchase_approval_requested" | "purchase_to_order" | "purchase_updated" | "stock_low" | "budget_exceeded" | "sponsor_assigned" | "sponsor_follow_up" | "sponsor_expiring" | "meeting_scheduled" | "meeting_updated" | "meeting_reminder" | "excuse_requested" | "excuse_decided" | "action_assigned" | "minutes_published" | "document_review_requested" | "document_reviewed" | "loan_requested" | "loan_decided" | "loan_overdue" | "loan_return_asked" | "reservation_cancelled" | "certification_granted" | "contribution_proposed" | "contribution_decided" | "ranking_published" | "ranking_to_publish" | "warning_reported" | "warning_issued" | "exclusion_pending" | "objective_set" | "training_planned" | "volunteering_to_validate" | "volunteering_decided" | "volunteering_reminder" | "work_event" | "bom_submitted" | "bom_approved" | "bom_changes_requested" | "deliverable_reminder" | "deliverable_late";
         /** @description What the notification is about: a task or a subsystem, by its id. */
         NotificationTarget: {
             type: string;
@@ -10772,24 +11005,63 @@ export interface components {
              */
             scoring_cutoff_at?: string | null;
         };
-        /** @description Add or change a sponsor (Operations, admins). The answer is the sponsor as SponsorshipSerializer shows it. */
+        /** @description A pack: what the team offers for a level of support. What is not decided yet is empty. */
+        PatchedSponsorPackRequest: {
+            /** Format: decimal */
+            minimum_value?: string | null;
+            currency?: components["schemas"]["CurrencyEnum"];
+            /** What the sponsor receives */
+            benefits?: string;
+            notes?: string;
+        };
+        /**
+         * @description Add or change a sponsor (Operations, admins). The answer is the sponsor as SponsorshipDetailSerializer
+         *     shows it.
+         */
         PatchedSponsorshipWriteRequest: {
             sponsor_name?: string;
+            /** @description What it gives: one or several. */
+            types?: components["schemas"]["SponsorshipTypeEnum"][];
+            /** @description I4, V6, V8, V10 or V12. */
+            pack?: string | null;
             status?: components["schemas"]["SponsorshipStatusEnum"];
-            /** Format: decimal */
+            /**
+             * Format: decimal
+             * @description The money only.
+             */
             amount?: string | null;
             /** In-kind contribution */
             in_kind_description?: string;
+            /**
+             * Format: decimal
+             * @description Of what is not money.
+             */
+            estimated_value?: string | null;
+            currency?: components["schemas"]["CurrencyEnum"];
             contact_name?: string;
             contact_email?: string;
-            /** @description The member who follows this sponsor (the author when not given). */
+            contact_phone?: string;
+            /** @description The member in charge (the author when nobody is given). */
             managed_by_id?: number | null;
+            /** Managed by (outside the ERP) */
+            managed_by_name?: string;
+            project_ids?: number[];
             notes?: string;
             /**
              * Confirmation date
              * Format: date
              */
             confirmed_at?: string | null;
+            /**
+             * End of the agreement
+             * Format: date
+             */
+            agreement_ends_at?: string | null;
+            /**
+             * Next follow-up
+             * Format: date
+             */
+            next_follow_up_at?: string | null;
         };
         PatchedStepUpdateRequest: {
             is_complete?: boolean;
@@ -10893,6 +11165,14 @@ export interface components {
          * @enum {string}
          */
         PermissionGroupCategoryEnum: "operational" | "ranking";
+        /** @description A line a purchase may be put on. */
+        PlanLineChoice: {
+            id: number;
+            name: string;
+            category: string;
+            block_name: string;
+            season: string;
+        };
         /** @description A position in the club (decision D-025): a role of the Board or of the Executive Bureau. */
         Position: {
             /** @description The role's id. */
@@ -11349,6 +11629,36 @@ export interface components {
             /** @description May close the order with the parts that arrived. */
             close_order: boolean;
         };
+        PurchasePlan: {
+            /** @description Null when it is on none, or on one the viewer does not see. */
+            line: components["schemas"]["PurchasePlanLine"] | null;
+            /** @description On a line the viewer does not see. */
+            is_elsewhere: boolean;
+            can_change: boolean;
+            /** @description The lines it may be put on; empty when it cannot change. */
+            options: components["schemas"]["PlanLineChoice"][];
+        };
+        /** @description The line of the plan a purchase is on, with the figures of that line. */
+        PurchasePlanLine: {
+            id: number;
+            name: string;
+            category: string;
+            block_name: string;
+            season: string;
+            season_id: number;
+            /** Format: decimal */
+            readonly planned: string;
+            /** Format: decimal */
+            readonly ordered: string;
+            /** Format: decimal */
+            readonly paid: string;
+            /** Format: decimal */
+            readonly left: string;
+        };
+        PurchasePlanWriteRequest: {
+            /** @description Null: on no line. */
+            line: number | null;
+        };
         /** @description A purchase request as listed, with its current order (if any) and what the viewer may do. */
         PurchaseRequest: {
             readonly id: number;
@@ -11450,6 +11760,33 @@ export interface components {
             mine: number;
             /** @description The viewer orders and receives (Operations or club admin). */
             can_manage: boolean;
+        };
+        /** @description A purchase put on a line of the plan (never a cancelled one). */
+        PurchaseWithoutLine: {
+            id: number;
+            part: string;
+            quantity: number;
+            status: components["schemas"]["PurchaseStatusEnum"];
+            /** Format: decimal */
+            readonly ordered: string;
+            /** Format: decimal */
+            readonly paid: string;
+            /** @description False: ordered or delivered without a price, its cost is not known. */
+            priced: boolean;
+            /** Format: date */
+            ordered_at: string | null;
+        };
+        PurchasesWithoutLine: {
+            count: number;
+            /**
+             * Format: decimal
+             * @description Ordered and paid, in dinars, on no line of the plan.
+             */
+            readonly amount: string;
+            can_change: boolean;
+            /** @description The newest ones only. */
+            results: components["schemas"]["PurchaseWithoutLine"][];
+            options: components["schemas"]["PlanLineChoice"][];
         };
         /**
          * @description * `incomplete` - Incomplete
@@ -12335,70 +12672,303 @@ export interface components {
          * @enum {string}
          */
         SourceVisibilityEnum: "public" | "leaders" | "finance" | "team" | "system_admin";
-        /** @description A sponsor followed by the club. Its contacts are null for those not allowed to see them. */
+        /** @description An agreement: a document of the Documents module, seen only by those who follow the sponsors. */
+        SponsorAgreement: {
+            id: number;
+            title: string;
+            link: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        /** @description In one currency: two currencies are never added up. */
+        SponsorAmounts: {
+            currency: components["schemas"]["CurrencyEnum"];
+            /**
+             * Format: decimal
+             * @description Confirmed, received and ended.
+             */
+            agreed: string;
+            /**
+             * Format: decimal
+             * @description Among it, what was received.
+             */
+            in_hand: string;
+            /**
+             * Format: decimal
+             * @description Still under discussion: not agreed.
+             */
+            expected: string;
+        };
+        /** @description Something that may come from a sponsor, or does: an equipment item, a stock entry, a line of the budget plan. */
+        SponsorLink: {
+            id: number;
+            /** @description The item, the part, or the line of the plan. */
+            label: string;
+            /** @description How many parts, for a stock entry ('12 pcs'). */
+            quantity: string | null;
+            /**
+             * Format: date
+             * @description The day of the stock entry.
+             */
+            date: string | null;
+            /** @description The season of the line of the plan. */
+            season: string | null;
+            /**
+             * Format: decimal
+             * @description The planned cost of the line, in dinars.
+             */
+            cost: string | null;
+            /** @description The equipment item or the stock line to open. */
+            page_id: number | null;
+        };
+        /**
+         * @description * `equipment` - equipment
+         *     * `stock_entry` - stock_entry
+         *     * `budget_line` - budget_line
+         * @enum {string}
+         */
+        SponsorLinkKindEnum: "equipment" | "stock_entry" | "budget_line";
+        SponsorLinkWriteRequest: {
+            kind: components["schemas"]["SponsorLinkKindEnum"];
+            id: number;
+            /** @description False: it does not come from this sponsor after all. */
+            linked: boolean;
+        };
+        /** @description A pack: what the team offers for a level of support. What is not decided yet is empty. */
+        SponsorPack: {
+            readonly id: number;
+            readonly code: string;
+            /** Format: decimal */
+            minimum_value?: string | null;
+            currency?: components["schemas"]["CurrencyEnum"];
+            /** What the sponsor receives */
+            benefits?: string;
+            notes?: string;
+            /** Format: date-time */
+            readonly updated_at: string;
+        };
+        SponsorPackTotal: {
+            /** @description Null: the sponsors without a pack. */
+            pack: string | null;
+            count: number;
+            amounts: components["schemas"]["SponsorAmounts"][];
+        };
+        SponsorTypeTotal: {
+            /** @description A type; 'several': the value of what is not money, of the sponsors that give several other things; null: the type is not said. */
+            type: string | null;
+            /** @description The sponsors that give it: one with two types is in both. */
+            count: number;
+            amounts: components["schemas"]["SponsorAmounts"][];
+        };
+        /** @description A sponsor as listed. `total_value` = the money + the estimated value of the rest, in its currency. */
         Sponsorship: {
             readonly id: number;
             readonly sponsor_name: string;
+            readonly types: components["schemas"]["SponsorshipTypeEnum"][];
+            readonly pack: string | null;
             readonly status: components["schemas"]["SponsorshipStatusEnum"];
-            /** Format: decimal */
+            /**
+             * Format: decimal
+             * @description The money only.
+             */
             readonly amount: string | null;
             /** In-kind contribution */
             readonly in_kind_description: string;
-            readonly contact_name: string | null;
+            /**
+             * Format: decimal
+             * @description Of what is not money.
+             */
+            readonly estimated_value: string | null;
+            readonly currency: components["schemas"]["CurrencyEnum"];
+            /** Format: decimal */
+            readonly total_value: string | null;
+            readonly contact_name: string;
             /** Format: email */
-            readonly contact_email: string | null;
+            readonly contact_email: string;
+            readonly contact_phone: string;
             readonly managed_by: components["schemas"]["MemberSummary"] | null;
+            /** Managed by (outside the ERP) */
+            readonly managed_by_name: string;
+            readonly projects: components["schemas"]["ProjectSummary"][];
             readonly notes: string;
             /**
              * Confirmation date
              * Format: date
              */
             readonly confirmed_at: string | null;
+            /**
+             * End of the agreement
+             * Format: date
+             */
+            readonly agreement_ends_at: string | null;
+            /**
+             * Next follow-up
+             * Format: date
+             */
+            readonly next_follow_up_at: string | null;
+            /** @description Its agreement ends within 60 days, or ended without having been closed. */
+            readonly ends_soon: boolean;
+            /** @description To contact again, today or before. */
+            readonly follow_up_due: boolean;
             /** Format: date-time */
             readonly created_at: string;
             /** Format: date-time */
             readonly updated_at: string;
+            readonly permissions: components["schemas"]["SponsorshipPermissions"];
+        };
+        /** @description A sponsor as listed. `total_value` = the money + the estimated value of the rest, in its currency. */
+        SponsorshipDetail: {
+            readonly id: number;
+            readonly sponsor_name: string;
+            readonly types: components["schemas"]["SponsorshipTypeEnum"][];
+            readonly pack: string | null;
+            readonly status: components["schemas"]["SponsorshipStatusEnum"];
+            /**
+             * Format: decimal
+             * @description The money only.
+             */
+            readonly amount: string | null;
+            /** In-kind contribution */
+            readonly in_kind_description: string;
+            /**
+             * Format: decimal
+             * @description Of what is not money.
+             */
+            readonly estimated_value: string | null;
+            readonly currency: components["schemas"]["CurrencyEnum"];
+            /** Format: decimal */
+            readonly total_value: string | null;
+            readonly contact_name: string;
+            /** Format: email */
+            readonly contact_email: string;
+            readonly contact_phone: string;
+            readonly managed_by: components["schemas"]["MemberSummary"] | null;
+            /** Managed by (outside the ERP) */
+            readonly managed_by_name: string;
+            readonly projects: components["schemas"]["ProjectSummary"][];
+            readonly notes: string;
+            /**
+             * Confirmation date
+             * Format: date
+             */
+            readonly confirmed_at: string | null;
+            /**
+             * End of the agreement
+             * Format: date
+             */
+            readonly agreement_ends_at: string | null;
+            /**
+             * Next follow-up
+             * Format: date
+             */
+            readonly next_follow_up_at: string | null;
+            /** @description Its agreement ends within 60 days, or ended without having been closed. */
+            readonly ends_soon: boolean;
+            /** @description To contact again, today or before. */
+            readonly follow_up_due: boolean;
+            /** Format: date-time */
+            readonly created_at: string;
+            /** Format: date-time */
+            readonly updated_at: string;
+            readonly permissions: components["schemas"]["SponsorshipPermissions"];
+            /** @description Empty for those who do not see the amounts. */
+            readonly agreements: components["schemas"]["SponsorAgreement"][];
+            readonly equipment: components["schemas"]["SponsorLink"][];
+            readonly stock_entries: components["schemas"]["SponsorLink"][];
+            /** @description Empty for those who do not see the amounts. */
+            readonly budget_lines: components["schemas"]["SponsorLink"][];
+        };
+        SponsorshipPermissions: {
+            /** @description May change it, link what it gave, add its agreements, remove it. */
+            edit: boolean;
+            /** @description False: the amounts are null. */
+            see_amounts: boolean;
         };
         /**
          * @description * `prospect` - Prospect
          *     * `contacted` - Contacted
          *     * `negotiating` - Negotiating
          *     * `confirmed` - Confirmed
+         *     * `received` - Received
+         *     * `ended` - Ended
          *     * `declined` - Declined
          * @enum {string}
          */
-        SponsorshipStatusEnum: "prospect" | "contacted" | "negotiating" | "confirmed" | "declined";
+        SponsorshipStatusEnum: "prospect" | "contacted" | "negotiating" | "confirmed" | "received" | "ended" | "declined";
+        /**
+         * @description The sponsors the viewer sees, with the filters of the list. The amounts are empty for those who do not see
+         *     them. The packs, like the types, add up to `amounts`.
+         */
         SponsorshipSummary: {
-            fiscal_year: string;
+            can_manage: boolean;
+            count: number;
+            /** @description Confirmed, received and ended. */
+            agreed_count: number;
             /** @description How many sponsors at each stage. */
             by_status: {
                 [key: string]: number;
             };
-            /**
-             * Format: decimal
-             * @description Confirmed that year, in DA.
-             */
-            confirmed_total: string;
-            can_manage: boolean;
+            amounts: components["schemas"]["SponsorAmounts"][];
+            by_pack: components["schemas"]["SponsorPackTotal"][];
+            by_type: components["schemas"]["SponsorTypeTotal"][];
         };
-        /** @description Add or change a sponsor (Operations, admins). The answer is the sponsor as SponsorshipSerializer shows it. */
+        /**
+         * @description * `finances` - Finances
+         *     * `material` - Material
+         *     * `software` - Software licence
+         *     * `service` - Service
+         *     * `expertise` - Expertise and network
+         * @enum {string}
+         */
+        SponsorshipTypeEnum: "finances" | "material" | "software" | "service" | "expertise";
+        /**
+         * @description Add or change a sponsor (Operations, admins). The answer is the sponsor as SponsorshipDetailSerializer
+         *     shows it.
+         */
         SponsorshipWriteRequest: {
             sponsor_name: string;
+            /** @description What it gives: one or several. */
+            types?: components["schemas"]["SponsorshipTypeEnum"][];
+            /** @description I4, V6, V8, V10 or V12. */
+            pack?: string | null;
             status?: components["schemas"]["SponsorshipStatusEnum"];
-            /** Format: decimal */
+            /**
+             * Format: decimal
+             * @description The money only.
+             */
             amount?: string | null;
             /** In-kind contribution */
             in_kind_description?: string;
+            /**
+             * Format: decimal
+             * @description Of what is not money.
+             */
+            estimated_value?: string | null;
+            currency?: components["schemas"]["CurrencyEnum"];
             contact_name?: string;
             contact_email?: string;
-            /** @description The member who follows this sponsor (the author when not given). */
+            contact_phone?: string;
+            /** @description The member in charge (the author when nobody is given). */
             managed_by_id?: number | null;
+            /** Managed by (outside the ERP) */
+            managed_by_name?: string;
+            project_ids?: number[];
             notes?: string;
             /**
              * Confirmation date
              * Format: date
              */
             confirmed_at?: string | null;
+            /**
+             * End of the agreement
+             * Format: date
+             */
+            agreement_ends_at?: string | null;
+            /**
+             * Next follow-up
+             * Format: date
+             */
+            next_follow_up_at?: string | null;
         };
         /**
          * @description * `waiting` - waiting
@@ -17006,6 +17576,76 @@ export interface operations {
             };
         };
     };
+    finance_plan_purchases_without_line: {
+        parameters: {
+            query?: {
+                /** @description Season id (default: the current season). */
+                season?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PurchasesWithoutLine"];
+                };
+            };
+        };
+    };
+    finance_plan_purchase_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PurchasePlan"];
+                };
+            };
+        };
+    };
+    finance_plan_purchase_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PurchasePlanWriteRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["PurchasePlanWriteRequest"];
+                "multipart/form-data": components["schemas"]["PurchasePlanWriteRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PurchasePlan"];
+                };
+            };
+        };
+    };
     finance_plan_seasons_list: {
         parameters: {
             query?: never;
@@ -17072,13 +17712,77 @@ export interface operations {
             };
         };
     };
+    finance_sponsor_packs_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SponsorPack"][];
+                };
+            };
+        };
+    };
+    finance_sponsor_packs_partial_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedSponsorPackRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedSponsorPackRequest"];
+                "multipart/form-data": components["schemas"]["PatchedSponsorPackRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SponsorPack"];
+                };
+            };
+        };
+    };
     finance_sponsorships_list: {
         parameters: {
             query?: {
+                /** @description To contact again; or whose agreement ends within 60 days. */
+                attention?: "expiring" | "follow_up";
+                /** @description Followed by this member. */
+                managed_by?: number;
+                /** @description Default: sponsor_name. By value: for those who see the amounts. */
+                ordering?: "-agreement_ends_at" | "-confirmed_at" | "-managed_by" | "-next_follow_up_at" | "-pack" | "-sponsor_name" | "-status" | "-updated_at" | "-value" | "agreement_ends_at" | "confirmed_at" | "managed_by" | "next_follow_up_at" | "pack" | "sponsor_name" | "status" | "updated_at" | "value";
+                /** @description A pack (V8), or 'none'. */
+                pack?: string;
                 /** @description A page number within the paginated result set. */
                 page?: number;
-                /** @description Only this stage. */
-                status?: "confirmed" | "contacted" | "declined" | "negotiating" | "prospect";
+                /** @description 25 by default, 100 at most. */
+                page_size?: number;
+                /** @description Supports this project. */
+                project?: number;
+                /** @description Words of its name, of what it gives, of who follows it. */
+                search?: string;
+                /** @description One or several statuses, separated by commas. */
+                status?: string;
+                /** @description Gives this, among others or not. */
+                type?: "expertise" | "finances" | "material" | "service" | "software";
+                /** @description Confirmed in this budget year, such as 2026-2027. */
+                year?: string;
             };
             header?: never;
             path?: never;
@@ -17116,7 +17820,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Sponsorship"];
+                    "application/json": components["schemas"]["SponsorshipDetail"];
                 };
             };
         };
@@ -17126,7 +17830,6 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description A unique integer value identifying this sponsorship. */
                 id: number;
             };
             cookie?: never;
@@ -17138,7 +17841,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Sponsorship"];
+                    "application/json": components["schemas"]["SponsorshipDetail"];
                 };
             };
         };
@@ -17148,7 +17851,6 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description A unique integer value identifying this sponsorship. */
                 id: number;
             };
             cookie?: never;
@@ -17169,7 +17871,6 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description A unique integer value identifying this sponsorship. */
                 id: number;
             };
             cookie?: never;
@@ -17187,7 +17888,125 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Sponsorship"];
+                    "application/json": components["schemas"]["SponsorshipDetail"];
+                };
+            };
+        };
+    };
+    finance_sponsorships_agreements_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgreementCreateRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["AgreementCreateRequest"];
+                "multipart/form-data": components["schemas"]["AgreementCreateRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SponsorshipDetail"];
+                };
+            };
+        };
+    };
+    finance_sponsorships_links_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SponsorLinkWriteRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["SponsorLinkWriteRequest"];
+                "multipart/form-data": components["schemas"]["SponsorLinkWriteRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SponsorshipDetail"];
+                };
+            };
+        };
+    };
+    finance_sponsorships_candidates_list: {
+        parameters: {
+            query: {
+                kind: "budget_line" | "equipment" | "stock_entry";
+                /** @description Words of its name. */
+                search?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SponsorLink"][];
+                };
+            };
+        };
+    };
+    finance_sponsorships_export_retrieve: {
+        parameters: {
+            query?: {
+                /** @description To contact again; or whose agreement ends within 60 days. */
+                attention?: "expiring" | "follow_up";
+                /** @description Of the headings. */
+                lang?: "ar" | "en" | "fr";
+                /** @description Followed by this member. */
+                managed_by?: number;
+                /** @description Default: sponsor_name. By value: for those who see the amounts. */
+                ordering?: "-agreement_ends_at" | "-confirmed_at" | "-managed_by" | "-next_follow_up_at" | "-pack" | "-sponsor_name" | "-status" | "-updated_at" | "-value" | "agreement_ends_at" | "confirmed_at" | "managed_by" | "next_follow_up_at" | "pack" | "sponsor_name" | "status" | "updated_at" | "value";
+                /** @description A pack (V8), or 'none'. */
+                pack?: string;
+                /** @description Supports this project. */
+                project?: number;
+                /** @description Words of its name, of what it gives, of who follows it. */
+                search?: string;
+                /** @description One or several statuses, separated by commas. */
+                status?: string;
+                /** @description Gives this, among others or not. */
+                type?: "expertise" | "finances" | "material" | "service" | "software";
+                /** @description Confirmed in this budget year, such as 2026-2027. */
+                year?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The workbook. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
                 };
             };
         };
@@ -17195,7 +18014,21 @@ export interface operations {
     finance_sponsorships_summary_retrieve: {
         parameters: {
             query?: {
-                /** @description A budget year, such as 2026-2027 (default: the current one). */
+                /** @description To contact again; or whose agreement ends within 60 days. */
+                attention?: "expiring" | "follow_up";
+                /** @description Followed by this member. */
+                managed_by?: number;
+                /** @description A pack (V8), or 'none'. */
+                pack?: string;
+                /** @description Supports this project. */
+                project?: number;
+                /** @description Words of its name, of what it gives, of who follows it. */
+                search?: string;
+                /** @description One or several statuses, separated by commas. */
+                status?: string;
+                /** @description Gives this, among others or not. */
+                type?: "expertise" | "finances" | "material" | "service" | "software";
+                /** @description Confirmed in this budget year, such as 2026-2027. */
                 year?: string;
             };
             header?: never;

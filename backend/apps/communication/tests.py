@@ -116,24 +116,26 @@ class NotificationEventsTests(APITestCase):
 
 
 class DailyRemindersTests(TestCase):
-    """manage.py send_deadline_reminders, once a day: sessions, loans, ranking and volunteering (each tested in its
+    """manage.py send_deadline_reminders, once a day: sessions, loans, ranking, volunteering and sponsors (each tested in its
     app). The deliverables have their own command: nothing about work here, so nobody is told twice."""
 
-    def test_the_four_reminders_run_and_the_work_is_left_to_the_deliverable_alerts(self):
+    def test_the_five_reminders_run_and_the_work_is_left_to_the_deliverable_alerts(self):
         t = build_team()
         today = timezone.localdate()
         official_deliverable(t.ev, t.electronics, "Late", people=[t.engineer], original_deadline=today - timedelta(days=2))
         module = "apps.communication.management.commands.send_deadline_reminders"
-        names = ("meeting_reminders", "loan_reminders", "ranking_reminders", "volunteering_reminders")
+        names = ("meeting_reminders", "loan_reminders", "ranking_reminders", "volunteering_reminders", "sponsor_reminders")
         out = StringIO()
         with (
             patch(f"{module}.{names[0]}", return_value=1), patch(f"{module}.{names[1]}", return_value=2),
             patch(f"{module}.{names[2]}", return_value=3), patch(f"{module}.{names[3]}", return_value=4),
+            patch(f"{module}.{names[4]}", return_value=5),
         ):
             call_command("send_deadline_reminders", stdout=out)
         self.assertEqual(
             out.getvalue().strip(),
-            "Session reminders: 1. Loan reminders: 2. Ranking reminders: 3. Volunteering reminders: 4.",
+            "Session reminders: 1. Loan reminders: 2. Ranking reminders: 3. Volunteering reminders: 4. "
+            "Sponsor reminders: 5.",
         )
         self.assertFalse(Notification.objects.exists())
         with self.captureOnCommitCallbacks(execute=True):

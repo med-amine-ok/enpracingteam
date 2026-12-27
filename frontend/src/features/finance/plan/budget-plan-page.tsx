@@ -6,6 +6,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   CalendarPlus,
   ClipboardList,
+  Handshake,
   ImageIcon,
   Layers,
   Pencil,
@@ -27,12 +28,14 @@ import { PageHeader } from "@/components/ui/page-header";
 import { PageShell } from "@/components/ui/page-shell";
 import { SelectField } from "@/components/ui/select-field";
 import { TextField } from "@/components/ui/text-field";
-import { Figures, FinanceTabs, useMoney } from "@/features/finance/finance-parts";
+import { BudgetBar, Figures, FinanceTabs, useMoney } from "@/features/finance/finance-parts";
 import { useFinanceSummary } from "@/features/finance/queries";
 import { useMe } from "@/features/auth/use-me";
 import { useProjects } from "@/features/work/queries";
 import { ApiError } from "@/lib/api/errors";
+import { Link } from "@/i18n/navigation";
 import { errorText } from "@/lib/error-text";
+import { cn } from "@/lib/utils";
 import {
   BUDGET_PRIORITIES,
   BUDGET_STATUSES,
@@ -50,6 +53,7 @@ import {
   type BudgetSubBlock,
 } from "./api";
 import { BudgetItemForm } from "./budget-item-form";
+import { LinePurchases, PurchasesWithoutLineCard } from "./plan-purchases";
 import { refreshPlan, usePlanBlocks, usePlanItems, usePlanSeasons, usePlanSummary } from "./queries";
 import { SeasonBar } from "./season-bar";
 import { StartPlanForm } from "./start-plan-form";
@@ -216,6 +220,7 @@ export function BudgetPlanPage() {
       ) : summary ? (
         <>
           <KpiStrip summary={summary} />
+          <SpendingStrip summary={summary} />
           <BlockCards
             key={shownSeason?.id}
             summary={summary}
@@ -231,6 +236,11 @@ export function BudgetPlanPage() {
           ))}
         </div>
       )}
+
+      {/* The purchases made before the plan followed them stay out of the plans of the past seasons. */}
+      {shownSeason && !shownSeason.is_past && !noPlan && !isForbidden ? (
+        <PurchasesWithoutLineCard season={shownSeason.id} />
+      ) : null}
 
       {canEdit && shownSeason && (adding || editingItem) ? (
         <BudgetItemForm
@@ -428,6 +438,54 @@ function KpiStrip({ summary }: { summary: BudgetPlanSummary }) {
   );
 }
 
+/** What the purchases put on the lines take from the plan: ordered, then paid once delivered. */
+function SpendingStrip({ summary }: { summary: BudgetPlanSummary }) {
+  const t = useTranslations("FinancePlan");
+  const money = useMoney();
+  const planned = Number(summary.grand_total);
+  const taken = Number(summary.ordered_amount) + Number(summary.paid_amount);
+  const left = Number(summary.left_amount);
+  return (
+    <Figures
+      label={t("spending.label")}
+      figures={[
+        {
+          key: "ordered",
+          label: t("table.ordered"),
+          value: money(summary.ordered_amount),
+          hint: t("spending.orderedHint"),
+        },
+        { key: "paid", label: t("table.paid"), value: money(summary.paid_amount), hint: t("spending.paidHint") },
+        {
+          key: "left",
+          label: t("table.left"),
+          value: money(left),
+          hint: t("spending.leftHint"),
+          danger: left < 0,
+        },
+        {
+          key: "over",
+          label: t("spending.over"),
+          value: String(summary.over_count),
+          hint: t("spending.overHint"),
+          danger: summary.over_count > 0,
+        },
+      ]}
+    >
+      <BudgetBar
+        budget={{
+          allocated_amount: summary.grand_total,
+          spent: summary.paid_amount,
+          committed: summary.ordered_amount,
+          is_over: Number(summary.paid_amount) > planned,
+          will_exceed: taken > planned,
+        }}
+        withLegend
+      />
+    </Figures>
+  );
+}
+
 function BlockCards({
   summary,
   blocks,
@@ -525,6 +583,13 @@ function BlockCard({
             {t("blocks.securedSummary", {
               secured: money(blockSummary.secured_amount),
               percent: blockSummary.secured_percentage,
+            })}
+          </p>
+          <p className={cn("text-xs", Number(blockSummary.left_amount) < 0 ? "text-racing-strong" : "text-muted")}>
+            {t("blocks.spending", {
+              ordered: money(blockSummary.ordered_amount),
+              paid: money(blockSummary.paid_amount),
+              left: money(blockSummary.left_amount),
             })}
           </p>
         </div>
@@ -690,48 +755,61 @@ function PlanTable({
       cell: ({ item, line }) => (item ? <ItemCell item={item} /> : <ContingencyCell line={line} />),
     },
     {
-      key: "supplier",
-      header: t("table.supplier"),
-      className: "@max-3xl:text-end",
-      cell: ({ item, line }) =>
-        item ? (
-          <div className="min-w-0">
-            <p dir="auto" className="break-words rtl:text-right">
-              {item.supplier_ref_name ?? (item.supplier || "—")}
-            </p>
-            {item.supplier_ref_name && item.supplier && item.supplier !== item.supplier_ref_name ? (
-              <p className="text-xs text-muted">{item.supplier}</p>
-            ) : null}
-          </div>
-        ) : (
-          line.supplier || "—"
-        ),
-    },
-    {
-      key: "cost",
-      header: t("table.costBreakdown"),
-      className: "text-end text-xs whitespace-nowrap text-muted tabular-nums",
+      key: "planned",
+      header: t("table.planned"),
+      numeric: true,
+      className: "whitespace-nowrap text-navy",
       cell: ({ item, line }) => (
-        <div dir="ltr">
-          {item ? (
-            <>
-              <div>
-                {item.quantity} × {money(item.unit_price ?? "0")}
-              </div>
-              {Number(item.delivery_fee) > 0 ? <div>+ {money(item.delivery_fee ?? "0")}</div> : null}
-            </>
-          ) : (
-            <>{line.rate_percentage}%</>
-          )}
+        <div className="text-end">
+          {money((item ?? line).total_cost)}
+          {/* How it is made up: the quantity, the price, the delivery. */}
+          <div className="font-sans text-xs font-normal text-muted">
+            {item ? (
+              <>
+                <bdi dir="ltr">
+                  {Number(item.quantity)} × {money(item.unit_price ?? "0")}
+                </bdi>
+                {Number(item.delivery_fee) > 0 ? (
+                  <div>
+                    <bdi dir="ltr">+ {money(item.delivery_fee ?? "0")}</bdi>
+                  </div>
+                ) : null}
+              </>
+            ) : (
+              <bdi dir="ltr">{line.rate_percentage}%</bdi>
+            )}
+          </div>
         </div>
       ),
     },
     {
-      key: "total",
-      header: t("table.total"),
+      key: "ordered",
+      header: t("table.ordered"),
+      numeric: true,
+      className: "whitespace-nowrap text-ink",
+      cell: ({ item }) => (item ? <Spent amount={item.ordered} /> : <Spent amount="0" />),
+    },
+    {
+      key: "paid",
+      header: t("table.paid"),
+      numeric: true,
+      className: "whitespace-nowrap text-ink",
+      cell: ({ item }) => (item ? <Spent amount={item.paid} /> : <Spent amount="0" />),
+    },
+    {
+      key: "left",
+      header: t("table.left"),
       numeric: true,
       className: "whitespace-nowrap text-navy",
-      cell: ({ item, line }) => money((item ?? line).total_cost),
+      cell: ({ item, line }) => {
+        const left = Number(item ? item.left : line.total_cost);
+        return (
+          <div className={cn("text-end", left < 0 && "text-racing-strong")}>
+            {money(left)}
+            {left < 0 ? <div className="font-sans text-xs font-semibold">{t("table.over")}</div> : null}
+          </div>
+        );
+      },
     },
     {
       key: "priority",
@@ -804,8 +882,15 @@ function PlanTable({
   );
 }
 
+/** An amount, or a dash when nothing was spent: the lines in progress stand out. */
+function Spent({ amount }: { amount: string }) {
+  const money = useMoney();
+  return Number(amount) > 0 ? money(amount) : <span className="font-sans font-normal text-subtle">—</span>;
+}
+
 function ItemCell({ item }: { item: BudgetItem }) {
   const t = useTranslations("FinancePlan");
+  const supplier = item.supplier_ref_name || item.supplier;
   const photoSrc = resolvePlanPhotoSrc(item.photo);
   return (
     <div className="flex min-w-0 items-start gap-3">
@@ -832,7 +917,20 @@ function ItemCell({ item }: { item: BudgetItem }) {
               <bdi dir="ltr">{item.project_code}</bdi>
             </Badge>
           ) : null}
+          {item.sponsor ? (
+            <Link href={`/finance/sponsors/${item.sponsor.id}`} className="hover:opacity-80">
+              <Badge tone="success">
+                <Handshake className="size-3.5" aria-hidden="true" />
+                <bdi>{item.sponsor.name}</bdi>
+              </Badge>
+            </Link>
+          ) : null}
         </div>
+        {supplier ? (
+          <p className="text-xs break-words text-muted">
+            {t.rich("table.supplierIs", { supplier, name: (chunks) => <bdi>{chunks}</bdi> })}
+          </p>
+        ) : null}
         {item.description ? (
           <p dir="auto" className="text-xs break-words text-muted rtl:text-right">
             {item.description}
@@ -843,6 +941,7 @@ function ItemCell({ item }: { item: BudgetItem }) {
             {item.notes}
           </p>
         ) : null}
+        <LinePurchases item={item} />
       </div>
     </div>
   );

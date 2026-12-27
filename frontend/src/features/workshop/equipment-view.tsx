@@ -291,6 +291,16 @@ function EquipmentSummary({ equipment }: { equipment: EquipmentDetail }) {
         {equipment.last_maintenance_at ? (
           <Fact label={t("lastMaintenanceLabel")}>{day(equipment.last_maintenance_at)}</Fact>
         ) : null}
+        {equipment.sponsor ? (
+          <Fact label={t("givenByLabel")}>
+            <Link
+              href={`/finance/sponsors/${equipment.sponsor.id}`}
+              className="underline-offset-2 hover:text-racing hover:underline"
+            >
+              <bdi>{equipment.sponsor.name}</bdi>
+            </Link>
+          </Fact>
+        ) : null}
       </dl>
       {equipment.description ? (
         <p dir="auto" className="px-4 py-4 text-sm whitespace-pre-line text-ink sm:px-5 rtl:text-right">

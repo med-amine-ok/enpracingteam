@@ -91,22 +91,49 @@ test("an admin sets a budget; a delivered order becomes its expense, and going o
   }
 });
 
-test("Operations follow the sponsors; the project managers and the treasurer do not see them", async ({ browser }) => {
+test("Operations follow the sponsors; a member in charge sees theirs without the amounts, the others none", async ({
+  browser,
+}) => {
   const mehdi = await pageOf(browser, "mehdi");
   await mehdi.goto("/fr/finance/sponsors");
-  await mehdi.getByRole("button", { name: "Nouveau sponsor" }).click();
-  await mehdi.getByLabel("Nom du sponsor").fill("Pneus Exemple (E2E)");
-  await mehdi.getByLabel("Étape").selectOption({ label: "Contacté" });
-  await mehdi.getByLabel("E-mail du contact").fill("pneus@example.invalid");
-  await mehdi.getByRole("button", { name: "Ajouter le sponsor" }).click();
-  const contacted = mehdi.getByRole("region", { name: /Contacté/ });
-  await expect(contacted).toContainText("Pneus Exemple (E2E)");
-  await expect(contacted).toContainText("pneus@example.invalid");
+  // The empty table offers the same button.
+  await mehdi.getByRole("button", { name: "Ajouter un sponsor" }).first().click();
+  const form = mehdi.locator("form", { has: mehdi.getByRole("button", { name: "Ajouter le sponsor" }) });
+  await form.getByLabel("Nom de l'entreprise").fill("Pneus Exemple (E2E)");
+  await form.getByRole("checkbox", { name: "Finances" }).check();
+  await form.getByLabel("Montant d'argent").fill("70000");
+  await form.getByRole("combobox", { name: "Pack" }).selectOption("V8");
+  await form.getByRole("combobox", { name: "Statut" }).selectOption({ label: "Confirmé" });
+  await form.getByLabel("E-mail", { exact: true }).fill("pneus@example.invalid");
+  await form.getByRole("combobox", { name: "Responsable" }).selectOption({ label: "Rayan Demo" });
+  await form.getByRole("button", { name: "Ajouter le sponsor" }).click();
+  const row = mehdi.getByRole("row", { name: /Pneus Exemple \(E2E\)/ });
+  await expect(row).toContainText("Confirmé");
+  await expect(row).toContainText("70 000 DA");
+  await expect(row).toContainText("pneus@example.invalid");
+  await expect(mehdi.getByRole("table", { name: "Totaux par pack" }).getByRole("row", { name: /^V8/ })).toContainText(
+    "70 000 DA",
+  );
+  const download = mehdi.waitForEvent("download");
+  await mehdi.getByRole("button", { name: "Exporter en Excel" }).click();
+  expect((await download).suggestedFilename()).toMatch(/^sponsors-.+\.xlsx$/);
+
+  // Rayan, a member of another department, is told that he follows it: contact yes, amounts no.
+  const rayan = await pageOf(browser, "rayan");
+  await rayan.goto("/fr/notifications");
+  await rayan
+    .getByRole("main")
+    .getByRole("link", { name: /Pneus Exemple \(E2E\)/ })
+    .click();
+  await expect(rayan.getByRole("heading", { level: 1, name: "Pneus Exemple (E2E)" })).toBeVisible();
+  await expect(rayan.getByRole("main")).toContainText("pneus@example.invalid");
+  await expect(rayan.getByRole("main")).not.toContainText("70 000");
+  await expect(rayan.getByRole("button", { name: "Modifier" })).toHaveCount(0);
 
   for (const person of ["lina", "nadia"] as const) {
     const page = await pageOf(browser, person);
     await page.goto("/fr/finance/sponsors");
-    await expect(page.getByText("Les sponsors sont réservés aux Opérations et aux admins.")).toBeVisible();
+    await expect(page.getByText(/^Les sponsors sont réservés aux Opérations et aux admins/)).toBeVisible();
     await expect(page.getByText("Pneus Exemple (E2E)")).toHaveCount(0);
   }
 });

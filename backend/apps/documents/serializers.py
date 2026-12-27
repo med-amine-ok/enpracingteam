@@ -55,6 +55,7 @@ class DocumentSerializer(serializers.ModelSerializer):
     org_unit = OrgUnitSummarySerializer(read_only=True, allow_null=True)
     project = NameRefSerializer(read_only=True, allow_null=True)
     subsystem = NameRefSerializer(read_only=True, allow_null=True)
+    sponsor = serializers.SerializerMethodField()
     uploaded_by = MemberSummarySerializer(read_only=True)
     current_version = DocumentVersionSerializer(read_only=True, allow_null=True)
     permissions = serializers.SerializerMethodField()
@@ -62,10 +63,15 @@ class DocumentSerializer(serializers.ModelSerializer):
     class Meta:
         model = Document
         fields = [
-            "id", "title", "description", "type", "category", "season", "org_unit", "project", "subsystem",
+            "id", "title", "description", "type", "category", "season", "org_unit", "project", "subsystem", "sponsor",
             "uploaded_by", "current_version", "created_at", "updated_at", "permissions",
         ]
         read_only_fields = fields
+
+    @extend_schema_field(NameRefSerializer(allow_null=True, help_text="The sponsor it is an agreement with."))
+    def get_sponsor(self, document):
+        sponsor = document.sponsorship
+        return {"id": sponsor.pk, "name": sponsor.sponsor_name} if sponsor is not None else None
 
     @extend_schema_field(DocumentPermissionsSerializer)
     def get_permissions(self, document):

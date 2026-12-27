@@ -16,6 +16,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { LiveryLogo } from "@/components/ui/livery-logo";
 import { PageShell } from "@/components/ui/page-shell";
 import { tabBarClassName, tabClassName } from "@/components/ui/page-tabs";
+import { ProjectSponsors } from "@/features/finance/sponsors/project-sponsors";
 import { useOrgUnits, useUnitLivery } from "@/features/members/use-members";
 import {
   PROJECT_STATUSES,
@@ -135,7 +136,12 @@ export function ProjectView() {
         ))}
       </div>
       <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`}>
-        {tab === "work" ? <ProjectWork project={data} /> : null}
+        {tab === "work" ? (
+          <div className="space-y-5">
+            <ProjectWork project={data} />
+            <ProjectSponsors projectId={data.id} />
+          </div>
+        ) : null}
         {tab === "subsystems" ? <ProjectSubsystems project={data} /> : null}
         {tab === "team" ? <ProjectTeamPanel project={data} /> : null}
       </div>

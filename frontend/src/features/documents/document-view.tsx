@@ -17,7 +17,7 @@ import { TextArea } from "@/components/ui/text-area";
 import { TextField } from "@/components/ui/text-field";
 import { UnitMark } from "@/components/ui/unit-mark";
 import { useUnitLivery } from "@/features/members/use-members";
-import { useRouter } from "@/i18n/navigation";
+import { Link, useRouter } from "@/i18n/navigation";
 import { errorText } from "@/lib/error-text";
 import { safeWebUrl } from "@/lib/links";
 import { cn } from "@/lib/utils";
@@ -181,6 +181,16 @@ function Summary({ document }: { document: DocumentDetail }) {
             )}
             {under ? <bdi className="block text-muted">{under}</bdi> : null}
           </Detail>
+          {document.sponsor ? (
+            <Detail label={t("sponsorLabel")}>
+              <Link
+                href={`/finance/sponsors/${document.sponsor.id}`}
+                className="underline-offset-2 hover:text-racing hover:underline"
+              >
+                <bdi>{document.sponsor.name}</bdi>
+              </Link>
+            </Detail>
+          ) : null}
           <Detail label={t("seasonLabel")}>
             <bdi>{seasonName(document.season)}</bdi>
           </Detail>

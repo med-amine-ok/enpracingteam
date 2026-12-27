@@ -93,6 +93,7 @@ function detail(overrides: Partial<DocumentDetail> = {}): DocumentDetail {
     org_unit: ELECTRONICS,
     project: null,
     subsystem: null,
+    sponsor: null,
     uploaded_by: RAYAN,
     current_version: first,
     created_at: "2026-10-20T09:00:00Z",

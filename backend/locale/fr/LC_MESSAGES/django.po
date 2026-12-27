@@ -3071,8 +3071,8 @@ msgid "Work orders: assignments, deadlines, reviews, blockers"
 msgstr "Ordres de travail : affectations, échéances, validations, blocages"
 
 #: .\apps\members\models.py
-msgid "Purchases, stock and budgets"
-msgstr "Achats, stock et budgets"
+msgid "Purchases, stock, budgets and sponsors"
+msgstr "Achats, stock, budgets et sponsors"
 
 #: .\apps\members\models.py
 msgid "Sessions and their actions"
@@ -5298,3 +5298,239 @@ msgstr "Une action d'un conseil reste dans sa séance : elle ne devient jamais u
 #: .\apps\reporting\exports.py
 msgid "Attendance and completion trends"
 msgstr "Évolution de la présence et de l'achèvement"
+
+#, python-format
+msgid "Sponsor to contact again: %(sponsor)s"
+msgstr "Sponsor à recontacter : %(sponsor)s"
+
+#, python-format
+msgid "Agreement ending soon: %(sponsor)s"
+msgstr "Accord bientôt terminé : %(sponsor)s"
+
+#, python-format
+msgid "You planned to contact “%(sponsor)s” again: note what comes next on its page."
+msgstr "Vous aviez prévu de recontacter « %(sponsor)s » : notez la suite sur sa page."
+
+#, python-format
+msgid "Agreement ended: %(sponsor)s"
+msgstr "Accord terminé : %(sponsor)s"
+
+#, python-format
+msgid "The agreement with “%(sponsor)s” ends on %(date)s: think of renewing it."
+msgstr "L'accord avec « %(sponsor)s » se termine le %(date)s : pensez à le renouveler."
+
+#, python-format
+msgid "The agreement with “%(sponsor)s” ended on %(date)s: renew it, or set the sponsor to “Ended”."
+msgstr "L'accord avec « %(sponsor)s » s'est terminé le %(date)s : renouvelez-le, ou passez le sponsor à « Terminé »."
+
+msgid "Sponsor to follow"
+msgstr "Sponsor à suivre"
+
+msgid "Sponsor to contact again"
+msgstr "Sponsor à recontacter"
+
+msgid "Sponsor agreement ending"
+msgstr "Fin d'un accord de sponsor"
+
+msgid "sponsor"
+msgstr "sponsor"
+
+msgid "Purchases are on this line: put them on another one first."
+msgstr "Des achats sont rattachés à cette ligne : rattachez-les d'abord à une autre."
+
+msgid "You cannot put this purchase on this line of the budget plan."
+msgstr "Vous ne pouvez pas rattacher cet achat à cette ligne du plan."
+
+msgid "This purchase was cancelled."
+msgstr "Cet achat a été annulé."
+
+msgctxt "sponsorship status"
+msgid "Received"
+msgstr "Reçu"
+
+msgctxt "sponsorship status"
+msgid "Ended"
+msgstr "Terminé"
+
+msgctxt "sponsorship type"
+msgid "Finances"
+msgstr "Finances"
+
+msgctxt "sponsorship type"
+msgid "Material"
+msgstr "Matériel"
+
+msgctxt "sponsorship type"
+msgid "Software licence"
+msgstr "Licence logicielle"
+
+msgctxt "sponsorship type"
+msgid "Service"
+msgstr "Service"
+
+msgctxt "sponsorship type"
+msgid "Expertise and network"
+msgstr "Expertise et réseau"
+
+msgid "minimum value"
+msgstr "valeur minimale"
+
+msgid "what the sponsor receives"
+msgstr "ce que reçoit le sponsor"
+
+msgid "sponsor pack"
+msgstr "pack de sponsor"
+
+msgid "sponsor packs"
+msgstr "packs de sponsor"
+
+msgid "estimated value"
+msgstr "valeur estimée"
+
+msgid "contact phone"
+msgstr "téléphone du contact"
+
+msgid "managed by (outside the ERP)"
+msgstr "suivi par (hors ERP)"
+
+msgid "end of the agreement"
+msgstr "fin de l'accord"
+
+msgid "next follow-up"
+msgstr "prochaine relance"
+
+msgid "types"
+msgstr "types"
+
+msgid "pack"
+msgstr "pack"
+
+msgid "The money only."
+msgstr "L'argent seulement."
+
+msgid "Of what is not money."
+msgstr "De ce qui n'est pas de l'argent."
+
+msgid "Total"
+msgstr "Total"
+
+msgid "By pack"
+msgstr "Par pack"
+
+msgid "By type"
+msgstr "Par type"
+
+msgid "By status"
+msgstr "Par statut"
+
+msgid "Sponsors"
+msgstr "Sponsors"
+
+msgid "Company"
+msgstr "Entreprise"
+
+msgid "Type"
+msgstr "Type"
+
+msgid "Pack"
+msgstr "Pack"
+
+msgid "Amount"
+msgstr "Montant"
+
+msgid "Support offered"
+msgstr "Soutien offert"
+
+msgid "Estimated value"
+msgstr "Valeur estimée"
+
+msgid "Currency"
+msgstr "Devise"
+
+msgid "Total value"
+msgstr "Valeur totale"
+
+msgid "Contact"
+msgstr "Contact"
+
+msgid "Phone"
+msgstr "Téléphone"
+
+msgid "E-mail"
+msgstr "E-mail"
+
+msgid "Confirmed on"
+msgstr "Confirmé le"
+
+msgid "Agreement ends on"
+msgstr "Fin de l'accord"
+
+msgid "Next follow-up"
+msgstr "Prochaine relance"
+
+msgid "Person in charge"
+msgstr "Responsable"
+
+msgid "Remarks and conditions"
+msgstr "Remarques et conditions"
+
+msgid "Several types"
+msgstr "Plusieurs types"
+
+msgid "Not said"
+msgstr "Non précisé"
+
+msgctxt "sponsors"
+msgid "A sponsor with several types is counted in each of them; its value only once."
+msgstr "Un sponsor de plusieurs types est compté dans chacun ; sa valeur, une seule fois."
+
+msgid "Agreed"
+msgstr "Convenu"
+
+msgid "Of which received"
+msgstr "Dont reçu"
+
+msgid "Under discussion"
+msgstr "En discussion"
+
+msgid "All"
+msgstr "Tous"
+
+msgid "Totals"
+msgstr "Totaux"
+
+msgid "Without a pack"
+msgstr "Sans pack"
+
+msgid "This status is no longer used: choose “Ended”."
+msgstr "Ce statut n'est plus utilisé : choisissez « Terminé »."
+
+msgid "An amount of money goes with the type “Finances”: add it."
+msgstr "Une somme d'argent va avec le type « Finances » : ajoutez-le."
+
+msgid "The estimated value is for what is not money: the money goes in the amount only."
+msgstr "La valeur estimée est pour ce qui n'est pas de l'argent : l'argent va seulement dans le montant."
+
+msgid "The agreement cannot end before the day it was confirmed."
+msgstr "L'accord ne peut pas se terminer avant le jour de sa confirmation."
+
+msgid "This order does not exist."
+msgstr "Ce tri n'existe pas."
+
+msgid "Agreements, gifts or budget lines are linked to this sponsor: set it to “Ended” instead of removing it."
+msgstr "Des accords, des dons ou des lignes du budget sont liés à ce sponsor : passez-le à « Terminé » au lieu de le supprimer."
+
+msgid "Choose equipment, stock_entry or budget_line."
+msgstr "Choisissez equipment, stock_entry ou budget_line."
+
+msgid "It is already linked to another sponsor."
+msgstr "Il est déjà lié à un autre sponsor."
+
+msgid "It is not linked to this sponsor."
+msgstr "Il n'est pas lié à ce sponsor."
+
+msgid "Choose follow_up or expiring."
+msgstr "Choisissez follow_up ou expiring."
+
+msgid "budget plan line"
+msgstr "ligne du plan de budget"

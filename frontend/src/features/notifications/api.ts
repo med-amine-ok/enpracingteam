@@ -78,6 +78,9 @@ export type NotificationData = {
   objective?: string;
   training?: string;
   volunteering?: string;
+  // Sponsors (notify.sponsor_data): the name only; an agreement that ends (`due_date`): 30 or 7 days before, or ended (0).
+  sponsor?: string;
+  notice?: number;
   // The work module (apps/task_management/services/notify.py): which event, about which Work Order or Deliverable.
   event?: string;
   title?: string;

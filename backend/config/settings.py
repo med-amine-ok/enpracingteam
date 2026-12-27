@@ -205,6 +205,8 @@ SPECTACULAR_SETTINGS = {
         "PartCategoryEnum": "apps.purchasing.models.PartCategory",
         "ProjectStatusEnum": "apps.projects.models.ProjectStatus",
         "SponsorshipStatusEnum": "apps.finance.models.SponsorshipStatus",
+        "SponsorshipTypeEnum": "apps.finance.models.SponsorshipType",
+        "SponsorLinkKindEnum": "apps.finance.sponsors.LINK_KINDS",
         "BudgetBlockCodeEnum": "apps.finance.models.BudgetBlockCode",
         "BudgetSubBlockEnum": "apps.finance.models.BudgetSubBlock",
         "BudgetPriorityEnum": "apps.finance.models.BudgetPriority",

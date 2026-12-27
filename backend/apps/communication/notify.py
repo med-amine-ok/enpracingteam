@@ -20,6 +20,9 @@ Who is told about what (knowledge base: PROJECTS/ERP/notifications_design.md, de
   there is none); decided, its borrower; overdue, its borrower once (loan_reminders, run once a day); its
   return asked by a manager, its borrower; a reservation cancelled by someone else or because the equipment became unavailable, its author; a
   certification granted, the member;
+- a sponsor (apps/finance/sponsors.py): given to follow, the member now in charge; to contact again that day, the
+  member in charge; its agreement ends in 30 days, in 7 days or has ended, the member in charge and the head of
+  Operations (sponsor_reminders, run once a day); never its amounts nor its contact;
 - the monthly ranking (PROJECTS/ERP/ranking_design.md): contribution points proposed, the leaders of the
   member's units (else the Team Manager, else the admins); decided, the member and who proposed them; a month
   published, every member with a score (the e-mail never gives it); in the first week of a month, the Team
@@ -65,6 +68,7 @@ RANKING_NOTIFICATION_KINDS = frozenset(
 EMAILED = {
     Kind.VALIDATION_REQUESTED,
     Kind.PURCHASE_APPROVAL_REQUESTED, Kind.PURCHASE_TO_ORDER, Kind.STOCK_LOW, Kind.BUDGET_EXCEEDED,
+    Kind.SPONSOR_FOLLOW_UP, Kind.SPONSOR_EXPIRING,
     Kind.BOM_SUBMITTED, Kind.BOM_APPROVED, Kind.BOM_CHANGES_REQUESTED,
     Kind.DELIVERABLE_REMINDER, Kind.DELIVERABLE_LATE,
     Kind.MEETING_UPDATED, Kind.MEETING_REMINDER, Kind.ACTION_ASSIGNED,
@@ -720,6 +724,68 @@ def budget_exceeded(budget, spent, actor):
             "allocated": str(budget.allocated_amount), "spent": str(spent),
         },
     )
+
+
+def sponsor_data(sponsorship):
+    """Only its name: a notification is also an e-mail, and the amounts and the contacts are not for everyone."""
+    return {"sponsor": sponsorship.sponsor_name, "sponsor_id": sponsorship.pk}
+
+
+def sponsor_assigned(sponsorship, actor):
+    notify(
+        Kind.SPONSOR_ASSIGNED, [sponsorship.managed_by], target=("sponsorship", sponsorship.pk), actor=actor,
+        data=sponsor_data(sponsorship),
+    )
+
+
+# How many days before the end of an agreement those concerned are told; 0: the day after it ended.
+SPONSOR_NOTICES = (30, 7, 0)
+
+
+def _sponsor_notice(days_left):
+    """The notice due when `days_left` remain (None: not yet): the last one passed, so that a day without the daily
+    job is caught up."""
+    if days_left < 0:
+        return 0
+    return next((notice for notice in sorted(SPONSOR_NOTICES) if notice and days_left <= notice), None)
+
+
+def sponsor_reminders(today=None):
+    """The sponsors to contact again, and the agreements about to end or ended: once per date and per notice.
+    Returns how many notifications were made."""
+    from apps.finance.sponsors import followed  # the finance app builds on this one
+
+    today = today or timezone.localdate()
+    created = 0
+
+    def told(kind, sponsorship, **data):
+        return Notification.objects.filter(
+            kind=kind, related_entity_id=sponsorship.pk, **{f"data__{name}": value for name, value in data.items()}
+        ).exists()
+
+    def in_charge(sponsorship):
+        member = sponsorship.managed_by
+        return [member] if member is not None and member.is_active else []
+
+    heads = operations_members(heads_only=True)
+    for sponsorship in followed().filter(next_follow_up_at__lte=today):
+        due = {"due_date": sponsorship.next_follow_up_at.isoformat()}
+        if told(Kind.SPONSOR_FOLLOW_UP, sponsorship, **due):
+            continue
+        created += len(notify(
+            Kind.SPONSOR_FOLLOW_UP, in_charge(sponsorship) or heads or club_admins(),
+            target=("sponsorship", sponsorship.pk), data={**sponsor_data(sponsorship), **due},
+        ))
+    for sponsorship in followed().filter(agreement_ends_at__lte=today + timedelta(days=max(SPONSOR_NOTICES))):
+        notice = _sponsor_notice((sponsorship.agreement_ends_at - today).days)
+        ends = {"due_date": sponsorship.agreement_ends_at.isoformat(), "notice": notice}
+        if told(Kind.SPONSOR_EXPIRING, sponsorship, **ends):
+            continue
+        created += len(notify(
+            Kind.SPONSOR_EXPIRING, [*in_charge(sponsorship), *heads] or club_admins(),
+            target=("sponsorship", sponsorship.pk), data={**sponsor_data(sponsorship), **ends},
+        ))
+    return created
 
 
 # --- Engineering Bill of Materials (apps.bom) ---

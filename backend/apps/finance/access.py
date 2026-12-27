@@ -7,6 +7,8 @@ rights of decision D-011):
   invoices and the sponsors;
 - every active member of the Operations & Partnerships department (its head and its members) sees every
   budget and expense, and follows the sponsors, with their contacts;
+- the member in charge of a sponsor (27/12/2026: it may be anybody) sees that sponsor and its contact, without the
+  amounts, and changes nothing;
 - the project managers see the budgets and the expenses of their units and of the units below, not the
   sponsors: the manager of an open project (its unit) and the Team Lead of a technical team (that team),
   whom the ERP also calls its project manager;
@@ -21,6 +23,8 @@ from apps.members.authorization import access_context_for
 from apps.members.models import Member, Membership, OrgUnit
 from apps.projects.models import Project, ProjectMember, ProjectStatus
 from apps.purchasing.access import OPERATIONS_UNIT
+
+from .models import Sponsorship
 
 TEAM_LEAD_ROLE = "team-lead"
 OPEN_PROJECTS = (ProjectStatus.PLANNED, ProjectStatus.ACTIVE)
@@ -69,6 +73,7 @@ class FinanceAccess:
         self._is_operations = None
         self._project_units = None
         self._unit_ids = None
+        self._in_charge = None
 
     @property
     def is_operations(self):
@@ -104,7 +109,7 @@ class FinanceAccess:
 
     def can_open(self):
         """Finance is in the viewer's menu."""
-        return self.can_see_all() or bool(self.project_units)
+        return self.can_see_all() or bool(self.project_units) or self.is_in_charge
 
     # --- Budgets and expenses ---
 
@@ -126,12 +131,21 @@ class FinanceAccess:
 
     # --- Sponsors ---
 
+    @property
+    def is_in_charge(self):
+        """Of one sponsor at least."""
+        if self._in_charge is None:
+            self._in_charge = bool(
+                self.ctx.is_authenticated and Sponsorship.objects.filter(managed_by=self.viewer).exists()
+            )
+        return self._in_charge
+
     def can_manage_sponsors(self):
-        """Add, follow and remove sponsors, and see their contacts."""
+        """See all of them with their amounts and contacts, add, change and remove them, fill the packs, export."""
         return self.is_admin or self.is_operations
 
     def can_see_sponsors(self):
-        return self.can_manage_sponsors()
+        return self.can_manage_sponsors() or self.is_in_charge
 
 
 def finance_access_for(request):

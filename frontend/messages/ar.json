@@ -208,7 +208,7 @@
     "emailsNote": "اختر الرسائل التي يرسلها إليك النظام. تبقى الإشعارات ظاهرة دائمًا في النظام.",
     "emailTopics": {
       "tasks": "أوامر العمل: الإسناد، المواعيد، المراجعات، العوائق",
-      "purchases": "المشتريات والمخزون والميزانيات",
+      "purchases": "المشتريات والمخزون والميزانيات والرعاة",
       "sessions": "الاجتماعات وإجراءاتها",
       "workshop": "الورشة: الإعارات والحجوزات",
       "ranking": "الترتيب الشهري",
@@ -1364,46 +1364,183 @@
     "newExpenseTitle": "نفقة جديدة",
     "newExpenseIntro": "نفقة ليست شراءً: تسجيل، نقل، إقامة… أما المشتريات فتصبح نفقات تلقائيًا عند تسليمها.",
     "onlyManagers": "يقتصر تسجيل النفقات على مشرفي النادي.",
-    "sponsorsTitle": "الرعاة",
-    "sponsorsIntro": "مسار التواصل مع كل راعٍ، من أول اتصال إلى الاتفاق.",
-    "sponsorsNoAccess": "الاطلاع على الرعاة مقتصر على قسم العمليات ومشرفي النادي.",
-    "sponsorsTotal": "المؤكَّد في {year}: <strong>{total}</strong>.",
-    "contactsHidden": "معلومات الاتصال مقتصرة على قسم العمليات.",
-    "newSponsor": "راعٍ جديد",
-    "noSponsor": "لا أحد",
-    "stage": {
-      "prospect": "محتمل",
-      "contacted": "تم التواصل",
-      "negotiating": "قيد التفاوض",
-      "confirmed": "مؤكَّد",
-      "declined": "مرفوض"
-    },
-    "inKind": "عينية: {what}",
-    "confirmedOn": "اتفاق بتاريخ {date}",
-    "followedBy": "يتابعه {who}",
-    "sponsorForm": {
-      "newTitle": "راعٍ جديد",
-      "editTitle": "تعديل الراعي",
-      "name": "اسم الراعي",
-      "stage": "المرحلة",
-      "amount": "المبلغ (دج)",
-      "inKind": "مساهمة عينية",
-      "contactName": "جهة الاتصال",
-      "contactEmail": "البريد الإلكتروني لجهة الاتصال",
-      "followedBy": "يتابعه",
-      "nobody": "لا أحد",
-      "me": "أنا",
-      "dated": "سيكون تاريخ الاتفاق هو تاريخ اليوم.",
-      "create": "إضافة الراعي"
-    },
-    "deleteSponsor": {
-      "title": "حذف هذا الراعي؟",
-      "text": "ستختفي بطاقته من القائمة."
-    },
     "purchaseCard": {
       "title": "المالية",
       "intro": "النفقة التي أصبحت عليها هذه الطلبية عند تسليمها.",
       "noExpense": "طلبية بلا سعر: لم تُنشأ أي نفقة."
+    }
+  },
+  "Sponsors": {
+    "title": "الرعاة",
+    "one": "راعٍ",
+    "intro": "المؤسسات التي تدعم الفريق أو التي نتواصل معها: سطر لكل راعٍ.",
+    "new": "إضافة راعٍ",
+    "edit": "تعديل",
+    "cancel": "إلغاء",
+    "comma": "، ",
+    "noAccess": "الرعاة متاحون لقسم العمليات والمشرفين، وللشخص المسؤول عن كل راعٍ.",
+    "amountsHidden": "المبالغ متاحة لقسم العمليات والمشرفين فقط.",
+    "empty": "لا يوجد أي راعٍ حاليًا.",
+    "emptyText": "أضف أول مؤسسة تتواصل معها أو تدعمكم.",
+    "emptyFiltered": "لا يوجد راعٍ يطابق البحث أو المرشحات.",
+    "shown": "{first} إلى {last} من أصل {count, plural, zero {# راعٍ} one {راعٍ واحد} two {راعيين} few {# رعاة} many {# راعيًا} other {# راعٍ}}",
+    "export": "تصدير إلى Excel",
+    "followUpDue": "للمتابعة",
+    "endsSoon": "اتفاق للتجديد",
+    "packBadge": "الباقة {pack}",
+    "noContact": "لا توجد جهة اتصال.",
+    "unlink": "إزالة",
+    "unlinkItem": "إزالة «{item}»",
+    "status": {
+      "prospect": "راعٍ محتمل",
+      "contacted": "تم التواصل",
+      "negotiating": "قيد التفاوض",
+      "confirmed": "مؤكَّد",
+      "received": "مستلَم",
+      "ended": "منتهٍ",
+      "declined": "مرفوض (حالة قديمة)"
+    },
+    "type": {
+      "finances": "مال",
+      "material": "عتاد",
+      "software": "رخصة برمجية",
+      "service": "خدمة",
+      "expertise": "خبرة وعلاقات"
+    },
+    "table": {
+      "scroll": "جدول الرعاة، يُمرَّر جانبيًا",
+      "company": "المؤسسة",
+      "status": "الحالة",
+      "type": "النوع",
+      "pack": "الباقة",
+      "offer": "المبلغ أو الدعم",
+      "support": "الدعم المقدَّم",
+      "value": "القيمة الإجمالية",
+      "partEstimated": "منها {amount} تقديرية",
+      "estimated": "تقديرية",
+      "contact": "جهة الاتصال",
+      "confirmedAt": "تاريخ التأكيد",
+      "endsAt": "نهاية الاتفاق",
+      "inCharge": "المسؤول",
+      "notes": "ملاحظات وشروط"
+    },
+    "filters": {
+      "label": "المرشحات",
+      "search": "بحث",
+      "searchPlaceholder": "مؤسسة، جهة اتصال، مسؤول…",
+      "allStatuses": "الكل",
+      "allTypes": "الكل",
+      "allPacks": "الكل",
+      "attention": "للمتابعة",
+      "allAttention": "الكل",
+      "year": "مؤكَّد في",
+      "allYears": "كل السنوات",
+      "clear": "عرض الكل"
+    },
+    "pages": {
+      "label": "صفحات الجدول",
+      "previous": "السابق",
+      "next": "التالي",
+      "where": "الصفحة {page} من {pages}"
+    },
+    "totals": {
+      "label": "مجاميع الرعاة المعروضين",
+      "byPack": "المجاميع حسب الباقة",
+      "byType": "المجاميع حسب النوع",
+      "count": "الرعاة",
+      "agreed": "متفق عليه",
+      "inHand": "منه مستلَم",
+      "expected": "قيد التفاوض",
+      "agreedCount": "{count, plural, zero {لا اتفاق} one {اتفاق واحد} two {اتفاقان} few {# اتفاقات} many {# اتفاقًا} other {# اتفاق}}",
+      "agreedHint": "مؤكَّد أو مستلَم أو منتهٍ",
+      "inHandHint": "سُلّم للفريق فعلًا",
+      "expectedHint": "مأمول ولم يُوعد به بعد",
+      "noPack": "بدون باقة",
+      "noType": "نوع غير محدد",
+      "several": "عدة أنواع معًا",
+      "severalNote": "الراعي متعدد الأنواع يُحسب في كل نوع، أما قيمته فتُحسب مرة واحدة."
+    },
+    "packs": {
+      "title": "الباقات",
+      "intro": "ابتداءً من أي قيمة، وما يحصل عليه الراعي بالمقابل. اترك فارغًا ما لم يُقرَّر بعد.",
+      "empty": "لم يُملأ بعد.",
+      "from": "ابتداءً من {amount}",
+      "edit": "تعديل الباقة {pack}",
+      "editTitle": "الباقة {pack}",
+      "editHint": "لا شيء إلزامي: اترك فارغًا ما لا تعرفه بعد.",
+      "minimum": "القيمة الدنيا",
+      "benefits": "ما يحصل عليه الراعي"
+    },
+    "form": {
+      "newTitle": "راعٍ جديد",
+      "editTitle": "تعديل الراعي",
+      "company": "اسم المؤسسة",
+      "offerPart": "ما يقدّمه",
+      "types": "نوع الدعم",
+      "typesHint": "اختر نوعًا أو أكثر: ستظهر الحقول المطلوبة.",
+      "amount": "مبلغ المال",
+      "estimatedValue": "القيمة التقديرية للباقي",
+      "valueHint": "المبلغ هو المال فقط، والقيمة التقديرية للعتاد أو الرخص أو الخدمات. يُجمعان معًا: لا تحسب الشيء نفسه مرتين.",
+      "currency": "العملة",
+      "support": "الدعم المقدَّم",
+      "supportHint": "مثال: 20 م من أنابيب الفولاذ، 3 رخص، تشغيل قطع.",
+      "contactPart": "جهة الاتصال الرئيسية",
+      "contactName": "الاسم",
+      "contactPhone": "الهاتف",
+      "contactEmail": "البريد الإلكتروني",
+      "followPart": "المتابعة",
+      "followUpAt": "المتابعة القادمة",
+      "nobody": "لا أحد",
+      "me": "أنا",
+      "somebodyElse": "شخص خارج النظام…",
+      "somebodyElseName": "اسم هذا الشخص",
+      "dated": "بدون تاريخ، يُؤرَّخ الاتفاق باليوم.",
+      "projects": "المشاريع المدعومة",
+      "addProject": "إضافة مشروع…",
+      "removeProject": "إزالة {project}",
+      "notes": "ملاحظات",
+      "save": "حفظ",
+      "create": "إضافة الراعي"
+    },
+    "remove": {
+      "button": "حذف",
+      "confirm": "حذف نهائي",
+      "text": "ستختفي صفحته. للاحتفاظ بتاريخه، اجعل حالته «منتهٍ» بدلًا من ذلك."
+    },
+    "agreements": {
+      "title": "الاتفاقات",
+      "intro": "الاتفاقيات والعقود محفوظة في الوثائق. لا يراها سوى قسم العمليات والمشرفين.",
+      "none": "لم يُضف أي اتفاق.",
+      "add": "إضافة اتفاق",
+      "name": "عنوان الوثيقة"
+    },
+    "gifts": {
+      "title": "الهبات المستلمة",
+      "intro": "معدات وقطع في المخزون جاءت من هذا الراعي. لا تغيّر قيمته.",
+      "none": "لا شيء مرتبط حاليًا.",
+      "add": "ربط هبة",
+      "quantity": "الكمية {quantity}"
+    },
+    "lines": {
+      "title": "بنود خطة الميزانية",
+      "intro": "ما يدفعه هذا الراعي أو يوفّره في الخطة. تكلفة البند لا تتغير.",
+      "none": "لا يوجد بند مرتبط.",
+      "add": "ربط بند"
+    },
+    "linkKind": {
+      "equipment": "معدّة",
+      "stock_entry": "إدخال للمخزون",
+      "budget_line": "بند من الخطة"
+    },
+    "picker": {
+      "kind": "ماذا",
+      "choose": "اختر…",
+      "confirm": "ربط",
+      "none": {
+        "equipment": "لا توجد معدّة بلا راعٍ مطابقة. أضفها أولًا في الورشة.",
+        "stock_entry": "لا يوجد إدخال بلا راعٍ مطابق. سجّل الإدخال أولًا في المخزون.",
+        "budget_line": "لا يوجد بند بلا راعٍ مطابق في خطة هذا الموسم."
+      }
     }
   },
   "Notifications": {
@@ -1483,7 +1620,11 @@
       "bom_changes_requested": "طلب <who>{actor}</who> تعديلات على قائمة المواد «<what>{bom}</what>» ({revision}).",
       "bom_changes_requested_reason": "طلب <who>{actor}</who> تعديلات على قائمة المواد «<what>{bom}</what>» ({revision}): «<quote>{reason}</quote>»",
       "deliverable_reminder": "تذكير: موعد تسليم المخرج «<what>{title}</what>» هو {daysLeft, plural, =0 {اليوم} one {{date} (متبقي يوم واحد)} two {{date} (متبقي يومان)} few {{date} (متبقي # أيام)} many {{date} (متبقي # يومًا)} other {{date} (متبقي # يوم)}}.{issue, select, unassigned { لم يُكلَّف به أحد.} draft { ما زال مسودة.} other {}}",
-      "deliverable_late": "متأخر: كان موعد تسليم المخرج «<what>{title}</what>» بتاريخ {date} (تأخر {daysOverdue, plural, one {يوم واحد} two {يومان} few {# أيام} many {# يومًا} other {# يوم}}).{issue, select, unassigned { لم يُكلَّف به أحد.} draft { ما زال مسودة.} other {}}"
+      "deliverable_late": "متأخر: كان موعد تسليم المخرج «<what>{title}</what>» بتاريخ {date} (تأخر {daysOverdue, plural, one {يوم واحد} two {يومان} few {# أيام} many {# يومًا} other {# يوم}}).{issue, select, unassigned { لم يُكلَّف به أحد.} draft { ما زال مسودة.} other {}}",
+      "sponsor_assigned": "كلّفك <who>{actor}</who> بمتابعة الراعي «<what>{sponsor}</what>».",
+      "sponsor_follow_up": "راعٍ للمتابعة: «<what>{sponsor}</what>» (مقرر في {date}).",
+      "sponsor_expiring": "ينتهي الاتفاق مع «<what>{sponsor}</what>» في {date}: فكّر في تجديده.",
+      "sponsor_ended": "انتهى الاتفاق مع «<what>{sponsor}</what>» في {date}: جدّده أو اجعل حالة الراعي «منتهٍ»."
     },
     "noPlace": "مكان غير محدد",
     "written": "«<quote>{excerpt}</quote>»",
@@ -1864,7 +2005,8 @@
       "document": "المستند",
       "version": "النسخة"
     },
-    "filtersLabel": "عوامل التصفية"
+    "filtersLabel": "عوامل التصفية",
+    "sponsorLabel": "الراعي"
   },
   "Workshop": {
     "title": "الورشة",
@@ -2066,7 +2208,8 @@
       "print": "طباعة الملصقات ({count, number, ::latn})",
       "paper": "عدد أوراق A4: {sheets, number, ::latn}، في كل ورقة {perSheet} ملصقًا (70 × 37 مم). في نافذة الطباعة، اختر المقياس 100%.",
       "qrOf": "رمز QR الخاص بـ {name}"
-    }
+    },
+    "givenByLabel": "هبة من"
   },
   "Ranking": {
     "title": "الترتيب",
@@ -3983,7 +4126,8 @@
       "contingencyStatusLabel": "حالة الطوارئ",
       "changeProject": "تغيير المشروع",
       "linkProject": "ربط بمشروع",
-      "projectOf": "مشروع كتلة {block}"
+      "projectOf": "مشروع كتلة {block}",
+      "spending": "المطلوب {ordered} · المدفوع {paid} · المتبقي {left}"
     },
     "subBlock": {
       "rov": "ROV (المركبة + كهرباء 48 فولت + المحطة)",
@@ -4015,13 +4159,16 @@
     },
     "table": {
       "item": "البند",
-      "supplier": "المورد",
-      "costBreakdown": "الكمية × السعر + التوصيل",
-      "total": "الإجمالي",
       "priority": "الأولوية",
       "status": "الحالة",
       "actions": "الإجراءات",
-      "computedBadge": "محسوب"
+      "computedBadge": "محسوب",
+      "planned": "المتوقع",
+      "ordered": "المطلوب",
+      "paid": "المدفوع",
+      "left": "المتبقي",
+      "over": "متجاوَز",
+      "supplierIs": "المورّد: <name>{supplier}</name>"
     },
     "actions": {
       "editItem": "تعديل {name}",
@@ -4083,6 +4230,32 @@
       "projectHint": "يمكن لمدير المشروع المختار رؤية الكتلة وتعبئتها.",
       "copyHint": "تشمل النسخة المواد والكميات والأسعار. ويعود كل شيء إلى «غير مؤمّن».",
       "create": "إنشاء الخطة"
+    },
+    "spending": {
+      "label": "متابعة مشتريات الخطة",
+      "orderedHint": "طلبيات جارية لم تُسلَّم بعد",
+      "paidHint": "طلبيات مسلَّمة",
+      "leftHint": "المتوقع − المطلوب − المدفوع",
+      "over": "بنود متجاوَزة",
+      "overHint": "تكلّف أكثر من المتوقع"
+    },
+    "purchases": {
+      "onLine": "{count, plural, zero {لا مشتريات} one {شراء واحد} two {شراءان} few {# مشتريات} many {# شراءً} other {# شراء}}",
+      "noPrice": "بدون سعر: غير محسوب",
+      "withoutLine": "مشتريات تحتاج إلى بند",
+      "withoutLineHint": "مشتريات الموسم هذه ({amount}) ليست على أي بند: اختر لها بندًا لتُحسب في الخطة.",
+      "notCounted": "{count, plural, zero {لا مشتريات} one {شراء واحد في الموسم ليس على أي بند} two {شراءان في الموسم ليسا على أي بند} few {# مشتريات في الموسم ليست على أي بند} many {# شراءً في الموسم ليس على أي بند} other {# شراء في الموسم ليس على أي بند}} ({amount}): لا تحسبها الخطة.",
+      "showAll": "عرض الكل ({count})",
+      "showLess": "عرض أقل",
+      "lineOf": "بند الخطة لـ {part}",
+      "choose": "اختيار بند",
+      "change": "تغيير البند",
+      "none": "بدون بند (إزالة)",
+      "card": "بند خطة الميزانية",
+      "cardHint": "اربط هذا الشراء ببند من الخطة ليُحسب ثمنه فيه.",
+      "elsewhere": "هذا الشراء على بند من خطة لا تراها.",
+      "over": "هذا البند يكلّف أكثر من المتوقع.",
+      "noExpense": "سُلِّم دون نفقة: غير محسوب"
     }
   },
   "Bom": {

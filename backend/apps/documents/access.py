@@ -5,6 +5,8 @@ Who may do what with the documents and the lessons learned (decisions D-015, D-0
 - Unit documents: visible to members of that unit/descendants (and owning team for team-wide docs) + System Admins;
   editable by author & leaders of that unit (`operational_led_unit_ids`, including Team Board for own team).
 - Project documents: visible to project participants & owning team/unit leaders + System Admins.
+- Agreements with a sponsor (27/12/2026): their author and those who follow the sponsors (Operations & Partnerships,
+  System Admins), wherever they are filed; not even the Bureau, which does not see the amounts of the sponsors.
 - SEC-C03 fix: Auto-synced `executive-bureau-member` NEVER grants `sees_all()` — only System Administrators see all
   restricted Board/Finance/cross-team documents!
 - SEC-H08 fix: `can_upload_to(org_unit, project, subsystem)` enforced on create & partial_update so regular members
@@ -25,6 +27,7 @@ class DocumentAccess:
         self.viewer = self.ctx.user
         self.is_admin = self.ctx.is_system_admin
         self._units = None
+        self._sponsors = None
 
     def is_viewer(self, member_id):
         return self.ctx.is_authenticated and member_id == self.viewer.pk
@@ -45,6 +48,13 @@ class DocumentAccess:
                     units.add(team_id)
             self._units = units
         return self._units
+
+    def follows_sponsors(self) -> bool:
+        if self._sponsors is None:
+            from apps.finance.access import FinanceAccess  # the finance app builds on this one
+
+            self._sponsors = self.ctx.is_authenticated and FinanceAccess(self.viewer).can_manage_sponsors()
+        return self._sponsors
 
     # --- Documents ---
 
@@ -84,6 +94,8 @@ class DocumentAccess:
         """Leaders of its unit, its project manager, or System Admins."""
         if self.is_admin:
             return True
+        if document.sponsorship_id is not None:
+            return self.follows_sponsors()
         project = document.project
         if project is not None and self.work.manages(project):
             return True
@@ -101,15 +113,20 @@ class DocumentAccess:
 
     def visible(self, documents):
         """The documents the viewer sees, in lists and to download."""
-        if self.sees_all():
+        if self.is_admin:
             return documents
-        return documents.filter(
-            Q(org_unit__isnull=True, project__isnull=True)
-            | Q(uploaded_by=self.viewer)
-            | Q(org_unit_id__in=self.unit_ids)
-            | Q(project_id__in=self.work.project_ids)
-            | Q(project__org_unit_id__in=self.work.led_unit_ids)
-        )
+        ordinary = Q(sponsorship__isnull=True)
+        if not self.sees_all():
+            ordinary &= (
+                Q(org_unit__isnull=True, project__isnull=True)
+                | Q(org_unit_id__in=self.unit_ids)
+                | Q(project_id__in=self.work.project_ids)
+                | Q(project__org_unit_id__in=self.work.led_unit_ids)
+            )
+        seen = ordinary | Q(uploaded_by=self.viewer)
+        if self.follows_sponsors():
+            seen |= Q(sponsorship__isnull=False)
+        return documents.filter(seen)
 
     # --- Lessons learned ---
 

@@ -7,15 +7,19 @@ from .api.plan_views import (
     BudgetPlanItemDetailView,
     BudgetPlanItemListCreateView,
     BudgetPlanItemPhotoView,
+    BudgetPlanPurchasesView,
+    BudgetPlanPurchaseView,
     BudgetPlanSeasonsView,
     BudgetPlanSummaryView,
 )
-from .views import BudgetViewSet, ExpenseViewSet, FinanceSummaryView, SponsorshipViewSet
+from .sponsor_views import SponsorPackViewSet, SponsorshipViewSet
+from .views import BudgetViewSet, ExpenseViewSet, FinanceSummaryView
 
 router = SimpleRouter()
 router.register("finance/budgets", BudgetViewSet, basename="budget")
 router.register("finance/expenses", ExpenseViewSet, basename="expense")
 router.register("finance/sponsorships", SponsorshipViewSet, basename="sponsorship")
+router.register("finance/sponsor-packs", SponsorPackViewSet, basename="sponsor-pack")
 
 urlpatterns = [
     path("finance/summary/", FinanceSummaryView.as_view(), name="finance-summary"),
@@ -43,5 +47,7 @@ urlpatterns = [
         BudgetPlanItemPhotoView.as_view(),
         name="finance-plan-item-photo",
     ),
+    path("finance/plan/purchases/", BudgetPlanPurchasesView.as_view(), name="finance-plan-purchases"),
+    path("finance/plan/purchases/<int:pk>/", BudgetPlanPurchaseView.as_view(), name="finance-plan-purchase"),
     *router.urls,
 ]

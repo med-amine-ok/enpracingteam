@@ -37,6 +37,10 @@ class NotificationKind(models.TextChoices):
     PURCHASE_UPDATED = "purchase_updated", _("Purchase request update")
     STOCK_LOW = "stock_low", _("Low stock")
     BUDGET_EXCEEDED = "budget_exceeded", _("Budget exceeded")
+    # The sponsors (apps/finance/sponsors.py).
+    SPONSOR_ASSIGNED = "sponsor_assigned", _("Sponsor to follow")
+    SPONSOR_FOLLOW_UP = "sponsor_follow_up", _("Sponsor to contact again")
+    SPONSOR_EXPIRING = "sponsor_expiring", _("Sponsor agreement ending")
     # The sessions and their attendance (decision D-013).
     MEETING_SCHEDULED = "meeting_scheduled", _("Session scheduled")
     MEETING_UPDATED = "meeting_updated", _("Session changed")
@@ -171,6 +175,10 @@ class NotificationEventType(models.TextChoices):
     PURCHASE_TO_ORDER = "purchase_to_order", _("Purchase to order")
     STOCK_LOW = "stock_low", _("Low stock")
     BUDGET_EXCEEDED = "budget_exceeded", _("Budget exceeded")
+    # The sponsors (apps/finance/sponsors.py).
+    SPONSOR_ASSIGNED = "sponsor_assigned", _("Sponsor to follow")
+    SPONSOR_FOLLOW_UP = "sponsor_follow_up", _("Sponsor to contact again")
+    SPONSOR_EXPIRING = "sponsor_expiring", _("Sponsor agreement ending")
     MEETING_SCHEDULED = "meeting_scheduled", _("Session scheduled")
     MEETING_UPDATED = "meeting_updated", _("Session changed")
     MEETING_REMINDER = "meeting_reminder", _("Session reminder")

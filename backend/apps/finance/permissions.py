@@ -78,6 +78,11 @@ def allowed_plan_block_ids(request) -> set[int] | None:
     return set(BudgetBlock.objects.filter(q).distinct().values_list("pk", flat=True))
 
 
+def plan_unit_ids(request) -> set[int] | None:
+    """The units whose purchases the caller may put on the plan (None: all of them)."""
+    return None if _is_global_plan_viewer(request) else _scoped_team_unit_ids(_ctx(request))
+
+
 def can_view_plan_block(request, block: BudgetBlock) -> bool:
     allowed = allowed_plan_block_ids(request)
     return allowed is None or block.pk in allowed

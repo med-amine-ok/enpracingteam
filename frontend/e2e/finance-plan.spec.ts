@@ -26,17 +26,31 @@ test.describe("Budget plan of the season (/finance/plan)", () => {
     await lina.getByRole("button", { name: "Ajouter une ligne" }).click();
     await lina.getByLabel("Catégorie", { exact: true }).fill("EV – Test");
     await lina.getByLabel("Nom de l'article").fill("Batterie de démonstration");
-    await lina.getByLabel("Prix unitaire (DA)").fill("1500");
+    await lina.getByLabel("Prix unitaire (DA)").fill("15000");
     await lina.getByRole("button", { name: "Ajouter la ligne" }).click();
-    await expect(lina.getByText("Batterie de démonstration")).toBeVisible();
+    await expect(lina.getByRole("row", { name: /Batterie de démonstration/ })).toBeVisible();
     await expect(lina.getByRole("button", { name: "Préparer une saison" })).toHaveCount(0);
 
     const samia = await open("samia");
-    await expect(samia.getByText("Batterie de démonstration")).toBeVisible();
+    await expect(samia.getByRole("row", { name: /Batterie de démonstration/ })).toBeVisible();
     await expect(samia.getByRole("button", { name: "Ajouter une ligne" })).toHaveCount(0);
 
+    // Mehdi buys for the club: he puts the plate already ordered (10 000 DA) on that line, which has 5 000 DA left.
+    const mehdi = await open("mehdi");
+    await mehdi
+      .getByRole("combobox", { name: "Ligne du plan pour Plaque aluminium 5 mm" })
+      .selectOption({ label: "EV – Test · Batterie de démonstration" });
+    const line = mehdi.getByRole("row", { name: /Batterie de démonstration/ });
+    await expect(line).toContainText("1 achat");
+    await expect(line.getByRole("cell").nth(2)).toHaveText("10 000 DA");
+    await expect(line.getByRole("cell").nth(4)).toHaveText("5 000 DA");
+    await line.getByText("1 achat").click();
+    await line.getByRole("link", { name: /Plaque aluminium 5 mm/ }).click();
+    const card = mehdi.getByRole("heading", { name: "Ligne du plan budgétaire" }).locator("xpath=ancestor::section[1]");
+    await expect(card).toContainText("Batterie de démonstration");
+
     const rayan = await open("rayan"); // no finance rights: the page says so, without a line
-    await expect(rayan.getByText("Batterie de démonstration")).toHaveCount(0);
+    await expect(rayan.getByRole("row", { name: /Batterie de démonstration/ })).toHaveCount(0);
     await expect(rayan.getByLabel("Saison")).toHaveCount(0);
   });
 });

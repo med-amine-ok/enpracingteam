@@ -3,6 +3,7 @@ from django.utils.translation import gettext as _
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
+from apps.finance.access import finance_access_for
 from apps.members.models import Member
 from apps.members.serializers import MemberSummarySerializer
 
@@ -147,6 +148,13 @@ class EquipmentPermissionsSerializer(serializers.Serializer):
     restore = serializers.BooleanField(help_text="May bring it back, once retired (the club admins).")
 
 
+class EquipmentSponsorSerializer(serializers.Serializer):
+    """The sponsor who gave the item: shown to those who follow the sponsors only."""
+
+    id = serializers.IntegerField()
+    name = serializers.CharField()
+
+
 class EquipmentDetailSerializer(EquipmentSerializer):
     # Empty when nobody said it.
     condition = serializers.ChoiceField(choices=EquipmentCondition.choices, allow_blank=True, read_only=True)
@@ -156,12 +164,13 @@ class EquipmentDetailSerializer(EquipmentSerializer):
     loans = serializers.SerializerMethodField(help_text="Its loans: all for a manager, the viewer's own otherwise.")
     lent_to = serializers.SerializerMethodField()
     lent_until = serializers.SerializerMethodField()
+    sponsor = serializers.SerializerMethodField()
     permissions = serializers.SerializerMethodField()
 
     class Meta(EquipmentSerializer.Meta):
         fields = [
             *EquipmentSerializer.Meta.fields, "serial_number", "condition", "description", "purchased_at",
-            "last_maintenance_at", "lent_to", "lent_until", "reservations", "certifications", "maintenance", "loans", "permissions",
+            "last_maintenance_at", "lent_to", "lent_until", "sponsor", "reservations", "certifications", "maintenance", "loans", "permissions",
         ]
         read_only_fields = fields
 
@@ -194,6 +203,13 @@ class EquipmentDetailSerializer(EquipmentSerializer):
     def get_lent_until(self, equipment):
         loan = self.out_loan(equipment)
         return loan.due_date.isoformat() if loan else None
+
+    @extend_schema_field(EquipmentSponsorSerializer(allow_null=True))
+    def get_sponsor(self, equipment):
+        sponsor = equipment.sponsorship
+        if sponsor is None or not finance_access_for(self.context["request"]).can_manage_sponsors():
+            return None
+        return {"id": sponsor.pk, "name": sponsor.sponsor_name}
 
     @extend_schema_field(EquipmentPermissionsSerializer)
     def get_permissions(self, equipment):

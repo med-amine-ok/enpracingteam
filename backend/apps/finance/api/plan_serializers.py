@@ -6,6 +6,7 @@ import ipaddress
 from urllib.parse import urlparse
 
 from django.db.models import Max
+from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from apps.finance.models import (
@@ -17,12 +18,15 @@ from apps.finance.models import (
     BudgetSubBlock,
 )
 from apps.finance.services.budget_service import BudgetPhotoService
+from apps.finance.access import finance_access_for
+from apps.finance.services.plan_purchases import figures
 from apps.finance.services.plan_seasons import is_past, next_season_year
 from apps.finance.services.status_normalizer import (
     STATUS_LABELS,
     normalize_sponsorship_status,
 )
 from apps.projects.models import Project
+from apps.purchasing.models import PurchaseStatus
 from apps.task_management.models import Season
 
 
@@ -64,6 +68,28 @@ class BudgetBlockSerializer(serializers.ModelSerializer):
         return value
 
 
+MONEY = {"max_digits": 14, "decimal_places": 2, "read_only": True}
+
+
+class BudgetItemPurchaseSerializer(serializers.Serializer):
+    """A purchase put on a line of the plan (never a cancelled one)."""
+
+    id = serializers.IntegerField()
+    part = serializers.CharField()
+    quantity = serializers.IntegerField()
+    status = serializers.ChoiceField(choices=PurchaseStatus.choices)
+    ordered = serializers.DecimalField(**MONEY)
+    paid = serializers.DecimalField(**MONEY)
+    priced = serializers.BooleanField(help_text="False: ordered or delivered without a price, its cost is not known.")
+
+
+class BudgetItemSponsorSerializer(serializers.Serializer):
+    """The sponsor who pays for the line: shown to those who follow the sponsors only."""
+
+    id = serializers.IntegerField()
+    name = serializers.CharField()
+
+
 class BudgetItemSerializer(serializers.ModelSerializer):
     block = serializers.SlugRelatedField(
         slug_field="code",
@@ -81,6 +107,11 @@ class BudgetItemSerializer(serializers.ModelSerializer):
     has_local_photo = serializers.SerializerMethodField()
     total_cost = serializers.DecimalField(max_digits=14, decimal_places=2, read_only=True)
     position = serializers.IntegerField(required=False, min_value=1)
+    ordered = serializers.SerializerMethodField(help_text="Its orders in progress, in dinars.")
+    paid = serializers.SerializerMethodField(help_text="Its delivered orders, in dinars.")
+    left = serializers.SerializerMethodField(help_text="Planned - ordered - paid; below zero when it is exceeded.")
+    purchases = serializers.SerializerMethodField()
+    sponsor = serializers.SerializerMethodField()
 
     class Meta:
         model = BudgetItem
@@ -102,6 +133,11 @@ class BudgetItemSerializer(serializers.ModelSerializer):
             "unit_price",
             "delivery_fee",
             "total_cost",
+            "ordered",
+            "paid",
+            "left",
+            "purchases",
+            "sponsor",
             "supplier",
             "supplier_ref",
             "supplier_ref_name",
@@ -142,6 +178,34 @@ class BudgetItemSerializer(serializers.ModelSerializer):
         season = self.context.get("season")
         if season is not None and "block" in self.fields:
             self.fields["block"].queryset = BudgetBlock.objects.filter(season=season).select_related("season", "project")
+
+    def _figures(self, obj: BudgetItem) -> dict:
+        if getattr(obj, "_plan_figures", None) is None:
+            obj._plan_figures = figures(obj)
+        return obj._plan_figures
+
+    @extend_schema_field(serializers.DecimalField(**MONEY))
+    def get_ordered(self, obj: BudgetItem) -> str:
+        return f"{self._figures(obj)['ordered']:.2f}"
+
+    @extend_schema_field(serializers.DecimalField(**MONEY))
+    def get_paid(self, obj: BudgetItem) -> str:
+        return f"{self._figures(obj)['paid']:.2f}"
+
+    @extend_schema_field(serializers.DecimalField(**MONEY))
+    def get_left(self, obj: BudgetItem) -> str:
+        return f"{self._figures(obj)['left']:.2f}"
+
+    @extend_schema_field(BudgetItemPurchaseSerializer(many=True))
+    def get_purchases(self, obj: BudgetItem):
+        return BudgetItemPurchaseSerializer(self._figures(obj)["purchases"], many=True).data
+
+    @extend_schema_field(BudgetItemSponsorSerializer(allow_null=True))
+    def get_sponsor(self, obj: BudgetItem):
+        request = self.context.get("request")
+        if obj.sponsorship_id is None or request is None or not finance_access_for(request).can_manage_sponsors():
+            return None
+        return {"id": obj.sponsorship_id, "name": obj.sponsorship.sponsor_name}
 
     def get_sub_block_label(self, obj: BudgetItem) -> str:
         return str(obj.get_sub_block_display()) if obj.sub_block else ""
@@ -309,6 +373,9 @@ class BudgetBlockSummarySerializer(serializers.Serializer):
     total = serializers.CharField()
     secured_amount = serializers.CharField()
     remaining_amount = serializers.CharField()
+    ordered_amount = serializers.CharField()
+    paid_amount = serializers.CharField()
+    left_amount = serializers.CharField(help_text="Total - ordered - paid (remaining_amount is what is still to fund).")
     secured_ratio = serializers.CharField()
     secured_percentage = serializers.CharField()
     sub_blocks = BudgetSubBlockTotalSerializer(many=True)
@@ -401,6 +468,10 @@ class BudgetPlanSummarySerializer(serializers.Serializer):
     grand_total = serializers.CharField()
     secured_amount = serializers.CharField()
     remaining_amount = serializers.CharField()
+    ordered_amount = serializers.CharField()
+    paid_amount = serializers.CharField()
+    left_amount = serializers.CharField(help_text="Total - ordered - paid (remaining_amount is what is still to fund).")
+    over_count = serializers.IntegerField(help_text="Lines that cost more than planned.")
     secured_ratio = serializers.CharField()
     secured_percentage = serializers.CharField()
     blocks = BudgetBlockSummarySerializer(many=True)
@@ -452,3 +523,54 @@ class BudgetPlanPhotoResponseSerializer(serializers.Serializer):
     url = serializers.CharField(allow_null=True, required=False)
     photo_path = serializers.CharField(allow_null=True)
     photo_url = serializers.CharField(allow_null=True)
+
+
+# --- The purchases on the lines of the plan ---
+
+
+class PlanLineChoiceSerializer(serializers.Serializer):
+    """A line a purchase may be put on."""
+
+    id = serializers.IntegerField()
+    name = serializers.CharField()
+    category = serializers.CharField()
+    block_name = serializers.CharField(source="block.name")
+    season = serializers.CharField(source="block.season.label")
+
+
+class PurchasePlanLineSerializer(serializers.Serializer):
+    """The line of the plan a purchase is on, with the figures of that line."""
+
+    id = serializers.IntegerField()
+    name = serializers.CharField()
+    category = serializers.CharField()
+    block_name = serializers.CharField()
+    season = serializers.CharField()
+    season_id = serializers.IntegerField()
+    planned = serializers.DecimalField(**MONEY)
+    ordered = serializers.DecimalField(**MONEY)
+    paid = serializers.DecimalField(**MONEY)
+    left = serializers.DecimalField(**MONEY)
+
+
+class PurchasePlanSerializer(serializers.Serializer):
+    line = PurchasePlanLineSerializer(allow_null=True, help_text="Null when it is on none, or on one the viewer does not see.")
+    is_elsewhere = serializers.BooleanField(help_text="On a line the viewer does not see.")
+    can_change = serializers.BooleanField()
+    options = PlanLineChoiceSerializer(many=True, help_text="The lines it may be put on; empty when it cannot change.")
+
+
+class PurchasePlanWriteSerializer(serializers.Serializer):
+    line = serializers.PrimaryKeyRelatedField(queryset=BudgetItem.objects.all(), allow_null=True, help_text="Null: on no line.")
+
+
+class PurchaseWithoutLineSerializer(BudgetItemPurchaseSerializer):
+    ordered_at = serializers.DateField(allow_null=True)
+
+
+class PurchasesWithoutLineSerializer(serializers.Serializer):
+    count = serializers.IntegerField()
+    amount = serializers.DecimalField(help_text="Ordered and paid, in dinars, on no line of the plan.", **MONEY)
+    can_change = serializers.BooleanField()
+    results = PurchaseWithoutLineSerializer(many=True, help_text="The newest ones only.")
+    options = PlanLineChoiceSerializer(many=True)

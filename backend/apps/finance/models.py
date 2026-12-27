@@ -1,11 +1,14 @@
 from decimal import Decimal, ROUND_HALF_UP
 
+from django.contrib.postgres.fields import ArrayField
 from django.db import models
-from django.db.models import Q
+from django.db.models import F, Q
 from django.utils import timezone
 from django.utils.translation import gettext
 from django.utils.translation import gettext_lazy as _
 from django.utils.translation import pgettext_lazy
+
+from apps.purchasing.models import Currency
 
 
 class SponsorshipStatus(models.TextChoices):
@@ -15,7 +18,20 @@ class SponsorshipStatus(models.TextChoices):
     CONTACTED = "contacted", pgettext_lazy("sponsorship status", "Contacted")
     NEGOTIATING = "negotiating", pgettext_lazy("sponsorship status", "Negotiating")
     CONFIRMED = "confirmed", pgettext_lazy("sponsorship status", "Confirmed")
+    RECEIVED = "received", pgettext_lazy("sponsorship status", "Received")
+    ENDED = "ended", pgettext_lazy("sponsorship status", "Ended")
+    # Not chosen any more since 27/12/2026: kept for the sponsors saved with it.
     DECLINED = "declined", pgettext_lazy("sponsorship status", "Declined")
+
+
+class SponsorshipType(models.TextChoices):
+    """What a sponsor gives; it may give several of them."""
+
+    FINANCES = "finances", pgettext_lazy("sponsorship type", "Finances")
+    MATERIAL = "material", pgettext_lazy("sponsorship type", "Material")
+    SOFTWARE = "software", pgettext_lazy("sponsorship type", "Software licence")
+    SERVICE = "service", pgettext_lazy("sponsorship type", "Service")
+    EXPERTISE = "expertise", pgettext_lazy("sponsorship type", "Expertise and network")
 
 
 class ExpenseCategory(models.TextChoices):
@@ -134,12 +150,61 @@ class FinanceAuditLog(models.Model):
         return f"{self.action} {self.entity_type}#{self.entity_id}"
 
 
+class SponsorPack(models.Model):
+    """What the team offers for a level of support, named after an engine: I4, V6, V8, V10, V12. The five packs are
+    created by a migration, with nothing else than their name: Operations and the admins fill them."""
+
+    code = models.CharField(_("code"), max_length=10, unique=True)
+    position = models.PositiveSmallIntegerField(_("position"), unique=True)
+    # Empty: not decided yet.
+    minimum_value = models.DecimalField(
+        _("minimum value"), max_digits=12, decimal_places=2, null=True, blank=True
+    )
+    currency = models.CharField(_("currency"), max_length=3, choices=Currency.choices, default=Currency.DZD)
+    benefits = models.TextField(_("what the sponsor receives"), blank=True)
+    notes = models.TextField(_("notes"), blank=True)
+    updated_at = models.DateTimeField(_("updated at"), auto_now=True)
+
+    class Meta:
+        verbose_name = _("sponsor pack")
+        verbose_name_plural = _("sponsor packs")
+        ordering = ["position"]
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(minimum_value__isnull=True) | Q(minimum_value__gte=0), name="ck_sponsor_pack_value"
+            ),
+        ]
+
+    def __str__(self):
+        return self.code
+
+
 class Sponsorship(models.Model):
+    """A company that supports the team, or may. What it gives is worth `amount` (the money) + `estimated_value`
+    (the rest: material, licences, services…), both in `currency`: neither repeats the other."""
+
     sponsor_name = models.CharField(_("sponsor name"), max_length=255)
-    amount = models.DecimalField(_("amount"), max_digits=12, decimal_places=2, null=True, blank=True)
+    # Empty on the sponsors saved before 27/12/2026 that gave something else than money: to fill in.
+    types = ArrayField(
+        models.CharField(max_length=20, choices=SponsorshipType.choices), verbose_name=_("types"),
+        default=list, blank=True,
+    )
+    pack = models.ForeignKey(
+        SponsorPack, null=True, blank=True, on_delete=models.PROTECT, related_name="sponsorships",
+        verbose_name=_("pack"),
+    )
+    amount = models.DecimalField(
+        _("amount"), max_digits=12, decimal_places=2, null=True, blank=True, help_text=_("The money only.")
+    )
     in_kind_description = models.TextField(_("in-kind contribution"), blank=True)
+    estimated_value = models.DecimalField(
+        _("estimated value"), max_digits=12, decimal_places=2, null=True, blank=True,
+        help_text=_("Of what is not money."),
+    )
+    currency = models.CharField(_("currency"), max_length=3, choices=Currency.choices, default=Currency.DZD)
     contact_name = models.CharField(_("contact name"), max_length=150, blank=True)
     contact_email = models.EmailField(_("contact email"), blank=True)
+    contact_phone = models.CharField(_("contact phone"), max_length=50, blank=True)
     status = models.CharField(
         _("status"), max_length=20, choices=SponsorshipStatus.choices, default=SponsorshipStatus.PROSPECT
     )
@@ -147,9 +212,19 @@ class Sponsorship(models.Model):
         "members.Member", null=True, blank=True,
         on_delete=models.PROTECT, related_name="sponsorships", verbose_name=_("managed by"),
     )
+    # Someone without an account in the ERP (a former member, a teacher…), instead of `managed_by`.
+    managed_by_name = models.CharField(_("managed by (outside the ERP)"), max_length=150, blank=True)
+    # The projects it supports: a mention, its value is not shared out between them.
+    projects = models.ManyToManyField(
+        "projects.Project", blank=True, related_name="sponsorships", verbose_name=_("projects")
+    )
+    # What was agreed on both sides, and any remark.
     notes = models.TextField(_("notes"), blank=True)
     # Day of the agreement: it counts in the confirmed total of that budget year.
     confirmed_at = models.DateField(_("confirmation date"), null=True, blank=True)
+    agreement_ends_at = models.DateField(_("end of the agreement"), null=True, blank=True)
+    # Who follows the sponsor is reminded that day (apps/communication/notify.py sponsor_reminders).
+    next_follow_up_at = models.DateField(_("next follow-up"), null=True, blank=True)
     created_at = models.DateTimeField(_("created at"), auto_now_add=True)
     updated_at = models.DateTimeField(_("updated at"), auto_now=True)
 
@@ -160,6 +235,20 @@ class Sponsorship(models.Model):
         constraints = [
             models.CheckConstraint(
                 condition=Q(amount__isnull=True) | Q(amount__gte=0), name="ck_sponsorship_amount"
+            ),
+            models.CheckConstraint(
+                condition=Q(estimated_value__isnull=True) | Q(estimated_value__gte=0),
+                name="ck_sponsorship_estimated_value",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    Q(agreement_ends_at__isnull=True) | Q(confirmed_at__isnull=True)
+                    | Q(agreement_ends_at__gte=F("confirmed_at"))
+                ),
+                name="ck_sponsorship_dates",
+            ),
+            models.CheckConstraint(
+                condition=Q(managed_by__isnull=True) | Q(managed_by_name=""), name="ck_sponsorship_one_manager"
             ),
         ]
 
@@ -344,6 +433,16 @@ class BudgetItem(models.Model):
         default=BudgetSponsorshipStatus.UNSECURED,
     )
     status_raw = models.CharField(_("raw status"), max_length=120, blank=True, default="")
+    # Who pays for this line or gives it: one sponsor at most. Only a mention: neither the cost of the line nor the
+    # value of the sponsor changes.
+    sponsorship = models.ForeignKey(
+        Sponsorship,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="budget_items",
+        verbose_name=_("sponsor"),
+    )
     photo_url = models.TextField(_("photo URL"), null=True, blank=True)
     photo_path = models.CharField(_("photo path"), max_length=500, null=True, blank=True)
     notes = models.TextField(_("notes"), blank=True, default="")

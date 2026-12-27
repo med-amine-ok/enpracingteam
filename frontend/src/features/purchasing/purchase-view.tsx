@@ -27,6 +27,7 @@ import { PageShell } from "@/components/ui/page-shell";
 import { SelectField } from "@/components/ui/select-field";
 import { TextArea } from "@/components/ui/text-area";
 import { TextField } from "@/components/ui/text-field";
+import { PurchasePlanCard } from "@/features/finance/plan/plan-purchases";
 import { PurchaseFinance } from "@/features/finance/purchase-finance";
 import { Fact } from "@/features/workflow/summary-card";
 import { ApiError } from "@/lib/api/errors";
@@ -105,6 +106,7 @@ export function PurchaseView() {
               <Details purchase={data} />
               {data.order ? <OrderCard purchase={data} order={data.order} /> : null}
               {data.grouped_order ? <GroupedOrderCard purchaseId={data.id} batch={data.grouped_order} /> : null}
+              <PurchasePlanCard purchaseId={data.id} />
               {data.status === "livre" ? <PurchaseFinance purchaseId={data.id} /> : null}
             </div>
             <History events={data.events} />

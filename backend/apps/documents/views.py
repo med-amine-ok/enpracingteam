@@ -109,7 +109,7 @@ class DocumentViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.C
         access = document_access_for(self.request)
         documents = access.visible(
             Document.objects.select_related(
-                "org_unit", "project", "subsystem", "uploaded_by", "current_version__uploaded_by",
+                "org_unit", "project", "subsystem", "sponsorship", "uploaded_by", "current_version__uploaded_by",
             ).prefetch_related(VERSIONS)
         )
         params = self.request.query_params

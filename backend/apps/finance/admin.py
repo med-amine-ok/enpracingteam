@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import Budget, BudgetBlock, BudgetItem, Expense, Sponsorship
+from .models import Budget, BudgetBlock, BudgetItem, Expense, SponsorPack, Sponsorship
 
 
 @admin.register(Budget)
@@ -17,8 +17,14 @@ class ExpenseAdmin(admin.ModelAdmin):
 
 @admin.register(Sponsorship)
 class SponsorshipAdmin(admin.ModelAdmin):
-    list_display = ("sponsor_name", "amount", "status", "managed_by")
-    list_filter = ("status",)
+    list_display = ("sponsor_name", "pack", "amount", "estimated_value", "currency", "status", "managed_by")
+    list_filter = ("status", "pack")
+    search_fields = ("sponsor_name",)
+
+
+@admin.register(SponsorPack)
+class SponsorPackAdmin(admin.ModelAdmin):
+    list_display = ("code", "minimum_value", "currency")
 
 
 @admin.register(BudgetBlock)

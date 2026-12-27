@@ -26,6 +26,7 @@ from apps.finance.models import (
     BudgetSubBlock,
     SECURED_BUDGET_STATUSES,
 )
+from apps.finance.services.plan_purchases import figures, with_purchases
 from apps.task_management.models import Season
 
 ZERO = Decimal("0.00")
@@ -87,7 +88,7 @@ class BudgetCalculationService:
             blocks_qs = blocks_qs.filter(pk__in=allowed_block_ids)
             items_qs = items_qs.filter(block_id__in=allowed_block_ids)
         blocks = list(blocks_qs)
-        items = list(items_qs)
+        items = list(with_purchases(items_qs))
 
         items_by_block: dict[int, list[BudgetItem]] = defaultdict(list)
         proj_totals: dict[str, Decimal] = defaultdict(lambda: ZERO)
@@ -102,6 +103,9 @@ class BudgetCalculationService:
 
         grand_total = ZERO
         secured_amount = ZERO
+        ordered_amount = ZERO
+        paid_amount = ZERO
+        over_count = 0
         status_totals: dict[str, Decimal] = {c: ZERO for c in BudgetSponsorshipStatus.values}
         status_counts: dict[str, int] = {c: 0 for c in BudgetSponsorshipStatus.values}
         priority_totals: dict[str, Decimal] = {c: ZERO for c in BudgetPriority.values}
@@ -125,12 +129,18 @@ class BudgetCalculationService:
             b_items = items_by_block.get(block.id, [])
             b_items_sum = ZERO
             b_secured = ZERO
+            b_ordered = ZERO
+            b_paid = ZERO
             sub_sums: dict[str, Decimal] = defaultdict(lambda: ZERO)
             sub_counts: dict[str, int] = defaultdict(int)
 
             for it in b_items:
                 line_total = BudgetItem.compute_total(it.quantity, it.unit_price, it.delivery_fee)
                 b_items_sum += line_total
+                spent = figures(it)
+                b_ordered += spent["ordered"]
+                b_paid += spent["paid"]
+                over_count += spent["left"] < 0
                 if it.sub_block:
                     sub_sums[it.sub_block] += line_total
                     sub_counts[it.sub_block] += 1
@@ -142,12 +152,10 @@ class BudgetCalculationService:
                 if it.priority in priority_totals:
                     priority_totals[it.priority] += line_total
                     priority_counts[it.priority] += 1
-                p_code = (
-                    it.project.code
-                    if it.project_id
-                    else (block.project.code if block.project_id else "unassigned")
-                )
                 p_id = it.project_id or block.project_id
+                p_project = it.project if it.project_id else block.project
+                # A project may have no code.
+                p_code = (p_project.code or str(p_id)) if p_project is not None else "unassigned"
                 p_name = (
                     it.project.name
                     if it.project_id
@@ -242,6 +250,9 @@ class BudgetCalculationService:
                 "total": _fmt_money(b_total),
                 "secured_amount": _fmt_money(b_secured),
                 "remaining_amount": _fmt_money(b_remaining),
+                "ordered_amount": _fmt_money(b_ordered),
+                "paid_amount": _fmt_money(b_paid),
+                "left_amount": _fmt_money(b_total - b_ordered - b_paid),
                 "secured_ratio": _fmt_ratio(b_ratio),
                 "secured_percentage": _fmt_pct(b_ratio),
                 "sub_blocks": sub_blocks_out,
@@ -252,6 +263,8 @@ class BudgetCalculationService:
 
             grand_total += b_total
             secured_amount += b_secured
+            ordered_amount += b_ordered
+            paid_amount += b_paid
 
             if block.code == BudgetBlockCode.FS_IC_EV:
                 fs_total = b_total
@@ -284,6 +297,10 @@ class BudgetCalculationService:
             "grand_total": _fmt_money(grand_total),
             "secured_amount": _fmt_money(secured_amount),
             "remaining_amount": _fmt_money(remaining_amount),
+            "ordered_amount": _fmt_money(ordered_amount),
+            "paid_amount": _fmt_money(paid_amount),
+            "left_amount": _fmt_money(grand_total - ordered_amount - paid_amount),
+            "over_count": over_count,
             "secured_ratio": _fmt_ratio(secured_ratio),
             "secured_percentage": _fmt_pct(secured_ratio),
             "blocks": blocks_list,

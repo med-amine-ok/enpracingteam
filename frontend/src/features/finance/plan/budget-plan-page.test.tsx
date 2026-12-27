@@ -17,6 +17,9 @@ import {
   fetchPlanItems,
   fetchPlanSeasons,
   fetchPlanSummary,
+  fetchPurchasePlan,
+  fetchPurchasesWithoutLine,
+  putPurchaseOnLine,
   resolvePlanPhotoSrc,
   startPlan,
   updatePlanBlock,
@@ -27,8 +30,11 @@ import {
   type BudgetPlanItemListResponse,
   type BudgetPlanSeasonList,
   type BudgetPlanSummary,
+  type PlanLineChoice,
+  type PurchasePlan,
 } from "./api";
 import { BudgetPlanPage } from "./budget-plan-page";
+import { PurchasePlanCard } from "./plan-purchases";
 
 vi.mock("@/features/auth/api", () => ({ fetchMe: vi.fn() }));
 vi.mock("@/features/finance/api", async (importOriginal) => ({
@@ -56,6 +62,9 @@ vi.mock("./api", async (importOriginal) => ({
   updatePlanBlock: vi.fn(),
   uploadPlanItemPhoto: vi.fn(),
   deletePlanItemPhoto: vi.fn(),
+  fetchPurchasesWithoutLine: vi.fn(),
+  fetchPurchasePlan: vi.fn(),
+  putPurchaseOnLine: vi.fn(),
 }));
 
 const FINANCE_SUMMARY: FinanceSummary = {
@@ -122,6 +131,10 @@ function makeSummary(canEdit = false): BudgetPlanSummary {
     grand_total: "350000.00",
     secured_amount: "120000.00",
     remaining_amount: "230000.00",
+    ordered_amount: "25000.00",
+    paid_amount: "3000.00",
+    left_amount: "322000.00",
+    over_count: 0,
     secured_ratio: "0.3429",
     secured_percentage: "34.29",
     blocks: [
@@ -140,6 +153,9 @@ function makeSummary(canEdit = false): BudgetPlanSummary {
         total: "120000.00",
         secured_amount: "120000.00",
         remaining_amount: "0.00",
+        ordered_amount: "25000.00",
+        paid_amount: "3000.00",
+        left_amount: "92000.00",
         secured_ratio: "1.0000",
         secured_percentage: "100.00",
         sub_blocks: [],
@@ -176,6 +192,9 @@ function makeSummary(canEdit = false): BudgetPlanSummary {
         total: "230000.00",
         secured_amount: "0.00",
         remaining_amount: "230000.00",
+        ordered_amount: "0.00",
+        paid_amount: "0.00",
+        left_amount: "230000.00",
         secured_ratio: "0.0000",
         secured_percentage: "0.00",
         sub_blocks: [
@@ -218,6 +237,24 @@ const FS_ITEM: BudgetItem = {
   unit_price: "11500.00",
   delivery_fee: "5000.00",
   total_cost: "120000.00",
+  ordered: "25000.00",
+  paid: "3000.00",
+  left: "92000.00",
+  purchases: [
+    {
+      id: 7,
+      part: "Cellule 21700",
+      quantity: 10,
+      status: "en_commande",
+      ordered: "25000.00",
+      paid: "0.00",
+      priced: true,
+    },
+    { id: 8, part: "Bandes nickel", quantity: 2, status: "livre", ordered: "0.00", paid: "3000.00", priced: true },
+    { id: 6, part: "Fusibles", quantity: 4, status: "livre", ordered: "0.00", paid: "0.00", priced: true },
+    { id: 9, part: "Gaine", quantity: 1, status: "en_commande", ordered: "0.00", paid: "0.00", priced: false },
+  ],
+  sponsor: { id: 3, name: "Batteries Exemple" },
   supplier: "Cellules Alger",
   supplier_ref: 1,
   supplier_ref_name: "Atelier Laser Alger",
@@ -252,6 +289,11 @@ const ROV_ITEM: BudgetItem = {
   unit_price: "200000.00",
   delivery_fee: "0.00",
   total_cost: "200000.00",
+  ordered: "150000.00",
+  paid: "60000.00",
+  left: "-10000.00",
+  purchases: [],
+  sponsor: null,
   supplier: "BlueRobotics",
   supplier_ref: null,
   supplier_ref_name: null,
@@ -311,7 +353,14 @@ beforeEach(() => {
     summary: withBlocksMap(makeSummary(false)),
   });
   vi.mocked(fetchPlanItems).mockResolvedValue(makeListResponse([FS_ITEM, ROV_ITEM], false));
+  vi.mocked(fetchPurchasesWithoutLine).mockResolvedValue(NOTHING_TO_PLACE);
 });
+
+const NOTHING_TO_PLACE = { count: 0, amount: "0.00", can_change: true, results: [], options: [] };
+const CHOICES: PlanLineChoice[] = [
+  { id: 10, name: "Pack Cellules Li-ion", category: "Powertrain", block_name: "FS", season: "2026-2027" },
+  { id: 11, name: "Propulseurs T200", category: "Propulsion", block_name: "ROV", season: "2026-2027" },
+];
 
 describe("resolvePlanPhotoSrc", () => {
   it("prefixes relative authenticated API photo paths with API_URL", () => {
@@ -561,5 +610,123 @@ describe("BudgetPlanPage", () => {
     await user.click(screen.getByRole("button", { name: "Réessayer" }));
     await user.type(screen.getByRole("searchbox", { name: "Rechercher" }), "introuvable");
     expect(await screen.findByText("Aucune ligne ne correspond aux filtres actifs.")).toBeInTheDocument();
+  });
+});
+
+describe("the purchases of the plan", () => {
+  it("shows line by line what is planned, ordered, paid and left", async () => {
+    renderWithProviders(<BudgetPlanPage />);
+    const row = (await screen.findByText("Pack Cellules Li-ion")).closest("tr")!;
+    const cells = within(row).getAllByRole("cell");
+    expect(cells[1]).toHaveTextContent("120 000 DA");
+    expect(cells[1]).toHaveTextContent("10 × 11 500 DA");
+    expect(cells.slice(2, 5).map((cell) => cell.textContent.replace(/\s/g, " "))).toEqual([
+      "25 000 DA",
+      "3 000 DA",
+      "92 000 DA",
+    ]);
+    expect(within(row).getByText("4 achats")).toBeInTheDocument();
+    expect(within(row).getByRole("link", { name: /Cellule 21700/, hidden: true })).toHaveAttribute(
+      "href",
+      "/fr/purchasing/requests/7",
+    );
+    expect(within(row).getByText("sans prix : non compté")).toBeInTheDocument();
+    expect(within(row).getByText("livré sans dépense : non compté")).toBeInTheDocument();
+    expect(within(row).getByRole("link", { name: "Batteries Exemple" })).toHaveAttribute(
+      "href",
+      "/fr/finance/sponsors/3",
+    );
+    const over = screen.getByText("Propulseurs T200").closest("tr")!;
+    expect(within(over).getAllByRole("cell")[4]).toHaveTextContent("-10 000 DADépassé");
+    expect(screen.getByText("Commandé 25 000 DA · Payé 3 000 DA · Reste 92 000 DA")).toBeInTheDocument();
+  });
+
+  it("puts a purchase of the season on a line", async () => {
+    const user = userEvent.setup();
+    vi.mocked(fetchPurchasesWithoutLine).mockResolvedValue({
+      count: 1,
+      amount: "10000.00",
+      can_change: true,
+      results: [
+        {
+          id: 12,
+          part: "Plaque aluminium",
+          quantity: 1,
+          status: "en_commande",
+          ordered: "10000.00",
+          paid: "0.00",
+          priced: true,
+          ordered_at: "2026-10-02",
+        },
+      ],
+      options: CHOICES,
+    });
+    renderWithProviders(<BudgetPlanPage />);
+    await user.selectOptions(
+      await screen.findByRole("combobox", { name: "Ligne du plan pour Plaque aluminium" }),
+      "Powertrain · Pack Cellules Li-ion",
+    );
+    expect(putPurchaseOnLine).toHaveBeenCalledWith(12, 10);
+  });
+
+  it("only tells the readers how much is not counted, and nothing for a past season", async () => {
+    vi.mocked(fetchPurchasesWithoutLine).mockResolvedValue({
+      ...NOTHING_TO_PLACE,
+      count: 2,
+      amount: "500.00",
+      can_change: false,
+    });
+    const { unmount } = renderWithProviders(<BudgetPlanPage />);
+    expect(await screen.findByText(/2 achats de la saison ne sont sur aucune ligne/)).toHaveTextContent("500 DA");
+    unmount();
+    vi.mocked(fetchPurchasesWithoutLine).mockClear();
+    const past = { ...makeListResponse([FS_ITEM]), summary: withBlocksMap({ ...makeSummary(), season: PAST }) };
+    vi.mocked(fetchPlanItems).mockResolvedValue(past);
+    vi.mocked(fetchPlanSummary).mockResolvedValue(past.summary);
+    renderWithProviders(<BudgetPlanPage />);
+    await screen.findByText("Pack Cellules Li-ion");
+    expect(fetchPurchasesWithoutLine).not.toHaveBeenCalled();
+  });
+});
+
+describe("PurchasePlanCard", () => {
+  const ON_LINE: PurchasePlan = {
+    line: {
+      id: 11,
+      name: "Propulseurs T200",
+      category: "Propulsion",
+      block_name: "ROV",
+      season: "2026-2027",
+      season_id: 2,
+      planned: "200000.00",
+      ordered: "210000.00",
+      paid: "0.00",
+      left: "-10000.00",
+    },
+    is_elsewhere: false,
+    can_change: true,
+    options: CHOICES,
+  };
+
+  it("shows the line of the purchase and what it has left; it can be changed or taken off", async () => {
+    const user = userEvent.setup();
+    vi.mocked(fetchFinanceSummary).mockResolvedValue({ ...FINANCE_SUMMARY, can_see_plan: true });
+    vi.mocked(fetchPurchasePlan).mockResolvedValue(ON_LINE);
+    vi.mocked(putPurchaseOnLine).mockResolvedValue(ON_LINE);
+    renderWithProviders(<PurchasePlanCard purchaseId={7} />);
+    expect(await screen.findByText("Propulseurs T200")).toBeInTheDocument();
+    expect(screen.getByText("-10 000 DA")).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("Cette ligne coûte plus que prévu.");
+    await user.click(screen.getByRole("button", { name: "Changer de ligne" }));
+    await user.selectOptions(screen.getByRole("combobox"), "Aucune ligne (retirer)");
+    expect(putPurchaseOnLine).toHaveBeenCalledWith(7, null);
+  });
+
+  it("asks nothing for the members who do not see the plan", async () => {
+    vi.mocked(fetchFinanceSummary).mockResolvedValue({ ...FINANCE_SUMMARY, can_see_plan: false });
+    const { container } = renderWithProviders(<PurchasePlanCard purchaseId={7} />);
+    await waitFor(() => expect(fetchFinanceSummary).toHaveBeenCalled());
+    expect(container).toBeEmptyDOMElement();
+    expect(fetchPurchasePlan).not.toHaveBeenCalled();
   });
 });

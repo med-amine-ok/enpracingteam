@@ -46,6 +46,7 @@ TOPICS = {
     Kind.WORK_EVENT: EmailTopic.TASKS,
     Kind.PURCHASE_APPROVAL_REQUESTED: EmailTopic.PURCHASES, Kind.PURCHASE_TO_ORDER: EmailTopic.PURCHASES,
     Kind.STOCK_LOW: EmailTopic.PURCHASES, Kind.BUDGET_EXCEEDED: EmailTopic.PURCHASES,
+    Kind.SPONSOR_FOLLOW_UP: EmailTopic.PURCHASES, Kind.SPONSOR_EXPIRING: EmailTopic.PURCHASES,
     Kind.MEETING_SCHEDULED: EmailTopic.SESSIONS, Kind.MEETING_UPDATED: EmailTopic.SESSIONS,
     Kind.MEETING_REMINDER: EmailTopic.SESSIONS, Kind.ACTION_ASSIGNED: EmailTopic.SESSIONS,
     Kind.LOAN_REQUESTED: EmailTopic.WORKSHOP, Kind.LOAN_OVERDUE: EmailTopic.WORKSHOP,
@@ -151,6 +152,8 @@ def page_url(notification, language):
         return f"{settings.FRONTEND_URL}/{language}/stock/{notification.related_entity_id}"
     if notification.related_entity_type == "budget":
         return f"{settings.FRONTEND_URL}/{language}/finance/budgets/{notification.related_entity_id}"
+    if notification.related_entity_type == "sponsorship":
+        return f"{settings.FRONTEND_URL}/{language}/finance/sponsors/{notification.related_entity_id}"
     if notification.related_entity_type == "document":
         return f"{settings.FRONTEND_URL}/{language}/documents/{notification.related_entity_id}"
     if notification.related_entity_type in ("objective", "training", "volunteering"):
@@ -316,6 +319,19 @@ def compose(notification):
         return _("Budget exceeded: %(unit)s %(fiscal_year)s") % values, [
             _("The expenses of %(unit)s for %(fiscal_year)s (%(spent)s DA) are now above its budget of "
               "%(allocated)s DA.") % values
+        ]
+    if notification.kind == Kind.SPONSOR_FOLLOW_UP:
+        return _("Sponsor to contact again: %(sponsor)s") % data, [
+            _("You planned to contact “%(sponsor)s” again: note what comes next on its page.") % data
+        ]
+    if notification.kind == Kind.SPONSOR_EXPIRING:
+        values = {**data, "date": formats.date_format(parse_date(data["due_date"]), "DATE_FORMAT")}
+        if not data["notice"]:
+            return _("Agreement ended: %(sponsor)s") % values, [
+                _("The agreement with “%(sponsor)s” ended on %(date)s: renew it, or set the sponsor to “Ended”.") % values
+            ]
+        return _("Agreement ending soon: %(sponsor)s") % values, [
+            _("The agreement with “%(sponsor)s” ends on %(date)s: think of renewing it.") % values
         ]
     if notification.kind in (Kind.MEETING_SCHEDULED, Kind.MEETING_UPDATED, Kind.MEETING_REMINDER):
         when = formats.date_format(timezone.localtime(parse_datetime(data["starts_at"])), "DATETIME_FORMAT")

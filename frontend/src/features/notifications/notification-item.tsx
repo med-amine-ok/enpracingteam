@@ -21,6 +21,7 @@ import {
   FileWarning,
   Trophy,
   HandHeart,
+  Handshake,
   PackageCheck,
   FileCheck,
   FileClock,
@@ -62,6 +63,9 @@ const ICONS: Record<NotificationKind, LucideIcon> = {
   purchase_updated: Package,
   stock_low: PackageMinus,
   budget_exceeded: WalletMinimal,
+  sponsor_assigned: Handshake,
+  sponsor_follow_up: Handshake,
+  sponsor_expiring: Handshake,
   meeting_scheduled: CalendarPlus,
   meeting_updated: CalendarX,
   meeting_reminder: CalendarClock,
@@ -127,6 +131,8 @@ const AMBER: string[] = [
   "excuse_requested",
   "loan_return_asked",
   "volunteering_reminder",
+  "sponsor_follow_up",
+  "sponsor_expiring",
 ];
 
 /** The ground of a breach or warning, or the serious behaviour of an exclusion, in the reader's language. */
@@ -229,6 +235,9 @@ export function notificationHref(notification: Notification) {
   if (target?.type === "budget") {
     return `/finance/budgets/${target.id}`;
   }
+  if (target?.type === "sponsorship") {
+    return `/finance/sponsors/${target.id}`;
+  }
   return null;
 }
 
@@ -312,6 +321,7 @@ export function NotificationText({ notification }: { notification: Notification 
     daysLeft: data.days_left ?? 0,
     daysOverdue: data.days_overdue ?? 0,
     issue: data.issue ?? "none",
+    sponsor: data.sponsor ?? "",
     day: data.date
       ? format.dateTime(new Date(`${data.date}T12:00:00Z`), { day: "numeric", month: "long", numberingSystem: "latn" })
       : "",
@@ -367,6 +377,10 @@ export function NotificationText({ notification }: { notification: Notification 
       return data.approved
         ? t.rich("kinds.volunteering_validated", { ...values, ...tags })
         : t.rich("kinds.volunteering_refused", { ...values, ...tags });
+    case "sponsor_expiring":
+      return data.notice === 0
+        ? t.rich("kinds.sponsor_ended", { ...values, ...tags })
+        : t.rich("kinds.sponsor_expiring", { ...values, ...tags });
     case "excuse_decided":
       return data.accepted
         ? t.rich("kinds.excuse_accepted", { ...values, ...tags })

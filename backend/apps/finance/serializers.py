@@ -2,17 +2,15 @@ from django.utils.translation import gettext as _
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
-from apps.members.models import Member, OrgUnit
+from apps.members.models import OrgUnit
 from apps.members.serializers import MemberSummarySerializer, OrgUnitSummarySerializer
 from apps.purchasing.models import Invoice
 
-from .access import finance_access_for
 from .budgets import unit_id_of
-from .models import Budget, Expense, ExpenseCategory, Sponsorship, SponsorshipStatus
+from .models import Budget, Expense, ExpenseCategory
 from .years import fiscal_year_of, is_fiscal_year
 
 MONEY = {"max_digits": 14, "decimal_places": 2, "read_only": True}
-CONTACT_FIELDS = ("contact_name", "contact_email")
 
 
 # --- Budgets ---
@@ -198,49 +196,6 @@ class InvoiceWriteSerializer(serializers.ModelSerializer):
         validators = []  # one reference per supplier: checked by the view, which knows the supplier
 
 
-# --- Sponsors ---
-
-
-class SponsorshipSerializer(serializers.ModelSerializer):
-    """A sponsor followed by the club. Its contacts are null for those not allowed to see them."""
-
-    managed_by = MemberSummarySerializer(read_only=True, allow_null=True)
-
-    class Meta:
-        model = Sponsorship
-        fields = [
-            "id", "sponsor_name", "status", "amount", "in_kind_description", *CONTACT_FIELDS, "managed_by", "notes",
-            "confirmed_at", "created_at", "updated_at",
-        ]
-        read_only_fields = fields  # output only: every field is always present
-        extra_kwargs = {field: {"allow_null": True} for field in CONTACT_FIELDS}
-
-    def to_representation(self, sponsorship):
-        data = super().to_representation(sponsorship)
-        if not finance_access_for(self.context["request"]).can_manage_sponsors():
-            for field in CONTACT_FIELDS:
-                data[field] = None
-        return data
-
-
-class SponsorshipWriteSerializer(serializers.ModelSerializer):
-    """Add or change a sponsor (Operations, admins). The answer is the sponsor as SponsorshipSerializer shows it."""
-
-    managed_by_id = serializers.PrimaryKeyRelatedField(
-        source="managed_by", queryset=Member.objects.filter(is_active=True), allow_null=True, required=False,
-        help_text="The member who follows this sponsor (the author when not given).",
-    )
-    status = serializers.ChoiceField(choices=SponsorshipStatus.choices, required=False)
-
-    class Meta:
-        model = Sponsorship
-        fields = [
-            "sponsor_name", "status", "amount", "in_kind_description", *CONTACT_FIELDS, "managed_by_id", "notes",
-            "confirmed_at",
-        ]
-        extra_kwargs = {"amount": {"min_value": 0}}
-
-
 # --- Counters ---
 
 
@@ -250,15 +205,10 @@ class FinanceSummarySerializer(serializers.Serializer):
     can_see_all = serializers.BooleanField(help_text="Sees every budget and the expenses to impute.")
     can_see_budgets = serializers.BooleanField()
     can_see_plan = serializers.BooleanField(help_text="Sees at least one block of the procurement budget plan.")
-    can_see_sponsors = serializers.BooleanField()
-    can_manage_sponsors = serializers.BooleanField()
+    can_see_sponsors = serializers.BooleanField(help_text="All of them, or those the viewer is in charge of.")
+    can_manage_sponsors = serializers.BooleanField(
+        help_text="Sees them all with their amounts, adds and changes them, fills the packs, exports."
+    )
     budgets = serializers.IntegerField(help_text="Budgets of that year the viewer sees.")
     over_budget = serializers.IntegerField(help_text="Among them, those whose expenses are above the allocation.")
     to_impute = serializers.IntegerField(allow_null=True, help_text="Expenses waiting for a budget (null: not shown).")
-
-
-class SponsorshipSummarySerializer(serializers.Serializer):
-    fiscal_year = serializers.CharField()
-    by_status = serializers.DictField(child=serializers.IntegerField(), help_text="How many sponsors at each stage.")
-    confirmed_total = serializers.DecimalField(max_digits=14, decimal_places=2, help_text="Confirmed that year, in DA.")
-    can_manage = serializers.BooleanField()

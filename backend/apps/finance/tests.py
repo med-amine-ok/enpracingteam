@@ -11,7 +11,7 @@ from rest_framework.test import APITestCase
 
 from apps.communication.models import Notification, NotificationKind
 from apps.finance.access import TEAM_LEAD_ROLE
-from apps.finance.models import Budget, Expense, ExpenseCategory, Sponsorship, SponsorshipStatus
+from apps.finance.models import Budget, Expense, ExpenseCategory, SponsorshipStatus
 from apps.members.access import BUREAU_UNIT
 from apps.members.models import Member, MemberRoleType, Membership, OrgUnit, OrgUnitType, Role, RoleScope
 from apps.projects.models import Project, ProjectHierarchyRole, ProjectStatus, ProjectType
@@ -521,55 +521,6 @@ class InvoiceTests(FinanceApiTestCase):
         }).json()
         response = self.send(self.t.admin, "post", f"/api/finance/expenses/{manual['id']}/invoice/", invoice)
         self.assertEqual(response.status_code, 400)  # an invoice belongs to an order's supplier
-
-
-class SponsorshipTests(FinanceApiTestCase):
-    """The members of Operations and the admins follow the sponsors, with their contacts; the others do not
-    see them."""
-
-    @classmethod
-    def setUpTestData(cls):
-        super().setUpTestData()
-        Sponsorship.objects.create(
-            sponsor_name="Steel Works", amount=300000, status=SponsorshipStatus.CONFIRMED,
-            confirmed_at=date(2026, 10, 2), contact_name="Sam Contact", contact_email="sam@sponsor.example",
-        )
-        Sponsorship.objects.create(sponsor_name="Tyre Shop", status=SponsorshipStatus.PROSPECT)
-
-    def sponsors(self, member):
-        return {s["sponsor_name"]: s for s in self.get(member, "/api/finance/sponsorships/")["results"]}
-
-    def test_who_sees_the_sponsors_and_their_contacts(self):
-        for member in (self.t.ops_head, self.t.coordinator, self.t.junior, self.t.admin):
-            self.assertEqual(self.sponsors(member)["Steel Works"]["contact_email"], "sam@sponsor.example", member.first_name)
-        for member in (self.t.bureau, self.t.treasurer, self.t.lead, self.t.manager, self.t.team_lead, self.t.engineer):
-            self.as_member(member)
-            for url in ("/api/finance/sponsorships/", "/api/finance/sponsorships/summary/"):
-                self.assertEqual(self.client.get(url).status_code, 403, member.first_name)
-
-    def test_operations_follow_a_sponsor_through_its_stages(self):
-        response = self.send(self.t.coordinator, "post", "/api/finance/sponsorships/", {
-            "sponsor_name": "Paint Factory", "status": "contacted", "in_kind_description": "Paint for the car",
-        })
-        self.assertEqual(response.status_code, 201, response.content)
-        created = response.json()
-        self.assertEqual((created["managed_by"]["id"], created["confirmed_at"]), (self.t.coordinator.id, None))
-        url = f"/api/finance/sponsorships/{created['id']}/"
-        with patch("django.utils.timezone.now", return_value=datetime(2026, 10, 20, 10, tzinfo=UTC)):
-            confirmed = self.send(self.t.ops_head, "patch", url, {"status": "confirmed", "amount": "50000"}).json()
-        self.assertEqual((confirmed["status"], confirmed["confirmed_at"]), ("confirmed", "2026-10-20"))
-        declined = self.send(self.t.ops_head, "patch", url, {"status": "declined"}).json()
-        self.assertEqual(declined["confirmed_at"], None)
-        self.assertEqual(self.send(self.t.treasurer, "post", "/api/finance/sponsorships/", {"sponsor_name": "X"}).status_code, 403)
-        self.assertEqual(self.send(self.t.bureau, "patch", url, {"notes": "x"}).status_code, 403)
-        self.assertEqual(self.send(self.t.admin, "delete", url).status_code, 204)
-
-    def test_the_stages_and_the_confirmed_total_of_the_year(self):
-        summary = self.get(self.t.ops_head, f"/api/finance/sponsorships/summary/?year={self.YEAR}")
-        self.assertEqual(summary["by_status"], {"prospect": 1, "contacted": 0, "negotiating": 0, "confirmed": 1, "declined": 0})
-        self.assertEqual((summary["confirmed_total"], summary["fiscal_year"], summary["can_manage"]),
-                         ("300000.00", "2026-2027", True))
-        self.assertEqual(self.get(self.t.ops_head, "/api/finance/sponsorships/summary/?year=2025-2026")["confirmed_total"], "0.00")
 
 
 class ImputeDeliveredOrdersTests(TestCase):

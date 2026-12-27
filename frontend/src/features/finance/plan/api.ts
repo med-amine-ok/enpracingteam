@@ -21,6 +21,9 @@ export type BudgetPlanBlockDetailResponse = Schemas["BudgetPlanBlockDetailRespon
 export type BudgetPlanItemListResponse = Schemas["BudgetPlanItemListResponse"];
 export type BudgetPlanItemWithSummary = Schemas["BudgetPlanItemWithSummary"];
 export type BudgetPlanPhotoResponse = Schemas["BudgetPlanPhotoResponse"];
+export type PlanLineChoice = Schemas["PlanLineChoice"];
+export type PurchasePlan = Schemas["PurchasePlan"];
+export type PurchasesWithoutLine = Schemas["PurchasesWithoutLine"];
 export type BudgetPriority = Schemas["BudgetPriorityEnum"];
 export type BudgetSponsorshipStatus = Schemas["BudgetSponsorshipStatusEnum"];
 export type BudgetSubBlock = Schemas["BudgetSubBlockEnum"];
@@ -146,4 +149,25 @@ export async function uploadPlanItemPhoto(id: number, file: File) {
 
 export async function deletePlanItemPhoto(id: number) {
   return dataOf(await call(() => api.DELETE("/api/finance/plan/items/{id}/photo/", { params: { path: { id } } })));
+}
+
+/** The line of the plan a purchase is on, with what it has left. */
+export async function fetchPurchasePlan(purchaseId: number) {
+  return dataOf(
+    await call(() => api.GET("/api/finance/plan/purchases/{id}/", { params: { path: { id: purchaseId } } })),
+  );
+}
+
+/** `line`: a line of the plan, or null to take the purchase off it. */
+export async function putPurchaseOnLine(purchaseId: number, line: number | null) {
+  return dataOf(
+    await call(() =>
+      api.PUT("/api/finance/plan/purchases/{id}/", { params: { path: { id: purchaseId } }, body: { line } }),
+    ),
+  );
+}
+
+/** The purchases of a season on no line of its plan. */
+export async function fetchPurchasesWithoutLine(season?: number) {
+  return dataOf(await call(() => api.GET("/api/finance/plan/purchases/", { params: { query: { season } } })));
 }

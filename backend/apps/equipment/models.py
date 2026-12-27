@@ -103,6 +103,11 @@ class Equipment(models.Model):
         _("may leave the workshop"), default=True, help_text=_("Members may ask to borrow it.")
     )
     purchased_at = models.DateField(_("purchase date"), null=True, blank=True)
+    # Who gave it: one sponsor at most, so that a gift is never counted twice.
+    sponsorship = models.ForeignKey(
+        "finance.Sponsorship", null=True, blank=True, on_delete=models.PROTECT, related_name="equipment",
+        verbose_name=_("given by"),
+    )
     last_maintenance_at = models.DateField(_("last maintenance"), null=True, blank=True)
     created_at = models.DateTimeField(_("created at"), auto_now_add=True)
     updated_at = models.DateTimeField(_("updated at"), auto_now=True)

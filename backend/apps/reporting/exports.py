@@ -255,7 +255,7 @@ def _safe_excel_cell(value):
     return value
 
 
-def _safe_row(row):
+def safe_row(row):
     return [_safe_excel_cell(cell) for cell in row]
 
 
@@ -266,25 +266,25 @@ def to_xlsx(report):
     with translation.override(report["language"]):
         sheet = book.active
         sheet.title = sheet_name(_("Summary"))
-        sheet.append(_safe_row([report["title"]]))
+        sheet.append(safe_row([report["title"]]))
         sheet["A1"].font = Font(bold=True, size=14)
-        sheet.append(_safe_row([period(report)]))
+        sheet.append(safe_row([period(report)]))
         if report["kind"] == "weekly":
-            sheet.append(_safe_row([_("Overall team status"), status_label(report["overall"])]))
+            sheet.append(safe_row([_("Overall team status"), status_label(report["overall"])]))
             sheet.append([])
-            sheet.append(_safe_row([_("Indicator"), _("Value"), _("Status")]))
+            sheet.append(safe_row([_("Indicator"), _("Value"), _("Status")]))
             for cell in sheet[sheet.max_row]:
                 cell.font, cell.fill = bold, fill
             for row in summary_rows(report):
-                sheet.append(_safe_row(row))
+                sheet.append(safe_row(row))
         widths(sheet)
         for title, header, rows in sections(report):
             page = book.create_sheet(sheet_name(title))
-            page.append(_safe_row(header))
+            page.append(safe_row(header))
             for cell in page[1]:
                 cell.font, cell.fill = bold, fill
             for row in rows:
-                page.append(_safe_row(row))
+                page.append(safe_row(row))
             widths(page)
     buffer = BytesIO()
     book.save(buffer)

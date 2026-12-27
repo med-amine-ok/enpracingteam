@@ -112,6 +112,7 @@ function detail(overrides: Partial<EquipmentDetail> = {}): EquipmentDetail {
     serial_number: "",
     condition: "",
     description: "Tour conventionnel, mandrin 160 mm.",
+    sponsor: null,
     purchased_at: null,
     last_maintenance_at: null,
     lent_to: null,

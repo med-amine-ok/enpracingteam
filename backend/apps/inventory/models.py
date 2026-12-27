@@ -73,6 +73,11 @@ class StockMovement(models.Model):
         "members.Member", null=True, blank=True,
         on_delete=models.SET_NULL, related_name="stock_received", verbose_name=_("handed to"),
     )
+    # Who gave the parts of an entry that is not a purchase: one sponsor at most.
+    sponsorship = models.ForeignKey(
+        "finance.Sponsorship", null=True, blank=True, on_delete=models.PROTECT, related_name="stock_entries",
+        verbose_name=_("given by"),
+    )
     # When the parts moved: now by default, editable for movements entered afterwards.
     moved_at = models.DateTimeField(_("movement date"), default=timezone.now)
     notes = models.TextField(_("notes"), blank=True)

@@ -8,9 +8,11 @@ There is one plan per season: `?season=<id>` chooses it, the current season by d
 from __future__ import annotations
 
 from django.core.exceptions import ValidationError as DjangoValidationError
+from django.db import transaction
 from django.db.models import Q
 from django.http import FileResponse, Http404
 from django.shortcuts import get_object_or_404
+from django.utils.translation import gettext as _
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import status
@@ -33,6 +35,9 @@ from apps.finance.api.plan_serializers import (
     BudgetPlanSeasonListSerializer,
     BudgetPlanStartSerializer,
     BudgetPlanSummarySerializer,
+    PurchasePlanSerializer,
+    PurchasePlanWriteSerializer,
+    PurchasesWithoutLineSerializer,
 )
 from apps.finance.models import (
     BudgetBlock,
@@ -41,6 +46,7 @@ from apps.finance.models import (
     BudgetPriority,
     BudgetSponsorshipStatus,
     BudgetSubBlock,
+    FinanceAuditLog,
 )
 from apps.finance.permissions import (
     IsFinancePlanAccess,
@@ -50,12 +56,23 @@ from apps.finance.permissions import (
     can_edit_plan_block,
     can_start_plans,
     can_view_plan_block,
+    plan_unit_ids,
 )
 from apps.finance.services import plan_seasons
 from apps.finance.services.budget_service import (
     BudgetCalculationService,
     BudgetPhotoService,
 )
+from apps.finance.services.plan_purchases import (
+    amounts_of,
+    figures,
+    has_purchases,
+    lines_to_choose,
+    with_purchases,
+    without_line,
+)
+from apps.purchasing.access import purchasing_access_for
+from apps.purchasing.models import PurchaseRequest, PurchaseStatus
 from apps.task_management.models import Season
 
 SEASON_PARAMETER = OpenApiParameter("season", int, description="Season id (default: the current season).")
@@ -272,7 +289,7 @@ class BudgetPlanItemListCreateView(APIView):
     )
     def get(self, request):
         season = _season_of(request)
-        qs = BudgetItem.objects.filter(block__season=season).select_related("block", "project", "supplier_ref").order_by(
+        qs = with_purchases(BudgetItem.objects.filter(block__season=season)).select_related("block", "project", "supplier_ref", "sponsorship").order_by(
             "block__position", "position", "id"
         )
         allowed = allowed_plan_block_ids(request)
@@ -348,7 +365,7 @@ class BudgetPlanItemListCreateView(APIView):
         if not can_edit_plan_block(request, target_block):
             raise PermissionDenied("You do not have permission to add items to this procurement budget block.")
         item = ser.save()
-        item = BudgetItem.objects.select_related("block", "project", "supplier_ref").get(pk=item.pk)
+        item = BudgetItem.objects.select_related("block", "project", "supplier_ref", "sponsorship").get(pk=item.pk)
         out = dict(BudgetItemSerializer(item, context={"request": request}).data)
         out["summary"] = _summary_for_request(request, season)
         return Response(out, status=status.HTTP_201_CREATED)
@@ -367,7 +384,9 @@ class BudgetPlanItemDetailView(APIView):
 
     def _get_item(self, pk: int) -> BudgetItem:
         return get_object_or_404(
-            BudgetItem.objects.select_related("block__season", "block__project", "project", "supplier_ref"),
+            with_purchases(BudgetItem.objects.select_related(
+                "block__season", "block__project", "project", "supplier_ref", "sponsorship"
+            )),
             pk=pk,
         )
 
@@ -435,6 +454,8 @@ class BudgetPlanItemDetailView(APIView):
         item = self._get_item(pk)
         if not can_edit_plan_block(request, item.block):
             raise PermissionDenied("You do not have permission to delete this procurement budget item.")
+        if has_purchases(item):
+            raise ValidationError({"detail": _("Purchases are on this line: put them on another one first.")})
         deleted_id, season = item.pk, item.block.season
         BudgetPhotoService.delete_photo(item)
         item.delete()
@@ -521,3 +542,130 @@ class BudgetPlanItemPhotoView(APIView):
             },
             status=status.HTTP_200_OK,
         )
+
+
+# --- The purchases on the lines of the plan ---
+
+LISTED = 50  # purchases without a line shown at once
+
+
+def _changeable_blocks(request) -> set[int]:
+    """The blocks the viewer may put purchases on: those they see for the staff of purchasing, those they edit for
+    the others. Never those of a past season."""
+    allowed = allowed_plan_block_ids(request)
+    blocks = BudgetBlock.objects.select_related("season", "project__parent_project")
+    if allowed is not None:
+        blocks = blocks.filter(pk__in=allowed)
+    buys = purchasing_access_for(request).can_manage()
+    current = plan_seasons.current_season()
+    return {
+        block.pk for block in blocks
+        if not plan_seasons.is_past(block.season, current) and (buys or can_edit_plan_block(request, block))
+    }
+
+
+def _choices(blocks: set[int]):
+    season = plan_seasons.current_season()
+    return lines_to_choose(season, blocks) if season is not None and blocks else BudgetItem.objects.none()
+
+
+class BudgetPlanPurchaseView(APIView):
+    """
+    GET /api/finance/plan/purchases/<purchase request>/ — the line of the plan the purchase is on.
+    PUT /api/finance/plan/purchases/<purchase request>/ — put it on a line, or on none (`{"line": null}`).
+    """
+
+    permission_classes = [IsFinancePlanAccess]
+
+    def _answer(self, request, purchase, blocks):
+        item = None
+        if purchase.budget_item_id is not None:
+            item = with_purchases(BudgetItem.objects.select_related("block__season")).get(pk=purchase.budget_item_id)
+        seen = item is not None and can_view_plan_block(request, item.block)
+        line = None
+        if seen:
+            line = {
+                "id": item.pk, "name": item.name, "category": item.category, "block_name": item.block.name,
+                "season": item.block.season.label, "season_id": item.block.season_id, "planned": item.total_cost,
+                **{name: value for name, value in figures(item).items() if name != "purchases"},
+            }
+        can_change = self._can_change(purchase, item, blocks)
+        return Response(PurchasePlanSerializer({
+            "line": line, "is_elsewhere": item is not None and not seen, "can_change": can_change,
+            "options": _choices(blocks) if can_change else [],
+        }).data)
+
+    @staticmethod
+    def _can_change(purchase, item, blocks) -> bool:
+        if item is not None:
+            return item.block_id in blocks  # off this line: its own rights first
+        return bool(blocks) and purchase.status != PurchaseStatus.ANNULE
+
+    @extend_schema(
+        operation_id="finance_plan_purchase_retrieve",
+        summary="The line of the budget plan a purchase is on",
+        responses=PurchasePlanSerializer,
+    )
+    def get(self, request, pk: int):
+        return self._answer(request, get_object_or_404(PurchaseRequest, pk=pk), _changeable_blocks(request))
+
+    @extend_schema(
+        operation_id="finance_plan_purchase_update",
+        summary="Put a purchase on a line of the budget plan, or on none",
+        request=PurchasePlanWriteSerializer,
+        responses=PurchasePlanSerializer,
+    )
+    def put(self, request, pk: int):
+        blocks = _changeable_blocks(request)
+        ser = PurchasePlanWriteSerializer(data=request.data)
+        ser.is_valid(raise_exception=True)
+        line = ser.validated_data["line"]
+        with transaction.atomic():
+            purchase = get_object_or_404(PurchaseRequest.objects.select_for_update(of=("self",)), pk=pk)
+            before = BudgetItem.objects.filter(pk=purchase.budget_item_id).first()
+            if not self._can_change(purchase, before, blocks) or (line is not None and line.block_id not in blocks):
+                raise PermissionDenied(_("You cannot put this purchase on this line of the budget plan."))
+            if line is not None and purchase.status == PurchaseStatus.ANNULE:
+                raise ValidationError({"line": _("This purchase was cancelled.")})
+            if (line.pk if line else None) != purchase.budget_item_id:
+                purchase.budget_item = line
+                purchase.save(update_fields=["budget_item", "updated_at"])
+                FinanceAuditLog.objects.create(
+                    actor=request.user, action="PUT_ON_PLAN_LINE", entity_type="PurchaseRequest", entity_id=purchase.pk,
+                    before_json={"budget_item_id": before.pk if before else None},
+                    after_json={"budget_item_id": line.pk if line else None},
+                )
+        return self._answer(request, purchase, blocks)
+
+
+class BudgetPlanPurchasesView(APIView):
+    """GET /api/finance/plan/purchases/ — the purchases of the season that are on no line of its plan."""
+
+    permission_classes = [IsFinancePlanAccess]
+
+    @extend_schema(
+        operation_id="finance_plan_purchases_without_line",
+        summary="The purchases of a season on no line of the budget plan",
+        parameters=[SEASON_PARAMETER],
+        responses=PurchasesWithoutLineSerializer,
+    )
+    def get(self, request):
+        season = _season_of(request)
+        found = []
+        if season is not None:
+            found = list(without_line(season, plan_unit_ids(request)))
+        rows, total = [], 0
+        for purchase in found:
+            ordered, paid, priced = amounts_of(purchase)
+            total += ordered + paid
+            order = next(iter(purchase.orders.all()), None)
+            rows.append({
+                "id": purchase.pk, "part": purchase.part.name, "quantity": purchase.quantity, "status": purchase.status,
+                "ordered": ordered, "paid": paid, "priced": priced, "ordered_at": order.ordered_at if order else None,
+            })
+        # The plan of a past season does not change any more.
+        blocks = _changeable_blocks(request) if season is not None and not plan_seasons.is_past(season) else set()
+        options = _choices(blocks) if rows else []
+        return Response(PurchasesWithoutLineSerializer({
+            "count": len(rows), "amount": total, "can_change": bool(blocks), "results": rows[:LISTED], "options": options,
+        }).data)

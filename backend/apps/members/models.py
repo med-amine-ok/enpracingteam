@@ -123,7 +123,7 @@ class EmailTopic(models.TextChoices):
     (apps/communication/emails.py TOPICS)."""
 
     TASKS = "tasks", _("Work orders: assignments, deadlines, reviews, blockers")
-    PURCHASES = "purchases", _("Purchases, stock and budgets")
+    PURCHASES = "purchases", _("Purchases, stock, budgets and sponsors")
     SESSIONS = "sessions", _("Sessions and their actions")
     WORKSHOP = "workshop", _("Workshop: loans and bookings")
     RANKING = "ranking", _("Monthly ranking")

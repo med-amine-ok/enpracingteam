@@ -1,11 +1,12 @@
 """
 The finance API (knowledge base: PROJECTS/ERP/finance_design.md §10, decision D-011): the budgets with
 their figures, the expenses (of the delivered orders, or entered by hand), the suppliers' invoices,
-and the sponsors. Who may do what: access.py. The money of the budgets: budgets.py.
+and the viewer's rights. Who may do what: access.py. The money of the budgets: budgets.py. The sponsors:
+sponsor_views.py.
 """
 
 from django.db import transaction
-from django.db.models import Count, Q, Sum
+from django.db.models import Q
 from django.utils import timezone
 from django.utils.translation import gettext as _
 from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_view
@@ -19,12 +20,11 @@ from apps.purchasing.models import Invoice
 
 from . import budgets as money
 from .access import finance_access_for
-from .models import Budget, Expense, ExpenseCategory, FinanceAuditLog, Sponsorship, SponsorshipStatus
+from .models import Budget, Expense, ExpenseCategory, FinanceAuditLog
 from .permissions import can_access_finance_plan
 from .serializers import (
     BudgetChangeSerializer, BudgetDetailSerializer, BudgetSerializer, BudgetWriteSerializer, ExpenseImputeSerializer,
-    ExpenseSerializer, ExpenseWriteSerializer, FinanceSummarySerializer, InvoiceWriteSerializer, SponsorshipSerializer,
-    SponsorshipSummarySerializer, SponsorshipWriteSerializer,
+    ExpenseSerializer, ExpenseWriteSerializer, FinanceSummarySerializer, InvoiceWriteSerializer,
 )
 from .years import current_fiscal_year, fiscal_year_bounds, is_fiscal_year
 
@@ -54,7 +54,7 @@ def require(allowed, message):
         raise PermissionDenied(message)
 
 
-def _audit(actor, action_name, entity_type, entity_id, *, before=None, after=None, reason=""):
+def audit(actor, action_name, entity_type, entity_id, *, before=None, after=None, reason=""):
     FinanceAuditLog.objects.create(
         actor=actor if getattr(actor, "is_authenticated", False) else None,
         action=action_name,
@@ -184,7 +184,7 @@ class BudgetViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.G
         serializer.is_valid(raise_exception=True)
         with transaction.atomic():
             budget = serializer.save()
-            _audit(request.user, "budget_created", "Budget", budget.pk, after=_budget_snapshot(budget))
+            audit(request.user, "budget_created", "Budget", budget.pk, after=_budget_snapshot(budget))
         return self.detail_response(budget, status=201)
 
     def partial_update(self, request, *args, **kwargs):
@@ -195,7 +195,7 @@ class BudgetViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.G
         serializer.is_valid(raise_exception=True)
         with transaction.atomic():
             budget = serializer.save()
-            _audit(
+            audit(
                 request.user, "budget_updated", "Budget", budget.pk,
                 before=before, after=_budget_snapshot(budget),
             )
@@ -276,7 +276,7 @@ class ExpenseViewSet(
         serializer = ExpenseWriteSerializer(data=request.data, context=self.get_serializer_context())
         serializer.is_valid(raise_exception=True)
         expense = self.saved(serializer, serializer.validated_data["budget"], recorded_by=request.user)
-        _audit(request.user, "expense_created", "Expense", expense.pk, after=_expense_snapshot(expense))
+        audit(request.user, "expense_created", "Expense", expense.pk, after=_expense_snapshot(expense))
         return self.answer(expense, status=201)
 
     def partial_update(self, request, *args, **kwargs):
@@ -291,7 +291,7 @@ class ExpenseViewSet(
             serializer = ExpenseWriteSerializer(expense, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
         expense = self.saved(serializer, serializer.validated_data.get("budget", expense.budget))
-        _audit(
+        audit(
             request.user, "expense_updated", "Expense", expense.pk,
             before=before, after=_expense_snapshot(expense),
         )
@@ -310,7 +310,7 @@ class ExpenseViewSet(
             expense.voided_by = request.user
             expense.void_reason = reason
             expense.save(update_fields=["is_voided", "voided_at", "voided_by", "void_reason"])
-            _audit(
+            audit(
                 request.user, "expense_voided", "Expense", expense.pk,
                 before=before, after=_expense_snapshot(expense), reason=reason,
             )
@@ -341,102 +341,8 @@ class ExpenseViewSet(
                 raise ValidationError({"reference": [_("This supplier already has an invoice with this reference.")]})
             expense.invoice = serializer.save(supplier=supplier)
             expense.save(update_fields=["invoice"])
-            _audit(
+            audit(
                 request.user, "invoice_recorded", "Expense", expense.pk,
                 after={"invoice_id": expense.invoice_id, "reference": expense.invoice.reference},
             )
         return self.answer(expense)
-
-
-@extend_schema_view(
-    list=extend_schema(
-        summary="The sponsors, with their contacts (Operations, admins)",
-        parameters=[OpenApiParameter("status", enum=SponsorshipStatus.values, description="Only this stage.")],
-    ),
-    retrieve=extend_schema(summary="A sponsor"),
-    create=extend_schema(
-        summary="A new sponsor to follow (Operations, admins)",
-        request=SponsorshipWriteSerializer, responses={201: SponsorshipSerializer},
-    ),
-    partial_update=extend_schema(
-        summary="Change a sponsor: its stage, amount, notes... (Operations, admins)",
-        request=SponsorshipWriteSerializer, responses=SponsorshipSerializer,
-    ),
-    destroy=extend_schema(summary="Remove a sponsor (Operations, admins)"),
-)
-class SponsorshipViewSet(
-    mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.DestroyModelMixin, viewsets.GenericViewSet
-):
-    serializer_class = SponsorshipSerializer
-    http_method_names = ["get", "post", "patch", "delete", "head", "options"]
-
-    def initial(self, request, *args, **kwargs):
-        super().initial(request, *args, **kwargs)
-        require(
-            finance_access_for(request).can_see_sponsors(),
-            _("The sponsors are for Operations and the admins only."),
-        )
-
-    def get_queryset(self):
-        sponsors = Sponsorship.objects.select_related("managed_by")
-        if status := self.request.query_params.get("status"):
-            sponsors = sponsors.filter(status=status)
-        return sponsors.order_by("status", "sponsor_name", "id")
-
-    def require_manager(self):
-        require(
-            finance_access_for(self.request).can_manage_sponsors(),
-            _("Only Operations and the admins follow the sponsors."),
-        )
-
-    def answer(self, sponsorship, status=200):
-        return Response(SponsorshipSerializer(sponsorship, context=self.get_serializer_context()).data, status=status)
-
-    @staticmethod
-    def dated(serializer, sponsorship=None):
-        """The day of the agreement: today when it becomes confirmed without one, none when it is not."""
-        data = serializer.validated_data
-        status = data.get("status", sponsorship.status if sponsorship else SponsorshipStatus.PROSPECT)
-        confirmed_at = data.get("confirmed_at", sponsorship.confirmed_at if sponsorship else None)
-        if status != SponsorshipStatus.CONFIRMED:
-            return {"confirmed_at": None}
-        return {"confirmed_at": confirmed_at or timezone.localdate()}
-
-    def create(self, request, *args, **kwargs):
-        self.require_manager()
-        serializer = SponsorshipWriteSerializer(data=request.data, context=self.get_serializer_context())
-        serializer.is_valid(raise_exception=True)
-        extra = self.dated(serializer)
-        if "managed_by" not in serializer.validated_data:
-            extra["managed_by"] = request.user
-        return self.answer(serializer.save(**extra), status=201)
-
-    def partial_update(self, request, *args, **kwargs):
-        self.require_manager()
-        sponsorship = self.get_object()
-        serializer = SponsorshipWriteSerializer(
-            sponsorship, data=request.data, partial=True, context=self.get_serializer_context()
-        )
-        serializer.is_valid(raise_exception=True)
-        return self.answer(serializer.save(**self.dated(serializer, sponsorship)))
-
-    def destroy(self, request, *args, **kwargs):
-        self.require_manager()
-        return super().destroy(request, *args, **kwargs)
-
-    @extend_schema(
-        summary="How many sponsors at each stage, and the total confirmed in a budget year",
-        parameters=[YEAR], responses=SponsorshipSummarySerializer,
-    )
-    @action(detail=False, methods=["get"])
-    def summary(self, request):
-        year = year_param(request)
-        start, end = fiscal_year_bounds(year)
-        counts = dict(Sponsorship.objects.values_list("status").annotate(number=Count("id")))
-        confirmed = Sponsorship.objects.filter(status=SponsorshipStatus.CONFIRMED, confirmed_at__range=(start, end))
-        return Response(SponsorshipSummarySerializer({
-            "fiscal_year": year,
-            "by_status": {status: counts.get(status, 0) for status in SponsorshipStatus.values},
-            "confirmed_total": confirmed.aggregate(total=Sum("amount"))["total"] or money.ZERO,
-            "can_manage": finance_access_for(request).can_manage_sponsors(),
-        }).data)

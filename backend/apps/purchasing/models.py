@@ -217,6 +217,11 @@ class PurchaseRequest(models.Model):
         related_name="purchase_requests",
         verbose_name=_("BOM cost item"),
     )
+    # The line of the budget plan it uses (27/12/2026): the plan then shows what was ordered and paid for each line.
+    budget_item = models.ForeignKey(
+        "finance.BudgetItem", null=True, blank=True,
+        on_delete=models.SET_NULL, related_name="purchase_requests", verbose_name=_("budget plan line"),
+    )
     notes = models.TextField(_("notes"), blank=True)
     created_at = models.DateTimeField(_("created at"), auto_now_add=True)
     updated_at = models.DateTimeField(_("updated at"), auto_now=True)

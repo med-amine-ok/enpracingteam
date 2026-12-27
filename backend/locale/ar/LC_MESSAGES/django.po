@@ -3019,8 +3019,8 @@ msgid "Work orders: assignments, deadlines, reviews, blockers"
 msgstr "أوامر العمل: الإسناد، المواعيد، المراجعات، العوائق"
 
 #: .\apps\members\models.py
-msgid "Purchases, stock and budgets"
-msgstr "المشتريات والمخزون والميزانيات"
+msgid "Purchases, stock, budgets and sponsors"
+msgstr "المشتريات والمخزون والميزانيات والرعاة"
 
 #: .\apps\members\models.py
 msgid "Sessions and their actions"
@@ -5192,3 +5192,239 @@ msgstr "يبقى إجراء المجلس داخل جلسته: ولا يصبح أ
 #: .\apps\reporting\exports.py
 msgid "Attendance and completion trends"
 msgstr "تطور الحضور والإنجاز"
+
+#, python-format
+msgid "Sponsor to contact again: %(sponsor)s"
+msgstr "راعٍ يجب معاودة الاتصال به: %(sponsor)s"
+
+#, python-format
+msgid "Agreement ending soon: %(sponsor)s"
+msgstr "اتفاق ينتهي قريبًا: %(sponsor)s"
+
+#, python-format
+msgid "You planned to contact “%(sponsor)s” again: note what comes next on its page."
+msgstr "كنتَ قد خططت لمعاودة الاتصال بـ «%(sponsor)s»: دوّن ما يلي في صفحته."
+
+#, python-format
+msgid "Agreement ended: %(sponsor)s"
+msgstr "انتهى الاتفاق: %(sponsor)s"
+
+#, python-format
+msgid "The agreement with “%(sponsor)s” ends on %(date)s: think of renewing it."
+msgstr "ينتهي الاتفاق مع «%(sponsor)s» في %(date)s: فكّر في تجديده."
+
+#, python-format
+msgid "The agreement with “%(sponsor)s” ended on %(date)s: renew it, or set the sponsor to “Ended”."
+msgstr "انتهى الاتفاق مع «%(sponsor)s» في %(date)s: جدّده، أو اجعل حالة الراعي «منتهٍ»."
+
+msgid "Sponsor to follow"
+msgstr "راعٍ للمتابعة"
+
+msgid "Sponsor to contact again"
+msgstr "راعٍ يجب معاودة الاتصال به"
+
+msgid "Sponsor agreement ending"
+msgstr "نهاية اتفاق رعاية"
+
+msgid "sponsor"
+msgstr "راعٍ"
+
+msgid "Purchases are on this line: put them on another one first."
+msgstr "هناك مشتريات مرتبطة بهذا البند: اربطها ببند آخر أولًا."
+
+msgid "You cannot put this purchase on this line of the budget plan."
+msgstr "لا يمكنك ربط هذا الشراء بهذا البند من الخطة."
+
+msgid "This purchase was cancelled."
+msgstr "أُلغي هذا الشراء."
+
+msgctxt "sponsorship status"
+msgid "Received"
+msgstr "مستلَم"
+
+msgctxt "sponsorship status"
+msgid "Ended"
+msgstr "منتهٍ"
+
+msgctxt "sponsorship type"
+msgid "Finances"
+msgstr "مال"
+
+msgctxt "sponsorship type"
+msgid "Material"
+msgstr "عتاد"
+
+msgctxt "sponsorship type"
+msgid "Software licence"
+msgstr "رخصة برمجية"
+
+msgctxt "sponsorship type"
+msgid "Service"
+msgstr "خدمة"
+
+msgctxt "sponsorship type"
+msgid "Expertise and network"
+msgstr "خبرة وعلاقات"
+
+msgid "minimum value"
+msgstr "القيمة الدنيا"
+
+msgid "what the sponsor receives"
+msgstr "ما يحصل عليه الراعي"
+
+msgid "sponsor pack"
+msgstr "باقة رعاية"
+
+msgid "sponsor packs"
+msgstr "باقات الرعاية"
+
+msgid "estimated value"
+msgstr "القيمة التقديرية"
+
+msgid "contact phone"
+msgstr "هاتف جهة الاتصال"
+
+msgid "managed by (outside the ERP)"
+msgstr "المسؤول (خارج النظام)"
+
+msgid "end of the agreement"
+msgstr "نهاية الاتفاق"
+
+msgid "next follow-up"
+msgstr "المتابعة القادمة"
+
+msgid "types"
+msgstr "الأنواع"
+
+msgid "pack"
+msgstr "الباقة"
+
+msgid "The money only."
+msgstr "المال فقط."
+
+msgid "Of what is not money."
+msgstr "لما ليس مالًا."
+
+msgid "Total"
+msgstr "المجموع"
+
+msgid "By pack"
+msgstr "حسب الباقة"
+
+msgid "By type"
+msgstr "حسب النوع"
+
+msgid "By status"
+msgstr "حسب الحالة"
+
+msgid "Sponsors"
+msgstr "الرعاة"
+
+msgid "Company"
+msgstr "المؤسسة"
+
+msgid "Type"
+msgstr "النوع"
+
+msgid "Pack"
+msgstr "الباقة"
+
+msgid "Amount"
+msgstr "المبلغ"
+
+msgid "Support offered"
+msgstr "الدعم المقدَّم"
+
+msgid "Estimated value"
+msgstr "القيمة التقديرية"
+
+msgid "Currency"
+msgstr "العملة"
+
+msgid "Total value"
+msgstr "القيمة الإجمالية"
+
+msgid "Contact"
+msgstr "جهة الاتصال"
+
+msgid "Phone"
+msgstr "الهاتف"
+
+msgid "E-mail"
+msgstr "البريد الإلكتروني"
+
+msgid "Confirmed on"
+msgstr "تاريخ التأكيد"
+
+msgid "Agreement ends on"
+msgstr "نهاية الاتفاق"
+
+msgid "Next follow-up"
+msgstr "المتابعة القادمة"
+
+msgid "Person in charge"
+msgstr "المسؤول"
+
+msgid "Remarks and conditions"
+msgstr "ملاحظات وشروط"
+
+msgid "Several types"
+msgstr "عدة أنواع"
+
+msgid "Not said"
+msgstr "غير محدد"
+
+msgctxt "sponsors"
+msgid "A sponsor with several types is counted in each of them; its value only once."
+msgstr "الراعي متعدد الأنواع يُحسب في كل نوع، أما قيمته فتُحسب مرة واحدة."
+
+msgid "Agreed"
+msgstr "متفق عليه"
+
+msgid "Of which received"
+msgstr "منه مستلَم"
+
+msgid "Under discussion"
+msgstr "قيد التفاوض"
+
+msgid "All"
+msgstr "الكل"
+
+msgid "Totals"
+msgstr "المجاميع"
+
+msgid "Without a pack"
+msgstr "بدون باقة"
+
+msgid "This status is no longer used: choose “Ended”."
+msgstr "لم تعد هذه الحالة مستعملة: اختر «منتهٍ»."
+
+msgid "An amount of money goes with the type “Finances”: add it."
+msgstr "مبلغ المال يرافقه النوع «مال»: أضِفه."
+
+msgid "The estimated value is for what is not money: the money goes in the amount only."
+msgstr "القيمة التقديرية مخصصة لما ليس مالًا: المال يُكتب في المبلغ فقط."
+
+msgid "The agreement cannot end before the day it was confirmed."
+msgstr "لا يمكن أن ينتهي الاتفاق قبل يوم تأكيده."
+
+msgid "This order does not exist."
+msgstr "هذا الترتيب غير موجود."
+
+msgid "Agreements, gifts or budget lines are linked to this sponsor: set it to “Ended” instead of removing it."
+msgstr "هناك اتفاقات أو هبات أو بنود ميزانية مرتبطة بهذا الراعي: اجعل حالته «منتهٍ» بدل حذفه."
+
+msgid "Choose equipment, stock_entry or budget_line."
+msgstr "اختر equipment أو stock_entry أو budget_line."
+
+msgid "It is already linked to another sponsor."
+msgstr "إنه مرتبط براعٍ آخر."
+
+msgid "It is not linked to this sponsor."
+msgstr "إنه غير مرتبط بهذا الراعي."
+
+msgid "Choose follow_up or expiring."
+msgstr "اختر follow_up أو expiring."
+
+msgid "budget plan line"
+msgstr "بند خطة الميزانية"

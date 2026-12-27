@@ -81,7 +81,7 @@ class EquipmentViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.
     def get_queryset(self):
         items = Equipment.objects.all()
         if self.action != "list":
-            return items.prefetch_related(
+            return items.select_related("sponsorship").prefetch_related(
                 Prefetch("reservations", queryset=EquipmentReservation.objects.select_related(
                     "equipment", "reserved_by", "cancelled_by")),
                 Prefetch("certifications", queryset=EquipmentCertification.objects.select_related(
